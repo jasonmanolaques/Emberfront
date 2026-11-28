@@ -118,7 +118,7 @@ export function finishHouse(q: number, id: number){
 /* ---------- buildings a kingdom places ---------- */
 export interface Structure { type: number; name: string; cost: number[]; info: string; }   // cost: [wood, stone, copper]
 // buildings placed bigger than one plot: [width, height] in plots
-export const SIZE: Record<number, [number, number]> = { [B_GUILD]: [2,1], [B_HOSPITAL]: [2,1], [B_MINTER]: [2,1], [B_PLANTATION]: [2,2], [B_QUARRY]: [2,2], [B_COPPERMINE]: [2,2], [B_NAVAL]: [4,2] };
+export const SIZE: Record<number, [number, number]> = { [B_GUILD]: [2,1], [B_HOSPITAL]: [2,1], [B_MINTER]: [2,1], [B_RESEARCH]: [2,1], [B_PLANTATION]: [2,2], [B_QUARRY]: [2,2], [B_COPPERMINE]: [2,2], [B_NAVAL]: [4,2] };
 /** The plots a building of `type` placed with its top-left on plot q covers (a naval base is 4×2, or, turned, 2×4). */
 export function footprint(q: number, type: number, orient=0){ return rect(q, type===B_NAVAL && orient ? [2,4] : SIZE[type] ?? [1,1]); }
 const rect = (q: number, [w,h]: number[]) => { const out: number[]=[]; for (let y=0;y<h;y++) for (let x=0;x<w;x++) out.push(q+y*PW+x); return out; };
@@ -155,7 +155,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2 plots. +2 wood every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2 plots. +2 stone every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2 plots. +1 copper every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
-  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: 'A scholar earns 1 research point a second. Click to pick what to study.' },
+  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1 plots. A scholar earns 1 research point a second. Click to pick what to study.' },
   { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'A builder upgrades your houses and towers for free.' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
   { type: B_SMITHY,     name: 'Blacksmith', cost: [10,15,5], info: 'A smith forges armour for barracks (5 copper each).' },

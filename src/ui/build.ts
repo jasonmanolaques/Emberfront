@@ -125,7 +125,7 @@ export function toggleBuildPanel(open?: boolean, cat=category){
   title.textContent=c.name;
   for (const [key,b] of rows) b.hidden=!c.types.includes(key>=BLOCK ? key-BLOCK : key);
   $('openResearch').hidden=c.id!=='society';   // (the research panel is a button away, not only a click on a station)
-  for (const b of document.querySelectorAll<HTMLElement>('#tools .cat')) b.setAttribute('aria-expanded',String(show && b.dataset.cat===category));
+  for (const b of document.querySelectorAll<HTMLElement>('.qbuild .cat')) b.setAttribute('aria-expanded',String(show && b.dataset.cat===category));
   if (show) refreshBuildPanel(); else { tip.hidden=true; stopPlacing(); }
 }
 

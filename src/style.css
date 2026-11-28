@@ -97,6 +97,13 @@ input[type=range]:disabled{opacity:.35;cursor:not-allowed}
 #btip .t3{color:var(--muted)}
 #btip .short{color:var(--bad)}
 #tools button[aria-expanded=true]{border-color:var(--gold)}
+/* the build buttons, in a row over the soldier slider: one colour a menu, so each is found at a glance */
+.qbuild{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.qbuild .cat{height:34px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:6px;font:600 13px/1 inherit;color:#fff;background:var(--c);border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.22),inset 0 -2px 0 rgba(0,0,0,.25),2px 2px 0 rgba(0,0,0,.35);cursor:pointer;text-shadow:0 1px 0 rgba(0,0,0,.5)}
+.qbuild .cat svg{width:15px;height:15px;shape-rendering:crispEdges;flex:none}
+.qbuild .cat:hover{filter:brightness(1.15)}
+.qbuild .cat[aria-expanded=true]{outline:2px solid var(--gold);outline-offset:1px;filter:brightness(1.2)}
+.q-urban{--c:#3f8a55}.q-military{--c:#b2443a}.q-resources{--c:#a8742a}.q-society{--c:#3d68ad}
 
 /* Leaderboard */
 #board{top:16px;right:max(16px,env(safe-area-inset-right,0px));width:min(230px,calc(48% - 24px));padding:10px 12px;display:grid;gap:6px}
@@ -222,8 +229,8 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
   #boardList .tr,#board .head .tr{display:none}
   #boardList li:nth-child(n+5):not(.you){display:none}
   #bar{left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));width:auto;transform:none}
-  #tools{bottom:192px}
-  #buildPanel{bottom:192px}
+  #tools{bottom:236px}
+  #buildPanel{bottom:236px}
   #btip{right:auto;left:0;bottom:calc(100% + 8px);width:100%}
   #banner{font-size:14px;white-space:normal;width:calc(100% - 32px);text-align:center}
   #claimBar{flex-direction:column;align-items:stretch;width:calc(100% - 32px)}
@@ -349,7 +356,7 @@ button:disabled:active{transform:none;box-shadow:2px 2px 0 var(--ink)}
 #research .dhead{display:flex;align-items:center;gap:8px}
 #research .dname{font-weight:700;font-size:18px;flex:1}
 #research .x{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
-#rIcon{width:32px;height:32px;image-rendering:pixelated;background:#2a3a2a;border:1px solid var(--ink)}
+#rIcon{width:64px;height:32px;image-rendering:pixelated;background:#2a3a2a;border:1px solid var(--ink)}
 .topic{display:grid;gap:5px}
 .topic button{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 10px;font-weight:600;text-align:left}
 .topic .ttier{font-family:var(--f-tag);font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:400}

@@ -142,7 +142,7 @@ export function bindInput(){
   $('soldierLock').addEventListener('click',()=>{ const me=W.nations[PLAYER]; if (me) queueCommand({ type:'draftAll', nation:PLAYER, on:!me.draftAll }); });
 
   $('pause').onclick=()=>setPaused(!client.paused);
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
   $('newMap').onclick=nextMap;
   $('again').onclick=()=>{ $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // back to the start card, to choose again

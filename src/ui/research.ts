@@ -32,7 +32,7 @@ const topics=[R_HOUSING, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_TAXES, R_ME
 
 export const researchOpen = () => !panel.hidden;
 export function openResearch(){
-  const c=$('rIcon') as HTMLCanvasElement; c.width=PS; c.height=PS; drawIcon(c.getContext('2d')!,B_RESEARCH,styleOf(PLAYER));
+  const c=$('rIcon') as HTMLCanvasElement; c.width=2*PS; c.height=PS; drawIcon(c.getContext('2d')!,B_RESEARCH,styleOf(PLAYER));
   if (diplomacyOpen()) closeDiplomacy();
   $('army').hidden=true;
   panel.hidden=false; refreshResearch();

@@ -1,5 +1,5 @@
 // Research stations, house tiers and the builders guild.
-import { RG } from '../src/sim/regions';
+import { RG, region, cedeRegion } from '../src/sim/regions';
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, B_HOUSE, B_SMITHY, B_RESEARCH, B_GUILD, B_TOWER, TAX_PER_VILLAGER, TAX_PER_TIER, LAND_TAX } from '../src/core/constants';
 import { W, owner, isLand, pType, pOwner, pTier, pCenter, pTimer, pSpan } from '../src/sim/state';
@@ -8,6 +8,10 @@ import { build, placeProblem, costFor, structureOf } from '../src/sim/buildings'
 import { H_VILLAGER, TASK_FIX, TASK_FIX_GO, TASK_SUPPLY, FIX_TICKS, REHIRE_TICKS, improvements } from '../src/sim/population';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, TIER_XP, HOUSE_BEDS } from '../src/sim/research';
 import { bldHp } from '../src/sim/defense';
+import { census } from '../src/sim/census';
+import { footprint } from '../src/sim/buildings';
+import { pMain } from '../src/sim/state';
+import { B_PART } from '../src/core/constants';
 import { listen } from '../src/sim/events';
 
 const me = () => W.nations[1];
@@ -36,7 +40,10 @@ const fromCapital = (q: number) => { const c=me().capTile; return Math.hypot((pC
 /** Places a building of `type` on the first free spot, paying for it. Returns its plot. */
 function place(type: number, near=false){
   me().stock=[100,100,100];
-  for (const q of near ? me().plots.slice().sort((a,b) => fromCapital(a)-fromCapital(b)) : me().plots) if (!placeProblem(me(),q,type) && build(me(),q,type)) return q;
+  for (let pass=0;pass<2;pass++){
+    for (const q of near ? me().plots.slice().sort((a,b) => fromCapital(a)-fromCapital(b)) : me().plots) if (!placeProblem(me(),q,type) && build(me(),q,type)) return q;
+    if (W.rOwner[region[me().capTile]]!==1){ cedeRegion(region[me().capTile],1); census(); }   // (room for a bigger building: the home region)
+  }
   throw new Error('nowhere to build');
 }
 
@@ -77,7 +84,8 @@ describe('research', () => {
     expect(me().study).toBe(R_HOUSING);
     expect(me().tier).toEqual([1,1,1,1,1,1,1]);
     run(100); expect(me().xp).toEqual([0,0,0,0,0,0,0]);   // nothing without a station
-    place(B_RESEARCH); staffed(1); run(100);    // 10 s
+    { const q=place(B_RESEARCH); expect(footprint(q,B_RESEARCH)).toEqual([q,q+1]); expect([pType[q+1],pMain[q+1]]).toEqual([B_PART,q]); }   // (2×1 plots)
+    staffed(1); run(100);    // 10 s
     expect(me().xp[R_HOUSING]).toBe(100);       // 10 points, in tenths
     place(B_RESEARCH); staffed(2); run(100);    // two stations: twice as fast
     expect(me().xp[R_HOUSING]).toBe(200);
