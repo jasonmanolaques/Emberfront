@@ -85,7 +85,7 @@ function wishlist(n: Nation, exposed: boolean){
   if (n.minters < 1+(n.tiles/1500|0)) w.push(B_MINTER);
   // learning once the kingdom has found its feet, and a guild to build on what it learns
   if (n.farms && n.tiles>=300 && !TOPICS.every(t => maxed(n,t)) && n.labs < 1+(n.tiles/2500|0)) w.push(B_RESEARCH);
-  if (!n.embassies && n.farms>=2 && n.tiles>=400) w.push(B_EMBASSY);   // (diplomats: so it can be offered alliances, and offer them)
+  if (!n.embassies && n.farms>=2 && n.tiles>=150) w.push(B_EMBASSY);   // (diplomats: treaties are made through embassies)
   // carpenters add hovels for nothing: for a bot with people short of homes
   if ((hungry || n.homeless>2) && n.carpenters < 1+(n.tiles/1500|0)) w.push(B_CARPENTER);
   if (n.tier[R_HOUSING]>=2 && n.guilds < 1+(n.tiles/4000|0)) w.push(B_GUILD);
@@ -269,7 +269,7 @@ function botBuild(n: Nation, exposed: boolean){
   for (const type of wishlist(n,exposed)){
     const s=STRUCTURES.find(s=>s.type===(type===WALL ? B_TOWER : type))!;
     if (saving && s.cost[1]>0) continue;
-    if (type!==B_BARRACKS && type!==B_ARCHERY && type!==WALL && s.cost.some((c,g) => c>0 && hold[g])) continue;   // (barracks and the capital's wall are never put off for the gatherers: they are cheap; any gatherer waits for the one before it)
+    if (type!==B_BARRACKS && type!==B_ARCHERY && type!==WALL && type!==B_EMBASSY && s.cost.some((c,g) => c>0 && hold[g])) continue;   // (barracks, the capital's wall and an embassy are never put off for the gatherers: they are cheap; any gatherer waits for the one before it)
     if (!canAfford(n,s)){
       if (type===WALL && danger(n,exposed)) saving=true;
       if (first.includes(type)) costFor(n,s).forEach((c,g) => { if (c>0) hold[g]=true; });
@@ -368,15 +368,21 @@ function husband(id: number){
 }
 /** Attacking d: every free army goes for the nearest claimed region that can be attacked and has no army of ours sent to it. A defender striking
     back (`counter`) also sends the armies holding its regions while none of d's is in the field against it. */
+/** The regions of d's that o's allies at war with d claim: what o's armies fight for when it has no war goals of its own there. */
+function allyGoals(o: number, d: number){
+  const out: number[]=[], M=W.M;
+  for (let a=1;a<M;a++) if (a!==o && allied(o,a) && W.wars[a*M+d]) for (const r of claimsOf(a,d)) if (!out.includes(r)) out.push(r);
+  return out;
+}
 function attackOrders(n: Nation, d: number, counter=false){
-  const id=n.id, regs=claimsOf(id,d);
+  const id=n.id, own=claimsOf(id,d), regs=own.length ? own : allyGoals(id,d);
   const quiet=counter && !W.armies.some(y => y.o===d && y.mode!==A_HOME && y.men>0 && y.enemy===id);
   for (const x of W.armies){
     if (x.o!==id || !(idle(x) || (quiet && x.mode===A_HOLD && x.order===O_DEFEND && x.enemy===d))) continue;
     if (x.mode!==A_HOME && strengthOf(x)<0.35) continue;
     let best=0, bd=Infinity;
     for (const r of regs){
-      if (W.rOcc[r]===id || !besideHeld(id,r) || armyProblem(id,x.id,'attack',r)) continue;
+      if (armyProblem(id,x.id,'attack',r)) continue;   // (held already, or not beside ground held: by it, or the ally it is claimed by)
       if (W.armies.some(y => y!==x && y.o===id && y.goal===r && y.order===O_ATTACK && y.men>0 && y.mode!==A_BATTLE)) continue;   // (one army a region, unless the one there is fighting: then it goes to help)
       const dd=distTo(x,r); if (dd<bd){ bd=dd; best=r; }
     }
@@ -384,8 +390,8 @@ function attackOrders(n: Nation, d: number, counter=false){
   }
 }
 /** Defending against a: one army in each claimed region, the ones under attack (or taken) first, then those an attack can reach next, then the rest as a reserve. */
-function defendOrders(n: Nation, a: number){
-  const id=n.id, regs=claimsOf(a,id).filter(r => W.rOwner[r]===id);
+function defendOrders(n: Nation, a: number, regsIn?: number[]){
+  const id=n.id, regs=regsIn ?? claimsOf(a,id).filter(r => W.rOwner[r]===id);
   const threat=(r: number) => W.armies.some(x => x.o===a && x.goal===r && x.mode!==A_HOME) ? 3 : W.rOcc[r]===a ? 2 : besideHeld(a,r) ? 1 : 0;
   const order=regs.slice().sort((p,q) => threat(q)-threat(p) || p-q);
   for (const r of order){
@@ -448,7 +454,14 @@ function botWar(n: Nation){
     busy=true;
     // (the side that began attacks first; a defender holds its claimed regions first and sends what is left against the regions it claims back)
     if (began(id,o)){ attackOrders(n,o); if (attackerIn(o,id)) defendOrders(n,o); }
-    else { if (attackerIn(o,id)) defendOrders(n,o); if (attackerIn(id,o)) attackOrders(n,o,true); }
+    else {
+      if (attackerIn(o,id)) defendOrders(n,o);
+      if (attackerIn(id,o) || allyGoals(id,o).length) attackOrders(n,o,true);
+      else if (!attackerIn(o,id)){   // (an ally that joined the defence with nothing to claim: it holds its allies' claimed regions)
+        const help: number[]=[]; for (let k=1;k<M;k++) if (k!==id && allied(id,k) && W.wars[o*M+k]) for (const r of claimsOf(o,k)) if (W.rOwner[r]===k && !help.includes(r)) help.push(r);
+        if (help.length) defendOrders(n,o,help);
+      }
+    }
   }
   // ending a war (at most every 30 s): an attacker holding most of what it claimed demands it; one losing offers white peace.
   // A defender losing badly gives the war goals up; one losing for a while offers white peace. A winning attacker may claim more.
@@ -484,6 +497,7 @@ function botWar(n: Nation){
   if (!best){ n.nextWar=W.simTime+60+srand()*60; return; }
   const regs=claimsFor(n,best);
   if (regs.length && claim(id,best,regs)) n.nextWar=W.simTime+120;
+  else if (W.approvals.some(q => q.p===id)) n.nextWar=W.simTime+60;   // (a protectorate: its leader must approve first)
 }
 void O_NONE;
 /** A bot fortifies its border: now and then, with the stone and the income for it, a fort in a region of its own beside a neighbour that is not its ally

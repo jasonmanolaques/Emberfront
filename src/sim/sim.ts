@@ -15,16 +15,18 @@ import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
 import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
 import { fortUpkeep } from './war';
-import { resetWar, proposeAlliance, endWar, acceptPeace, giveGoals, setClaims, armyOrder, deescalate, claim, answer, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
+import { resetWar, endWar, acceptPeace, giveGoals, setClaims, armyOrder, deescalate, claim, answer, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
+import { isTraitor, PROTECT_GOLD } from './goods';
+import { proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, joinClaim, updatePacts, T_ALLY } from './pacts';
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 
 
 /* ---------- nations ---------- */
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
-  return { id, name, hex, isPlayer, code,
+  return { id, name, hex, isPlayer, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
     plots:[], blds:[], bCount:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, carpenters:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
@@ -260,7 +262,19 @@ function applyCommand(c: Command){
   } else if (c.type==='build'){
     const n=W.nations[c.nation]; if (n){ if (c.kind===B_TOWER) buildFort(n,region[pCenter[c.plot]] ?? 0); else if (c.block) buildBlock(n,c.plot,c.kind,'any'); else build(n,c.plot,c.kind,'any'); }   // (a watchtower: the fort of the region clicked)   // the player may build over his own buildings
   } else if (c.type==='ally'){
-    proposeAlliance(c.nation,c.target);
+    proposeTreaty(c.nation,c.target,T_ALLY);
+  } else if (c.type==='treaty'){
+    proposeTreaty(c.nation,c.target,c.kind);
+  } else if (c.type==='treatyCancel'){
+    cancelTreaty(c.nation,c.target,c.kind);
+  } else if (c.type==='treatyAnswer'){
+    answerTreaty(c.nation,c.target,c.kind,c.accept);
+  } else if (c.type==='call'){
+    answerCall(c.nation,c.a,c.d,c.accept);
+  } else if (c.type==='approve'){
+    approveWar(c.nation,c.target,c.accept);
+  } else if (c.type==='joinClaims'){
+    joinClaim(c.nation,c.target,c.regions);
   } else if (c.type==='claim'){
     claim(c.nation,c.target,c.regions);
   } else if (c.type==='answer'){
@@ -309,7 +323,9 @@ export function tick(){
   // 10% to them, less the soldiers' wages (militia are paid only while called up); the treasury can go below zero
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive) continue;
-    n.income=grossIncome(n)-n.wageS-n.wageM-fortUpkeep(n.id); n.gold+=n.income*TICK;   // only housed, working villagers pay
+    n.income=grossIncome(n)*(isTraitor(n.id) ? 0.5 : 1)-n.wageS-n.wageM-fortUpkeep(n.id);   // only housed, working villagers pay (a faction traitor's taxes are halved)
+    const l=W.leader[n.id]; if (l && N[l]?.alive && n.income>0){ const cut=n.income*PROTECT_GOLD; n.income-=cut; N[l].gold+=cut*TICK; }   // (a protectorate pays its federation leader a tenth of its income)
+    n.gold+=n.income*TICK;
   }
   for (const A of W.attacks) if (!A.done) stepAttack(A);
   if (W.tickN%2===0) W.attacks=W.attacks.filter(A=>!A.done);
@@ -318,6 +334,7 @@ export function tick(){
   censusStep(W.tickN%10);
   for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive && !n.isPlayer && W.simTime>=n.nextThink) botThink(n); }
   produce();
+  updatePacts();
   updateResearch();
   updateNaval();
   updatePopulation();

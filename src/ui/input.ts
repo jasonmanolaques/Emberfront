@@ -26,6 +26,7 @@ import { claimsOf } from '../sim/war';
 import { fortTier, capitalIn, PRODUCE_TICKS } from '../sim/buildings';
 import { garrisonOf, WORKS_YIELD } from '../sim/war';
 import { GAME_SPEED } from '../core/constants';
+import { isTraitor } from '../sim/goods';
 import { picking, pickProblem } from '../sim/pick';
 
 interface Drag { sx: number; sy: number; lx: number; ly: number; moved: boolean; button: number; }
@@ -52,6 +53,7 @@ function updateTip(e: PointerEvent){
   else { l1='Unclaimed land'; l2=hasLandOn(PLAYER,t) ? '0.36 gold a tile to settle' : 'No land of yours here: settle it by sea (needs a naval base and a ship)'; }
   let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
   if (o && o!==PLAYER) l3+=allied(PLAYER,o) ? ' · your ally' : atWar(PLAYER,o) ? ' · at war with you' : ' · click for diplomacy';
+  if (o && isTraitor(o)) l3+=' · faction traitor';
   if (occ[t]) l3+=` · occupied by ${occ[t]===PLAYER ? 'you' : W.nations[occ[t]].name}`;
   const r=region[t];
   if (r){

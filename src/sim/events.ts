@@ -56,11 +56,25 @@ export interface SimEvents {
   battle(a: number, b: number, x: number, y: number): void;    // armies of a and b met in battle at (x,y)
   warWon(a: number, d: number): void;                          // a holds every region it claimed of d's
   claimsChanged(a: number, d: number): void;                   // at war, a changed its claims on d
+  treatyProposed(from: number, to: number, kind: number): void;   // a treaty (T_* in sim/pacts.ts) proposed to the player
+  treatyRefused(from: number, to: number, kind: number, why: string): void;
+  treatyMade(a: number, b: number, kind: number): void;
+  treatyEnded(a: number, b: number, kind: number): void;       // a cancelled its treaty with b
+  traded(a: number, b: number, toA: number[], toB: number[]): void;   // a trade agreement's exchange
+  called(to: number, from: number, a: number, d: number, defend: boolean): void;   // `to` is called to arms by its ally `from`, in the quarrel of a with d
+  callAnswered(to: number, from: number, accept: boolean): void;
+  joined(o: number, side: number, a: number, d: number): void; // o joined the quarrel of a with d on side's side
+  joinedWar(o: number, enemy: number): void;                   // ...and the war is on: its own with the enemy
+  traitor(o: number, from: number): void;                      // o declined to defend its ally `from`: a faction traitor
+  independent(p: number, l: number): void;                     // protectorate p is free of its leader l (who let it down)
+  approvalAsked(l: number, p: number, d: number): void;        // protectorate p asks its leader l to approve its claims on d
+  approvalAnswered(l: number, p: number, d: number, yes: boolean): void;
   battleRoll(o: number, id: number, roll: number): void;       // the line of army id of o rolled its die (1 to 6)   // an unpaid soldier of tier `tier` went back to work; his armour scrapped for `gold`
 }
 
 const noop = () => {};
 export const on: SimEvents = {
+  treatyProposed: noop, treatyRefused: noop, treatyMade: noop, treatyEnded: noop, traded: noop, called: noop, callAnswered: noop, joined: noop, joinedWar: noop, traitor: noop, independent: noop, approvalAsked: noop, approvalAnswered: noop,
   regionChanged: noop, regionPicked: noop, claimsChanged: noop, battleRoll: noop, regionTaken: noop, claimsAnswered: noop, armyOrdered: noop, armyLost: noop, battle: noop, warWon: noop,
   tileChanged: noop, plotChanged: noop, roadBuilt: noop, plotIgnited: noop,
   buildingPlaced: noop, capitalFell: noop, eliminated: noop, roleChanged: noop,

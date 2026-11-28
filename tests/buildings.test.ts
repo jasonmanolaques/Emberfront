@@ -56,7 +56,7 @@ describe('building costs and placement', () => {
     expect(structureOf(B_SMITHY)!.cost).toEqual([10,15,5]);
     expect(structureOf(B_NAVAL)!.cost).toEqual([15,5,0]);
     expect(structureOf(B_HOSPITAL)!.cost).toEqual([15,25,10]);
-    expect(structureOf(B_EMBASSY)!.cost).toEqual([20,25,10]);
+    expect(structureOf(B_EMBASSY)!.cost).toEqual([5,30,5]);
     expect(STRUCTURES).toHaveLength(15);
     expect(structureOf(B_CARPENTER)!.cost).toEqual([50,20,5]);
   });

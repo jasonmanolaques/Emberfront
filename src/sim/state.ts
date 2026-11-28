@@ -4,9 +4,21 @@ import { NT, NP, PW, TW, TH, setGrid } from '../core/constants';
 import type { Rng } from '../core/rng';
 import type { Field } from './field';
 
+/** A trade agreement between a and b: every TRADE_TICKS each gets a share of what the other made since the last exchange (sa, sb: what each
+    had made in all, then). */
+export interface Trade { a: number; b: number; at: number; sa: number[]; sb: number[] }
+/** A call to arms: `to` is asked by its ally `from` to join the quarrel of a (the claimant) with d, on from's side; `defend` when from is d. */
+export interface Call { to: number; from: number; a: number; d: number; defend: boolean; at: number }
+/** `who` joined the quarrel of a with d, on the side of `side` (a or d). */
+export interface Join { who: number; side: number; a: number; d: number; started: boolean }   // (started: its own war with the other side is on)
+/** A treaty `from` proposed to the player, waiting for an answer (T_* in sim/pacts.ts). */
+export interface Proposal { from: number; to: number; kind: number; at: number }
+/** Protectorate p wants to claim these regions of d's: its federation leader must approve first. */
+export interface Approval { p: number; d: number; regions: number[]; at: number }
 export interface Nation {
   id: number; name: string; hex: string; isPlayer: boolean;
   code: string;                      // the real country it is (core/countries.ts): its name, flag and colour
+  made: number[];                    // wood, stone and copper it has made in all (its buildings and its regions' works): trade agreements share it out
   gold: number; income: number;      // treasury and gold per second
   strength: number;                  // military might: villagers and militia 100 each, soldiers 200 / 300 / 500 by tier (STR_* in constants)
   might: number;                     // that, summed over its people once a tick (sim/population.ts)
@@ -171,6 +183,12 @@ export type Command =
   | { type: 'colonize'; nation: number; tile: number; ratio: number }   // send a ship to colonize the landmass of this unclaimed tile, with this share of the treasury
   | { type: 'ship'; nation: number; plot: number }                   // build a ship at this naval base
   | { type: 'ally'; nation: number; target: number }                  // propose an alliance
+  | { type: 'treaty'; nation: number; target: number; kind: number }   // propose a treaty (T_* in sim/pacts.ts)
+  | { type: 'treatyCancel'; nation: number; target: number; kind: number }
+  | { type: 'treatyAnswer'; nation: number; target: number; kind: number; accept: boolean }   // the answer to a treaty target proposed
+  | { type: 'call'; nation: number; a: number; d: number; accept: boolean }   // the answer to a call to arms in the quarrel of a with d
+  | { type: 'approve'; nation: number; target: number; accept: boolean }    // a federation leader's word on its protectorate target's claims
+  | { type: 'joinClaims'; nation: number; target: number; regions: number[] }   // claims on target in a crisis we joined
   | { type: 'claim'; nation: number; target: number; regions: number[] }   // a crisis: claims on these regions of target's, which it may give up or fight for
   | { type: 'answer'; nation: number; target: number; accept: boolean }  // the answer to target's claims on us: give them up, or war
   | { type: 'endWar'; nation: number; target: number; kind?: 'white' | 'goals' }   // offer peace: white, or (the attacker) demand the war goals
@@ -229,6 +247,15 @@ export const W = {
   humans: [] as Human[], humanSeq: 0,
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
   claims: new Map<number, number[]>(),   // [a*M+d] the regions a claims of d's: in a crisis, and the war fought for them
+  napUntil: new Int32Array(1),       // [a*M+b] the tick their non-aggression pact runs out (neither may claim on the other until then)
+  leader: new Int32Array(1),         // [o] the federation leader o is a protectorate of (0: none)
+  traitorUntil: new Int32Array(1),   // [o] the tick o stops being a faction traitor (it declined to defend an ally)
+  trades: [] as Trade[],             // trade agreements
+  calls: [] as Call[],               // calls to arms not yet answered
+  joins: [] as Join[],               // who joined whose crisis or war, and on which side
+  approvals: [] as Approval[],       // a protectorate's claims waiting for its federation leader's approval
+  proposals: [] as Proposal[],       // treaties proposed to the player, waiting for its answer
+  dipNext: new Int32Array(1),        // [o] the tick bot o next looks for a treaty to propose
   ally: new Uint8Array(1),           // [a*M+b] 1 if allied (both ways)
   atWar: new Uint8Array(1),          // [a*M+b] 1 while any campaign runs between them, rebuilt each tick
   grudge: new Int32Array(1),         // [a*M+b] tick b last went to war against a

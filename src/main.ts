@@ -19,6 +19,7 @@ import { refreshBuildPanel } from './ui/build';
 import { $ } from './ui/dom';
 import { openArmy } from './ui/army';
 import { newGame, step, trySpawn, playerAttack, setSoldierShare, pickBanner, finishPick } from './game';
+import { openDiplomacy } from './ui/diplomacy';
 import { pickTick } from './sim/pick';
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
@@ -78,7 +79,7 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   run:(n: number)=>{ for (let i=0;i<n;i++) step(); }, attack:(t: number, r?: number)=>playerAttack(t,r), setSoldierShare, command:(c: unknown)=>queueCommand(c as never), get humans(){return W.humans;}, get cam(){return cam;},
   get armies(){return W.armies;}, get W(){return W;}, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>cedeRegion(r,o),
   get shots(){return shots;},
-  setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy,
+  setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
   newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
   navalSites:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (navalSite(n,q).orient>=0) out.push(q); return out; },
   freePlots:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (!plotProblem(n,q)) out.push(q); return out; },

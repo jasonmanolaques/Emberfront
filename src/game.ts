@@ -37,6 +37,7 @@ import { resetArmyNames } from './ui/armies';
 import { TIER_NAME } from './sim/army';
 import { R_CASTLE } from './sim/research';
 import { TOPIC_NAME } from './sim/research';
+import { TREATY_NAMES, T_TRADE, T_NAP, T_FED } from './sim/pacts';
 import { $ } from './ui/dom';
 
 // what the simulation does, shown on screen
@@ -146,6 +147,25 @@ listen({
   peaceMade: (a,b) => { if (a===PLAYER || b===PLAYER) log(`Peace with ${nm(a===PLAYER?b:a)}`,'good'); else log(`${nm(a)} and ${nm(b)} make peace`); },
   allied: (a,b) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER?b:a; log(`${nm(o)} is now your ally: your soldiers may cross each other's land`,'good'); toast(`Alliance with ${nm(o)}`); } },
   allyRefused: (a,_b,why) => { if (a===PLAYER) toast(why); },
+  treatyProposed: (from,to,kind) => { if (to===PLAYER){ log(`${nm(from)} proposes a ${TREATY_NAMES[kind]}: answer it over the war bar`,'good'); toast(`${nm(from)} proposes a ${TREATY_NAMES[kind]}`); } },
+  treatyRefused: (from,to,_kind,why) => { if (from===PLAYER) toast(why); },
+  treatyMade: (a,b,kind) => {
+    if (a!==PLAYER && b!==PLAYER){ if (kind===T_FED) log(`${nm(b)} becomes the protectorate of ${nm(a)}`); return; }
+    const o=a===PLAYER ? b : a;
+    if (kind===T_TRADE){ log(`Trade agreement with ${nm(o)}: every 60 s each of you gets 15% of what the other made`,'good'); toast(`Trade with ${nm(o)}`); }
+    else if (kind===T_NAP){ log(`Non-aggression pact with ${nm(o)}: no claims either way for 3 minutes`,'good'); toast(`Pact with ${nm(o)}`); }
+    else if (kind===T_FED){ if (a===PLAYER){ log(`${nm(b)} is now your protectorate: a quarter of its goods and a tenth of its income are yours; you must defend it`,'good'); toast(`${nm(b)}: your protectorate`); } else { log(`You are now ${nm(a)}'s protectorate: you pay it a quarter of your goods and a tenth of your income`,'bad'); toast(`Protectorate of ${nm(a)}`); } }
+  },
+  treatyEnded: (a,b,kind) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER ? b : a; log(a===PLAYER ? `You end your ${TREATY_NAMES[kind]} with ${nm(o)}` : `${nm(o)} ends its ${TREATY_NAMES[kind]} with you`, a===PLAYER ? undefined : 'bad'); } },
+  traded: (a,b,toA,toB) => { if (a===PLAYER || b===PLAYER){ const got=a===PLAYER ? toA : toB, o=a===PLAYER ? b : a; log(`Trade with ${nm(o)}: you receive ${got.map((k,g) => `${Math.floor(k)} ${['wood','stone','copper'][g]}`).join(', ')}`,'good'); } },
+  called: (to,from,_a,_d,defend) => { if (to===PLAYER){ log(defend ? `${nm(from)} is claimed on and calls you to its defence: refuse and you are a faction traitor` : `${nm(from)} calls you to join its claims`, defend ? 'bad' : 'good'); toast(`${nm(from)} calls you to arms`); } },
+  callAnswered: (to,from,yes) => { if (from===PLAYER) log(yes ? `${nm(to)} answers your call to arms` : `${nm(to)} will not join you`, yes ? 'good' : 'bad'); },
+  joined: (o,side,a,d) => { const e=side===a ? d : a; if (o===PLAYER){ log(`You join ${nm(side)} against ${nm(e)}: 30 s more to the crisis, to lay your own claims`,'good'); } else if (e===PLAYER){ log(`${nm(o)} joins ${nm(side)} against you`,'bad'); toast(`${nm(o)} joins against you`); } else if (side===PLAYER) log(`${nm(o)} joins you against ${nm(e)}`,'good'); },
+  joinedWar: (o,e) => { if (o===PLAYER) log(`At war with ${nm(e)} beside your ally`,'bad'); },
+  traitor: (o,from) => { if (o===PLAYER){ log(`You left ${nm(from)} to its fate: a faction traitor for 2 minutes (goods and taxes halved, your men's blows a quarter weaker)`,'bad'); toast('Faction traitor'); } else log(`${nm(o)} leaves its ally ${nm(from)} to its fate: a faction traitor`, from===PLAYER ? 'bad' : undefined); },
+  independent: (p,l) => { if (p===PLAYER){ log(`${nm(l)} would not defend you: you are free of its federation`,'good'); toast('Independent'); } else if (l===PLAYER) log(`${nm(p)} is free of your federation: you did not defend it`,'bad'); },
+  approvalAsked: (l,p,d) => { if (l===PLAYER){ log(`Your protectorate ${nm(p)} asks to claim on ${nm(d)}: approve it over the war bar within 30 s`); toast(`${nm(p)} asks for war`); } else if (p===PLAYER) log(`Your claims on ${nm(d)} wait for ${nm(l)}'s approval`); },
+  approvalAnswered: (l,p,d,yes) => { if (p===PLAYER) log(yes ? `${nm(l)} approves your claims on ${nm(d)}` : `${nm(l)} refuses your war on ${nm(d)}`, yes ? 'good' : 'bad'); },
   allianceBroken: (a,b) => { if (b===PLAYER) log(`${nm(a)} broke your alliance`,'bad'); },
   counterReady: (o,e) => { if (o===PLAYER){ log(`Your land is free of ${nm(e)}: your army is ready to counter-attack`,'good'); toast('Ready to counter-attack'); } },
   // research and the builders guild

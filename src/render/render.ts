@@ -26,6 +26,7 @@ import { units, unitLabel } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
 import { humanById, allied, atWar, HIT_TICKS, claimsOf, claimProblem, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
+import { isTraitor } from '../sim/goods';
 import { RG, region } from '../sim/regions';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
@@ -607,12 +608,13 @@ export function render(now: number, dt: number){
     ctx.font=`600 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
     // your name in gold, allies in green, kingdoms at war with you in red
     const rel=allied(PLAYER,i) ? '#8fe39b' : atWar(PLAYER,i) ? '#ff9a8a' : null;
-    ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle='rgba(8,14,22,.85)'; ctx.fillStyle=n.isPlayer?'#ffe27a':rel ?? '#ffffff';
+    const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
+    ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : n.isPlayer?'#ffe27a':rel ?? '#ffffff';
     ctx.strokeText(n.name,sx,sy-fs*0.35); ctx.fillText(n.name,sx,sy-fs*0.35);
     { const fh=Math.max(8,Math.round(fs*0.62)), fw=Math.round(fh*1.5), nw=ctx.measureText(n.name).width;   // the kingdom's flag, to the left of its name
       ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh); }
     const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
-    ctx.fillStyle=n.isPlayer?'#ffe27a':rel ?? '#e9eef3';
+    ctx.fillStyle=n.isPlayer?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
   // each barracks' army over its roof: soldiers there over its room, and the army by tier

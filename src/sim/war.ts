@@ -31,6 +31,7 @@ import { ignite, fortTier, fortSpot, builtTier, capitalIn, PRODUCE_TICKS } from 
 import { findWay } from './roads';
 export { findWay };
 import { census } from './census';
+import { deliver, isTraitor } from './goods';
 import { setOwner } from './territory';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
@@ -83,6 +84,23 @@ export const WORKS_YIELD = 1;                     // what a region's works deliv
 const GARRISON_ID = 10_000_000;                   // a garrison's army id: this plus its kingdom's (barracks armies are named by a plot)
 
 export const allied = (a: number, b: number) => a!==b && W.ally[a*W.M+b]===1;
+/** Ticks left of the non-aggression pact between a and b (0: none). */
+export const napLeft = (a: number, b: number) => Math.max(0,(W.napUntil[a*W.M+b] ?? 0)-W.tickN);
+/** What sim/pacts.ts is told of (it fills these in): a crisis begun, so the allies on both sides are called to arms; a protectorate's claims,
+    which wait for its federation leader's approval. */
+export const warHooks = {
+  crisis: (_a: number, _d: number) => {},
+  askLeader: (_p: number, _d: number, _regions: number[]) => {},
+};
+/** Who region r of d's is fought for by an army of o's at war with d: o itself if it claims r, else an ally of o's at war with d that claims it
+    (o's army attacks it for that ally, and takes it for the ally), else 0. */
+export function claimantFor(o: number, d: number, r: number){
+  const M=W.M;
+  if (W.wars[o*M+d] && claimsOf(o,d).includes(r)) return o;
+  if (!W.wars[o*M+d]) return 0;
+  for (let a=1;a<M;a++) if (a!==o && allied(o,a) && W.wars[a*M+d] && claimsOf(a,d).includes(r)) return a;
+  return 0;
+}
 export const atWar = (a: number, b: number) => W.atWar[a*W.M+b]===1;
 export function alliesOf(a: number){ let k=0; for (let o=1;o<W.M;o++) if (allied(a,o)) k++; return k; }
 
@@ -124,7 +142,7 @@ export function resetWar(M: number){
   W.ally=new Uint8Array(MM); W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
-  W.occIsle=new Map(); W.armies=[]; W.claims=new Map();
+  W.occIsle=new Map(); W.armies=[]; W.claims=new Map(); W.napUntil=new Int32Array(MM); W.leader=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
   warring=new Uint8Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
 }
 
@@ -160,6 +178,8 @@ export function claimProblem(a: number, d: number, regions: number[]): string | 
   const A=W.nations[a], D=W.nations[d], M=W.M;
   if (!A?.alive || !D?.alive || !d || a===d) return 'That kingdom is gone';
   if (allied(a,d)) return 'You are allies';
+  if (napLeft(a,d)) return `Your non-aggression pact runs another ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s`;
+  if (W.approvals.some(q => q.p===a)) return 'Your federation leader has yet to approve your last claims';
   if (W.wars[a*M+d] || W.wars[d*M+a]) return 'You are already at war';
   if (W.aggr[a*M+d]) return 'Your claims on them are already on the table';
   if (W.aggr[d*M+a]) return 'They have claims on you: answer them first';
@@ -172,12 +192,14 @@ export function claimProblem(a: number, d: number, regions: number[]): string | 
   return null;
 }
 /** a claims regions of d's: a crisis. d gives them up, or it is war. */
-export function claim(a: number, d: number, regions: number[]){
+export function claim(a: number, d: number, regions: number[], approved=false){
   if (claimProblem(a,d,regions)) return false;
-  const M=W.M;
+  const M=W.M, l=W.leader[a];
+  if (l && !approved && W.nations[l]?.alive){ warHooks.askLeader(a,d,regions); return false; }   // (a protectorate's war waits for its federation leader's word)
   W.claims.set(a*M+d,regions.slice()); W.aggr[a*M+d]=1; W.crisisAt[a*M+d]=W.tickN; W.grudge[d*M+a]=W.tickN;
   W.offers[a*M+d]=W.offers[d*M+a]=0;
   on.crisis(a,d);
+  warHooks.crisis(a,d);
   return true;
 }
 /** d answers a's claims: gives the regions up (they are a's, no blood shed), or refuses (war). */
@@ -205,6 +227,12 @@ export function deescalate(a: number, d: number){
   on.deescalated(a,d);
 }
 export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'It is war: only peace ends it now' : 'No claims to take back';
+/** x and y are at war, beside a war their allies fight (x joined it on the side that began it, or y on the other): a war of their own, which
+    ends when that one does. */
+export function linkWar(x: number, y: number){
+  if (W.wars[x*W.M+y] || !W.nations[x]?.alive || !W.nations[y]?.alive) return;
+  startWar(x,y);
+}
 function startWar(a: number, d: number){
   const M=W.M;
   for (const k of [a*M+d, d*M+a]){ W.wars[k]=1; W.atWar[k]=1; W.warSince[k]=W.tickN; W.kills[k]=0; W.offers[k]=0; }
@@ -218,6 +246,7 @@ export function warProblem(a: number, d: number): string | null {
   if (!A?.alive || !D?.alive || a===d) return 'That kingdom is gone';
   if (allied(a,d)) return 'You are allies';
   if (W.wars[a*W.M+d]) return 'You are already at war';
+  if (napLeft(a,d)) return `Your non-aggression pact runs another ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s`;
   if (!claimable(a,d).length) return 'No region of theirs borders a region you control';
   return null;
 }
@@ -558,9 +587,10 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
   if (order==='attack'){
-    if (!d || !W.wars[o*M+d] || !claimsOf(o,d).includes(r)) return 'Only the regions you claimed in a war can be attacked';
-    if (W.rOcc[r]===o) return 'You hold it already: station an army there to keep it';
-    if (!besideHeld(o,r)) return 'Take the claimed region before it first: it must border ground you hold';
+    const c=d ? claimantFor(o,d,r) : 0;
+    if (!c) return 'Only the regions claimed in a war (yours, or an ally\'s in the same war) can be attacked';
+    if (W.rOcc[r]===c) return c===o ? 'You hold it already: station an army there to keep it' : `${W.nations[c].name} holds it already`;
+    if (!besideHeld(o,r) && !besideHeld(c,r)) return c===o ? 'Take the claimed region before it first: it must border ground you hold' : `Take the claimed region before it first: it must border ground you hold, or ${W.nations[c].name} holds`;
     return null;
   }
   if (order==='defend' || order==='station'){
@@ -638,7 +668,7 @@ export function updateWar(){
   for (const [k] of W.claims){
     const a=(k/M)|0, d=k%M; if (!inCrisis(a,d)) continue;
     const age=W.tickN-W.crisisAt[k], D=N[d];
-    if (!D.isPlayer && age>=BOT_ANSWER) answer(d,a,botAccepts(D,a));
+    if (!D.isPlayer && age>=BOT_ANSWER && (age>=CRISIS_TICKS || !W.calls.some(c => c.a===a && c.d===d))) answer(d,a,botAccepts(D,a));   // (while allies are still being called to arms, it waits for them)
     else if (age>=CRISIS_TICKS) answer(d,a,false);
   }
   // each castle mends itself, 1 a second on the clock, but never while it is besieged
@@ -810,7 +840,8 @@ function joinBattles(){
     const rg=region[tileOf(g.x,g.y)];
     let best: Army | undefined, bd=(ENGAGE_R*1.6)**2;
     for (const h of W.armies){
-      if (h===g || h.o!==g.o || h.mode!==A_BATTLE || h.host>=0) continue;
+      if (h===g || h.mode!==A_BATTLE || h.host>=0) continue;
+      if (h.o!==g.o){ const f=armyById.get(h.foe); if (!allied(g.o,h.o) || !f || !W.atWar[g.o*W.M+f.o]) continue; }   // (an ally's battle with an enemy of both: its ranks take them in for the battle)
       const rh=region[tileOf(h.x,h.y)]; if (!(g.garrison || g.goal===rh || rg===rh)) continue;
       const d=(g.x-h.x)**2+(g.y-h.y)**2; if (d<bd){ bd=d; best=h; }
     }
@@ -1008,7 +1039,7 @@ function fight(x: Army, y: Army){
         if (!total) break;
         let p=W.prand()*total, i=0; while (i<pool.length-1 && p>=weight[i]){ p-=weight[i]; i++; }
         const e=pool[i];
-        if (W.prand()<ARROW_HIT) dealt.push([e,ARROW_DMG*diceFactor(m.roll || 3),m.o,foe]);   // (an arrow may miss)
+        if (W.prand()<ARROW_HIT) dealt.push([e,ARROW_DMG*diceFactor(m.roll || 3)*dmgMul(m.o),m.o,foe]);   // (an arrow may miss)
         on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id);
       }
     }
@@ -1026,7 +1057,7 @@ function blow(h: Human, e: Human, line: Army){
   on.swing(h.id,e.id);
   if (W.prand()>=HIT_CHANCE) return 0;
   on.hit(e.x,e.y-2,false,e.id,h.id);
-  return blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*diceFactor(line.roll || 3);
+  return blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*diceFactor(line.roll || 3)*dmgMul(h.o);
 }
 /** The fight pairs h with e, one on one: any duel either was in with somebody else is over (the pairing of the lines is what counts, so nobody
     stands idle held by a duel that has moved on). */
@@ -1056,12 +1087,12 @@ function flags(){
   for (const [r,list] of at){
     if (fighting.has(r) || capitalIn(r)) continue;   // (a capital's region has no flag: it is taken by a siege of its castle)
     const d=W.rOwner[r]; if (!d) continue;
-    const own=list.filter(x => x.o===d), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d] && claimsOf(x.o,d).includes(r));
+    const own=list.filter(x => x.o===d), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d] && claimantFor(x.o,d,r));
     if (own.length && foes.length) continue;
     const tier=fortTier(r), holder=W.rOcc[r] || d;   // (a fort works for whoever holds the region: its occupier too)
     const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==holder ? 1+FORT_SLOW*tier : 1);
     if (foes.length){
-      const a=foes[0].o; if (W.rOcc[r]===a) continue;
+      const a=claimantFor(foes[0].o,d,r); if (W.rOcc[r]===a) continue;   // (an ally's army takes it for the ally that claims it)
       let men=0; for (const x of foes) men+=x.men;
       W.rFlag[r]-=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
       if (W.rFlag[r]<=0){ W.rFlag[r]=0; razeBarracks(r,d); occupyRegion(r,a); on.regionTaken(r,a,d); checkVictory(a,d); }
@@ -1087,11 +1118,11 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
     if (!busy){ const l=at.get(r); if (l) for (const x of l) if (W.atWar[x.o*M+p]){ busy=true; break; } }
     W.rBusy[r]=busy ? 1 : 0;
     if (busy) continue;
-    W.rProd[r]+=5;
+    W.rProd[r]+=isTraitor(p) ? 2.5 : 5;   // (a faction traitor's works at half speed)
     if (W.rProd[r]>=PRODUCE_TICKS){
       W.rProd[r]-=PRODUCE_TICKS;
       const g=RG.res[r];
-      W.nations[p].stock[g]+=WORKS_YIELD;
+      deliver(W.nations[p],g,WORKS_YIELD);
       on.produced(RG.site[r],p,g,WORKS_YIELD);
     }
   }
@@ -1150,7 +1181,7 @@ function siegeBlow(h: Human, e: Human){
   if (h.hp<=0 || e.hp<=0) return;
   on.swing(h.id,e.id);
   if (W.prand()>=HIT_CHANCE) return;
-  e.hp-=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING); e.by=h.o;
+  e.hp-=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); e.by=h.o;
   if (e.hp<=0){ W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
   on.hit(e.x,e.y-2,e.hp<=0,e.id,h.id);
 }
@@ -1180,16 +1211,16 @@ function siegeStep(x: Army){
       if (h.arch){
         if (ph!==PH_FIRE || beat!==STRIKE_BEAT) continue;
         const e=foes.length ? foes[(W.prand()*foes.length)|0] : undefined;
-        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id); continue; } e.hp-=ARROW_DMG; e.by=x.o; if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id); }
-        else { pHp[q]+=ARROW_DMG; on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1); }
+        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id); continue; } e.hp-=ARROW_DMG*dmgMul(x.o); e.by=x.o; if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id); }
+        else { pHp[q]+=ARROW_DMG*dmgMul(x.o); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1); }
       } else if (r===0 && ph===PH_MELEE && beat===STRIKE_BEAT && Math.hypot(sx-h.x,sy-h.y)<2.5){
         on.swing(h.id,-1);
-        if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }
+        if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }
       }
     }
   }
   if (W.tickN%10===0) on.plotChanged(q);
-  if (pHp[q]>=bldHp(q)) castleFalls(c,x.o);
+  if (pHp[q]>=bldHp(q)) castleFalls(c,claimantFor(x.o,c,x.goal) || x.o);   // (stormed for an ally that claims it: the kingdom falls to that ally)
 }
 /** Where the castle's two archers stand on its walls (pixels): over the front corners of its curtain wall. */
 export const castleArchers = (n: Nation): [number, number][] => { const [cx,cy]=castleXY(n); return [[cx-5.5,cy-3],[cx+5.5,cy-3]]; };
@@ -1293,6 +1324,8 @@ function locked(h: Human, e: Human){
   const ph=partner(h); return !!ph && ph!==e;
 }
 /** What a line's roll of the die does to its blows: 1 -20%, 2 -10%, 3 even, 4 +6.7%, 5 +13.3%, 6 +20%. */
+/** What a kingdom's men's blows and arrows do: a faction traitor's a quarter less. */
+export const dmgMul = (o: number) => isTraitor(o) ? 0.75 : 1;
 export const diceFactor = (roll: number) => 1+(roll<=3 ? (roll-3)*ROLL_MOD/2 : (roll-3)*ROLL_MOD/3);
 export function strike(h: Human, e: Human){
   if (h.cool>0 || h.beggar || h.hp<=0 || e.hp<=0) return;

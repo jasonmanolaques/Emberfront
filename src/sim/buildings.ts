@@ -9,6 +9,7 @@ import { TW, PW, PH, NP, T_FOREST, B_WORKS, B_CARPENTER, B_EMPTY, B_HOUSE, B_FAR
 import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation } from './state';
 import { R_GATHER, hasMedics } from './research';
 import { on } from './events';
+import { deliver, isTraitor } from './goods';
 import { RG, region } from './regions';
 
 function igniteOne(q: number){ if (pBurn[q]>0) return; pBurn[q]=2.5+W.srand()*2.5; W.burning.push(q); on.plotIgnited(q); }
@@ -155,7 +156,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2 plots. +2 wood every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2 plots. +2 stone every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2 plots. +1 copper every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
-  { type: B_EMBASSY,    name: 'Embassy', cost: [20,25,10], info: 'Diplomats in a stately house under your flag. An alliance can be proposed only between two kingdoms that both have an embassy.' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [5,30,5], info: 'Diplomats in a stately house under your flag. Treaties (trade, a non-aggression pact, an alliance, a federation) are made only between two kingdoms that both have an embassy.' },
   { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1 plots. A scholar earns 1 research point a second. Click to pick what to study.' },
   { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'A builder upgrades your houses and towers for free.' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
@@ -345,9 +346,10 @@ export function produce(){
   const N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive) continue;
+    if (isTraitor(n.id) && W.tickN&1) continue;   // (a faction traitor works at half speed)
     for (const q of n.blds){
       const out=PRODUCES[pType[q]]; if (!out || pOwner[q]!==n.id || pBurn[q]>0 || occ[pCenter[q]]) continue;
-      if (++pTimer[q]>=PRODUCE_TICKS){ const k=out[1][gatherTier(q)]; pTimer[q]=0; n.stock[out[0]]+=k; on.produced(q,n.id,out[0],k); }
+      if (++pTimer[q]>=PRODUCE_TICKS){ const k=out[1][gatherTier(q)]; pTimer[q]=0; deliver(n,out[0],k); on.produced(q,n.id,out[0],k); }
     }
   }
 }

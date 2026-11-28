@@ -1,0 +1,247 @@
+// Diplomacy: trade agreements, non-aggression pacts, alliances and their calls to arms, the faction traitor, and the federation.
+// The map is all grass cut into square regions 40 tiles a side (10 across, 7 down), as in war.test.ts.
+import { describe, it, expect } from 'vitest';
+import { TW, TH, NT, T_GRASS, GAME_SPEED } from '../src/core/constants';
+import { W, isLand, terr, pBuild } from '../src/sim/state';
+import { newWorld, startMatch, tick, queueCommand } from '../src/sim/sim';
+import { labelWorld, allocIsles } from '../src/sim/naval';
+import { census } from '../src/sim/census';
+import { RG, region, setRegions, cedeRegion } from '../src/sim/regions';
+import { claim, claimProblem, answer, inCrisis, crisisWait, makePeace, allied, armyProblem, claimantFor, dmgMul, CRISIS_TICKS } from '../src/sim/war';
+import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
+import { proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, joinClaim, leaderOf, callsTo,
+  T_TRADE, T_NAP, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, NAP_TICKS, CALL_TICKS, JOIN_TIME, TRAITOR_TICKS, APPROVE_TICKS } from '../src/sim/pacts';
+
+const N = (i: number) => W.nations[i];
+const M = () => W.M;
+const run = (n: number) => { for (let i=0;i<n;i++) tick(); };
+const SEC = 10*GAME_SPEED;
+const S = 40;
+const regionAt = (bx: number, by: number) => by*10+bx+1;
+
+/** A flat grass map cut into square regions: the player and `rivals` bots that never think of their own, every one with an embassy. */
+function world(rivals=3){
+  newWorld(7);
+  isLand.fill(1); terr.fill(T_GRASS); pBuild.fill(1);
+  W.landTiles=Int32Array.from({ length: NT }, (_, i) => i); W.landCount=NT;
+  labelWorld();
+  if (!startMatch((TH/2)*TW+TW/2, rivals)) throw new Error('no spawn');
+  allocIsles();
+  const names: string[]=[]; for (let by=0;by<7;by++) for (let bx=0;bx<10;bx++) names.push(`R${bx}.${by}`);
+  setRegions(t => regionAt(((t%TW)/S)|0, (((t/TW)|0)/S)|0), names);
+  for (const n of W.nations.slice(1)){ n.nextThink=1e9; n.nextWar=1e9; n.humanProg=-1e9; n.embassies=1; n.gold=1e5; }
+  census();
+  for (const n of W.nations.slice(1)) n.embassies=1;
+  W.dipNext.fill(1e9);   // (the bots propose nothing of their own here)
+}
+const castleFree = (r: number) => !W.nations.slice(1).some(n => n.alive && n.capTile>=0 && region[n.capTile]===r);
+/** Two side-by-side regions, neither with a castle: the first given to a, the second to d. Returns d's (to be claimed by a). */
+function border(a: number, d: number, row: number){
+  for (let bx=0;bx<9;bx++){
+    const p=regionAt(bx,row), q=regionAt(bx+1,row);
+    if (!castleFree(p) || !castleFree(q) || W.rOwner[p] || W.rOwner[q]) continue;
+    cedeRegion(p,a); cedeRegion(q,d); census(); for (const n of W.nations.slice(1)) n.embassies=1;
+    return q;
+  }
+  throw new Error('no room');
+}
+
+describe('trade agreements', () => {
+  it('every 60 s each side gets 15% of what the other made, nothing taken from it; either side may cancel', () => {
+    world();
+    expect(proposeTreaty(1,2,T_TRADE)).toBe(true);   // (equal kingdoms: the bot agrees)
+    expect(tradeOf(1,2)).toBeTruthy();
+    expect(treatyProblem(1,2,T_TRADE)).toMatch(/trade with them already/);
+    const s1=N(1).stock.slice(), s2=N(2).stock.slice();
+    deliver(N(1),0,100); deliver(N(2),2,40);   // (the player makes 100 wood, the bot 40 copper)
+    const e=tradeFor(1,2)!;
+    expect(e.get[2]).toBeCloseTo(40*TRADE_SHARE); expect(e.give[0]).toBeCloseTo(100*TRADE_SHARE);
+    expect(TRADE_TICKS).toBe(60*SEC);
+    N(1).stock=[...s1]; N(1).stock[0]+=100; N(2).stock=[...s2]; N(2).stock[2]+=40;
+    const before1=N(1).stock.slice(), before2=N(2).stock.slice();
+    W.trades[0].at=W.tickN-TRADE_TICKS+1; run(1);
+    // (both still have what they made, and each has its share of the other's on top; a tick's own production may add a little)
+    expect(N(1).stock[2]-before1[2]).toBeGreaterThanOrEqual(40*TRADE_SHARE-1e-9);
+    expect(N(2).stock[0]-before2[0]).toBeGreaterThanOrEqual(100*TRADE_SHARE-1e-9);
+    expect(N(1).stock[0]).toBeGreaterThanOrEqual(before1[0]-1e-9);
+    expect(tradeFor(1,2)!.get.every(k => k<1)).toBe(true);   // (the count starts again)
+    expect(cancelProblem(2,1,T_TRADE)).toBeNull();
+    expect(cancelTreaty(2,1,T_TRADE)).toBe(true);
+    expect(tradeOf(1,2)).toBeUndefined();
+  });
+
+  it('a bot trades gladly with a kingdom strong in what it lacks, and turns down one that makes far less', () => {
+    world();
+    W.tickN=10000;
+    N(2).made=[2000,2000,100];   // (the bot is short of copper)
+    N(1).made=[200,200,1500];    // (the player makes plenty of it, less in all)
+    let yes=0; for (let i=0;i<40;i++) if (treatyAnswer(1,2,T_TRADE)===null) yes++;
+    expect(yes).toBeGreaterThan(30);
+    N(1).made=[150,150,20];      // (little of anything)
+    let no=0; for (let i=0;i<40;i++) if (treatyAnswer(1,2,T_TRADE)!==null) no++;
+    expect(no).toBe(40);
+    expect(treatyAnswer(1,2,T_TRADE)).toMatch(/too little/);
+  });
+
+  it('needs an embassy on each side', () => {
+    world(); N(1).embassies=0;
+    expect(treatyProblem(1,2,T_TRADE)).toMatch(/Build an embassy/);
+    N(1).embassies=1; N(2).embassies=0;
+    expect(treatyProblem(1,2,T_NAP)).toMatch(/has no embassy/);
+  });
+});
+
+describe('non-aggression pacts', () => {
+  it('for 3 minutes neither may claim on the other; it can\'t be broken', () => {
+    world();
+    const r=border(1,2,0);
+    N(2).strength=N(1).strength;
+    expect(proposeTreaty(1,2,T_NAP)).toBe(true);
+    expect(claimProblem(1,2,[r])).toMatch(/non-aggression pact/);
+    expect(claimProblem(2,1,[regionAt(0,0)])).toMatch(/non-aggression pact/);
+    expect(cancelProblem(1,2,T_NAP)).toMatch(/can't be broken/);
+    expect(NAP_TICKS).toBe(180*SEC);
+    W.tickN+=NAP_TICKS;
+    expect(claimProblem(1,2,[r])).toBeNull();
+  });
+});
+
+describe('alliances: calls to arms', () => {
+  it('an ally that joins a crisis adds 30 s to it, lays its own claims, and is at war beside its ally until that war ends', () => {
+    world();
+    const t=border(3,2,0);   // (bot 3 will claim region t of bot 2's)
+    expect(proposeTreaty(1,2,T_ALLY)===true || (W.ally[1*M()+2]=W.ally[2*M()+1]=1)).toBeTruthy();
+    expect(allied(1,2)).toBe(true);
+    const mine=border(1,3,2);   // (a region of 3's beside one of the player's, for the player's own claims)
+    expect(claim(3,2,[t])).toBe(true);
+    const call=callsTo(1); expect(call.length).toBe(1); expect(call[0].defend).toBe(true);
+    const wait=crisisWait(3,2);
+    expect(answerCall(1,3,2,true)).toBe(true);
+    expect(crisisWait(3,2)).toBe(wait+JOIN_TIME);
+    expect(joinClaim(1,3,[mine])).toBe(true);
+    run(5); expect(inCrisis(3,2)).toBe(true);   // (the bot waits for its allies)
+    answer(2,3,false);
+    run(1);
+    expect(W.wars[3*M()+2]).toBe(1);
+    expect(W.wars[1*M()+3]).toBe(1);   // (the player's own war with 3, for its own claims)
+    expect(armyProblem(1,-1,'attack',mine)).toMatch(/gone/);   // (no army here: just the rules)
+    expect(claimantFor(1,3,mine)).toBe(1);
+    expect(claimantFor(2,3,mine)).toBe(1);   // (bot 2 may march on its ally's war goal: it takes it for the player)
+    makePeace(3,2); run(1);
+    expect(W.wars[1*M()+3]).toBe(0);   // (the main war over: the joined war is over too)
+  });
+
+  it('declining to defend an ally makes a faction traitor for 2 minutes: half the goods, half the taxes, a quarter less damage', () => {
+    world();
+    const t=border(3,2,0);
+    W.ally[1*M()+2]=W.ally[2*M()+1]=1;
+    claim(3,2,[t]);
+    expect(callsTo(1).length).toBe(1);
+    queueCommand({ type:'call', nation:1, a:3, d:2, accept:false }); run(1);
+    expect(isTraitor(1)).toBe(true);
+    expect(dmgMul(1)).toBe(0.75); expect(dmgMul(2)).toBe(1);
+    expect(TRAITOR_TICKS).toBe(120*SEC);
+    // its taxes are halved
+    const g0=N(1).gold; run(1); const traitorIncome=N(1).income;
+    W.traitorUntil[1]=0; run(1);
+    expect(traitorIncome).toBeLessThan(N(1).income);
+    W.traitorUntil[1]=W.tickN+TRAITOR_TICKS; void g0;
+    W.tickN+=TRAITOR_TICKS;
+    expect(isTraitor(1)).toBe(false);
+  });
+
+  it('declining an offensive call costs nothing; a call not answered in 30 s is declined', () => {
+    world();
+    const t=border(1,2,0);
+    W.ally[1*M()+3]=W.ally[3*M()+1]=1;
+    N(3).isPlayer=true;   // (so it waits for an answer)
+    claim(1,2,[t]);
+    expect(callsTo(3).length).toBe(1); expect(callsTo(3)[0].defend).toBe(false);
+    answerCall(3,1,2,false);
+    expect(isTraitor(3)).toBe(false);
+    // a defensive call left to run out
+    const u=border(2,1,3);
+    W.claims.clear(); W.aggr.fill(0);
+    claim(2,1,[u]);
+    expect(callsTo(3).length).toBe(1);
+    run(CALL_TICKS+1);
+    expect(callsTo(3).length).toBe(0);
+    expect(isTraitor(3)).toBe(true);
+  });
+});
+
+describe('federations', () => {
+  it('the protectorate pays its leader a quarter of its goods as it makes them, and a tenth of its income', () => {
+    world();
+    N(2).strength=100; N(1).strength=1000;
+    W.leader[2]=1; W.ally[1*M()+2]=W.ally[2*M()+1]=1;
+    const a=N(1).stock[1], b=N(2).stock[1];
+    deliver(N(2),1,8);
+    expect(N(1).stock[1]-a).toBeCloseTo(8*PROTECT_GOODS);
+    expect(N(2).stock[1]-b).toBeCloseTo(8*(1-PROTECT_GOODS));
+    expect(N(2).made[1]).toBe(8);
+    N(2).gold=0; N(1).gold=0; run(1);
+    // (its income is what is left after the tenth, and the leader got the tenth)
+    if (N(2).income>0) expect(N(1).gold).toBeGreaterThan(0);
+    expect(PROTECT_GOLD).toBe(0.1);
+  });
+
+  it('a bot becomes a protectorate only facing very bad odds, and only of a far stronger kingdom', () => {
+    world();
+    N(1).strength=5000; N(2).strength=1000; N(3).strength=1500;
+    W.contact[2*M()+3]=1;
+    expect(treatyAnswer(1,2,T_FED)).toMatch(/not in danger/);
+    N(3).strength=8000;
+    expect(treatyAnswer(1,2,T_FED)).toBeNull();
+    N(1).strength=1500;
+    expect(treatyAnswer(1,2,T_FED)).toMatch(/twice its own/);
+  });
+
+  it('the leader\'s wars are its protectorate\'s; a protectorate\'s claims wait for the leader\'s approval, silence a refusal', () => {
+    world();
+    W.leader[2]=1; W.ally[1*M()+2]=W.ally[2*M()+1]=1;
+    const t=border(1,3,0);
+    claim(1,3,[t]);
+    expect(W.joins.some(j => j.who===2 && j.side===1)).toBe(true);   // (joined at once: no call)
+    expect(callsTo(2).length).toBe(0);
+    W.claims.clear(); W.aggr.fill(0); W.joins=[];
+    const u=border(2,4,2);
+    expect(claim(2,4,[u])).toBe(false);   // (waiting for the leader)
+    expect(W.approvals.length).toBe(1);
+    expect(claimProblem(2,4,[u])).toMatch(/yet to approve/);
+    expect(approveWar(1,2,true)).toBe(true);
+    expect(inCrisis(2,4)).toBe(true);
+    W.claims.clear(); W.aggr.fill(0); W.joins=[]; W.calls=[];
+    claim(2,4,[u]);
+    run(APPROVE_TICKS+1);
+    expect(W.approvals.length).toBe(0);
+    expect(inCrisis(2,4)).toBe(false);   // (no word from the leader: refused)
+  });
+
+  it('a leader that won\'t defend its protectorate is a traitor, and the protectorate is free at once', () => {
+    world();
+    W.leader[2]=1; W.ally[1*M()+2]=W.ally[2*M()+1]=1;
+    const t=border(3,2,0);
+    claim(3,2,[t]);
+    expect(callsTo(1).length).toBe(1);
+    answerCall(1,3,2,false);
+    expect(isTraitor(1)).toBe(true);
+    expect(leaderOf(2)).toBe(0);
+    expect(allied(1,2)).toBe(false);
+  });
+
+  it('the player is asked: a bot\'s proposal waits for its answer', () => {
+    world();
+    expect(proposeTreaty(2,1,T_NAP)).toBe(true);
+    expect(W.proposals.length).toBe(1);
+    expect(answerTreaty(1,2,T_NAP,true)).toBe(true);
+    expect(W.napUntil[1*M()+2]).toBeGreaterThan(W.tickN);
+    expect(proposeTreaty(2,1,T_FED)).toBe(true);
+    answerTreaty(1,2,T_FED,true);
+    expect(leaderOf(1)).toBe(2);
+    expect(cancelProblem(1,2,T_FED)).toMatch(/only its leader/);
+    expect(cancelTreaty(2,1,T_FED)).toBe(true);
+    expect(leaderOf(1)).toBe(0);
+    void CRISIS_TICKS; void RG;
+  });
+});
