@@ -210,7 +210,7 @@ function seaZones(){
 /** Clears who holds what (a new match, or the kingdoms counted again: sim.ts). */
 export function resetRegions(M: number){
   const n=RG.n;
-  W.rOwner=new Uint8Array(n); W.rFlag=new Float32Array(n); W.rOcc=new Uint8Array(n); W.rCount=new Int32Array(n*M); W.rProd=new Float32Array(n); W.rBusy=new Uint8Array(n);
+  W.rOwner=new Uint8Array(n); W.rFlag=new Float32Array(n); W.rOcc=new Uint8Array(n); W.rCount=new Int32Array(n*M); W.rProd=new Float32Array(n); W.rBusy=new Uint8Array(n); W.rFlagV=new Float32Array(n);
   dirty=new Uint8Array(n); dirtyList=[];
 }
 let dirty=new Uint8Array(1), dirtyList: number[]=[];

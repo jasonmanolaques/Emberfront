@@ -5,7 +5,7 @@
    Farms, barracks, watchtowers and coin minters are modular: each plot looks at its four
    neighbours, and plots of the same kind and owner join up, so fields merge into one farmland,
    barracks into one long hall, minters into one workshop, and towers link with walls. */
-import { PW, PH, NP, PS, B_HOUSE, B_FARM, B_TOWER, B_MINE, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_NAVAL, B_ARCHERY, B_WORKS, TW } from '../core/constants';
+import { PW, PH, NP, PS, B_HOUSE, B_FARM, B_TOWER, B_MINE, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_NAVAL, B_ARCHERY, B_WORKS, B_EMBASSY, TW } from '../core/constants';
 import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCenter } from '../sim/state';
 import { region, RG } from '../sim/regions';
 import { paintSmallFlag } from './flags';
@@ -288,6 +288,24 @@ function drawMine(ox: number, oy: number, n: NationStyle){
   R(ox+13,oy+3,1,5,'#4a3a2a'); R(ox+14,oy+3,2,2,n.roof);
 }
 
+/** The embassy: a white stone house of diplomats under a slate mansard roof with the kingdom's colours on its ridge, a pedimented door with a
+    gilt crest, tall lamplit windows, and the kingdom's banner on a flagpole at its corner. */
+function drawEmbassy(ox: number, oy: number, n: NationStyle){
+  const wall='#ece6d8', wallD='#c8bfa8', wallL='#fbf8f0', gold='#d6ad4c';
+  R(ox+1,oy+15,14,1,SH);
+  R(ox+2,oy+7,11,8,wall); R(ox+2,oy+7,1,8,wallL); R(ox+12,oy+7,1,8,wallD); R(ox+2,oy+14,11,1,wallD);   // the house
+  for (const x of [5,10]) R(ox+x,oy+7,1,7,wallD);   // pilasters
+  R(ox+2,oy+4,11,3,C.slate); R(ox+3,oy+3,9,1,C.slateL); R(ox+2,oy+6,11,1,C.slateD); R(ox+4,oy+2,7,1,n.roof); P(ox+7,oy+1,gold);   // the mansard, its ridge in the kingdom's colours
+  P(ox+4,oy+5,'#ffd86b'); P(ox+10,oy+5,'#ffd86b');   // dormer lights
+  R(ox+3,oy+8,2,4,'#3a4a5c'); R(ox+3,oy+8,2,1,wallD); P(ox+3,oy+9,'#ffd86b'); P(ox+4,oy+10,'#ffe9a0');   // tall windows, lamplit
+  R(ox+11,oy+8,1,4,'#3a4a5c'); P(ox+11,oy+9,'#ffd86b');
+  R(ox+6,oy+8,4,1,wallD); R(ox+7,oy+7,2,1,wallD); P(ox+7,oy+7,gold); P(ox+8,oy+7,gold);   // the pediment and its crest
+  R(ox+6,oy+9,4,5,'#5a3a22'); R(ox+7,oy+10,2,4,'#3e2614'); P(ox+8,oy+12,gold);   // the door
+  R(ox+5,oy+14,6,1,wallL);   // the step
+  R(ox+14,oy,1,15,C.woodD); P(ox+14,oy,gold);   // the flagpole
+  R(ox+10,oy+1,4,3,n.roof); R(ox+10,oy+1,4,1,n.roofL); R(ox+10,oy+3,4,1,n.roofD);   // the banner
+  P(ox+1,oy+14,'#5f8f3e'); P(ox+13,oy+14,'#5f8f3e');   // box hedges
+}
 /** The research station (2×1 plots): an academy. A library wing with lit windows over its shelves, a portico of four columns under a pediment
     in the kingdom's colours (the scholars' door), and a round observatory tower whose copper dome stands open to the sky, a brass telescope
     looking out; a sundial in the garden. (The light in the dome's slit and the windows flicker: drawWorking.) */
@@ -564,6 +582,7 @@ export function drawPlot(q: number){
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
   else if (ty===B_BARRACKS){ const m=joins(q), a=!!pArch[q]; stamp(ox,oy,PS,PS,()=>drawBarracks(0,0,n,m,a)); }
   else if (ty===B_CARPENTER) stamp(ox,oy,PS,PS,()=>drawCarpenter(0,0,n));
+  else if (ty===B_EMBASSY) stamp(ox,oy,PS,PS,()=>drawEmbassy(0,0,n));
   else if (ty===B_MINE) stamp(ox,oy,PS,PS,()=>drawMine(0,0,n));
   else if (ty===B_RUINS) stamp(ox,oy,PS,PS,()=>drawRuins(0,0,pVar[q]));
   else if (ty===B_CPART){ /* part of a burned castle still standing: leave */ }
@@ -585,6 +604,7 @@ export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationS
   else if (type===B_HOUSE) drawHouse(0,0,n,0,false);
   else if (type===B_SMITHY) drawSmithy(0,0,n);
   else if (type===B_CARPENTER) drawCarpenter(0,0,n);
+  else if (type===B_EMBASSY) drawEmbassy(0,0,n);
   else if (type===B_NAVAL) drawNaval(0,0,n,orient ? 2 : 4,orient ? 4 : 2,-1);
   else if (BIG[type]){ drawBig(0,0,type,n); drawWorking(ctx,type,0,0,0.99,0); }
   outline(ctx,0,0,ctx.canvas.width,ctx.canvas.height,EDGE);

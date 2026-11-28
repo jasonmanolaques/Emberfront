@@ -3,8 +3,10 @@ import { PLAYER, TICK, UNPAID_TICKS, GAME_SPEED } from '../core/constants';
 import { fmt, fmtTime } from '../core/util';
 import { HUMAN_EVERY, FARM_BONUS, BED_BONUS, humanRate, houseBonus, professionals, soldierMax } from '../sim/population';
 import { setSoldierShare } from '../game';
-import { W } from '../sim/state';
-import { allied, atWar } from '../sim/war';
+import { W, pType, pOwner, pBurn, occ, pCenter, type Nation } from '../sim/state';
+import { PRODUCES, PRODUCE_TICKS, gatherTier } from '../sim/buildings';
+import { RG } from '../sim/regions';
+import { allied, atWar, WORKS_YIELD } from '../sim/war';
 import { client } from '../client';
 import { updateWarChips, refreshDiplomacy } from './diplomacy';
 import { refreshResearch } from './research';
@@ -17,8 +19,7 @@ import { $ } from './dom';
 import { paid, incomeParts } from '../sim/sim';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
-  meWood:$('meWood'), meStone:$('meStone'), meCopper:$('meCopper'),
-  meVillagers:$('meVillagers'), meTax:$('meTax'), meLandTax:$('meLandTax'), meBoost:$('meBoost'), meBoostRow:$('meBoostRow'), meSoldCost:$('meSoldCost'), meMilCost:$('meMilCost'), meMilCostRow:$('meMilCostRow'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), meNext:$('meNext'),
+  meVillagers:$('meVillagers'), meTax:$('meTax'), meLandTax:$('meLandTax'), meBoost:$('meBoost'), meBoostRow:$('meBoostRow'), meSoldCost:$('meSoldCost'), meMilCost:$('meMilCost'), meMilCostRow:$('meMilCostRow'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
   soldiers:$('soldiers') as HTMLInputElement, soldiersHint:$('soldiersHint'),
   clock:$('clock'), boardList:$('boardList'), attacks:$('attacks'), log:$('log'), toast:$('toast'), tip:$('tip'), banner:$('banner') };
 
@@ -42,7 +43,7 @@ export function updateHUD(now: number){
   ui.meHouses.textContent=String(me.houses);
   const sub=[me.beds>me.houses ? `room for ${me.beds}` : '', me.abandoned ? `${me.abandoned} empty` : ''].filter(Boolean).join(' · ');
   if (sub){ const sp=document.createElement('small'); sp.textContent=sub; ui.meHouses.append(sp); } ui.meStrength.textContent=fmt(me.strength);
-  ui.meWood.textContent=fmt(me.stock[0]); ui.meStone.textContent=fmt(me.stock[1]); ui.meCopper.textContent=fmt(me.stock[2]);
+  topBar(me);
   ui.meHomeless.hidden=!me.unhoused && !me.beggars;   // (only those who have been without a home for a while, and are not off to build one)
   ui.meHomeless.textContent=`${me.unhoused} homeless${me.beggars?` · ${me.beggars} begging`:''} · homeless villagers pay no tax`;
   { const open=$('meJobsCell').getAttribute('aria-expanded')==='true', box=$('meJobs'); box.hidden=!open;
@@ -52,7 +53,7 @@ export function updateHUD(now: number){
   ui.meVillagers.textContent=String(Math.max(0,me.villagers-pros)); $('meJobsN').textContent=String(pros); ui.meSoldiers.textContent=String(me.soldiers-me.militia);
   ui.meMilitia.textContent=me.called ? `${me.militia} (${me.called} called up)` : String(me.militia); ui.meMilitiaRow.hidden=!me.militia; ui.meTraining.textContent=String(me.training);
   const people=me.villagers+me.soldiers+me.beggars, perTick=humanRate(me,people), bedsB=BED_BONUS*me.beds, empty=houseBonus(me,people)-bedsB;
-  ui.meNext.textContent = me.alive && me.capTile>=0 ? `Next human in ${Math.max(0,(HUMAN_EVERY-me.humanProg)/perTick*TICK/GAME_SPEED).toFixed(1)}s${me.farms?` · farms +${Math.round(FARM_BONUS*me.farms*100)}%`:''}${empty>0.0005?` · empty homes +${Math.round(empty*100)}%`:''}${bedsB>0?` · home capacity +${+(bedsB*100).toFixed(1)}%`:''}` : 'No capital: no new humans';
+  void perTick; void empty;
   // without a barracks nobody can be trained: the hint says so
   ui.soldiers.disabled=!me.alive; ui.soldiersHint.hidden=!me.alive || me.barracks>0;
   // the slider stops short of the professionals (the blue part), unless the lock is open
@@ -97,7 +98,29 @@ export function log(text: string, kind?: string){
 let toastTimer=0;
 export function toast(text: string){ ui.toast.textContent=text; ui.toast.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>ui.toast.hidden=true,2200); }
 
-export function showHUD(on: boolean){ for (const id of ['me','board','bar']) $(id).hidden=!on; }
+export function showHUD(on: boolean){ for (const id of ['me','board','bar','topbar']) $(id).hidden=!on; if (!on){ $('tbPopMenu').hidden=true; $('tbPop').setAttribute('aria-expanded','false'); } }
+/** The top bar: your people and how much faster than the base rate new villagers come (its menu: each thing that speeds them up), and the
+    three goods, each with what your buildings and works make of it in a minute on the clock. */
+function topBar(me: Nation){
+  const people=me.villagers+me.soldiers+me.beggars, farms=FARM_BONUS*me.farms, beds=BED_BONUS*me.beds, empty=houseBonus(me,people)-beds, total=farms+beds+empty;
+  $('tbPopN').textContent=fmt(people); $('tbPopR').textContent=`+${Math.round(total*100)}%`; $('tbPopR').classList.toggle('zero',total<0.005);
+  const made=[0,0,0];
+  for (const q of me.blds){ const out=PRODUCES[pType[q]]; if (out && pOwner[q]===me.id && pBurn[q]<=0 && !occ[pCenter[q]]) made[out[0]]+=out[1][gatherTier(q)]; }
+  for (let r=1;r<RG.n;r++) if (RG.site[r]>=0 && (W.rOcc[r] || W.rOwner[r])===me.id) made[RG.res[r]]+=WORKS_YIELD;
+  const perMin=60/(PRODUCE_TICKS*TICK/GAME_SPEED);   // (cycles in a minute on the clock)
+  ['tbWood','tbStone','tbCopper'].forEach((id,g) => { $(id).textContent=fmt(me.stock[g]); const r=$(id+'R'); r.textContent=`+${fmt(made[g]*perMin)}/min`; r.classList.toggle('zero',!made[g]); });
+  const menu=$('tbPopMenu'); if (menu.hidden) return;
+  const pct=(v: number) => `+${+(v*100).toFixed(1)}%`, every=HUMAN_EVERY*TICK/GAME_SPEED, next=me.capTile>=0 ? Math.max(0,(HUMAN_EVERY-me.humanProg)/humanRate(me,people)*TICK/GAME_SPEED) : -1;
+  const html=`<div class="row"><span>People</span><b style="color:#e9eef3">${fmt(people)}</b></div>`
+    +`<div class="note">Base rate: a new villager every ${every} s. What speeds it up:</div>`
+    +`<div class="row"><span>Farms (${me.farms} × 3%)</span><b>${pct(farms)}</b></div>`
+    +`<div class="row"><span>Empty homes (beds nobody uses)</span><b>${pct(empty)}</b></div>`
+    +`<div class="row"><span>Home capacity (${me.beds} beds × 0.5%)</span><b>${pct(beds)}</b></div>`
+    +`<div class="row tot"><span>Total</span><b>${pct(total)}</b></div>`
+    +`<div class="note">${next<0 ? 'No capital: no new villagers' : `Next villager in ${next.toFixed(1)} s (one every ${(every/(1+total)).toFixed(1)} s)`}</div>`;
+  if (menu.dataset.h!==html){ menu.dataset.h=html; menu.innerHTML=html; }
+}
+$('tbPop').addEventListener('click', () => { const m=$('tbPopMenu'); m.hidden=!m.hidden; $('tbPop').setAttribute('aria-expanded',String(!m.hidden)); const me=W.nations[PLAYER]; if (me) topBar(me); });
 function showOver(win: boolean){
   client.overShown=true;
   const me=W.nations[PLAYER], landCount=W.landCount, simTime=W.simTime;

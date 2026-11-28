@@ -5,7 +5,7 @@
    at tier 3 four of a kind in a square join into one of 2×2 (tier 3); a joined building makes far
    more than its parts did apart. ---------- */
 import { plannedWall } from './fort';
-import { TW, PW, PH, NP, T_FOREST, B_WORKS, B_CARPENTER, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, TH, isStructure, NAVAL } from '../core/constants';
+import { TW, PW, PH, NP, T_FOREST, B_WORKS, B_CARPENTER, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, TH, isStructure, NAVAL, B_EMBASSY } from '../core/constants';
 import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation } from './state';
 import { R_GATHER, hasMedics } from './research';
 import { on } from './events';
@@ -155,6 +155,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2 plots. +2 wood every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2 plots. +2 stone every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2 plots. +1 copper every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [20,25,10], info: 'Diplomats in a stately house under your flag. An alliance can be proposed only between two kingdoms that both have an embassy.' },
   { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1 plots. A scholar earns 1 research point a second. Click to pick what to study.' },
   { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'A builder upgrades your houses and towers for free.' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
@@ -330,12 +331,12 @@ function countDown(n: Nation, type: number){
   if (type===B_HOUSE){ n.houses=Math.max(0,n.houses-1); n.beds=Math.max(0,n.beds-1); }   // (the census counts beds exactly, once a second)
   else if (type===B_FARM) n.farms--; else if (type===B_BARRACKS) n.barracks--; else if (type===B_TOWER) n.towers--; else if (type===B_MINTER) n.minters--;
   else if (type===B_PLANTATION) n.plantations--; else if (type===B_QUARRY) n.quarries--; else if (type===B_COPPERMINE) n.copperMines--;
-  else if (type===B_RESEARCH) n.labs--; else if (type===B_GUILD) n.guilds--; else if (type===B_SMITHY) n.smithies--; else if (type===B_HOSPITAL) n.hospitals--; else if (type===B_CARPENTER) n.carpenters--; else if (type===B_NAVAL) n.navals--;
+  else if (type===B_RESEARCH) n.labs--; else if (type===B_EMBASSY) n.embassies--; else if (type===B_GUILD) n.guilds--; else if (type===B_SMITHY) n.smithies--; else if (type===B_HOSPITAL) n.hospitals--; else if (type===B_CARPENTER) n.carpenters--; else if (type===B_NAVAL) n.navals--;
 }
 export function countUp(n: Nation, type: number){
   if (type===B_FARM) n.farms++; else if (type===B_BARRACKS) n.barracks++; else if (type===B_TOWER) n.towers++; else if (type===B_MINTER) n.minters++;
   else if (type===B_PLANTATION) n.plantations++; else if (type===B_QUARRY) n.quarries++; else if (type===B_COPPERMINE) n.copperMines++;
-  else if (type===B_RESEARCH) n.labs++; else if (type===B_GUILD) n.guilds++; else if (type===B_SMITHY) n.smithies++; else if (type===B_HOSPITAL) n.hospitals++; else if (type===B_CARPENTER) n.carpenters++; else if (type===B_NAVAL) n.navals++;
+  else if (type===B_RESEARCH) n.labs++; else if (type===B_EMBASSY) n.embassies++; else if (type===B_GUILD) n.guilds++; else if (type===B_SMITHY) n.smithies++; else if (type===B_HOSPITAL) n.hospitals++; else if (type===B_CARPENTER) n.carpenters++; else if (type===B_NAVAL) n.navals++;
 }
 
 /** Production buildings fill the stockpile every 30 seconds by their tier; pTimer counts their

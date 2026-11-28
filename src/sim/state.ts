@@ -14,7 +14,7 @@ export interface Nation {
   plots: number[]; blds: number[]; bCount: number;
   houses: number; farms: number; towers: number; mines: number; barracks: number; minters: number;
   archeries: number;                 // of its barracks plots, those that are archer barracks (pArch)
-  plantations: number; quarries: number; copperMines: number; labs: number; guilds: number; smithies: number; hospitals: number; carpenters: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
+  plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; carpenters: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
   fleet: number;                     // ships docked and ready (any naval base's: they are the kingdom's)
   beds: number;                      // people the houses can hold: a hovel 1, a stone house 2, a manor 3
   sumX: number; sumY: number; ltx: number; lty: number; peak: number;   // ltx/lty: where the kingdom's label sits
@@ -122,7 +122,6 @@ export interface Army {
   coming: number[];                  // reinforcements on their way to it from its barracks (ids): they join its ranks at the back on arrival
   via: number[];                     // the way the reinforcements take (pixels), and the tick it was worked out
   viaAt: number;
-  rally: number;                     // tick until which it rallies after a retreat, its morale broken: it takes no orders
   next: { order: string; r: number } | null;   // (unused: armies now join a battle of their own side's in the region they are sent to)
   garrison: boolean;                 // a castle's garrison come out to fight a siege (sim/war.ts): its men are `crew`
   crew: number[];                    // the garrison's men (ids)
@@ -250,6 +249,7 @@ export const W = {
   garCap: new Int32Array(1),         // [d] the size its garrison was last counted for (castle research raises it: the new places fill at once)
   rProd: new Float32Array(1),        // [region] ticks of work toward its works' next delivery
   rBusy: new Uint8Array(1),          // [region] its works stand idle: a battle there, an enemy army in it, or its castle besieged
+  rFlagV: new Float32Array(1),       // [region] how far its flag moved in a tick at the last count (down below 0, up above; 0 still)
   offensive: new Uint8Array(1),      // [a*M+d] a's offensive against d: gathering at the border, ready, attacking or holding (F_* in war.ts)
   kills: new Int32Array(1),          // [a*M+b] people of b's that a has killed in their war (since it began)
   stall: new Int32Array(1),          // [a*M+b] ticks their war has gone without the border between them moving much (both ways)

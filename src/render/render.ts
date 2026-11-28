@@ -3,8 +3,9 @@
    is screen pixels per render pixel. Close in, the map is drawn from the tiles of its picture
    (render/tiles.ts), a few made each frame, those nearest the middle of the screen first; far
    out (a map tile under DETAIL_CSS screen pixels), from the overview, one pixel a map tile. */
-import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS } from '../core/constants';
-import { clamp, fmt } from '../core/util';
+import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, GAME_SPEED } from '../core/constants';
+import { clamp, fmt, hexRGB } from '../core/util';
+import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
 import { W, owner, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, type Human } from '../sim/state';
 import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, fortProblem, fortSpot, capitalIn, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
@@ -338,6 +339,47 @@ function drawClaims(now: number, vx0: number, vy0: number, vx1: number, vy1: num
   if (hr && next.has(hr)) lightRegion(hr,'#ffffff',0.8,vx0,vy0,vx1,vy1);
 }
 /** Every region's flag on its pole, in its kingdom's colours, as high as it stands (a region being taken has it half down; an occupied one, none). */
+/* ---------- regions in a flag: claims on yours, and occupations ----------
+   A region of yours another kingdom claims is washed over with that kingdom's flag, faint; a region occupied is crossed with diagonal
+   bands of its occupier's flag (as in Victoria 3), over the hatching in its colour. Each is drawn once into a small canvas, a pixel a tile
+   (the flag repeating every 12 by 8 tiles), and kept; on the map it is stretched over the region's box. */
+const regionBox=new Map<number, [number, number, number, number]>();
+const regionArt=new Map<string, HTMLCanvasElement>();
+let artFor: Int32Array | null=null;
+function boxOf(r: number){
+  let b=regionBox.get(r);
+  if (!b){ let x0=TW, y0=TH, x1=-1, y1=-1; for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], x=t%TW, y=(t/TW)|0; if (x<x0) x0=x; if (x>x1) x1=x; if (y<y0) y0=y; if (y>y1) y1=y; } b=[x0,y0,x1,y1]; regionBox.set(r,b); }
+  return b;
+}
+function regionArtOf(r: number, code: string, bands: boolean){
+  if (artFor!==RG.tiles){ regionBox.clear(); regionArt.clear(); artFor=RG.tiles; }
+  const key=`${r}|${code}|${bands ? 1 : 0}`; let c=regionArt.get(key);
+  if (c) return c;
+  const [x0,y0,x1,y1]=boxOf(r), w=x1-x0+1, h=y1-y0+1;
+  c=document.createElement('canvas'); c.width=Math.max(1,w); c.height=Math.max(1,h);
+  const g=c.getContext('2d')!, img=g.createImageData(c.width,c.height), px=flagPixels(code).map(hex => hexRGB(hex));
+  for (let i=RG.start[r];i<RG.start[r+1];i++){
+    const t=RG.tiles[i], x=t%TW, y=(t/TW)|0;
+    if (bands && ((x+y)>>3)&1) continue;   // (the bands: eight tiles wide, eight apart)
+    const [cr,cg,cb]=px[(y%FLAG_H)*FLAG_W+(x%FLAG_W)], o=((y-y0)*c.width+(x-x0))*4;
+    img.data[o]=cr; img.data[o+1]=cg; img.data[o+2]=cb; img.data[o+3]=255;
+  }
+  g.putImageData(img,0,0); regionArt.set(key,c);
+  return c;
+}
+function drawRegionFlags(vx0: number, vy0: number, vx1: number, vy1: number){
+  const M=W.M, draw=(r: number, code: string, bands: boolean, alpha: number) => {
+    const [x0,y0,x1,y1]=boxOf(r); if ((x1+1)*RS<vx0 || (y1+1)*RS<vy0 || x0*RS>vx1 || y0*RS>vy1) return;
+    ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(regionArtOf(r,code,bands),x0*RS,y0*RS,(x1-x0+1)*RS,(y1-y0+1)*RS);
+  };
+  for (const [k,regs] of W.claims){
+    const a=(k/M)|0, d=k%M; if (d!==PLAYER || !W.nations[a]?.alive) continue;
+    for (const r of regs) if (W.rOwner[r]===PLAYER && !W.rOcc[r]) draw(r,W.nations[a].code,false,0.3);
+  }
+  for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && W.nations[o]) draw(r,W.nations[o].code,true,0.5); }
+  ctx.globalAlpha=1;
+}
 function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
   for (let r=1;r<RG.n;r++){
@@ -348,6 +390,15 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     ctx.fillStyle=INK; ctx.fillRect(x-1,gy-19,3,20);
     ctx.fillStyle='#7a5634'; ctx.fillRect(x,gy-18,1,18);
     ctx.fillStyle='#e8c860'; ctx.fillRect(x,gy-19,1,1);
+    const v=W.rFlagV[r];
+    if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
+      const f=W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
+      ctx.fillStyle=INK; ctx.fillRect(bx-1,by-1,bw+2,5);
+      ctx.fillStyle='#2a1d14'; ctx.fillRect(bx,by,bw,3);
+      ctx.fillStyle=v<0 ? '#ff6a4a' : '#7fd06a'; ctx.fillRect(bx,by,Math.round(bw*(v<0 ? 1-f : f)),3);
+      ctx.font='600 6px "Barlow Semi Condensed", sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+      const txt=`${v<0 ? '▼' : '▲'} ${Math.ceil(left)} s`; ctx.lineWidth=2; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.strokeText(txt,x+1,by-1); ctx.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; ctx.fillText(txt,x+1,by-1);
+    }
     if (W.rOcc[r]) continue;   // (occupied: the flag is down)
     const h=W.rFlag[r], top=Math.round(gy-17+(1-h)*12);
     ctx.fillStyle=INK; ctx.fillRect(x+1,top-1,8,6);
@@ -443,6 +494,7 @@ export function render(now: number, dt: number){
     }
   }
 
+  if (client.state==='play') drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
   if (client.state==='play') drawClaims(now,vx0,vy0,vx1,vy1);
   drawFlags(now,vx0,vy0,vx1,vy1);
   drawInvasions();

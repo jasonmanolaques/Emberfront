@@ -256,7 +256,13 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
 #cmList .aorders{display:grid;gap:4px;padding:2px 0 4px 8px;border-left:2px solid var(--edge)}
 #cmList .ato{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:2px}
 #cmList .ato i.flag{width:15px;height:10px}
-#cmList .ato2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#cmList .ato2{display:grid;grid-template-columns:1fr;gap:4px}
+/* the reinforce button: big, green, its count in front */
+#cmList .ao.rein{display:grid;gap:2px;width:100%;padding:9px 12px;margin-bottom:6px;text-align:left;background:#2f7a44;color:#fff;border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),inset 0 -2px 0 rgba(0,0,0,.25),2px 2px 0 rgba(0,0,0,.35)}
+#cmList .ao.rein b{font-size:15px;letter-spacing:.2px}
+#cmList .ao.rein small{font-size:11px;opacity:.85;font-weight:500}
+#cmList .ao.rein:hover:not(:disabled){filter:brightness(1.15)}
+#cmList .ao.rein:disabled{background:#33403a;color:#9fb0a6;opacity:1}
 #cmList .ato2 .ao:nth-child(3):last-child{grid-column:1/-1}
 #cmList .ao{padding:4px 8px;font-size:12px;text-align:left}
 #cmList .ao[aria-pressed=true]{color:var(--gold);border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-d),2px 2px 0 var(--ink)}
@@ -427,3 +433,21 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   filter:drop-shadow(3px 3px 0 #4a160a) drop-shadow(6px 6px 0 rgba(0,0,0,.5))}
 .tcontrols{width:min(360px,calc(100% - 24px));display:grid;gap:10px;margin-top:10px;padding:14px;background:rgba(15,24,34,.78);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink),4px 4px 0 2px rgba(0,0,0,.32);backdrop-filter:blur(2px)}
 @media (prefers-reduced-motion:reduce){#wall .wp.on{animation:none;transform:scale(1.06)}.title .logo{animation:none}}
+
+/* the top bar (Hearts of Iron fashion): your people and the speed of their growth, and the three goods, with what they bring in */
+#topbar{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:4px;z-index:3;max-width:calc(100% - 540px)}
+#topbar .tb{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;background:linear-gradient(#22303d,#16212b);border:2px solid var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),2px 2px 0 rgba(0,0,0,.35);color:#e9eef3;font:600 15px/1 inherit;white-space:nowrap}
+#topbar button.tb{cursor:pointer}
+#topbar button.tb:hover,#topbar button.tb[aria-expanded=true]{border-color:var(--gold)}
+#topbar .tbi{width:22px;height:22px;shape-rendering:crispEdges;flex:none}
+#topbar .v{min-width:2.4em;text-align:right}
+#topbar .r{font-size:11px;font-weight:500;color:#8fe39b}
+#topbar .r.zero{color:var(--muted)}
+#topbar .caret{font-size:10px;color:var(--muted)}
+#tbPopMenu{position:absolute;top:40px;left:0;min-width:270px;padding:10px 12px;display:grid;gap:4px;font-size:13px}
+#tbPopMenu .row{display:flex;justify-content:space-between;gap:12px}
+#tbPopMenu .row b{color:#8fe39b;font-weight:600}
+#tbPopMenu .row.tot{border-top:2px solid var(--edge);padding-top:5px;margin-top:2px;font-weight:600}
+#tbPopMenu .row.tot b{color:var(--gold)}
+#tbPopMenu .note{color:var(--muted);font-size:12px}
+@media (max-width:900px){ #topbar{top:auto;bottom:calc(100% - 52px);max-width:none} #topbar .r{display:none} #topbar .tb{padding:0 6px;gap:4px;font-size:13px} }

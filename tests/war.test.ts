@@ -16,11 +16,13 @@ import { claim, claimProblem, answer, inCrisis, armyProblem, armyOrder, armyOf, 
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
-import { annex, besideHeld } from '../src/sim/war';
+import { annex, besideHeld, riderPace } from '../src/sim/war';
+import { pace } from '../src/sim/population';
 import { capitalsOn } from '../src/sim/realmap';
 import { isle } from '../src/sim/state';
-import { NP, B_NAVAL } from '../src/core/constants';
-import { waiting, fortUpkeep, FORT_DMG, began, outlook, ARROW_DMG, RALLY_TICKS, ARCHER_WAGE, siteOf, castleArchers, blowOf, garrisonOf, GARRISON, GARRISON_TICKS, WORKS_YIELD } from '../src/sim/war';
+import { NP, B_NAVAL, B_EMBASSY } from '../src/core/constants';
+import { allyProblem } from '../src/sim/war';
+import { waiting, fortUpkeep, FORT_DMG, began, outlook, ARROW_DMG, ARCHER_WAGE, siteOf, castleArchers, blowOf, garrisonOf, GARRISON, GARRISON_TICKS, WORKS_YIELD } from '../src/sim/war';
 import { B_WORKS } from '../src/core/constants';
 import { pMain } from '../src/sim/state';
 import { PRODUCE_TICKS } from '../src/sim/buildings';
@@ -274,20 +276,19 @@ describe('armies', () => {
     expect(movedUp).toBeGreaterThan(0);
   });
 
-  it('retreat out of a fight to the nearest region of their own, and the fight is over', () => {
+  it('retreat by being sent elsewhere: an army in a battle ordered to another region breaks off and goes, at once and with no wait, and is not caught again', () => {
     world(); const { home, theirs }=lands(1);
     const a=army(1,15,home), d=army(2,15,theirs[0]);
     war(1,2,theirs);
     armyOrder(2,d.id,'defend',theirs[0]); armyOrder(1,a.id,'attack',theirs[0]);
     until(() => a.mode===A_BATTLE, 4000);
-    expect(armyOrder(1,a.id,'retreat')).toBe(true);
+    expect(armyProblem(1,a.id,'retreat')).not.toBeNull(); expect(armyOrder(1,a.id,'retreat')).toBe(false);   // (no retreat order any more)
+    expect(armyOrder(1,a.id,'station',home)).toBe(true);
     expect(a.mode).toBe(A_MARCH); expect(d.mode).not.toBe(A_BATTLE);
-    expect(armyProblem(1,a.id,'return')).toMatch(/rallying/);   // (its morale broken: no orders for 30 s)
+    expect(armyProblem(1,a.id,'return')).toBeNull();   // (no rallying: it takes orders at once)
     until(() => a.mode===A_HOLD, 3000);
     expect(region[(((a.y/2)|0)*TW+((a.x/2)|0))]).toBe(home);
     run(100); expect(a.mode).toBe(A_HOLD);   // (let go: not taken on again)
-    until(() => !armyProblem(1,a.id,'return'), RALLY_TICKS);
-    // home: back to the barracks, the men no longer in the field
     expect(armyOrder(1,a.id,'return')).toBe(true);
     until(() => a.mode===A_HOME, 3000);
     expect(W.humans.filter(h => h.o===1 && h.war===a.id)).toHaveLength(0);
@@ -563,19 +564,16 @@ describe('archers', () => {
 });
 
 describe('orders', () => {
-  it('an army that retreats rallies for 30 seconds: it takes no orders until then', () => {
-    world(); const { home, theirs }=lands(1);
-    const a=army(1,10,home), d=army(2,30,theirs[0]);
-    war(1,2,theirs);
-    armyOrder(2,d.id,'defend',theirs[0]); armyOrder(1,a.id,'attack',theirs[0]);
-    until(() => a.mode===A_BATTLE, 4000);
-    expect(armyOrder(1,a.id,'retreat')).toBe(true);
-    const t0=W.tickN;
-    expect(armyOrder(1,a.id,'return')).toBe(false);
-    expect(armyProblem(1,a.id,'station',home)).toMatch(/rallying/);
-    until(() => !armyProblem(1,a.id,'return'), RALLY_TICKS+5);
-    expect(W.tickN-t0).toBeGreaterThanOrEqual(RALLY_TICKS-1);
+  it('a reinforcement rides as fast over the water as over land', () => {
+    world(); const { home }=lands(1); army(1,10,home);
+    const h=W.humans.find(m => m.o===1 && m.kind===1)!, t=((h.y/2)|0)*TW+((h.x/2)|0);
+    const onLand=riderPace(h);
+    isLand[t]=0; const atSea=riderPace(h), boat=pace(h); isLand[t]=1;
+    expect(atSea).toBe(h.sp); expect(boat).toBeGreaterThan(atSea);   // (a boat is quicker, a rider at sea is not)
+    expect(Math.abs(atSea-onLand)).toBeLessThanOrEqual(h.sp*0.2);     // (only the home-ground bonus apart)
   });
+
+
 
   it('a second army sent where one of ours is fighting joins the battle: its men take places in the first one\'s lines, by the priority law; afterwards it moves to a region of ours beside it', () => {
     world(); const { home, theirs }=lands(2);
@@ -923,6 +921,31 @@ describe('v93', () => {
     cedeRegion(coast,1); cedeRegion(england,2); census();
     expect(claimProblem(1,2,[england])).toBeNull();
     expect(besideHeld(1,england)).toBe(true);
+  });
+});
+
+describe('v95', () => {
+  it('an alliance needs an embassy on each side', () => {
+    world(); lands(1);
+    expect(allyProblem(1,2)).toMatch(/Build an embassy/);
+    const n=N(1); n.stock=[100,100,100];
+    let q=0; while (q<NP && placeProblem(n,q,B_EMBASSY)) q++;
+    expect(build(n,q,B_EMBASSY)).toBe(true); expect(n.embassies).toBe(1);
+    expect(allyProblem(1,2)).toMatch(/has no embassy/);
+    N(2).embassies=1;
+    expect(allyProblem(1,2)).toBeNull();
+  });
+
+  it('a flag coming down tells how fast: the map shows its bar and the time left', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home);
+    war(1,2,theirs);
+    armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => a.mode===A_HOLD, 3000); run(10);
+    const v=W.rFlagV[theirs[0]];
+    expect(v).toBeLessThan(0);
+    expect(-1/v).toBeCloseTo(CAPTURE_TICKS,-1);   // (all the way down in CAPTURE_TICKS)
+    until(() => W.rOcc[theirs[0]]===1 || W.rOwner[theirs[0]]===1, CAPTURE_TICKS*2);
   });
 });
 

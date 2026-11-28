@@ -51,9 +51,15 @@ const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; t
 
 /** The orders under the open row. */
 function orders(x: Army){
-  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; one you claimed in a war, beside ground you hold, to attack it. Sent where another of your armies is fighting, it joins the battle (its men in that army\'s ranks) and afterwards moves to a region of yours beside it. A retreating army rallies for 30 s before it takes orders. Home garrisons it at its barracks, for less upkeep.';
-  const ret=armyProblem(PLAYER,x.id,'retreat'), home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce'), w=waiting(x);
-  return `<p class="dnote">${hint}</p><div class="ato2">${btn('retreat','↩ Retreat',`data-id="${x.id}"`,{ off:!!ret, title: ret ?? 'Break off and fall back to the nearest region you hold' })}${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to its barracks: its men heal, and are paid less' })}${btn('reinforce',`⇪ Reinforce${w ? ' · '+w : ''}`,`data-id="${x.id}"`,{ off:!!rein, title: rein ?? 'Its men waiting at the barracks (new recruits, the healed) march up to it and join its ranks at the back, in a fight too' })}</div>`;
+  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; one you claimed in a war, beside ground you hold, to attack it. Sent where another of your armies is fighting, it joins the battle (its men in that army\'s ranks) and afterwards moves to a region of yours beside it. To retreat, send a fighting army to another region: it breaks off the battle and goes. Home garrisons it at its barracks, for less upkeep.';
+  const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce');
+  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Its men waiting at the barracks (new recruits, the healed) ride up to it on horses and join its ranks at the back, in a fight too' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to its barracks: its men heal, and are paid less' })}</div>`;
+}
+/** The reinforce button's face: how many wait at the barracks, and what pressing it does. */
+function reinLabel(x: Army){
+  const w=waiting(x), coming=x.coming.length;
+  return w ? `<b>⇪ Send ${w} reinforcement${w===1 ? '' : 's'}</b><small>waiting at the barracks: they ride to the army</small>`
+    : coming ? `<b>⇪ ${coming} on the way</b><small>riding to the army</small>` : `<b>⇪ Reinforce</b><small>nobody waits at the barracks</small>`;
 }
 function members(ms: number[]){
   const lines=ms.map((k,i) => { const u=unitAt(k), me=W.nations[PLAYER];
@@ -86,9 +92,8 @@ export function refreshCommand(){
   if (next!==html){ html=next; list.innerHTML=next; }
   if (focusEdit && mode==='edit'){ focusEdit=false; const inp=$('cmNameIn') as HTMLInputElement | null; if (inp){ inp.focus(); inp.select(); } }
   for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) el.textContent=status(x); }
-  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="retreat"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'retreat'); el.disabled=!!why; }
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'return'); el.disabled=!!why; }
-  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="reinforce"]')){ const x=armyOf(+el.dataset.id!); const why=armyProblem(PLAYER,+el.dataset.id!,'reinforce'); el.disabled=!!why; const w=x ? waiting(x) : 0; el.textContent=`⇪ Reinforce${w ? ' · '+w : ''}`; }
+  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="reinforce"]')){ const x=armyOf(+el.dataset.id!); const why=armyProblem(PLAYER,+el.dataset.id!,'reinforce'); el.disabled=!!why; if (x){ const t=reinLabel(x); if (el.dataset.t!==t){ el.dataset.t=t; el.innerHTML=t; } } }
 }
 
 list.addEventListener('click', e => {
@@ -101,8 +106,7 @@ list.addEventListener('click', e => {
   if (act==='m1'){ mergeFirst=+b.dataset.k!; mode='merge2'; html=''; refreshCommand(); return; }
   if (act==='m2'){ queueCommand({ type:'merge', nation:PLAYER, a:mergeFirst, b:+b.dataset.k! }); client.selected=mergeFirst; mode='list'; mergeFirst=-1; html=''; refreshCommand(); return; }
   if (act==='unmerge'){ queueCommand({ type:'unmerge', nation:PLAYER, key:+b.dataset.k! }); html=''; return; }
-  if (act==='retreat') queueCommand({ type:'army', nation:PLAYER, army:+b.dataset.id!, order:'retreat' });
-  else if (act==='home') queueCommand({ type:'army', nation:PLAYER, army:+b.dataset.id!, order:'return' });
+  if (act==='home') queueCommand({ type:'army', nation:PLAYER, army:+b.dataset.id!, order:'return' });
   else if (act==='reinforce') queueCommand({ type:'army', nation:PLAYER, army:+b.dataset.id!, order:'reinforce' });
   html='';
 });

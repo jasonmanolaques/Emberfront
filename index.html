@@ -13,6 +13,13 @@
 <div id="game">
   <canvas id="view" aria-label="Game map"></canvas>
 
+  <div id="topbar" hidden>
+    <button type="button" id="tbPop" class="tb" aria-expanded="false" aria-controls="tbPopMenu" title="Your people, and how much faster than the base rate new villagers come: click for what speeds them up"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="4" y="1" width="4" height="4" fill="#e0b894"/><rect x="4" y="1" width="4" height="1" fill="#5a3a22"/><rect x="3" y="5" width="6" height="6" fill="#3d6fb0"/><rect x="3" y="5" width="6" height="1" fill="#6a9ad8"/><rect x="4" y="11" width="1" height="1" fill="#2a2420"/><rect x="7" y="11" width="1" height="1" fill="#2a2420"/><rect x="0" y="4" width="3" height="3" fill="#e0b894"/><rect x="0" y="4" width="3" height="1" fill="#5a3a22"/><rect x="0" y="7" width="3" height="4" fill="#8a5a32"/><rect x="9" y="4" width="3" height="3" fill="#e0b894"/><rect x="9" y="7" width="3" height="4" fill="#5f8f3e"/></svg><span class="v" id="tbPopN">0</span><span class="r" id="tbPopR">+0%</span><span class="caret">▾</span></button>
+    <div class="tb" title="Wood: in the stockpile, and what your buildings and works make in a minute"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="5" fill="#8a5a32"/><rect x="1" y="6" width="10" height="1" fill="#b07a48"/><rect x="1" y="10" width="10" height="1" fill="#5e3e24"/><rect x="8" y="6" width="3" height="5" fill="#d9b27a"/><rect x="9" y="7" width="1" height="3" fill="#ecd2a0"/><rect x="2" y="2" width="8" height="4" fill="#7a4e2c"/><rect x="2" y="2" width="8" height="1" fill="#a8784a"/><rect x="7" y="2" width="3" height="4" fill="#d0a670"/><rect x="8" y="3" width="1" height="2" fill="#ecd2a0"/><rect x="3" y="8" width="1" height="1" fill="#5e3e24"/><rect x="4" y="4" width="1" height="1" fill="#5e3e24"/></svg><span class="v" id="tbWood">0</span><span class="r" id="tbWoodR">+0/min</span></div>
+    <div class="tb" title="Stone: in the stockpile, and what your buildings and works make in a minute"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="3" width="10" height="8" fill="#9a9387"/><rect x="1" y="3" width="10" height="1" fill="#dcd6ca"/><rect x="1" y="4" width="1" height="7" fill="#c4beb4"/><rect x="10" y="4" width="1" height="7" fill="#6f695f"/><rect x="1" y="10" width="10" height="1" fill="#5f5a52"/><rect x="4" y="6" width="3" height="1" fill="#7c766c"/><rect x="6" y="7" width="1" height="2" fill="#7c766c"/><rect x="3" y="1" width="6" height="2" fill="#bdb6aa"/><rect x="3" y="1" width="6" height="1" fill="#e8e3d8"/></svg><span class="v" id="tbStone">0</span><span class="r" id="tbStoneR">+0/min</span></div>
+    <div class="tb" title="Copper: in the stockpile, and what your buildings and works make in a minute"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="4" fill="#c8743a"/><rect x="2" y="5" width="8" height="1" fill="#e8954e"/><rect x="3" y="4" width="6" height="1" fill="#f2b27a"/><rect x="1" y="9" width="10" height="1" fill="#8a4a22"/><rect x="10" y="6" width="1" height="3" fill="#9a5428"/><rect x="3" y="4" width="2" height="1" fill="#ffd6a8"/><rect x="4" y="6" width="4" height="1" fill="#f2a35e"/><rect x="1" y="10" width="10" height="1" fill="rgba(0,0,0,.35)"/></svg><span class="v" id="tbCopper">0</span><span class="r" id="tbCopperR">+0/min</span></div>
+    <div id="tbPopMenu" class="plate" hidden></div>
+  </div>
   <section id="me" class="plate" hidden aria-label="Your kingdom">
     <div class="me-head"><span class="crest" id="meCrest"></span><span class="me-name" id="meName">—</span><span class="clock" id="clock">0:00</span></div>
     <div class="troops"><i class="ico gold"></i><span class="big" id="meGold">0</span><span class="cap">gold</span><span class="rate" id="meRate">+5/s</span></div>
@@ -21,11 +28,6 @@
       <div><dt>Land</dt><dd id="meLand">0%</dd></div>
       <div><dt>Houses</dt><dd id="meHouses">0</dd></div>
       <div><dt title="1 per tile, 50 per villager, 100 per soldier, 3 per gold">Strength</dt><dd id="meStrength">0</dd></div>
-    </dl>
-    <dl class="stats goods" aria-label="Stockpile">
-      <div><dt><i class="ico wood"></i>Wood</dt><dd id="meWood">0</dd></div>
-      <div><dt><i class="ico stone"></i>Stone</dt><dd id="meStone">0</dd></div>
-      <div><dt><i class="ico copper"></i>Copper</dt><dd id="meCopper">0</dd></div>
     </dl>
     <dl class="stats people">
       <div title="Villagers with no trade: the ones recruiting calls up first"><dt>Villagers</dt><dd id="meVillagers">0</dd></div>
@@ -43,7 +45,6 @@
       <div id="meTowerCostRow" title="Each region's fort costs 1.5 gold a second a tier" hidden><dt>Forts</dt><dd id="meTowerCost">−0</dd></div>
       <div id="meMilCostRow" title="Militia are paid 0.3 gold a second each only while called up to a front" hidden><dt>Militia</dt><dd id="meMilCost">−0</dd></div>
     </dl>
-    <div class="tag" id="meNext">Next human in 10s</div>
     <div class="tag homeless" id="meHomeless" hidden></div>
     <div class="tag homeless" id="meWages" hidden></div>
   </section>
@@ -58,7 +59,7 @@
       <button class="cat q-urban" data-cat="urban" title="Urban development: farms, builders guild, coin minter, hospital, region forts (B)" aria-label="Urban development" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M4 1h1v1h1v1h1v1h1v1H7v3H2V5H1V4h1V3h1V2h1zM4 6v2h1V6z" fill-rule="evenodd"/></svg><span>Urban</span></button>
       <button class="cat q-military" data-cat="military" title="Military: barracks, archer barracks, blacksmith" aria-label="Military" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h5v4H6v1H5v1H4V6H3V5H2z"/></svg><span>Military</span></button>
       <button class="cat q-resources" data-cat="resources" title="Resource buildings: plantation, quarry, copper mine" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
-      <button class="cat q-society" data-cat="society" title="Society advancement: research station" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
+      <button class="cat q-society" data-cat="society" title="Society advancement: research station, embassy" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
     </div>
     <label for="soldiers" class="split"><span>People serving as soldiers</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="The blue part of the bar is your professionals (builders, smiths, doctors, carpenters): the slider stops short of it so recruiting never takes them from their work. Click to override in an emergency and call them up too: they become militia, the reserve unit. Click again to lock the limit back.">🔒</button><b id="soldiersVal">0%</b></label>
     <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="5" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>

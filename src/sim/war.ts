@@ -77,7 +77,6 @@ export const ARCHER_ROWS = 2;                     // the archer rows that can sh
 export const STRIKE_BEAT = 0;                     // the beat of each battle tick on which the fighting rows strike, all at once, and the archers loose their volley
 export const ARROW_DMG = 0.5;                     // what an archer's arrow does (by his line's die, in a battle)
 export const ARCHER_WAGE = 1.1;                   // an archer is paid a tenth more than a spearman (0.33 a second in the field)
-export const RALLY_TICKS = 30*GAME_SPEED*10;      // an army that retreats rallies for 30 s on the clock, taking no orders
 export const GARRISON = [0, 10, 20, 30];          // a castle's garrison by its tier: tier I spearmen, who come out to fight a siege
 export const GARRISON_TICKS = [0, 30, 25, 20].map(s => s*GAME_SPEED*10);   // ...and how long (on the clock: 30, 25, 20 s) it takes to raise one more after losses
 export const WORKS_YIELD = 1;                     // what a region's works deliver each PRODUCE_TICKS: 1 wood, stone or copper
@@ -318,6 +317,8 @@ export function allyProblem(a: number, b: number): string | null {
   if (allied(a,b)) return 'You are already allies';
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
   if (alliesOf(a)>=MAX_ALLIES) return `You already have ${MAX_ALLIES} allies`;
+  if (!A.embassies) return 'Build an embassy first: an alliance is proposed through embassies, one on each side';
+  if (!B.embassies) return `${B.name} has no embassy: an alliance needs one on each side`;
   return null;
 }
 /** What b says to an alliance with a: null if it agrees, otherwise why not. */
@@ -403,7 +404,7 @@ function syncArmies(){
       let x: Army | undefined;
       for (const q of u.plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
       if (!x) for (const q of plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
-      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, rally:0, next:null, garrison:false, crew:[], host:-1, guests:[], lent:[] }; }
+      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, garrison:false, crew:[], host:-1, guests:[], lent:[] }; }
       if (W.armies.some(y => y!==x && y.id===x!.id && seen.has(y))) x.id=u.key;   // (two with one name: the new one takes its lead's)
       x.plots=plots; seen.add(x); keep.push(x);
     }
@@ -515,9 +516,11 @@ function segBox(ax: number, ay: number, bx: number, by: number, x0: number, y0: 
   }
   return t1-t0>1e-6;
 }
-function walk(h: Human, gx: number, gy: number, quick=1){
+/** A reinforcement's pace: on the water as on land (he goes no faster nor slower at sea than he would on foot). */
+export const riderPace = (h: Human) => isLand[tileOf(h.x,h.y)] ? pace(h) : h.sp;
+function walk(h: Human, gx: number, gy: number, quick=1, landPace=false){
   let dx=gx-h.x, dy=gy-h.y, d=Math.hypot(dx,dy); if (d<0.05) return;
-  const sp=pace(h)*(d>6 ? 1.6 : 1.1)*quick, st=Math.min(d,sp*0.1);
+  const sp=(landPace ? riderPace(h) : pace(h))*(d>6 ? 1.6 : 1.1)*quick, st=Math.min(d,sp*0.1);
   let nx=h.x+dx/d*st, ny=h.y+dy/d*st;
   if (onCastle(nx,ny) && !onCastle(h.x,h.y)){
     // round the walls: to the corner he can see that makes the shortest way on (from a corner whose way to the goal still crosses the
@@ -549,11 +552,8 @@ export function siteOf(r: number): [number, number] {
 export function armyProblem(o: number, id: number, order: string, r=0): string | null {
   const x=armyById.get(id); if (!x || x.o!==o || x.garrison) return 'That army is gone';
   if (x.host>=0) return 'It is fighting alongside another army of yours: it takes orders again once the battle is over';
-  if (x.rally>W.tickN) return `It is rallying after its retreat: ${Math.ceil((x.rally-W.tickN)/(GAME_SPEED*10))} s before it takes orders`;
   if (order==='return'){ if (x.mode===A_HOME && !x.men) return 'It is at home'; return null; }
-  if (order==='retreat'){ if (x.mode===A_HOME) return 'It is at home'; if (x.order===O_RETREAT) return 'It is retreating'; return null; }
   if (order==='reinforce'){ if (x.mode===A_HOME) return 'It is at home: its men are all with it'; if (!waiting(x)) return 'Nobody of it waits at its barracks'; return null; }
-  if (x.mode===A_BATTLE) return 'It is fighting: it can only retreat or go home';
   if (x.mode===A_HOME && !membersOf(x).some(fit)) return 'Nobody of it is at home';
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
@@ -575,15 +575,17 @@ export function armyOrder(o: number, id: number, order: string, r=0){
   if (armyProblem(o,id,order,r)) return false;
   const x=armyById.get(id)!;
   if (order==='return'){ sendHome(x); return true; }
-  if (order==='retreat'){ retreat(x); x.rally=W.tickN+RALLY_TICKS; return true; }   // (its morale broken: it takes no orders while it rallies)
   if (order==='reinforce'){ reinforce(x); return true; }
   x.next=null;
+  const fighting=x.mode===A_BATTLE;
+  if (fighting) breakOff(x);   // (sent elsewhere from a battle: it breaks off and goes, which is how an army retreats)
   const M=W.M, d=W.rOwner[r];
   let enemy=0;
   if (order==='attack' || W.rOcc[r]===o) enemy=d;   // (stationed in a region it occupies: it keeps it from its owner)
   else for (let a=1;a<M;a++) if (W.wars[a*M+d] && claimsOf(a,d).includes(r)){ enemy=a; break; }
   sendOut(x,r,order==='attack' ? O_ATTACK : O_DEFEND,enemy);
-  on.armyOrdered(o,x.id,order==='attack' ? 'attack' : 'defend',r);
+  if (fighting){ x.safe=W.tickN+SAFE_TICKS; on.armyOrdered(o,x.id,'retreat',r); }   // (left alone a while: it gets away)
+  else on.armyOrdered(o,x.id,order==='attack' ? 'attack' : 'defend',r);
   return true;
 }
 /** x marches for region r's flag. */
@@ -614,17 +616,6 @@ function sendHome(x: Army){
   const [hx,hy]=homeSpot(x);
   x.order=O_RETURN; x.goal=0; x.enemy=0; x.safe=W.tickN+SAFE_TICKS;
   x.path=findWay(x.o,x.x,x.y,hx,hy); startMarch(x);
-}
-/** x breaks off its fight and falls back to the nearest region its kingdom holds (not occupied). */
-function retreat(x: Army){
-  breakOff(x);
-  let best=0, bd=Infinity;
-  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==x.o || W.rOcc[r] || RG.flag[r]<0) continue; const [fx,fy]=flagXY(r), d=(fx-x.x)**2+(fy-x.y)**2; if (d<bd && region[tileOf(x.x,x.y)]!==r){ bd=d; best=r; } }
-  if (!best){ sendHome(x); return; }
-  const [fx,fy]=flagXY(best);
-  x.order=O_RETREAT; x.goal=best; x.enemy=0; x.safe=W.tickN+SAFE_TICKS;
-  x.path=findWay(x.o,x.x,x.y,fx,fy); startMarch(x);
-  on.armyOrdered(x.o,x.id,'retreat',best);
 }
 /** x's fight is over for it: its foe goes back to what it was doing. */
 function breakOff(x: Army){
@@ -749,7 +740,7 @@ function bringUp(x: Army){
       h.path=x.via.slice();
     }
     const tx=h.path[0], ty=h.path[1];
-    if (Math.hypot(tx-h.x,ty-h.y)<1.2) h.path.splice(0,2); else walk(h,tx,ty,1.8);   // (on horseback: quicker than the march)
+    if (Math.hypot(tx-h.x,ty-h.y)<1.2) h.path.splice(0,2); else walk(h,tx,ty,1.8,true);   // (on horseback: quicker than the march; as quick at sea as on land)
     keep.push(id);
   }
   x.coming=keep;
@@ -899,7 +890,7 @@ function deployGarrison(c: number){
   let foe: Army | undefined, bd=Infinity;
   for (const x of W.armies){ if (x.o!==a || x.mode===A_HOME || !x.men) continue; const d=(x.x-cx)**2+(x.y-cy)**2; if (d<bd){ bd=d; foe=x; } }
   let fx=0, fy=1; if (foe){ const d=Math.hypot(foe.x-cx,foe.y-cy)||1; fx=(foe.x-cx)/d; fy=(foe.y-cy)/d; }
-  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:cx+fx*14, y:cy+fy*14, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, rally:0, next:null, garrison:true, crew:[], host:-1, guests:[], lent:[] };
+  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:cx+fx*14, y:cy+fy*14, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, garrison:true, crew:[], host:-1, guests:[], lent:[] };
   for (const hp of W.garHp[c]){
     const h=makeHuman(C,H_SOLDIER,gx+(W.prand()-0.5)*3,gy+0.5); h.gar=true; h.hp=hp; h.tier=1; h.war=G.id; h.task=TASK_ROAM;
     W.humans.push(h); byId.set(h.id,h); (soldiersOf[c] ??= []).push(h); G.crew.push(h.id);
@@ -1054,6 +1045,7 @@ function duelStep(h: Human, e: Human, both=true){
 /** Every 5 ticks: an army alone at a region's flag lowers it (an enemy's) or raises it (its own); a fight there stops it. */
 function flags(){
   const at=new Map<number, Army[]>(), fighting=new Set<number>();
+  W.rFlagV.fill(0);   // (how fast each flag moves, a tick: up or down; the map shows it as a bar with the time left)
   for (const x of W.armies){
     if (x.mode===A_HOME || !x.men) continue;
     const r=region[tileOf(x.x,x.y)]; if (!r) continue;
@@ -1071,16 +1063,16 @@ function flags(){
     if (foes.length){
       const a=foes[0].o; if (W.rOcc[r]===a) continue;
       let men=0; for (const x of foes) men+=x.men;
-      W.rFlag[r]-=rate(men,a);
+      W.rFlag[r]-=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
       if (W.rFlag[r]<=0){ W.rFlag[r]=0; razeBarracks(r,d); occupyRegion(r,a); on.regionTaken(r,a,d); checkVictory(a,d); }
     } else if (own.length){
       let men=0; for (const x of own) men+=x.men;
-      W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d));
+      W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d)); if (W.rFlag[r]<1) W.rFlagV[r]=rate(men,d)/5;
       if (W.rFlag[r]>=1 && W.rOcc[r]){ const a=W.rOcc[r]; freeRegion(r); W.rFlag[r]=1; on.regionTaken(r,d,a); }
     }
   }
   // a flag nobody stands at, half lowered, slowly goes back up
-  for (let r=1;r<RG.n;r++) if (!W.rOcc[r] && W.rOwner[r] && W.rFlag[r]<1 && !at.has(r) && !fighting.has(r)) W.rFlag[r]=Math.min(1,W.rFlag[r]+1/CAPTURE_TICKS);
+  for (let r=1;r<RG.n;r++) if (!W.rOcc[r] && W.rOwner[r] && W.rFlag[r]<1 && !at.has(r) && !fighting.has(r)){ W.rFlag[r]=Math.min(1,W.rFlag[r]+1/CAPTURE_TICKS); if (W.rFlag[r]<1) W.rFlagV[r]=1/CAPTURE_TICKS/5; }
   works(at,fighting);
 }
 /** Every 5 ticks: each region's works (a sawmill, a quarry or a copper mine round its flag) work for whoever holds the region, its controller

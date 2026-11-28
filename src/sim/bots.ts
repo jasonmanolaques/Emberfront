@@ -1,5 +1,5 @@
 /* ---------- bots ---------- */
-import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_HOUSE, B_ARCHERY, PW, PH, NP, WAGE, NAVAL } from '../core/constants';
+import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_HOUSE, B_ARCHERY, PW, PH, NP, WAGE, NAVAL } from '../core/constants';
 import { W, isle, pType, pOwner, pAband, pMain, type Nation } from './state';
 import { launch } from './territory';
 import { grossIncome } from './sim';
@@ -10,6 +10,7 @@ import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower
 import { waiting, FORT_UPKEEP } from './war';
 import { allied, atWar, ready, endWar, refusePeace, acceptPeace, giveGoals, setClaims, P_GOALS, P_WHITE, wantsPeace, outlook, warAge, claim, claimable, claimsOf, attackerIn, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, MAX_CLAIMS, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
+import { tileOf } from './population';
 import type { Army } from './state';
 
 const WALL = -1;   // a tower of the town wall, in a wishlist
@@ -30,7 +31,7 @@ export const stuck = (n: Nation) => beggarProblem(n) && !W.contact[n.id*W.M] && 
 const spareHomes = (n: Nation) => !beggarProblem(n) && (n.abandoned>0 || n.beds>=n.villagers+n.soldiers+n.beggars+3);
 /** How many of n's plots stand empty. */
 const emptyPlots = (n: Nation) => { let k=0; for (const q of n.plots) if (pType[q]===B_EMPTY || pType[q]===B_RUINS) k++; return k; };
-const TOWN = [B_BARRACKS, B_ARCHERY, B_MINTER, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER];   // workshops: inside the wall
+const TOWN = [B_BARRACKS, B_ARCHERY, B_MINTER, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER];   // workshops: inside the wall
 /** What a bot builds before anything else, while it has too few: the stockpile only comes from the
     gathering buildings, so wood first (a plantation pays for itself in 2 and a half minutes), then
     stone and copper, and a research station to join them into bigger ones. It saves up for these. */
@@ -84,6 +85,7 @@ function wishlist(n: Nation, exposed: boolean){
   if (n.minters < 1+(n.tiles/1500|0)) w.push(B_MINTER);
   // learning once the kingdom has found its feet, and a guild to build on what it learns
   if (n.farms && n.tiles>=300 && !TOPICS.every(t => maxed(n,t)) && n.labs < 1+(n.tiles/2500|0)) w.push(B_RESEARCH);
+  if (!n.embassies && n.farms>=2 && n.tiles>=400) w.push(B_EMBASSY);   // (diplomats: so it can be offered alliances, and offer them)
   // carpenters add hovels for nothing: for a bot with people short of homes
   if ((hungry || n.homeless>2) && n.carpenters < 1+(n.tiles/1500|0)) w.push(B_CARPENTER);
   if (n.tier[R_HOUSING]>=2 && n.guilds < 1+(n.tiles/4000|0)) w.push(B_GUILD);
@@ -352,7 +354,11 @@ function husband(id: number){
     if (x.o!==id || x.mode===A_HOME) continue;
     if (x.mode===A_BATTLE){
       const f=x.foe>=0 ? armyOf(x.foe) : undefined;
-      if (f && f.men>=4 && x.men<f.men*0.45 && x.order!==O_RETREAT) armyOrder(id,x.id,'retreat');
+      if (f && f.men>=4 && x.men<f.men*0.45){   // losing badly: it falls back to the nearest region it holds (an order elsewhere breaks off the fight)
+        const here=region[tileOf(x.x,x.y)]; let best=0, bd=Infinity;
+        for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==id || W.rOcc[r] || r===here || RG.flag[r]<0) continue; const d=distTo(x,r); if (d<bd){ bd=d; best=r; } }
+        if (best) armyOrder(id,x.id,'station',best); else armyOrder(id,x.id,'return');
+      }
       continue;
     }
     if (x.mode===A_HOLD && strengthOf(x)<0.35 && (x.order!==O_DEFEND || x.men<MIN_ARMY) && waiting(x)<MIN_ARMY) armyOrder(id,x.id,'return');
