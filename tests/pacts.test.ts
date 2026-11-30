@@ -7,9 +7,10 @@ import { newWorld, startMatch, tick, queueCommand } from '../src/sim/sim';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { census } from '../src/sim/census';
 import { RG, region, setRegions, cedeRegion } from '../src/sim/regions';
-import { claim, claimProblem, answer, inCrisis, crisisWait, makePeace, allied, armyProblem, claimantFor, dmgMul, CRISIS_TICKS } from '../src/sim/war';
+import { declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS } from '../src/sim/war';
+import { occupyRegion } from '../src/sim/regions';
 import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
-import { proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, joinClaim, leaderOf, callsTo,
+import { proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
   T_TRADE, T_NAP, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, NAP_TICKS, CALL_TICKS, JOIN_TIME, TRAITOR_TICKS, APPROVE_TICKS } from '../src/sim/pacts';
 
 const N = (i: number) => W.nations[i];
@@ -35,7 +36,7 @@ function world(rivals=3){
   W.dipNext.fill(1e9);   // (the bots propose nothing of their own here)
 }
 const castleFree = (r: number) => !W.nations.slice(1).some(n => n.alive && n.capTile>=0 && region[n.capTile]===r);
-/** Two side-by-side regions, neither with a castle: the first given to a, the second to d. Returns d's (to be claimed by a). */
+/** Two side-by-side regions, neither with a castle: the first given to a, the second to d (so they border). Returns d's. */
 function border(a: number, d: number, row: number){
   for (let bx=0;bx<9;bx++){
     const p=regionAt(bx,row), q=regionAt(bx+1,row);
@@ -92,50 +93,48 @@ describe('trade agreements', () => {
 });
 
 describe('non-aggression pacts', () => {
-  it('for 3 minutes neither may claim on the other; it can\'t be broken', () => {
+  it('for 3 minutes neither may declare war on the other; it can\'t be broken', () => {
     world();
     const r=border(1,2,0);
     N(2).strength=N(1).strength;
     expect(proposeTreaty(1,2,T_NAP)).toBe(true);
-    expect(claimProblem(1,2,[r])).toMatch(/non-aggression pact/);
-    expect(claimProblem(2,1,[regionAt(0,0)])).toMatch(/non-aggression pact/);
+    expect(declareProblem(1,2)).toMatch(/non-aggression pact/);
+    expect(declareProblem(2,1)).toMatch(/non-aggression pact/);
     expect(cancelProblem(1,2,T_NAP)).toMatch(/can't be broken/);
     expect(NAP_TICKS).toBe(180*SEC);
     W.tickN+=NAP_TICKS;
-    expect(claimProblem(1,2,[r])).toBeNull();
+    expect(declareProblem(1,2)).toBeNull(); void r;
   });
 });
 
 describe('alliances: calls to arms', () => {
-  it('an ally that joins a crisis adds 30 s to it, lays its own claims, and is at war beside its ally until that war ends', () => {
+  it('an ally that joins a crisis adds 30 s to it, and is at war beside its ally until that war ends, and as it ends', () => {
     world();
-    const t=border(3,2,0);   // (bot 3 will claim region t of bot 2's)
-    expect(proposeTreaty(1,2,T_ALLY)===true || (W.ally[1*M()+2]=W.ally[2*M()+1]=1)).toBeTruthy();
-    expect(allied(1,2)).toBe(true);
-    const mine=border(1,3,2);   // (a region of 3's beside one of the player's, for the player's own claims)
-    expect(claim(3,2,[t])).toBe(true);
+    border(3,2,0);   // (bot 3 will declare war on bot 2)
+    W.ally[1*M()+2]=W.ally[2*M()+1]=1;
+    const mine=border(1,3,2);   // (a region of 3's beside one of the player's)
+    expect(declareWar(3,2)).toBe(true);
     const call=callsTo(1); expect(call.length).toBe(1); expect(call[0].defend).toBe(true);
     const wait=crisisWait(3,2);
     expect(answerCall(1,3,2,true)).toBe(true);
     expect(crisisWait(3,2)).toBe(wait+JOIN_TIME);
-    expect(joinClaim(1,3,[mine])).toBe(true);
-    run(5); expect(inCrisis(3,2)).toBe(true);   // (the bot waits for its allies)
-    answer(2,3,false);
-    run(1);
+    run(5); expect(inCrisis(3,2)).toBe(true);
+    W.crisisAt[3*M()+2]=W.tickN-CRISIS_TICKS; run(2);
     expect(W.wars[3*M()+2]).toBe(1);
-    expect(W.wars[1*M()+3]).toBe(1);   // (the player's own war with 3, for its own claims)
+    expect(W.wars[1*M()+3]).toBe(1);   // (the player's own war with 3, beside its ally's)
     expect(armyProblem(1,-1,'attack',mine)).toMatch(/gone/);   // (no army here: just the rules)
-    expect(claimantFor(1,3,mine)).toBe(1);
-    expect(claimantFor(2,3,mine)).toBe(1);   // (bot 2 may march on its ally's war goal: it takes it for the player)
-    makePeace(3,2); run(1);
-    expect(W.wars[1*M()+3]).toBe(0);   // (the main war over: the joined war is over too)
+    occupyRegion(mine,1);
+    makePeace(3,2,true); run(1);
+    expect(W.wars[1*M()+3]).toBe(0);   // (the main war over: the joined war is over too, the same way)
+    expect(W.rOwner[mine]).toBe(1);    // (war goals: what the player occupied, beside its land, is its)
+    void occupiedBy; void P_GOALS;
   });
 
   it('declining to defend an ally makes a faction traitor for 2 minutes: half the goods, half the taxes, a quarter less damage', () => {
     world();
     const t=border(3,2,0);
     W.ally[1*M()+2]=W.ally[2*M()+1]=1;
-    claim(3,2,[t]);
+    declareWar(3,2); void t;
     expect(callsTo(1).length).toBe(1);
     queueCommand({ type:'call', nation:1, a:3, d:2, accept:false }); run(1);
     expect(isTraitor(1)).toBe(true);
@@ -155,14 +154,14 @@ describe('alliances: calls to arms', () => {
     const t=border(1,2,0);
     W.ally[1*M()+3]=W.ally[3*M()+1]=1;
     N(3).isPlayer=true;   // (so it waits for an answer)
-    claim(1,2,[t]);
+    declareWar(1,2); void t;
     expect(callsTo(3).length).toBe(1); expect(callsTo(3)[0].defend).toBe(false);
     answerCall(3,1,2,false);
     expect(isTraitor(3)).toBe(false);
     // a defensive call left to run out
     const u=border(2,1,3);
-    W.claims.clear(); W.aggr.fill(0);
-    claim(2,1,[u]);
+    W.aggr.fill(0); W.calls=[];
+    declareWar(2,1); void u;
     expect(callsTo(3).length).toBe(1);
     run(CALL_TICKS+1);
     expect(callsTo(3).length).toBe(0);
@@ -197,22 +196,22 @@ describe('federations', () => {
     expect(treatyAnswer(1,2,T_FED)).toMatch(/twice its own/);
   });
 
-  it('the leader\'s wars are its protectorate\'s; a protectorate\'s claims wait for the leader\'s approval, silence a refusal', () => {
+  it('the leader\'s wars are its protectorate\'s; a protectorate\'s declarations of war wait for the leader\'s approval, silence a refusal', () => {
     world();
     W.leader[2]=1; W.ally[1*M()+2]=W.ally[2*M()+1]=1;
     const t=border(1,3,0);
-    claim(1,3,[t]);
+    declareWar(1,3); void t;
     expect(W.joins.some(j => j.who===2 && j.side===1)).toBe(true);   // (joined at once: no call)
     expect(callsTo(2).length).toBe(0);
-    W.claims.clear(); W.aggr.fill(0); W.joins=[];
-    const u=border(2,4,2);
-    expect(claim(2,4,[u])).toBe(false);   // (waiting for the leader)
+    W.aggr.fill(0); W.joins=[];
+    border(2,4,2);
+    expect(declareWar(2,4)).toBe(false);   // (waiting for the leader)
     expect(W.approvals.length).toBe(1);
-    expect(claimProblem(2,4,[u])).toMatch(/yet to approve/);
+    expect(declareProblem(2,4)).toMatch(/yet to approve/);
     expect(approveWar(1,2,true)).toBe(true);
     expect(inCrisis(2,4)).toBe(true);
-    W.claims.clear(); W.aggr.fill(0); W.joins=[]; W.calls=[];
-    claim(2,4,[u]);
+    W.aggr.fill(0); W.joins=[]; W.calls=[];
+    declareWar(2,4);
     run(APPROVE_TICKS+1);
     expect(W.approvals.length).toBe(0);
     expect(inCrisis(2,4)).toBe(false);   // (no word from the leader: refused)
@@ -222,7 +221,7 @@ describe('federations', () => {
     world();
     W.leader[2]=1; W.ally[1*M()+2]=W.ally[2*M()+1]=1;
     const t=border(3,2,0);
-    claim(3,2,[t]);
+    declareWar(3,2); void t;
     expect(callsTo(1).length).toBe(1);
     answerCall(1,3,2,false);
     expect(isTraitor(1)).toBe(true);

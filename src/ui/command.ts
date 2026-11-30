@@ -1,13 +1,13 @@
 /* ---------- the armies panel, and orders on the map ----------
    One row for each army of ours (a barracks, or an order group of barracks: one phalanx). Clicking a
    row, or a soldier of the army on the map, takes the army in hand (its men ringed in gold). With an
-   army in hand, a right-click on a region gives it its order there (sim/war.ts): a region claimed of an
-   enemy, beside ground we hold, is attacked; one of ours claimed by an enemy is defended. Under the row,
+   army in hand, a right-click on a region gives it its order there (sim/war.ts): any region of an enemy's
+   at war is attacked; one of ours (or an ally's, or one we occupy) is held. Under the row,
    Retreat (break off and fall back to the nearest region we hold) and Home (back to the barracks, to heal). */
 import { K, PLAYER } from '../core/constants';
 import { W, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { armyProblem, armyOf, claimsOf, waiting, A_HOME, A_BATTLE } from '../sim/war';
+import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE } from '../sim/war';
 import { region, regionName } from '../sim/regions';
 import { tileOf } from '../sim/population';
 import { units, unitAt, groupKeys, groupLead, MAX_MERGES } from '../sim/army';
@@ -51,7 +51,7 @@ const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; t
 
 /** The orders under the open row. */
 function orders(x: Army){
-  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; one you claimed in a war, beside ground you hold, to attack it. Sent where another of your armies is fighting, it joins the battle (its men in that army\'s ranks) and afterwards moves to a region of yours beside it. To retreat, send a fighting army to another region: it breaks off the battle and goes. Home garrisons it at its barracks, for less upkeep.';
+  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; any region of a kingdom you are at war with, to attack it and bring its flag down. Sent where another of your armies is fighting, it joins the battle (its men in that army\'s ranks) and afterwards moves to a region of yours beside it. To retreat, send a fighting army to another region: it breaks off the battle and goes. Home garrisons it at its barracks, for less upkeep.';
   const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce');
   return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Its men waiting at the barracks (new recruits, the healed) ride up to it on horses and join its ranks at the back, in a fight too' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to its barracks: its men heal, and are paid less' })}</div>`;
 }
@@ -137,7 +137,7 @@ export function rightClick(sx: number, sy: number){
   const t=tileAt(sx,sy), r=t>=0 ? region[t] : 0;
   if (!r){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); else deselect(); return; }
   const d=W.rOwner[r];
-  const order=d && d!==PLAYER && claimsOf(PLAYER,d).includes(r) && W.rOcc[r]!==PLAYER ? 'attack' : 'station';   // (a region we occupy: the army is stationed there, to keep it)
+  const order=d && d!==PLAYER && W.wars[PLAYER*W.M+d] && W.rOcc[r]!==PLAYER ? 'attack' : 'station';   // (a region we occupy: the army is stationed there, to keep it)
   const why=armyProblem(PLAYER,x.id,order,r);
   if (why){ const y=armyAt(sx,sy); if (y && y!==x){ selectArmy(y.id); return; } toast(why); return; }
   queueCommand({ type:'army', nation:PLAYER, army:x.id, order, region:r });

@@ -25,8 +25,9 @@ import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_F
 import { units, unitLabel } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
-import { humanById, allied, atWar, HIT_TICKS, claimsOf, claimProblem, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
+import { humanById, allied, atWar, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
 import { isTraitor } from '../sim/goods';
+import { settleProblem } from '../sim/territory';
 import { RG, region } from '../sim/regions';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
@@ -321,29 +322,26 @@ function lightRegion(r: number, col: string, alpha: number, vx0: number, vy0: nu
   for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x,y,RS,RS); }
   ctx.globalAlpha=1;
 }
-/** The regions the player has a stake in, lit: those claimed by or of the player (gold, pulsing), and while picking a claim, those picked (red) and those that can be picked next (faint gold). */
-function drawClaims(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+/** The regions the player has a stake in, lit: in its wars, its regions occupied by the enemy (red, pulsing) and the enemy's it occupies (gold);
+    and, pointing at free land, the region a click would settle (white if it can be settled, faint red if it can't). */
+function drawStakes(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const pulse=reduceMotion ? 0.7 : 0.55+0.35*Math.sin(now/240), M=W.M;
-  for (const [k,regs] of W.claims){
-    const a=(k/M)|0, d=k%M; if (a!==PLAYER && d!==PLAYER) continue;
-    for (const r of regs) lightRegion(r, W.rOcc[r]===a ? '#ff8a5a' : '#ffd23f', pulse, vx0,vy0,vx1,vy1);
+  for (let r=1;r<RG.n;r++){
+    const o=W.rOcc[r]; if (!o) continue; const w=W.rOwner[r];
+    if (w===PLAYER && W.wars[PLAYER*M+o]) lightRegion(r,'#ff5a46',pulse,vx0,vy0,vx1,vy1);
+    else if (o===PLAYER) lightRegion(r,W.rLegal[r] ? '#ffd23f' : '#c9c9c9',0.7,vx0,vy0,vx1,vy1);
   }
-  const C=client.claiming; if (!C) return;
-  for (const r of C.regions) lightRegion(r,'#ff5a46',0.6+0.3*pulse,vx0,vy0,vx1,vy1);
-  const hr=hover.tile>=0 ? region[hover.tile] : 0;
-  const can=(r: number) => !C.regions.includes(r) && !claimProblem(PLAYER,C.target,[...C.regions,r]);
-  const next=new Set<number>();
-  if (C.war){ for (let r=1;r<RG.n;r++) if (W.rOwner[r]===C.target && !C.regions.includes(r)) next.add(r); }   // (at war: any region of theirs)
-  else if (C.regions.length) for (const p of C.regions) for (const q of RG.adj[p]) { if (can(q)) next.add(q); }
-  else for (let r=1;r<RG.n;r++) if (W.rOwner[r]===C.target && can(r)) next.add(r);
-  for (const r of next) if (r!==hr) lightRegion(r,'#ffd23f',0.35,vx0,vy0,vx1,vy1);
-  if (hr && next.has(hr)) lightRegion(hr,'#ffffff',0.8,vx0,vy0,vx1,vy1);
+  const t=hover.tile; if (t<0 || owner[t] || !isLand[t] || client.settling || client.placing) return;
+  const r=region[t]; if (!r) return;
+  lightRegion(r, settleProblem(PLAYER,r) ? '#ff8a7a' : '#ffffff', settleProblem(PLAYER,r) ? 0.35 : 0.75, vx0,vy0,vx1,vy1);
 }
 /** Every region's flag on its pole, in its kingdom's colours, as high as it stands (a region being taken has it half down; an occupied one, none). */
-/* ---------- regions in a flag: claims on yours, and occupations ----------
-   A region of yours another kingdom claims is washed over with that kingdom's flag, faint; a region occupied is crossed with diagonal
-   bands of its occupier's flag (as in Victoria 3), over the hatching in its colour. Each is drawn once into a small canvas, a pixel a tile
-   (the flag repeating every 12 by 8 tiles), and kept; on the map it is stretched over the region's box. */
+/* ---------- regions in a flag: occupations ----------
+   A region occupied is crossed with diagonal bands of its occupier's flag (as in Victoria 3), over the hatching in its colour. One that is
+   cut off from its occupier (landlocked: it would go back to its owner whatever the peace, war.ts updateLegal) is drawn otherwise: its
+   flag greyed and broken into a checker of crossed bands, so it reads at a glance as held but not to be kept; it turns into the plain
+   bands as soon as it is joined to ground the occupier can keep. Each is drawn once into a small canvas, a pixel a tile (the flag
+   repeating every 12 by 8 tiles), and kept; on the map it is stretched over the region's box. */
 const regionBox=new Map<number, [number, number, number, number]>();
 const regionArt=new Map<string, HTMLCanvasElement>();
 let artFor: Int32Array | null=null;
@@ -352,33 +350,31 @@ function boxOf(r: number){
   if (!b){ let x0=TW, y0=TH, x1=-1, y1=-1; for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], x=t%TW, y=(t/TW)|0; if (x<x0) x0=x; if (x>x1) x1=x; if (y<y0) y0=y; if (y>y1) y1=y; } b=[x0,y0,x1,y1]; regionBox.set(r,b); }
   return b;
 }
-function regionArtOf(r: number, code: string, bands: boolean){
+function regionArtOf(r: number, code: string, bands: boolean, cut=false){
   if (artFor!==RG.tiles){ regionBox.clear(); regionArt.clear(); artFor=RG.tiles; }
-  const key=`${r}|${code}|${bands ? 1 : 0}`; let c=regionArt.get(key);
+  const key=`${r}|${code}|${bands ? 1 : 0}|${cut ? 1 : 0}`; let c=regionArt.get(key);
   if (c) return c;
   const [x0,y0,x1,y1]=boxOf(r), w=x1-x0+1, h=y1-y0+1;
   c=document.createElement('canvas'); c.width=Math.max(1,w); c.height=Math.max(1,h);
   const g=c.getContext('2d')!, img=g.createImageData(c.width,c.height), px=flagPixels(code).map(hex => hexRGB(hex));
   for (let i=RG.start[r];i<RG.start[r+1];i++){
     const t=RG.tiles[i], x=t%TW, y=(t/TW)|0;
-    if (bands && ((x+y)>>3)&1) continue;   // (the bands: eight tiles wide, eight apart)
-    const [cr,cg,cb]=px[(y%FLAG_H)*FLAG_W+(x%FLAG_W)], o=((y-y0)*c.width+(x-x0))*4;
+    if (cut){ if ((((x+y)>>2)&1)===(((x-y+4096)>>2)&1)) continue; }   // (cut off: a checker of crossed bands, four tiles a side)
+    else if (bands && ((x+y)>>3)&1) continue;   // (the bands: eight tiles wide, eight apart)
+    let [cr,cg,cb]=px[(y%FLAG_H)*FLAG_W+(x%FLAG_W)]; const o=((y-y0)*c.width+(x-x0))*4;
+    if (cut){ const l=(cr*0.3+cg*0.59+cb*0.11)*0.55+40; cr=cg=cb=l; }   // (greyed: held, but not to be kept)
     img.data[o]=cr; img.data[o+1]=cg; img.data[o+2]=cb; img.data[o+3]=255;
   }
   g.putImageData(img,0,0); regionArt.set(key,c);
   return c;
 }
 function drawRegionFlags(vx0: number, vy0: number, vx1: number, vy1: number){
-  const M=W.M, draw=(r: number, code: string, bands: boolean, alpha: number) => {
+  const draw=(r: number, code: string, bands: boolean, alpha: number, cut: boolean) => {
     const [x0,y0,x1,y1]=boxOf(r); if ((x1+1)*RS<vx0 || (y1+1)*RS<vy0 || x0*RS>vx1 || y0*RS>vy1) return;
     ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(regionArtOf(r,code,bands),x0*RS,y0*RS,(x1-x0+1)*RS,(y1-y0+1)*RS);
+    ctx.drawImage(regionArtOf(r,code,bands,cut),x0*RS,y0*RS,(x1-x0+1)*RS,(y1-y0+1)*RS);
   };
-  for (const [k,regs] of W.claims){
-    const a=(k/M)|0, d=k%M; if (d!==PLAYER || !W.nations[a]?.alive) continue;
-    for (const r of regs) if (W.rOwner[r]===PLAYER && !W.rOcc[r]) draw(r,W.nations[a].code,false,0.3);
-  }
-  for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && W.nations[o]) draw(r,W.nations[o].code,true,0.5); }
+  for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && W.nations[o]){ const cut=!W.rLegal[r]; draw(r,W.nations[o].code,true,cut ? 0.6 : 0.5,cut); } }
   ctx.globalAlpha=1;
 }
 function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
@@ -496,7 +492,7 @@ export function render(now: number, dt: number){
   }
 
   if (client.state==='play') drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
-  if (client.state==='play') drawClaims(now,vx0,vy0,vx1,vy1);
+  if (client.state==='play') drawStakes(now,vx0,vy0,vx1,vy1);
   drawFlags(now,vx0,vy0,vx1,vy1);
   drawInvasions();
 
@@ -680,16 +676,17 @@ export function render(now: number, dt: number){
       ctx.strokeText(t,sx-s2*0.56,sy+s2*1.12); ctx.fillText(t,sx-s2*0.56,sy+s2*1.12);
     }
   }
-  // the names of the regions claimed in a crisis or war of the player's (and the one under the pointer while claiming)
+  // the names of the regions occupied in the player's wars (those cut off from their occupier marked so), and the free region pointed at
   if (zs>=0.35){
     const fs=Math.round(Math.min(16,Math.max(11,zs*5))*dpr); ctx.font=`600 italic ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
-    const show=new Set<number>(); for (const [k,regs] of W.claims){ const a=(k/W.M)|0, d=k%W.M; if (a===PLAYER || d===PLAYER) for (const r of regs) show.add(r); }
-    if (client.claiming){ for (const r of client.claiming.regions) show.add(r); if (hover.tile>=0 && region[hover.tile]) show.add(region[hover.tile]); }
+    const show=new Set<number>(); for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && (o===PLAYER || W.rOwner[r]===PLAYER)) show.add(r); }
+    const ht=hover.tile; if (ht>=0 && !owner[ht] && isLand[ht] && region[ht]) show.add(region[ht]);
     for (const r of show){
       const f=RG.flag[r]; if (f<0) continue;
       const sx=(((f%TW)*RS+2)-camX)*zoom, sy=((((f/TW)|0)*RS+RS)-camY)*zoom+fs*0.9;
       if (sx<-120||sy<-20||sx>w+120||sy>h+20) continue;
-      ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle='#ffe9a8'; ctx.strokeText(RG.names[r],sx,sy); ctx.fillText(RG.names[r],sx,sy);
+      const cut=!!W.rOcc[r] && !W.rLegal[r], name=cut ? `${RG.names[r]} · cut off` : RG.names[r];
+      ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=cut ? '#d8d8d8' : '#ffe9a8'; ctx.strokeText(name,sx,sy); ctx.fillText(name,sx,sy);
     }
   }
   // people talking, once close enough to see who

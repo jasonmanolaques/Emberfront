@@ -3,7 +3,7 @@ import { GAME_SPEED, TW, TH, NT, PW, PH, TMULT, B_TOWER, B_CASTLE, B_CPART, B_BA
 import { W, owner, occ, terr, isLand, isle, frontMark, pType, pOwner, pBurn, landChanged, type Attack } from './state';
 import { on } from './events';
 import { ignite, captureBuilding } from './buildings';
-import { regionTile, regionHooks } from './regions';
+import { regionTile, regionHooks, region, RG } from './regions';
 
 export function touches(t: number, a: number){ const x=t%TW; return (x>0&&owner[t-1]===a)||(x<TW-1&&owner[t+1]===a)||(t>=TW&&owner[t-TW]===a)||(t<NT-TW&&owner[t+TW]===a); }
 function nCount(t: number, a: number){ const x=t%TW; return +(x>0&&owner[t-1]===a)+ +(x<TW-1&&owner[t+1]===a)+ +(t>=TW&&owner[t-TW]===a)+ +(t<NT-TW&&owner[t+TW]===a); }
@@ -60,9 +60,14 @@ export function setOwner(t: number, o: number, keep=false){
   if (prev){ const Pn=W.nations[prev]; if (t===Pn.capTile) capitalFalls(prev,o); if (Pn.tiles<=0 && Pn.alive) eliminate(prev,o); }
 }
 
-function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1){
-  for (const A of W.attacks) if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed){ A.gold+=gold; return A; }
+function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1, reg=0){
+  for (const A of W.attacks) if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed && (A.reg ?? 0)===reg){ A.gold+=gold; return A; }
   const id=++W.attackSeq, F: number[]=[], A0=W.nations[a];
+  if (reg){   // (settling one region: its free land touching a's, and from there through that region only)
+    for (let i=RG.start[reg];i<RG.start[reg+1];i++){ const t=RG.tiles[i]; if (owner[t]===d && isLand[t] && touches(t,a)){ F.push(t); frontMark[t]=id; } }
+    const A: Attack={ id, att:a, def:d, gold, front:F, done:false, reg };
+    W.attacks.push(A); return A;
+  }
   // the front: d's land touching a's, looked for only round a's land
   const x0=Math.max(0,A0.x0-1), x1=Math.min(TW-1,A0.x1+1), y0=Math.max(0,A0.y0-1), y1=Math.min(TH-1,A0.y1+1);
   if (seed>=0){ const x=seed%TW; for (const t of [x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]) if (t>=0 && owner[t]===d && isLand[t]){ F.push(t); frontMark[t]=id; } }   // (a landing: it spreads from that tile only)
@@ -71,7 +76,7 @@ function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1){
   W.attacks.push(A); return A;
 }
 function finishAttack(A: Attack){ if (A.done) return; const n=W.nations[A.att]; if (n.alive) n.gold+=A.gold; A.gold=0; A.done=true; }   // unspent gold goes back
-function pushF(A: Attack, t: number){ if (owner[t]===A.def && isLand[t] && frontMark[t]!==A.id && (!A.isle || isle[t]===A.isle)){ frontMark[t]=A.id; A.front.push(t); } }
+function pushF(A: Attack, t: number){ if (owner[t]===A.def && isLand[t] && frontMark[t]!==A.id && (!A.isle || isle[t]===A.isle) && (!A.reg || region[t]===A.reg)){ frontMark[t]=A.id; A.front.push(t); } }
 
 export function stepAttack(A: Attack){
   if (!W.nations[A.att].alive){ A.done=true; return; }
@@ -102,6 +107,27 @@ export function stepAttack(A: Attack){
 
 /** A landing's gold, already paid, spent spreading the border from tile `seed` of landmass `onIsle`. */
 export function launchOn(a: number, gold: number, onIsle: number, seed: number){ startAttack(a,0,gold,onIsle,seed); }
+/** Free (unclaimed) land tiles left in region r. */
+export function freeIn(r: number){ let k=RG.land[r]; const M=W.M; for (let o=1;o<M;o++) k-=W.rCount[r*M+o]; return k; }
+/** Does a's land touch free land of region r (so it can settle there)? */
+export function touchesFree(a: number, r: number){
+  for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (!owner[t] && isLand[t] && touches(t,a)) return true; }
+  return false;
+}
+/** Why kingdom a can't settle region r now, or null: the region must have free land, beside a's own. */
+export function settleProblem(a: number, r: number): string | null {
+  if (!r || r>=RG.n || !RG.land[r]) return 'That land is in no region';
+  if (freeIn(r)<=0) return `${RG.names[r]} is full: no free land is left in it`;
+  if (!touchesFree(a,r)) return `${RG.names[r]} doesn't border your land: settle a region beside one of yours`;
+  return null;
+}
+/** Kingdom a spends `gold` settling region r: its border spreads over the free land of that region only, from where it touches a's land;
+    what is not spent when the region is full comes back to the treasury. */
+export function settleRegion(a: number, r: number, gold: number){
+  const n=W.nations[a]; gold=Math.min(gold,n.gold);
+  if (gold<GOLD_PER_TILE*2 || settleProblem(a,r)) return false;
+  n.gold-=gold; startAttack(a,0,gold,0,-1,r); return true;
+}
 /** Sends `gold` from nation a's treasury to push its border into d's land (0 = unclaimed). */
 export function launch(a: number, d: number, gold: number){ const n=W.nations[a]; gold=Math.min(gold,n.gold); if (gold<GOLD_PER_TILE*2) return false; n.gold-=gold; startAttack(a,d,gold); return true; }
 

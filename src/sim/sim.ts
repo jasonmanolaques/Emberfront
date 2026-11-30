@@ -8,19 +8,19 @@ import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
 import { VIEWS } from './mapview';
 import { COUNTRIES, MAJOR, countryByCode, colourGap, type Country } from '../core/countries';
-import { setOwner, stepAttack, launch, touches } from './territory';
+import { setOwner, stepAttack, launch, touches, settleRegion } from './territory';
 import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildFort, produce, resetHomes } from './buildings';
 import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
 import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
 import { fortUpkeep } from './war';
-import { resetWar, endWar, acceptPeace, giveGoals, setClaims, armyOrder, deescalate, claim, answer, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
+import { resetWar, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
 import { isTraitor, PROTECT_GOLD } from './goods';
-import { proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, joinClaim, updatePacts, T_ALLY } from './pacts';
+import { proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 
 
@@ -241,13 +241,14 @@ export function queueCommand(c: Command){ W.commands.push(c); }
 // The simulation is the authority: a command is re-checked here, whatever the client saw.
 function applyCommand(c: Command){
   if (c.type==='attack'){
-    // gold settles unclaimed land; another kingdom's land is taken only by war (sim/war.ts)
+    // gold settles unclaimed land, a region at a time; another kingdom's land is taken only by war (sim/war.ts)
     const n=W.nations[c.nation]; if (!n || !n.alive || c.tile<0 || !isLand[c.tile]) return;
     const o=owner[c.tile]; if (o!==0) return;
-    if (!W.contact[c.nation*W.M+o]) return;
     const send=n.gold*c.ratio;
     if (send<2) return;
-    launch(c.nation,o,send);
+    const r=region[c.tile];
+    if (r) settleRegion(c.nation,r,send);   // (a region, settled from where it touches the kingdom's land, and only that region)
+    else if (W.contact[c.nation*W.M+o]) launch(c.nation,o,send);   // (land in no region: a tiny island)
   } else if (c.type==='colonize'){
     const n=W.nations[c.nation]; if (!NAVAL || !n || !n.alive || c.tile<0) return;
     colonize(n,c.tile,n.gold*c.ratio);
@@ -273,12 +274,9 @@ function applyCommand(c: Command){
     answerCall(c.nation,c.a,c.d,c.accept);
   } else if (c.type==='approve'){
     approveWar(c.nation,c.target,c.accept);
-  } else if (c.type==='joinClaims'){
-    joinClaim(c.nation,c.target,c.regions);
-  } else if (c.type==='claim'){
-    claim(c.nation,c.target,c.regions);
-  } else if (c.type==='answer'){
-    answer(c.nation,c.target,c.accept);
+
+  } else if (c.type==='declare'){
+    declareWar(c.nation,c.target);
   } else if (c.type==='army'){
     armyOrder(c.nation,c.army,c.order,c.region ?? 0);
   } else if (c.type==='merge'){
@@ -290,10 +288,7 @@ function applyCommand(c: Command){
     deescalate(c.nation,c.target);
   } else if (c.type==='endWar'){
     endWar(c.nation,c.target,c.kind==='goals' ? P_GOALS : P_WHITE);
-  } else if (c.type==='giveGoals'){
-    giveGoals(c.nation,c.target);
-  } else if (c.type==='claims'){
-    setClaims(c.nation,c.target,c.regions);
+
   } else if (c.type==='peace'){
     if (c.target>0 && c.target<W.M) acceptPeace(c.nation,c.target);
   } else if (c.type==='research'){

@@ -1,25 +1,21 @@
-/* ---------- war: claims on regions, phalanxes, battles, flags, and peace ----------
-   A war is fought for regions (sim/regions.ts). It begins as a crisis: kingdom a claims a chain of
-   regions controlled by d (the first beside a region a controls, each next one beside one already
-   claimed). d answers: it gives them up (they are a's at once, with no blood shed), or refuses, and it
-   is war (silence for CRISIS_TICKS is a refusal; bots answer within a few seconds).
+/* ---------- war: declared, a crisis, then fought region by region; phalanxes, battles, flags, and peace ----------
+   A war is fought for regions (sim/regions.ts). Kingdom a declares war on d (a kingdom it borders, on land or across the sea): no
+   claims are made. A crisis of CRISIS_TICKS follows (both make ready, their allies are called to arms; a may take it back), then war.
    At war nothing moves on its own. Each army is a phalanx (the soldiers of a barracks, or of an
    order group of barracks, sim/army.ts) and is given orders one at a time:
-     - attack (a's armies): march to the flag of a claimed region beside ground a holds, and hold it.
-       Standing there alone, it lowers d's flag; once the flag is down the region is occupied, and the
-       next claimed region beside it may be attacked. Regions not claimed can't be.
-     - defend (d's armies): march to a claimed region and hold it. Standing there alone, it raises the
-       flag again (an occupied region is won back when its flag is all the way up).
-     - retreat: break off the fight and fall back to the nearest region its kingdom holds.
+     - attack: march to the flag of any region of the enemy's, and hold it. Standing there alone, it
+       lowers the flag; once the flag is down the region is occupied. Both sides attack: the defender
+       may march into the attacker's land just the same.
+     - station / defend: march to a region of its own (or an ally's, or one it occupies) and hold it.
+       Standing there alone in a region of its own the enemy occupies, it raises the flag again (the
+       region is won back when the flag is all the way up).
      - return: go home to the barracks, where the men heal and are paid less.
-   One army per region and side. A defender's army holding a region whose neighbour is under attack
-   with nobody of its own there marches in to defend it (the second wave). While two armies fight in a
-   region its flag does not move.
-   Two hostile armies that come close fight: the front ranks face each other and each man of the front
-   rank fights the one opposite him, one on one (a duel: nobody joins in); when he falls, the man behind
-   him in his file steps up. The army left with nobody standing has lost; its men at home are its depot.
-   The war ends when a holds every region it claimed (they are its), or by peace: a's occupied regions
-   are then its, the rest go back. A kingdom that loses the region of its castle falls to the winner. */
+   A defender's army holding a region whose neighbour is under attack with nobody of its own there
+   marches in to defend it (the second wave). While two armies fight in a region its flag does not move.
+   The war ends by peace: white peace (every occupied region goes back), or the war goals (each side gets
+   the regions it occupies, but those cut off from it: landlocked, with no coast on the open sea and no
+   border with its own land, alone or through its other occupied regions). A kingdom whose castle is
+   stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, WAGE_IDLE, WAGE_ATTACK, B_CASTLE, B_CPART, B_BARRACKS, isStructure } from '../core/constants';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
@@ -45,19 +41,17 @@ export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia
 export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
 export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4;
-export const CRISIS_TICKS = 30*GAME_SPEED*10;     // the defender's time to answer claims: 30 s on the clock, then it is war
-const BOT_ANSWER = 4*GAME_SPEED*10;               // a bot answers within 4 s
+export const CRISIS_TICKS = 40*GAME_SPEED*10;     // a declaration of war is a crisis for 40 s on the clock, then it is war
 export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in a region brings its flag down in 10 s on the clock; its owner's army raises it as fast (a capital's region has no flag: it is besieged)
 export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock (a phase of the battle) each side rolls a die for its line
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
 export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture (and its retaking) 40% slower
 export const FORT_DMG = [0, 2, 4, 8];             // what a fort's shot does, by tier (one every ROLL_TICKS, at a man of an army attacking the region)
 export const FORT_UPKEEP = 1.5;                   // gold a second a fort costs, a tier
-export const P_WHITE = 1, P_GOALS = 2;            // peace offers: white peace (all back as it was), or the war goals (each side gets the claimed regions it holds)
-export const MAX_CLAIMS = 4;                      // regions one crisis may claim
+export const P_WHITE = 1, P_GOALS = 2;            // peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it)
 export const OFFER_TICKS = 300;                   // a peace offer stands 30 s
 export const MAX_ALLIES = 3;
-const GRUDGE_TICKS = 900;                         // a kingdom claimed on in the last 90 s won't ally with its claimant
+const GRUDGE_TICKS = 900;                         // a kingdom war was declared on in the last 90 s won't ally with the one that declared it
 const FILE_GAP = 2.8, RANK_GAP = 2.6;             // pixels between the men of a row, and between the rows
 export const WIDTH = 10;                          // the combat width: a row is at most 10 men, the rest in rows behind
 export const MARCH_FILES = WIDTH;                 // (a marching column is as wide)
@@ -86,21 +80,13 @@ const GARRISON_ID = 10_000_000;                   // a garrison's army id: this 
 export const allied = (a: number, b: number) => a!==b && W.ally[a*W.M+b]===1;
 /** Ticks left of the non-aggression pact between a and b (0: none). */
 export const napLeft = (a: number, b: number) => Math.max(0,(W.napUntil[a*W.M+b] ?? 0)-W.tickN);
-/** What sim/pacts.ts is told of (it fills these in): a crisis begun, so the allies on both sides are called to arms; a protectorate's claims,
-    which wait for its federation leader's approval. */
+/** What sim/pacts.ts is told of (it fills these in): a crisis begun, so the allies on both sides are called to arms; a protectorate's
+    declaration, which waits for its federation leader's approval; a peace, which ends the wars joined beside it the same way. */
 export const warHooks = {
   crisis: (_a: number, _d: number) => {},
-  askLeader: (_p: number, _d: number, _regions: number[]) => {},
+  askLeader: (_p: number, _d: number) => {},
+  peace: (_a: number, _b: number, _goals: boolean) => {},
 };
-/** Who region r of d's is fought for by an army of o's at war with d: o itself if it claims r, else an ally of o's at war with d that claims it
-    (o's army attacks it for that ally, and takes it for the ally), else 0. */
-export function claimantFor(o: number, d: number, r: number){
-  const M=W.M;
-  if (W.wars[o*M+d] && claimsOf(o,d).includes(r)) return o;
-  if (!W.wars[o*M+d]) return 0;
-  for (let a=1;a<M;a++) if (a!==o && allied(o,a) && W.wars[a*M+d] && claimsOf(a,d).includes(r)) return a;
-  return 0;
-}
 export const atWar = (a: number, b: number) => W.atWar[a*W.M+b]===1;
 export function alliesOf(a: number){ let k=0; for (let o=1;o<W.M;o++) if (allied(a,o)) k++; return k; }
 
@@ -142,7 +128,7 @@ export function resetWar(M: number){
   W.ally=new Uint8Array(MM); W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
-  W.occIsle=new Map(); W.armies=[]; W.claims=new Map(); W.napUntil=new Int32Array(MM); W.leader=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
+  W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.leader=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
   warring=new Uint8Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
 }
 
@@ -160,73 +146,58 @@ export function wageOf(h: Human){
   return (a.mode===A_BATTLE || a.order===O_ATTACK ? WAGE_ATTACK : WAGE)*k;
 }
 
-/* ---------- claims and crises ---------- */
-/** Is a's claim on d still a crisis: made, not yet answered? */
+/* ---------- war: declared, a crisis, then fought ---------- */
+/** Is a's declaration of war on d still a crisis (the time before the fighting)? */
 export const inCrisis = (a: number, d: number) => !!W.aggr[a*W.M+d] && !W.wars[a*W.M+d];
-/** Ticks left before d's silence on a's claims means war. */
+/** Ticks left before a's crisis with d turns to war. */
 export const crisisWait = (a: number, d: number) => Math.max(0,CRISIS_TICKS-(W.tickN-W.crisisAt[a*W.M+d]));
-/** The regions a claims of d's (in a crisis, or the war for them), or none. */
-export const claimsOf = (a: number, d: number): number[] => W.claims.get(a*W.M+d) ?? [];
-/** Does a have war goals in its war with d (regions of d's it claims)? Either side may: the one that began the war, and the defender too once it claims. */
-export const attackerIn = (a: number, d: number) => W.claims.has(a*W.M+d) && !!W.wars[a*W.M+d];
-/** Did a begin its war with d (its claims made the crisis)? */
+/** Did a begin its war with d (it declared it)? */
 export const began = (a: number, d: number) => !!W.began[a*W.M+d];
 /** Does region r border ground o holds (controls and nobody occupies, or occupies)? */
 export const besideHeld = (o: number, r: number) => RG.near[r]?.some(q => holdsRegion(o,q)) ?? false;   // (beside it on land, or across the sea: RG.near)
-/** Why a can't claim these regions of d's, or null. */
-export function claimProblem(a: number, d: number, regions: number[]): string | null {
+/** The kingdoms a borders: a region of theirs beside one a controls, on land or across the sea. */
+export function neighboursOf(a: number){
+  const out=new Set<number>();
+  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==a) continue; for (const q of RG.near[r]){ const o=W.rOwner[q]; if (o && o!==a) out.add(o); } }
+  return [...out];
+}
+/** Do a and d border each other (on land or across the sea)? */
+export function bordering(a: number, d: number){
+  for (let r=1;r<RG.n;r++) if (W.rOwner[r]===d && RG.near[r].some(q => W.rOwner[q]===a)) return true;
+  return false;
+}
+/** Why a can't declare war on d, or null. */
+export function declareProblem(a: number, d: number): string | null {
   const A=W.nations[a], D=W.nations[d], M=W.M;
   if (!A?.alive || !D?.alive || !d || a===d) return 'That kingdom is gone';
   if (allied(a,d)) return 'You are allies';
   if (napLeft(a,d)) return `Your non-aggression pact runs another ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s`;
-  if (W.approvals.some(q => q.p===a)) return 'Your federation leader has yet to approve your last claims';
+  if (W.approvals.some(q => q.p===a)) return 'Your federation leader has yet to approve your last war';
   if (W.wars[a*M+d] || W.wars[d*M+a]) return 'You are already at war';
-  if (W.aggr[a*M+d]) return 'Your claims on them are already on the table';
-  if (W.aggr[d*M+a]) return 'They have claims on you: answer them first';
-  if (!regions.length) return 'Pick a region to claim';
-  if (regions.length>MAX_CLAIMS) return `At most ${MAX_CLAIMS} regions at a time`;
-  if (new Set(regions).size!==regions.length) return 'A region is picked twice';
-  for (const r of regions) if (!r || r>=RG.n || W.rOwner[r]!==d) return 'Only regions they control can be claimed';
-  if (!RG.near[regions[0]].some(q => W.rOwner[q]===a && !W.rOcc[q])) return 'The first region must border a region you control (on land, or across the sea)';
-  for (let i=1;i<regions.length;i++) if (!regions.slice(0,i).some(p => RG.near[p].includes(regions[i]))) return 'Each region must border one already claimed';
+  if (W.aggr[a*M+d]) return 'You have declared war on them already';
+  if (W.aggr[d*M+a]) return 'They have declared war on you: it is coming';
+  if (!bordering(a,d)) return 'You share no border with them (on land, or across the sea)';
   return null;
 }
-/** a claims regions of d's: a crisis. d gives them up, or it is war. */
-export function claim(a: number, d: number, regions: number[], approved=false){
-  if (claimProblem(a,d,regions)) return false;
+/** a declares war on d: a crisis of CRISIS_TICKS (both sides make ready, the allies are called), then war. A protectorate's declaration waits
+    for its federation leader's approval. */
+export function declareWar(a: number, d: number, approved=false){
+  if (declareProblem(a,d)) return false;
   const M=W.M, l=W.leader[a];
-  if (l && !approved && W.nations[l]?.alive){ warHooks.askLeader(a,d,regions); return false; }   // (a protectorate's war waits for its federation leader's word)
-  W.claims.set(a*M+d,regions.slice()); W.aggr[a*M+d]=1; W.crisisAt[a*M+d]=W.tickN; W.grudge[d*M+a]=W.tickN;
+  if (l && !approved && W.nations[l]?.alive){ warHooks.askLeader(a,d); return false; }
+  W.aggr[a*M+d]=1; W.crisisAt[a*M+d]=W.tickN; W.grudge[d*M+a]=W.tickN;
   W.offers[a*M+d]=W.offers[d*M+a]=0;
   on.crisis(a,d);
   warHooks.crisis(a,d);
   return true;
 }
-/** d answers a's claims: gives the regions up (they are a's, no blood shed), or refuses (war). */
-export function answer(d: number, a: number, accept: boolean){
-  if (!inCrisis(a,d)) return false;
-  if (accept && claimsCapital(a,d)) return false;   // (a capital's region is never given up: only taken)
-  if (accept){
-    const regs=claimsOf(a,d), D=W.nations[d];
-    W.claims.delete(a*W.M+d); W.aggr[a*W.M+d]=0;
-    on.claimsAnswered(a,d,true);
-    if (D.capTile>=0 && regs.includes(region[D.capTile])) annex(d,a);   // (its castle given up: the kingdom with it)
-    else for (const r of regs) cedeRegion(r,a);
-    return true;
-  }
-  startWar(a,d);
-  on.claimsAnswered(a,d,false);
-  return true;
-}
-/** Do a's claims on d include d's capital region (which d can't give up, in a crisis or a peace)? */
-export const claimsCapital = (a: number, d: number) => { const D=W.nations[d]; return !!D && D.capTile>=0 && claimsOf(a,d).includes(region[D.capTile]); };
-/** a takes its claims on d back before d has answered. */
+/** a takes its declaration back before the fighting starts. */
 export function deescalate(a: number, d: number){
   if (!inCrisis(a,d)) return;
-  W.claims.delete(a*W.M+d); W.aggr[a*W.M+d]=0;
+  W.aggr[a*W.M+d]=0;
   on.deescalated(a,d);
 }
-export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'It is war: only peace ends it now' : 'No claims to take back';
+export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'It is war: only peace ends it now' : 'No declaration to take back';
 /** x and y are at war, beside a war their allies fight (x joined it on the side that began it, or y on the other): a war of their own, which
     ends when that one does. */
 export function linkWar(x: number, y: number){
@@ -240,28 +211,30 @@ function startWar(a: number, d: number){
   warring[a]=warring[d]=1;
   on.escalated(a,d);
 }
-/** Why a can't go to war on d at all (whatever it claims), or null: for the screen. */
-export function warProblem(a: number, d: number): string | null {
-  const A=W.nations[a], D=W.nations[d];
-  if (!A?.alive || !D?.alive || a===d) return 'That kingdom is gone';
-  if (allied(a,d)) return 'You are allies';
-  if (W.wars[a*W.M+d]) return 'You are already at war';
-  if (napLeft(a,d)) return `Your non-aggression pact runs another ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s`;
-  if (!claimable(a,d).length) return 'No region of theirs borders a region you control';
-  return null;
+
+/* ---------- occupation, and what a peace hands over ---------- */
+/** The regions of d's that a occupies. */
+export function occupiedBy(a: number, d: number){ const out: number[]=[]; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d) out.push(r); return out; }
+/** Which occupied regions could change hands in a peace (W.rLegal[r]=1), worked out afresh: a region occupied by a is handed over only if it
+    is not landlocked from a, that is if it borders a region a controls, or has a coast on the open sea, or is joined (over land, through other
+    regions a occupies) to one that does. The others are cut off: they go back to their owner whatever the peace. */
+export function updateLegal(){
+  const n=RG.n; if (W.rLegal.length!==n) W.rLegal=new Uint8Array(n); else W.rLegal.fill(0);
+  const q: number[]=[];
+  for (let r=1;r<n;r++){
+    const a=W.rOcc[r]; if (!a) continue;
+    if (RG.coast[r] || RG.adj[r].some(k => W.rOwner[k]===a && !W.rOcc[k])){ W.rLegal[r]=1; q.push(r); }
+  }
+  while (q.length){ const r=q.pop()!, a=W.rOcc[r]; for (const k of RG.adj[r]) if (W.rOcc[k]===a && !W.rLegal[k]){ W.rLegal[k]=1; q.push(k); } }
 }
-/** The regions of d's that a could claim first: those beside a region a controls. */
-export function claimable(a: number, d: number){
-  const out: number[]=[];
-  for (let r=1;r<RG.n;r++) if (W.rOwner[r]===d && RG.near[r].some(q => W.rOwner[q]===a && !W.rOcc[q])) out.push(r);
-  return out;
-}
+/** Can region r (occupied) change hands in a peace? */
+export const transferable = (r: number) => !!W.rOcc[r] && W.rLegal[r]===1;
 
 /* ---------- peace and alliances ---------- */
-/** Kingdom `from` offers `to` peace: white peace (P_WHITE), or (a side with war goals) the war goals (P_GOALS: each side gets the claimed regions it holds). Bots answer when they next think; the player from the war bar. */
+/** Kingdom `from` offers `to` peace: white peace (P_WHITE: every occupied region back to its owner), or the war goals (P_GOALS: each side gets
+    the regions of the other's it occupies, but those cut off from it). Bots answer when they next think; the player from the war bar. */
 export function offerPeace(from: number, to: number, kind=P_WHITE){
   const M=W.M; if (!W.wars[from*M+to]) return;
-  if (kind===P_GOALS && !attackerIn(from,to)) kind=P_WHITE;
   if (W.offers[from*M+to] && W.offerKind[from*M+to]===kind) return;
   W.offers[from*M+to]=Math.max(1,W.tickN); W.offerKind[from*M+to]=kind; on.peaceOffered(from,to);
 }
@@ -272,31 +245,22 @@ export function acceptPeace(to: number, from: number){
   makePeace(from,to,W.offerKind[from*M+to]===P_GOALS);
   return true;
 }
-/** Kingdom d gives a its war goals: every region a claims is a's (and d keeps the claimed regions of a's it holds), and it is peace. */
-export function giveGoals(d: number, a: number){
-  if (!attackerIn(a,d)) return false;
-  makePeace(a,d,true,a); return true;
-}
-/** Peace between a and b. With `goals`, each side gets the regions it claimed of the other's that it holds (occupies), and the side `all`
-    every region it claimed, held or not (the war goals given up to it); a kingdom whose castle region is among them falls to the other.
-    Otherwise it is a white peace: every occupied region is free again and nothing changes hands. Their armies go home. */
-export function makePeace(a: number, b: number, goals=false, all=0){
-  const M=W.M, gains: [number, number, number[]][]=[];
-  for (const [x,y] of [[a,b],[b,a]]){
-    const regs=W.claims.get(x*M+y); if (!regs) continue;
-    W.claims.delete(x*M+y);
-    const Y=W.nations[y], capR=Y && Y.capTile>=0 ? region[Y.capTile] : -1;   // (a capital's region is never given up: it changes hands only if taken)
-    if (goals) gains.push([x,y,regs.filter(r => W.rOwner[r]===y && ((x===all && r!==capR) || W.rOcc[r]===x))]);
+/** Peace between a and b. With `goals`, each side gets the regions of the other's it occupies that can change hands (not cut off from it:
+    `transferable`); otherwise (white peace) nothing changes hands. Every other occupied region between them is free again. Their armies
+    go home, and the wars their allies joined beside this one end the same way. */
+export function makePeace(a: number, b: number, goals=false){
+  updateLegal();
+  const gains: [number, number][]=[];
+  if (goals) for (let r=1;r<RG.n;r++){
+    const o=W.rOcc[r], w=W.rOwner[r];
+    if (((o===a && w===b) || (o===b && w===a)) && W.rLegal[r] && !capitalIn(r)) gains.push([r,o]);   // (a castle's region is never handed over: only stormed)
   }
-  for (const [x,y,won] of gains){
-    for (const r of won) if (W.rOcc[r]) freeRegion(r);
-    const Y=W.nations[y];
-    if (Y.alive && Y.capTile>=0 && won.includes(region[Y.capTile])){ for (const [x2,,w2] of gains) if (x2!==x) for (const r of w2) cedeRegion(r,x2); endWarState(a,b); annex(y,x); on.peaceMade(a,b); return; }
-    for (const r of won) cedeRegion(r,x);
-  }
+  for (const [r] of gains) freeRegion(r);
+  for (const [r,o] of gains) cedeRegion(r,o);
   for (let r=1;r<RG.n;r++) if ((W.rOcc[r]===a && W.rOwner[r]===b) || (W.rOcc[r]===b && W.rOwner[r]===a)) freeRegion(r);
   endWarState(a,b);
   on.peaceMade(a,b);
+  warHooks.peace(a,b,goals);
 }
 function endWarState(a: number, b: number){
   const M=W.M;
@@ -304,34 +268,15 @@ function endWarState(a: number, b: number){
   for (const x of W.armies) if ((x.o===a && x.enemy===b) || (x.o===b && x.enemy===a)) sendHome(x);
   for (const o of [a,b]){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
 }
-/** At war, a's claims on d made anew (either side's: the defender may claim too, to win regions of the attacker's): any regions d controls.
-    The war needs a claim on one side at least, so a side may let all of its own go only while the other claims something. Why not, or null. */
-export function claimsProblem(a: number, d: number, regions: number[]): string | null {
-  if (!W.wars[a*W.M+d]) return 'Only at war can war goals be changed';
-  if (!regions.length && !claimsOf(d,a).length) return 'Keep at least one claim: the war needs one';
-  if (new Set(regions).size!==regions.length) return 'A region is picked twice';
-  for (const r of regions) if (!r || r>=RG.n || W.rOwner[r]!==d) return 'Only regions they control can be claimed';
-  return null;
-}
-export function setClaims(a: number, d: number, regions: number[]){
-  if (claimsProblem(a,d,regions)) return false;
-  for (const r of claimsOf(a,d)) if (!regions.includes(r) && W.rOcc[r]===a) freeRegion(r);
-  if (regions.length) W.claims.set(a*W.M+d,regions.slice()); else W.claims.delete(a*W.M+d);
-  W.offers[a*W.M+d]=0; W.offers[d*W.M+a]=0;   // (the terms changed: offers made are off)
-  on.claimsChanged(a,d);
-  checkVictory(a,d);
-  return true;
-}
 /** n wants the fighting with t to end: a war gets a peace offer. */
 export function endWar(n: number, t: number, kind=P_WHITE){ if (W.wars[n*W.M+t]) offerPeace(n,t,kind); }
 /** Men of o's armies out against `vs` (or all of them in the field). */
 export function menAgainst(o: number, vs?: number){ let k=0; for (const a of W.armies) if (a.o===o && a.mode!==A_HOME && (vs===undefined || a.enemy===vs)) k+=a.men; return k; }
 /** How the fighting with o is going for n: above 0 winning, below 0 losing. */
 export function outlook(n: Nation, o: number){
-  const M=W.M, mine=claimsOf(n.id,o), theirs=claimsOf(o,n.id);
-  let gained=0; for (const r of mine) if (W.rOcc[r]===n.id) gained++; for (const r of theirs) if (W.rOcc[r]===o) gained--;
+  const M=W.M, mine=occupiedBy(n.id,o).length, theirs=occupiedBy(o,n.id).length;
   const field=menAgainst(n.id,o), other=menAgainst(o,n.id);
-  return 0.6*Math.log((n.soldiers+1)/(W.nations[o].soldiers+1)) + gained/Math.max(1,mine.length+theirs.length) + (field-other)/(field+other+5) - (W.kills[o*M+n.id]-W.kills[n.id*M+o])/(W.kills[o*M+n.id]+W.kills[n.id*M+o]+10);
+  return 0.6*Math.log((n.soldiers+1)/(W.nations[o].soldiers+1)) + (mine-theirs)/Math.max(2,mine+theirs) + (field-other)/(field+other+5) - (W.kills[o*M+n.id]-W.kills[n.id*M+o])/(W.kills[o*M+n.id]+W.kills[n.id*M+o]+10);
 }
 /** Ticks since the war between a and b began (0 at peace). */
 export const warAge = (a: number, b: number) => W.wars[a*W.M+b] ? W.tickN-W.warSince[a*W.M+b] : 0;
@@ -354,7 +299,7 @@ export function allyProblem(a: number, b: number): string | null {
 export function allyAnswer(a: number, b: number): string | null {
   const A=W.nations[a], B=W.nations[b];
   if (alliesOf(b)>=MAX_ALLIES) return `${B.name} has all the allies it wants`;
-  if (W.tickN-W.grudge[b*W.M+a] < GRUDGE_TICKS) return `${B.name} has not forgotten your claims`;
+  if (W.tickN-W.grudge[b*W.M+a] < GRUDGE_TICKS) return `${B.name} has not forgotten your declaration of war`;
   if (A.strength < B.strength*0.4) return `${B.name} thinks you too weak to be worth it`;
   return null;
 }
@@ -392,7 +337,7 @@ export function annex(loser: number, winner: number){
   for (let r=1;r<RG.n;r++) if (W.rOcc[r]===loser) freeRegion(r);
   for (let r=1;r<RG.n;r++){ const x=W.rOcc[r]; if (W.rOwner[r]===loser && x && x!==winner && W.nations[x]?.alive) cedeRegion(r,x); }   // (regions a third kingdom occupies are that kingdom's: it keeps what it took)
   const M=W.M;
-  for (let o=1;o<M;o++){ W.claims.delete(loser*M+o); W.claims.delete(o*M+loser); const i=loser*M+o, j=o*M+loser; W.ally[i]=W.ally[j]=W.offers[i]=W.offers[j]=W.atWar[i]=W.atWar[j]=W.wars[i]=W.wars[j]=W.aggr[i]=W.aggr[j]=W.lost[i]=W.lost[j]=W.ready[i]=W.ready[j]=0; }
+  for (let o=1;o<M;o++){ const i=loser*M+o, j=o*M+loser; W.ally[i]=W.ally[j]=W.offers[i]=W.offers[j]=W.atWar[i]=W.atWar[j]=W.wars[i]=W.wars[j]=W.aggr[i]=W.aggr[j]=W.lost[i]=W.lost[j]=W.ready[i]=W.ready[j]=0; }
   for (let t=0;t<NT;t++) if (owner[t]===loser) setOwner(t,winner,true);   // the last tile eliminates it
   for (let o=1;o<M;o++){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
   census();
@@ -587,10 +532,8 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
   if (order==='attack'){
-    const c=d ? claimantFor(o,d,r) : 0;
-    if (!c) return 'Only the regions claimed in a war (yours, or an ally\'s in the same war) can be attacked';
-    if (W.rOcc[r]===c) return c===o ? 'You hold it already: station an army there to keep it' : `${W.nations[c].name} holds it already`;
-    if (!besideHeld(o,r) && !besideHeld(c,r)) return c===o ? 'Take the claimed region before it first: it must border ground you hold' : `Take the claimed region before it first: it must border ground you hold, or ${W.nations[c].name} holds`;
+    if (!d || d===o || !W.wars[o*M+d]) return 'Only the regions of a kingdom you are at war with can be attacked';
+    if (W.rOcc[r]===o) return 'You hold it already: station an army there to keep it';
     return null;
   }
   if (order==='defend' || order==='station'){
@@ -612,7 +555,8 @@ export function armyOrder(o: number, id: number, order: string, r=0){
   const M=W.M, d=W.rOwner[r];
   let enemy=0;
   if (order==='attack' || W.rOcc[r]===o) enemy=d;   // (stationed in a region it occupies: it keeps it from its owner)
-  else for (let a=1;a<M;a++) if (W.wars[a*M+d] && claimsOf(a,d).includes(r)){ enemy=a; break; }
+  else if (W.rOcc[r] && W.wars[W.rOcc[r]*M+o]) enemy=W.rOcc[r];   // (its own region, occupied: it is won back)
+  else for (let a=1;a<M;a++) if (W.wars[a*M+d] && W.armies.some(y => y.o===a && y.goal===r && y.men>0)){ enemy=a; break; }
   sendOut(x,r,order==='attack' ? O_ATTACK : O_DEFEND,enemy);
   if (fighting){ x.safe=W.tickN+SAFE_TICKS; on.armyOrdered(o,x.id,'retreat',r); }   // (left alone a while: it gets away)
   else on.armyOrdered(o,x.id,order==='attack' ? 'attack' : 'defend',r);
@@ -664,13 +608,8 @@ export function updateWar(){
   soldiersOf=N.map(() => []);
   for (const h of W.humans) if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o].push(h);
   warring.fill(0); for (let a=1;a<M;a++) for (let b=1;b<M;b++) if (W.wars[a*M+b]){ warring[a]=1; break; }
-  // crises: a bot answers within seconds, silence is a refusal
-  for (const [k] of W.claims){
-    const a=(k/M)|0, d=k%M; if (!inCrisis(a,d)) continue;
-    const age=W.tickN-W.crisisAt[k], D=N[d];
-    if (!D.isPlayer && age>=BOT_ANSWER && (age>=CRISIS_TICKS || !W.calls.some(c => c.a===a && c.d===d))) answer(d,a,botAccepts(D,a));   // (while allies are still being called to arms, it waits for them)
-    else if (age>=CRISIS_TICKS) answer(d,a,false);
-  }
+  // crises: when the time is up, it is war
+  for (let a=1;a<M;a++) for (let d=1;d<M;d++){ const k=a*M+d; if (W.aggr[k] && !W.wars[k] && W.tickN-W.crisisAt[k]>=CRISIS_TICKS){ if (N[a].alive && N[d].alive) startWar(a,d); else W.aggr[k]=0; } }
   // each castle mends itself, 1 a second on the clock, but never while it is besieged
   for (let i=1;i<N.length;i++){ const n=N[i], q=n.capPlot; if (!n.alive || n.capTile<0 || pHp[q]<=0 || W.siege[i]) continue; const was=wear(q); pHp[q]=Math.max(0,pHp[q]-CASTLE_MEND); if (wear(q)!==was) on.plotChanged(q); }
   if (W.tickN%10===1) countForts();
@@ -683,16 +622,10 @@ export function updateWar(){
   for (const x of W.armies) if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y) fight(x,y); }
   for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))){ x.foe=-1; x.phase=0; x.roll=0; x.mode=x.path.length ? A_MARCH : A_HOLD; }
   releaseGuests();
-  if (W.tickN%5===0) flags();
+  if (W.tickN%5===0){ flags(); updateLegal(); }
   if (W.tickN%ROLL_TICKS===11) fortsFire();
   castleFire();
   if (W.tickN%20===7) secondWave();
-}
-/** A bot answers claims on it: it gives up the regions only to a kingdom far stronger than it, and only a few of them. */
-function botAccepts(D: Nation, a: number){
-  const A=W.nations[a], regs=claimsOf(a,D.id).length;
-  if (claimsCapital(a,D.id)) return false;
-  return A.strength>D.strength*(2+regs*0.4) && W.srand()<0.8;
 }
 /** A tick of an army at home between its countings: its men (those still fit and at home) go on to their places and heal; who is in it is
     looked at again at the next counting. */
@@ -1087,15 +1020,15 @@ function flags(){
   for (const [r,list] of at){
     if (fighting.has(r) || capitalIn(r)) continue;   // (a capital's region has no flag: it is taken by a siege of its castle)
     const d=W.rOwner[r]; if (!d) continue;
-    const own=list.filter(x => x.o===d), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d] && claimantFor(x.o,d,r));
+    const own=list.filter(x => x.o===d), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);
     if (own.length && foes.length) continue;
     const tier=fortTier(r), holder=W.rOcc[r] || d;   // (a fort works for whoever holds the region: its occupier too)
     const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==holder ? 1+FORT_SLOW*tier : 1);
     if (foes.length){
-      const a=claimantFor(foes[0].o,d,r); if (W.rOcc[r]===a) continue;   // (an ally's army takes it for the ally that claims it)
+      const a=foes[0].o; if (W.rOcc[r]===a) continue;
       let men=0; for (const x of foes) men+=x.men;
       W.rFlag[r]-=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
-      if (W.rFlag[r]<=0){ W.rFlag[r]=0; razeBarracks(r,d); occupyRegion(r,a); on.regionTaken(r,a,d); checkVictory(a,d); }
+      if (W.rFlag[r]<=0){ W.rFlag[r]=0; razeBarracks(r,d); occupyRegion(r,a); on.regionTaken(r,a,d); }
     } else if (own.length){
       let men=0; for (const x of own) men+=x.men;
       W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d)); if (W.rFlag[r]<1) W.rFlagV[r]=rate(men,d)/5;
@@ -1220,7 +1153,7 @@ function siegeStep(x: Army){
     }
   }
   if (W.tickN%10===0) on.plotChanged(q);
-  if (pHp[q]>=bldHp(q)) castleFalls(c,claimantFor(x.o,c,x.goal) || x.o);   // (stormed for an ally that claims it: the kingdom falls to that ally)
+  if (pHp[q]>=bldHp(q)) castleFalls(c,x.o);
 }
 /** Where the castle's two archers stand on its walls (pixels): over the front corners of its curtain wall. */
 export const castleArchers = (n: Nation): [number, number][] => { const [cx,cy]=castleXY(n); return [[cx-5.5,cy-3],[cx+5.5,cy-3]]; };
@@ -1283,21 +1216,14 @@ export function razeBarracks(r: number, o: number){
     if (pType[q]===B_BARRACKS && pOwner[q]===o && pBurn[q]<=0 && region[pCenter[q]]===r) ignite(q);
   }
 }
-/** a holds every region it claimed of d's: the war is won, and they are its. */
-function checkVictory(a: number, d: number){
-  const regs=claimsOf(a,d); if (!regs.length || !regs.every(r => W.rOcc[r]===a) || !W.wars[a*W.M+d]) return;
-  on.warWon(a,d);
-  makePeace(a,d,true,a);
-}
-/** The second wave: a defender's army holding a claimed region, with the region beside it under attack and nobody of its own there, marches in to defend it. */
+/** The second wave: an army holding a region of its kingdom's, with a region of its kingdom's beside it under attack and nobody of its own
+    there, marches in to defend it. */
 function secondWave(){
   const M=W.M;
-  for (const [k,regs] of W.claims){
-    const a=(k/M)|0, d=k%M; if (!W.wars[k]) continue;
-    for (const r of regs){
-      if (W.rOwner[r]!==d) continue;
-      const threat=W.armies.some(x => x.o===a && x.goal===r && x.men>0 && x.mode!==A_HOME);
-      if (!threat) continue;
+  for (const ax of W.armies){
+    if (ax.order!==O_ATTACK || !ax.men || ax.mode===A_HOME) continue;
+    const r=ax.goal, a=ax.o, d=r ? W.rOwner[r] : 0; if (!d || !W.wars[a*M+d] || W.rOcc[r]===a) continue;
+    {
       if (W.armies.some(x => x.o===d && x.goal===r && x.men>0 && (x.order===O_DEFEND))) continue;
       let best: Army | undefined, bd=Infinity; const [fx,fy]=flagXY(r);
       for (const x of W.armies){
@@ -1354,5 +1280,4 @@ export function ready(n: Nation){ let k=0; for (const x of W.armies) if (x.o===n
 /** n's armies, each with its men at home and in the field. */
 export function armiesOfNation(o: number){ return W.armies.filter(x => x.o===o).map(x => ({ army:x, home: membersOf(x).filter(h => h.war<0 && h.hp>0).length })); }
 export { membersOf as armyMembers };
-export const regionsClaimedOn = (d: number) => { const out: number[]=[]; for (const [k,regs] of W.claims) if (k%W.M===d) out.push(...regs); return out; };
 void CONTROL;

@@ -12,7 +12,7 @@ import { $ } from './dom';
 import { newGame, nextMap, startGame, trySpawn, pickClick, setSoldierShare, centerHome, setPaused } from '../game';
 import { openExpand, closeExpand, expandOpen } from './expand';
 import { placeAt, clickOwnBuilding, stopPlacing, toggleBuildPanel } from './build';
-import { openDiplomacy, closeDiplomacy, diplomacyOpen, closePop, claimClick, cancelClaim, confirmClaim } from './diplomacy';
+import { openDiplomacy, closeDiplomacy, diplomacyOpen, closePop } from './diplomacy';
 import { researchOpen, closeResearch } from './research';
 import { armyOpen, closeArmy } from './army';
 import { navalOpen, closeNaval } from './naval';
@@ -22,7 +22,8 @@ import { rightClick, deselect, armyAt, selectArmy } from './command';
 import { nationsOpen, closeNations } from './nations';
 import { region, regionName, RG } from '../sim/regions';
 const regionLand = (r: number) => RG.land[r];
-import { claimsOf } from '../sim/war';
+import { transferable } from '../sim/war';
+import { settleProblem } from '../sim/territory';
 import { fortTier, capitalIn, PRODUCE_TICKS } from '../sim/buildings';
 import { garrisonOf, WORKS_YIELD } from '../sim/war';
 import { GAME_SPEED } from '../core/constants';
@@ -50,14 +51,15 @@ function updateTip(e: PointerEvent){
   const t=hover.tile, o=owner[t], tr=terr[t], landCount=W.landCount;
   let l1, l2;
   if (o){ const n=W.nations[o]; l1=n.name+(n.isPlayer?' (you)':''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
-  else { l1='Unclaimed land'; l2=hasLandOn(PLAYER,t) ? '0.36 gold a tile to settle' : 'No land of yours here: settle it by sea (needs a naval base and a ship)'; }
+  else { l1='Unclaimed land'; l2=''; }
   let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
+  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : null; l3=(why ?? (hasLandOn(PLAYER,t) ? `Click to settle ${rr ? RG.names[rr] : 'it'}: 0.36 gold a tile, the rest back once it is full` : 'No land of yours here: settle it by sea (needs a naval base and a ship)'))+' · '+l3; }
   if (o && o!==PLAYER) l3+=allied(PLAYER,o) ? ' · your ally' : atWar(PLAYER,o) ? ' · at war with you' : ' · click for diplomacy';
   if (o && isTraitor(o)) l3+=' · faction traitor';
   if (occ[t]) l3+=` · occupied by ${occ[t]===PLAYER ? 'you' : W.nations[occ[t]].name}`;
   const r=region[t];
   if (r){
-    const c=W.rOwner[r], cl=c && c!==PLAYER && claimsOf(PLAYER,c).includes(r) ? ' · claimed by you' : c===PLAYER && [...W.claims.entries()].some(([k,v]) => k%W.M===PLAYER && v.includes(r)) ? ' · claimed by an enemy' : '';
+    const c=W.rOwner[r], cl=W.rOcc[r] ? (transferable(r) ? ' · would change hands in a war-goals peace' : ' · cut off from its occupier: goes back in any peace') : '';
     const ft=fortTier(r), cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
     const fort=cap ? ` · capital: no flag; its garrison ${gar!.men}/${gar!.cap}${gar!.next ? ` (one more in ${Math.ceil(gar!.next/(GAME_SPEED*10))} s)` : ''}, then its castle, must be beaten` : !ft ? '' : ` · fort, tier ${ft}`;
     const good=['wood','stone','copper'][RG.res[r]], mill=['sawmill','quarry','copper mine'][RG.res[r]], holder=W.rOcc[r] || W.rOwner[r];
@@ -86,9 +88,8 @@ function endPointer(e: PointerEvent){
       else if (client.state==='play'){
         const o=t>=0 ? owner[t] : 0;
         const wasOpen=expandOpen(); closeExpand();
-        const pick=!client.claiming && !client.settling && !client.placing ? armyAt(sx,sy) : undefined;
-        if (client.claiming) claimClick(t);
-        else if (client.settling){ if (t>=0) navalSettleAt(t,e.clientX,e.clientY); }
+        const pick=!client.settling && !client.placing ? armyAt(sx,sy) : undefined;
+        if (client.settling){ if (t>=0) navalSettleAt(t,e.clientX,e.clientY); }
         else if (client.placing) placeAt(t);
         else if (pick) selectArmy(pick.id);   // a soldier of ours: his army in hand
         else if (o && o!==PLAYER){ closeResearch(); closeArmy(); closeNaval(); openDiplomacy(o); }   // another kingdom: talk first
@@ -106,7 +107,6 @@ export function bindInput(){
   view.addEventListener('contextmenu',e=>e.preventDefault());
   view.addEventListener('pointerdown',e=>{
     if (e.button===2 && client.placing){ stopPlacing(); return; }   // right-click stops placing
-    if (e.button===2 && client.claiming){ cancelClaim(); return; }
     if (e.button===2 && client.settling){ cancelNavalSettle(); return; }
     view.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -156,8 +156,6 @@ export function bindInput(){
     else if (e.key===' ' && client.state==='play'){ e.preventDefault(); centerHome(); }
     else if (e.key==='p' || e.key==='P'){ if (client.state==='play') setPaused(!client.paused); }
     else if (e.key==='b' || e.key==='B'){ if (client.state==='play') toggleBuildPanel(); }
-    else if (e.key==='Escape' && client.claiming) cancelClaim();
-    else if (e.key==='Enter' && client.claiming) confirmClaim();
     else if (e.key==='Escape' && client.settling) cancelNavalSettle();
     else if (e.key==='Escape' && nationsOpen()) closeNations();
     else if (e.key==='Escape' && client.selected>=0) deselect();   // let go of the army first

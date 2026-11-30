@@ -1,19 +1,19 @@
-/* ---------- diplomacy: click another kingdom to propose an alliance or lay claims on its regions; the
-   war bar at the top: each crisis (claims waiting for an answer) and each war, with its regions and
-   what can be done about it ---------- */
+/* ---------- diplomacy: click another kingdom for its treaties, or to declare war on it; the war bar at the
+   top: each crisis (a declaration of war, counting down to the fighting) and each war, with what each side
+   occupies and the peace that can be made ---------- */
 import { PLAYER, GAME_SPEED } from '../core/constants';
 import { fmt } from '../core/util';
 import { W } from '../sim/state';
 import { client } from '../client';
 import { queueCommand } from '../sim/sim';
-import { allied, atWar, napLeft, warProblem, claimProblem, claimsProblem, claimable, inCrisis, crisisWait, claimsOf, attackerIn, began, claimsCapital, menAgainst, OFFER_TICKS, MAX_CLAIMS, P_GOALS } from '../sim/war';
-import { RG, region, regionName } from '../sim/regions';
+import { allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, began, menAgainst, updateLegal, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
+import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
-import { treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, joinClaimProblem, callsTo, approvalsFor, T_TRADE, T_NAP, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
+import { treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_NAP, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
 
-const panel=$('diplo'), wars=$('wars'), bar=$('claimBar');
+const panel=$('diplo'), wars=$('wars');
 let target=0;
 const nameOf = (id: number) => id===PLAYER ? 'You' : W.nations[id].name;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
@@ -30,7 +30,6 @@ export const diplomacyOpen = () => !panel.hidden;
 
 /** Keeps the open panel in step with the match. */
 export function refreshDiplomacy(){
-  if (client.claiming) refreshClaimBar();
   if (panel.hidden) return;
   const me=W.nations[PLAYER], n=W.nations[target];
   if (!me || !n || !n.alive || !me.alive){ closeDiplomacy(); return; }
@@ -42,14 +41,14 @@ export function refreshDiplomacy(){
   $('dLand').textContent=`${regs} region${regs===1 ? '' : 's'}`;
   const ally=allied(PLAYER,target), war=atWar(PLAYER,target), border=W.contact[PLAYER*W.M+target]>0;
   const rel=$('dRel');
-  rel.textContent = ally ? 'Your ally' : war ? 'At war with you' : inCrisis(PLAYER,target) ? 'Your claims are on the table' : inCrisis(target,PLAYER) ? 'They have claims on you' : border ? 'Neutral · shares a border with you' : 'Neutral · no shared border';
+  rel.textContent = ally ? 'Your ally' : war ? 'At war with you' : inCrisis(PLAYER,target) ? 'You have declared war on them' : inCrisis(target,PLAYER) ? 'They have declared war on you' : border ? 'Neutral · shares a border with you' : 'Neutral · no shared border';
   rel.className='drel'+(ally?' ally':war?' war':'');
   rel.textContent+=leaderOf(target)===PLAYER ? ' · your protectorate' : leaderOf(PLAYER)===target ? ' · your federation leader' : '';
   if (traitorLeft(target)) rel.textContent+=' · faction traitor';
   refreshTreaties();
-  const claimBtn=$('dWar') as HTMLButtonElement, why=warProblem(PLAYER,target) ?? (W.aggr[PLAYER*W.M+target] ? 'Your claims on them are already on the table' : W.aggr[target*W.M+PLAYER] ? 'They have claims on you: answer them first' : null);
-  claimBtn.textContent = 'Claim regions…';
-  claimBtn.disabled=!!why; claimBtn.title=why ?? 'Pick regions of theirs on the map, each beside the last: they give them up, or it is war';
+  const warBtn=$('dWar') as HTMLButtonElement, why=declareProblem(PLAYER,target);
+  warBtn.textContent = '⚔ Declare war';
+  warBtn.disabled=!!why; warBtn.title=why ?? `Declare war on ${n.name}: ${secs(CRISIS_TICKS)} s to make ready, then any of their regions may be attacked (and yours by them)`;
   $('dNote').textContent = why && why!=='You are already at war' ? why : '';
 }
 
@@ -83,71 +82,9 @@ function refreshTreaties(){
   if (html!==lastTreaties){ lastTreaties=html; box.innerHTML=html; }
 }
 
-/* ---------- picking the regions to claim ---------- */
-/** Begins picking regions of `o`'s to claim, on the map. */
-export function startClaim(o: number){
-  if (!o || warProblem(PLAYER,o)) return;
-  client.claiming={ target:o, regions:[] };
-  closeDiplomacy();
-  bar.hidden=false; refreshClaimBar();
-}
-/** At war (attacking or defending), begins changing the player's claims on `o`: the regions claimed now are picked, and any of theirs can be added
-    or let go (the war needs one claim on one side at least). */
-export function editClaims(o: number){
-  if (!W.wars[PLAYER*W.M+o]) return;
-  client.claiming={ target:o, regions:claimsOf(PLAYER,o).slice(), war:true };
-  closeDiplomacy();
-  bar.hidden=false; refreshClaimBar();
-}
-/** In a crisis the player joined on an ally's side, begins picking its own claims on `o` (the enemy). */
-export function joinClaims(o: number){
-  client.claiming={ target:o, regions:claimsOf(PLAYER,o).slice(), join:true };
-  closeDiplomacy();
-  bar.hidden=false; refreshClaimBar();
-}
-export function cancelClaim(){ client.claiming=null; bar.hidden=true; }
-/** A click on map tile t while picking: the region there is added (or, if it is picked already, it and those after it are let go). */
-export function claimClick(t: number){
-  const C=client.claiming; if (!C) return;
-  const r=t>=0 ? region[t] : 0;
-  if (!r){ toast('That land is in no region'); return; }
-  const i=C.regions.indexOf(r);
-  if (C.war){   // (at war: any region of theirs, added or let go one by one; one at least stays)
-    if (i>=0){ if (C.regions.length<=1 && !claimsOf(C.target,PLAYER).length){ toast('Keep at least one claim: the war needs one'); return; } C.regions.splice(i,1); }
-    else { if (W.rOwner[r]!==C.target){ toast(`${regionName(r)} is not ${W.nations[C.target].name}'s`); return; } C.regions.push(r); }
-    refreshClaimBar(); return;
-  }
-  if (i>=0){ C.regions.splice(i); refreshClaimBar(); return; }
-  const next=[...C.regions,r], why=C.join ? joinClaimProblem(PLAYER,C.target,next) : claimProblem(PLAYER,C.target,next);
-  if (why){ toast(W.rOwner[r]!==C.target ? `${regionName(r)} is not ${W.nations[C.target].name}'s` : why); return; }
-  C.regions=next; refreshClaimBar();
-}
-export function confirmClaim(){
-  const C=client.claiming; if (!C || (!C.regions.length && !C.war)) return;
-  if (C.war){ const why=claimsProblem(PLAYER,C.target,C.regions); if (why){ toast(why); return; } queueCommand({ type:'claims', nation:PLAYER, target:C.target, regions:C.regions.slice() }); cancelClaim(); return; }
-  if (C.join){ const no=joinClaimProblem(PLAYER,C.target,C.regions); if (no){ toast(no); return; } queueCommand({ type:'joinClaims', nation:PLAYER, target:C.target, regions:C.regions.slice() }); cancelClaim(); return; }
-  const why=claimProblem(PLAYER,C.target,C.regions); if (why){ toast(why); return; }
-  if (allied(PLAYER,C.target)) return;
-  queueCommand({ type:'claim', nation:PLAYER, target:C.target, regions:C.regions.slice() });
-  cancelClaim();
-}
-function refreshClaimBar(){
-  const C=client.claiming; if (!C){ bar.hidden=true; return; }
-  const n=W.nations[C.target]; if (!n?.alive){ cancelClaim(); return; }
-  const first=claimable(PLAYER,C.target).length;
-  if (C.war){
-    $('cbText').innerHTML=`War goals against ${esc(n.name)}: <b>${C.regions.map(r => esc(regionName(r))).join(', ') || 'none'}</b> · click any region of theirs to add it, a claimed one to let it go`;
-    ($('cbGo') as HTMLButtonElement).textContent='Set war goals'; ($('cbGo') as HTMLButtonElement).disabled=!C.regions.length && !claimsOf(C.target,PLAYER).length; return;
-  }
-  ($('cbGo') as HTMLButtonElement).textContent=C.join ? 'Set your claims' : 'Claim';
-  $('cbText').innerHTML = C.regions.length
-    ? `Claim of ${esc(n.name)}: <b>${C.regions.map(r => esc(regionName(r))).join(', ')}</b>${C.regions.length<MAX_CLAIMS ? ' · click a region beside these to add it' : ''}`
-    : first ? `Click a region of ${esc(n.name)}'s beside one of yours (lit in gold) to claim it` : `${esc(n.name)} has no region beside one you control`;
-  ($('cbGo') as HTMLButtonElement).disabled=!C.regions.length;
-}
-
 /* ---------- the war bar: one chip per crisis or war ---------- */
 interface Row { o: number; a: number; d: number; war: boolean; crisis: boolean; theyOffer: boolean; iOffer: boolean; theyGoals: boolean; myGoals: boolean; }
+/** One row a crisis or war of the player's (the most urgent first: crises declared on it, then wars, then its own declarations). */
 function rows(){
   const M=W.M, out: Row[]=[];
   for (let o=1;o<M;o++){
@@ -161,38 +98,36 @@ function rows(){
     const at=W.offers[o*M+PLAYER];
     out.push({ o, a, d, war, crisis:!war, theyOffer:!!at && W.tickN-at<=OFFER_TICKS, iOffer:!!W.offers[PLAYER*M+o], theyGoals:W.offerKind[o*M+PLAYER]===P_GOALS, myGoals:W.offerKind[PLAYER*M+o]===P_GOALS });
   }
-  return out;
+  const rank=(f: Row) => f.crisis && f.d===PLAYER ? 0 : f.war ? 1 : 2;
+  return out.sort((p,q) => rank(p)-rank(q) || p.o-q.o);
 }
 let lastChips='';
 const dismissed=new Set<number>();
 export function updateWarChips(){
   const all=rows();
   for (const o of [...dismissed]) if (!all.some(f => f.o===o)) dismissed.delete(o);
+  const b=(o: number, act: string, label: string, title: string, cls='') => `<button class="fword ${cls}" data-o="${o}" data-act="${act}" title="${esc(title)}">${label}</button>`;
+  const x=(o: number) => `<button class="x fclose" data-o="${o}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button>`;
+  if (all.some(f => f.war)) updateLegal();
   const html=all.filter(f => !dismissed.has(f.o)).map(f => {
-    const regs=claimsOf(f.a,f.d), names=regs.map(r => esc(regionName(r))).join(', ');
-    let line: string, acts: string;
-    if (f.crisis && f.a===PLAYER){
-      line=`You claim ${names} of ${esc(nameOf(f.d))} · they answer within ${secs(crisisWait(f.a,f.d))} s`;
-      acts=`<button class="fword" data-o="${f.o}" data-act="calm" title="Take your claims back">Take back</button>`;
-    } else if (f.crisis){
-      line=`${esc(nameOf(f.a))} claims your ${names} · ${secs(crisisWait(f.a,f.d))} s to answer`;
-      const capital=claimsCapital(f.a,f.d);
-      acts=(capital ? `<button class="fword" disabled title="They claim your capital's region: it can't be given up, only fought for">Give up</button>` : `<button class="fword" data-o="${f.o}" data-act="give" title="Give the regions up: they are theirs at once, with no blood shed">Give up</button>`)+`<button class="fword go" data-o="${f.o}" data-act="refuse" title="Refuse: it is war for these regions">Refuse · war</button>`;
-    } else {
-      // both sides may have war goals: the player's on them, and theirs on the player
-      const mine=claimsOf(PLAYER,f.o), theirs=claimsOf(f.o,PLAYER), held=(o: number, regs: number[]) => regs.filter(r => W.rOcc[r]===o).length;
-      const goals=(o: number, regs: number[]) => regs.length ? `${regs.map(r => esc(regionName(r))).join(', ')} (${held(o,regs)}/${regs.length} taken)` : 'none';
-      line=`War with ${esc(nameOf(f.o))} · your goals: ${goals(PLAYER,mine)} · theirs: ${goals(f.o,theirs)} · ${menAgainst(PLAYER,f.o)} of yours in the field, ${menAgainst(f.o,PLAYER)} of theirs`;
-      const b=(act: string, label: string, title: string, cls='') => `<button class="fword ${cls}" data-o="${f.o}" data-act="${act}" title="${title}">${label}</button>`;
-      const split='each side gets the claimed regions it holds now';
-      const offer=f.theyOffer ? (f.theyGoals ? b('peace','Accept their war goals',`Peace: ${split} (you ${held(PLAYER,mine)}, they ${held(f.o,theirs)})`,'go') : b('peace','Accept white peace','Peace as it was before the war: every occupied region is free again, nothing changes hands','go')) : '';
-      const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
-      acts=offer+b('claims','✎ War goals',mine.length ? 'Add claims on any of their regions to attack them, or let claims go' : 'Claim regions of theirs: then your armies can attack them (whether or not they hold regions of yours)')
-        +(offered || ((mine.length ? b('goals','Demand war goals',`Peace: ${split}`) : '')
-        +(theirs.length ? b('givegoals','Give war goals',`Peace: ${esc(nameOf(f.o))} gets every region it claims${mine.length ? ', you keep the claimed regions you hold' : ''}`) : '')
-        +b('white','Offer white peace','Peace as it was before the war: every occupied region is free again')));
+    const N=W.nations[f.o], flag=`<i class="bigflag" style="${flagCSS(N.code)}"></i>`;
+    if (f.crisis){
+      // a crisis: who, a big flag, and the time left before the fighting, as a bar
+      const left=crisisWait(f.a,f.d), pct=Math.max(0,Math.min(100,left/CRISIS_TICKS*100)), mine=f.a===PLAYER;
+      const head=mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
+      const sub=mine ? 'Station your armies on the border: the fighting starts when the time is up' : 'Station your armies in your border regions: when the time is up they may attack any of your regions';
+      const acts=mine ? b(f.o,'calm','Take it back','Call the war off before it starts') : '';
+      return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">${sub}</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
     }
-    return `<div class="front" data-o="${f.o}"><div class="fhead"><span class="chip war${f.theyOffer || (f.crisis && f.d===PLAYER) ? ' offer' : ''}"><i class="flag" style="${flagCSS(W.nations[f.a].code)}"></i>${line}</span><button class="x fclose" data-o="${f.o}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button></div><div class="fwords">${acts}</div></div>`;
+    // a war: what each side occupies (and how much of it is cut off), and the peace offers
+    const mine=occupiedBy(PLAYER,f.o), theirs=occupiedBy(f.o,PLAYER), keep=(regs: number[]) => regs.filter(r => W.rLegal[r]).length;
+    const sum=(regs: number[]) => { const k=keep(regs), cut=regs.length-k; return `${regs.length} region${regs.length===1 ? '' : 's'}${cut ? ` (${cut} cut off)` : ''}`; };
+    const line=`War with <span class="wn">${esc(N.name)}</span> · you occupy ${sum(mine)} · they occupy ${sum(theirs)} · ${menAgainst(PLAYER,f.o)} of yours in the field, ${menAgainst(f.o,PLAYER)} of theirs`;
+    const goals=`each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)}); those cut off go back`;
+    const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
+    const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
+    const acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace: ${goals}`)+b(f.o,'white','Offer white peace','Peace as it was before the war: every occupied region goes back')));
+    return `<div class="front war" data-o="${f.o}"><div class="fhead"><span class="chip war${f.theyOffer ? ' offer' : ''}">${flag}<span>${line}</span></span>${x(f.o)}</div><div class="fwords">${acts}</div></div>`;
   }).join('');
   const all2=asks()+html;
   if (all2!==lastChips){ lastChips=all2; wars.innerHTML=all2; }
@@ -216,20 +151,20 @@ function asks(){
   }
   for (const c of callsTo(PLAYER)){
     const from=esc(W.nations[c.from].name), enemy=c.defend ? c.a : c.d, left=secs(CALL_TICKS-(now-c.at));
-    const line=c.defend ? `${from} is claimed on by ${esc(W.nations[c.a].name)} and calls you to defend it · declining makes you a faction traitor for ${secs(TRAITOR_TICKS)/60|0} min · ${left} s`
-      : `${from} claims on ${esc(W.nations[c.d].name)} and calls you to join · declining costs nothing · ${left} s`;
+    const line=c.defend ? `${esc(W.nations[c.a].name)} declares war on ${from}, who calls you to defend it · declining makes you a faction traitor for ${secs(TRAITOR_TICKS)/60|0} min · ${left} s`
+      : `${from} declares war on ${esc(W.nations[c.d].name)} and calls you to join · declining costs nothing · ${left} s`;
     const d=`data-a="${c.a}" data-d="${c.d}"`;
-    out.push(chip(c.defend ? 'threat' : 'ask',W.nations[c.from].code,line,b('join','Join the war',d,`At war with ${W.nations[enemy].name} beside your ally: 30 s more to the crisis, to lay claims of your own`,'go')+b('nojoin','Decline',d,c.defend ? 'Leave your ally to it: a faction traitor for 2 minutes' : 'Stay out of it')));
+    out.push(chip(c.defend ? 'threat' : 'ask',W.nations[c.from].code,line,b('join','Join the war',d,`At war with ${W.nations[enemy].name} beside your ally: 30 s more to make ready`,'go')+b('nojoin','Decline',d,c.defend ? 'Leave your ally to it: a faction traitor for 2 minutes' : 'Stay out of it')));
   }
   for (const q of approvalsFor(PLAYER)){
-    const p=esc(W.nations[q.p].name), left=secs(APPROVE_TICKS-(now-q.at)), names=q.regions.map(r => esc(regionName(r))).join(', ');
+    const p=esc(W.nations[q.p].name), left=secs(APPROVE_TICKS-(now-q.at));
     const d=`data-o="${q.p}"`;
-    out.push(chip('ask',W.nations[q.p].code,`Your protectorate ${p} asks to claim ${names} of ${esc(W.nations[q.d].name)} · ${left} s, then it is refused`,b('approve','Approve',d,'Its claims go ahead: a crisis (and you will be called to join)','go')+b('noapprove','Refuse',d,'No war for it')));
+    out.push(chip('ask',W.nations[q.p].code,`Your protectorate ${p} asks to declare war on ${esc(W.nations[q.d].name)} · ${left} s, then it is refused`,b('approve','Approve',d,'Its war goes ahead: a crisis (and you will be called to join)','go')+b('noapprove','Refuse',d,'No war for it')));
   }
   for (const j of W.joins){
     if (j.who!==PLAYER || !inCrisis(j.a,j.d)) continue;
-    const e=joinEnemy(j), mine=claimsOf(PLAYER,e).map(r => esc(regionName(r))).join(', ');
-    out.push(chip('',W.nations[j.side].code,`You joined ${esc(W.nations[j.side].name)} against ${esc(W.nations[e].name)} · war in ${secs(crisisWait(j.a,j.d))} s · your claims: ${mine || 'none (you may fight for your ally\'s)'}`,b('jclaims','✎ Your claims',`data-o="${e}"`,'Claim regions of theirs beside your own, to fight for them')));
+    const e=joinEnemy(j);
+    out.push(chip('',W.nations[j.side].code,`You joined ${esc(W.nations[j.side].name)} against ${esc(W.nations[e].name)} · war in ${secs(crisisWait(j.a,j.d))} s`,''));
   }
   void M;
   return out.join('');
@@ -247,9 +182,7 @@ export function setupDiplomacy(){
     else queueCommand({ type:'treatyCancel', nation:PLAYER, target, kind });
     b.disabled=true; lastTreaties='';
   });
-  $('dWar').onclick=()=>{ if (target) startClaim(target); };
-  $('cbGo').onclick=confirmClaim;
-  $('cbCancel').onclick=cancelClaim;
+  $('dWar').onclick=()=>{ if (!target) return; queueCommand({ type:'declare', nation:PLAYER, target }); closeDiplomacy(); };
   wars.addEventListener('click',e=>{
     const x=(e.target as HTMLElement).closest('button.fclose') as HTMLButtonElement | null;
     if (x){ dismissed.add(+x.dataset.o!); lastChips='\0'; updateWarChips(); return; }
@@ -258,16 +191,11 @@ export function setupDiplomacy(){
     if (act==='taccept' || act==='tdecline') queueCommand({ type:'treatyAnswer', nation:PLAYER, target:o, kind:+b.dataset.k!, accept:act==='taccept' });
     else if (act==='join' || act==='nojoin') queueCommand({ type:'call', nation:PLAYER, a:+b.dataset.a!, d:+b.dataset.d!, accept:act==='join' });
     else if (act==='approve' || act==='noapprove') queueCommand({ type:'approve', nation:PLAYER, target:o, accept:act==='approve' });
-    else if (act==='jclaims'){ joinClaims(o); return; }
     else if (act==='calm') queueCommand({ type:'deescalate', nation:PLAYER, target:o });
-    else if (act==='give') queueCommand({ type:'answer', nation:PLAYER, target:o, accept:true });
-    else if (act==='refuse') queueCommand({ type:'answer', nation:PLAYER, target:o, accept:false });
     else if (act==='peace') queueCommand({ type:'peace', nation:PLAYER, target:o });
     else if (act==='white') queueCommand({ type:'endWar', nation:PLAYER, target:o, kind:'white' });
     else if (act==='goals') queueCommand({ type:'endWar', nation:PLAYER, target:o, kind:'goals' });
-    else if (act==='givegoals') queueCommand({ type:'giveGoals', nation:PLAYER, target:o });
-    else if (act==='claims'){ editClaims(o); return; }
     lastChips=''; b.disabled=true;
   });
 }
-export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); cancelClaim(); wars.innerHTML=''; lastChips=''; }
+export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); wars.innerHTML=''; lastChips=''; }

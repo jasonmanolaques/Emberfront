@@ -13,8 +13,8 @@ export interface Call { to: number; from: number; a: number; d: number; defend: 
 export interface Join { who: number; side: number; a: number; d: number; started: boolean }   // (started: its own war with the other side is on)
 /** A treaty `from` proposed to the player, waiting for an answer (T_* in sim/pacts.ts). */
 export interface Proposal { from: number; to: number; kind: number; at: number }
-/** Protectorate p wants to claim these regions of d's: its federation leader must approve first. */
-export interface Approval { p: number; d: number; regions: number[]; at: number }
+/** Protectorate p wants to declare war on d: its federation leader must approve first. */
+export interface Approval { p: number; d: number; at: number }
 export interface Nation {
   id: number; name: string; hex: string; isPlayer: boolean;
   code: string;                      // the real country it is (core/countries.ts): its name, flag and colour
@@ -141,7 +141,7 @@ export interface Army {
   guests: number[];                  // the armies that have joined its battle
   lent: number[];                    // its men lent to its host's ranks
 }
-export interface Attack { id: number; att: number; def: number; gold: number; front: number[]; done: boolean; isle?: number; seed?: number; }   // gold still to spend on this front (isle: a colony's, spent on that island's land only)
+export interface Attack { id: number; att: number; def: number; gold: number; front: number[]; done: boolean; isle?: number; seed?: number; reg?: number; }   // (reg: settling that region only)   // gold still to spend on this front (isle: a colony's, spent on that island's land only)
 /** A ship at sea (sim/naval.ts): sailing out, waiting off a coast, or sailing home to its naval base. */
 export interface Ship {
   id: number; o: number; base: number;   // its kingdom, and the main plot of the naval base it sails from and returns to
@@ -176,7 +176,7 @@ export interface Invasion {
 /** A player action. Actions are queued and applied at the start of the next tick, so every
     client that receives the same actions in the same ticks runs the same game. */
 export type Command =
-  | { type: 'attack'; nation: number; tile: number; ratio: number }
+  | { type: 'attack'; nation: number; tile: number; ratio: number }   // settle the region of this tile with this share of the treasury
   | { type: 'soldiers'; nation: number; share: number }
   | { type: 'draftAll'; nation: number; on: boolean }               // the lock on the soldier slider: also call up the professionals
   | { type: 'build'; nation: number; plot: number; kind: number; block?: boolean }     // kind: B_FARM, B_BARRACKS, B_TOWER or B_MINTER; block: four farms or towers on the 2 by 2 plots from `plot`
@@ -188,12 +188,8 @@ export type Command =
   | { type: 'treatyAnswer'; nation: number; target: number; kind: number; accept: boolean }   // the answer to a treaty target proposed
   | { type: 'call'; nation: number; a: number; d: number; accept: boolean }   // the answer to a call to arms in the quarrel of a with d
   | { type: 'approve'; nation: number; target: number; accept: boolean }    // a federation leader's word on its protectorate target's claims
-  | { type: 'joinClaims'; nation: number; target: number; regions: number[] }   // claims on target in a crisis we joined
-  | { type: 'claim'; nation: number; target: number; regions: number[] }   // a crisis: claims on these regions of target's, which it may give up or fight for
-  | { type: 'answer'; nation: number; target: number; accept: boolean }  // the answer to target's claims on us: give them up, or war
-  | { type: 'endWar'; nation: number; target: number; kind?: 'white' | 'goals' }   // offer peace: white, or (the attacker) demand the war goals
-  | { type: 'giveGoals'; nation: number; target: number }            // the defender gives the attacker its war goals: peace
-  | { type: 'claims'; nation: number; target: number; regions: number[] }   // at war, the attacker's claims made anew (added to, or down to one)
+  | { type: 'declare'; nation: number; target: number }               // declare war on target: a crisis, then war
+  | { type: 'endWar'; nation: number; target: number; kind?: 'white' | 'goals' }   // offer peace: white, or the war goals (each side keeps what it occupies)
   | { type: 'peace'; nation: number; target: number }                 // accept the target's peace offer
   | { type: 'research'; nation: number; topic: number }               // study this topic next (R_* in research.ts)
   | { type: 'deescalate'; nation: number; target: number }            // withdraw our claims on target before it answers
@@ -246,14 +242,13 @@ export const W = {
   prand: Math.random as Rng,         // separate stream for people, so they never shift the territory game's randomness
   humans: [] as Human[], humanSeq: 0,
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
-  claims: new Map<number, number[]>(),   // [a*M+d] the regions a claims of d's: in a crisis, and the war fought for them
   napUntil: new Int32Array(1),       // [a*M+b] the tick their non-aggression pact runs out (neither may claim on the other until then)
   leader: new Int32Array(1),         // [o] the federation leader o is a protectorate of (0: none)
   traitorUntil: new Int32Array(1),   // [o] the tick o stops being a faction traitor (it declined to defend an ally)
   trades: [] as Trade[],             // trade agreements
   calls: [] as Call[],               // calls to arms not yet answered
   joins: [] as Join[],               // who joined whose crisis or war, and on which side
-  approvals: [] as Approval[],       // a protectorate's claims waiting for its federation leader's approval
+  approvals: [] as Approval[],       // a protectorate's declarations of war waiting for its federation leader's approval
   proposals: [] as Proposal[],       // treaties proposed to the player, waiting for its answer
   dipNext: new Int32Array(1),        // [o] the tick bot o next looks for a treaty to propose
   ally: new Uint8Array(1),           // [a*M+b] 1 if allied (both ways)
@@ -277,6 +272,7 @@ export const W = {
   rProd: new Float32Array(1),        // [region] ticks of work toward its works' next delivery
   rBusy: new Uint8Array(1),          // [region] its works stand idle: a battle there, an enemy army in it, or its castle besieged
   rFlagV: new Float32Array(1),       // [region] how far its flag moved in a tick at the last count (down below 0, up above; 0 still)
+  rLegal: new Uint8Array(1),           // [r] 1 if the region's occupier could have it in a peace (not cut off from it: war.ts updateLegal)
   offensive: new Uint8Array(1),      // [a*M+d] a's offensive against d: gathering at the border, ready, attacking or holding (F_* in war.ts)
   kills: new Int32Array(1),          // [a*M+b] people of b's that a has killed in their war (since it began)
   stall: new Int32Array(1),          // [a*M+b] ticks their war has gone without the border between them moving much (both ways)

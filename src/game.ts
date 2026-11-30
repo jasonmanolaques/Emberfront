@@ -19,7 +19,6 @@ import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow } from './rend
 import { onStory } from './ui/story';
 import { resetPeople } from './render/people';
 import { resetSpeech, say, pick, LINES } from './render/speech';
-import { claimsOf } from './sim/war';
 import { regionName, RG, region } from './sim/regions';
 import { beginPick, claimRegion, pickProblem, endPick, picking, pickLeft, cancelPick } from './sim/pick';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
@@ -78,20 +77,13 @@ listen({
     else log(`${nm(a)} goes to war with ${nm(d)}`);
   },
   crisis: (a,d) => {
-    const regs=claimsOf(a,d).map(regionName).join(', ');
-    if (a===PLAYER) log(`You claim ${regs} of ${nm(d)}: they give it up, or it is war`,'good');
-    else if (d===PLAYER){ log(`${nm(a)} claims your ${regs}! Give it up, or refuse and it is war (the war bar at the top)`,'bad'); toast(`${nm(a)} claims ${regs}`); }
-    else log(`${nm(a)} claims ${regs} of ${nm(d)}`);
-  },
-  claimsAnswered: (a,d,accept) => {
-    if (!accept) return;
-    if (a===PLAYER){ log(`${nm(d)} gives up your claims without a fight: the regions are yours`,'good'); toast(`${nm(d)} gives in`); }
-    else if (d===PLAYER) log(`You give up ${nm(a)}'s claims`);
-    else log(`${nm(d)} gives up ${nm(a)}'s claims`);
+    if (a===PLAYER) log(`You declare war on ${nm(d)}: 40 s to make ready, then it is war`,'good');
+    else if (d===PLAYER){ log(`${nm(a)} declares war on you! 40 s to make ready (the war bar at the top), then it is war`,'bad'); toast(`${nm(a)} declares war!`); }
+    else log(`${nm(a)} declares war on ${nm(d)}`);
   },
   escalated: (a,d) => {
-    if (a===PLAYER){ log(`${nm(d)} refuses your claims: war! Select an army and right-click a claimed region beside your land to attack it`,'good'); toast(`War with ${nm(d)}`); }
-    else if (d===PLAYER){ log(`War with ${nm(a)}! Select an army and right-click one of the claimed regions to defend it`,'bad'); toast(`${nm(a)}: war!`); }
+    if (a===PLAYER){ log(`War with ${nm(d)}! Select an army and right-click any region of theirs to attack it`,'good'); toast(`War with ${nm(d)}`); }
+    else if (d===PLAYER){ log(`War with ${nm(a)}! Station armies in your regions to hold them, or right-click any region of theirs to attack it`,'bad'); toast(`${nm(a)}: war!`); }
     else log(`${nm(a)} goes to war with ${nm(d)}`);
   },
   battle: (a,b,x,y) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER ? b : a; log(`Your army meets ${nm(o)}'s in battle`); floats.push({ x, y:y-8, text:'Battle!', t0:performance.now(), c:'#ffb27a' }); } },
@@ -102,7 +94,7 @@ listen({
     else if (by===PLAYER){ log(`Your flag flies again over ${name}`,'good'); toast(`${name} won back`); }
     else if (from===PLAYER) log(`${nm(by)} raises its flag again over ${name}`,'bad');
   },
-  warWon: (a,d) => { if (a===PLAYER){ log(`You hold every region you claimed of ${nm(d)}: the war is won, they are yours`,'good'); toast('War won'); } else if (d===PLAYER){ log(`${nm(a)} holds every region it claimed: you lose them`,'bad'); toast('War lost'); } },
+  warWon: (a,d) => { if (a===PLAYER){ log(`You storm ${nm(d)}'s castle: the war is won, the kingdom is yours`,'good'); toast('War won'); } else if (d===PLAYER){ log(`${nm(a)} storms your castle: the war is lost`,'bad'); toast('War lost'); } },
   armyOrdered: (o,_id,order,r) => { if (o!==PLAYER) return;
     if (order==='join') log(`An army of yours joins the battle in ${regionName(r)}: its men fight in the ranks of the army there`);
     else if (order==='regroup') log(`The battle is over: an army that joined it moves to ${regionName(r)}`);
@@ -119,9 +111,9 @@ listen({
     else if (a===PLAYER) log(`The siege of ${nm(d)}'s capital is over`);
   },
   deescalated: (a,d) => {
-    if (a===PLAYER) log(`You take your claims on ${nm(d)} back`);
-    else if (d===PLAYER){ log(`${nm(a)} takes its claims on you back`,'good'); toast(`${nm(a)} backs down`); }
-    else log(`${nm(a)} takes back its claims on ${nm(d)}`);
+    if (a===PLAYER) log(`You take back your declaration of war on ${nm(d)}`);
+    else if (d===PLAYER){ log(`${nm(a)} takes back its declaration of war`,'good'); toast(`${nm(a)} backs down`); }
+    else log(`${nm(a)} takes back its declaration of war on ${nm(d)}`);
   },
   defending: (o,e,k) => {
     if (o===PLAYER) log(`${k} of your soldiers march to hold your border with ${nm(e)}`,'good');
@@ -142,7 +134,6 @@ listen({
     if (W.offerKind[from*W.M+to]===2){ log(`${nm(from)} demands its war goals: give them up from the war bar, or fight on`,'bad'); toast(`${nm(from)} demands its war goals`); }
     else { log(`${nm(from)} offers white peace: accept it from the war bar`,'good'); toast(`${nm(from)} offers white peace`); }
   },
-  claimsChanged: (a,d) => { const regs=claimsOf(a,d).map(regionName).join(', '); if (a===PLAYER) log(`Your war goals against ${nm(d)}: ${regs}`); else if (d===PLAYER){ log(`${nm(a)} now claims ${regs}`,'bad'); toast(`${nm(a)} claims more`); } },
   peaceRefused: (from,to) => { if (from===PLAYER) toast(`${nm(to)} refuses peace: they think they can win`); },
   peaceMade: (a,b) => { if (a===PLAYER || b===PLAYER) log(`Peace with ${nm(a===PLAYER?b:a)}`,'good'); else log(`${nm(a)} and ${nm(b)} make peace`); },
   allied: (a,b) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER?b:a; log(`${nm(o)} is now your ally: your soldiers may cross each other's land`,'good'); toast(`Alliance with ${nm(o)}`); } },
@@ -158,14 +149,14 @@ listen({
   },
   treatyEnded: (a,b,kind) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER ? b : a; log(a===PLAYER ? `You end your ${TREATY_NAMES[kind]} with ${nm(o)}` : `${nm(o)} ends its ${TREATY_NAMES[kind]} with you`, a===PLAYER ? undefined : 'bad'); } },
   traded: (a,b,toA,toB) => { if (a===PLAYER || b===PLAYER){ const got=a===PLAYER ? toA : toB, o=a===PLAYER ? b : a; log(`Trade with ${nm(o)}: you receive ${got.map((k,g) => `${Math.floor(k)} ${['wood','stone','copper'][g]}`).join(', ')}`,'good'); } },
-  called: (to,from,_a,_d,defend) => { if (to===PLAYER){ log(defend ? `${nm(from)} is claimed on and calls you to its defence: refuse and you are a faction traitor` : `${nm(from)} calls you to join its claims`, defend ? 'bad' : 'good'); toast(`${nm(from)} calls you to arms`); } },
+  called: (to,from,_a,_d,defend) => { if (to===PLAYER){ log(defend ? `War is declared on ${nm(from)}: it calls you to its defence (refuse and you are a faction traitor)` : `${nm(from)} declares war and calls you to join it`, defend ? 'bad' : 'good'); toast(`${nm(from)} calls you to arms`); } },
   callAnswered: (to,from,yes) => { if (from===PLAYER) log(yes ? `${nm(to)} answers your call to arms` : `${nm(to)} will not join you`, yes ? 'good' : 'bad'); },
-  joined: (o,side,a,d) => { const e=side===a ? d : a; if (o===PLAYER){ log(`You join ${nm(side)} against ${nm(e)}: 30 s more to the crisis, to lay your own claims`,'good'); } else if (e===PLAYER){ log(`${nm(o)} joins ${nm(side)} against you`,'bad'); toast(`${nm(o)} joins against you`); } else if (side===PLAYER) log(`${nm(o)} joins you against ${nm(e)}`,'good'); },
+  joined: (o,side,a,d) => { const e=side===a ? d : a; if (o===PLAYER){ log(`You join ${nm(side)} against ${nm(e)}: 30 s more to make ready`,'good'); } else if (e===PLAYER){ log(`${nm(o)} joins ${nm(side)} against you`,'bad'); toast(`${nm(o)} joins against you`); } else if (side===PLAYER) log(`${nm(o)} joins you against ${nm(e)}`,'good'); },
   joinedWar: (o,e) => { if (o===PLAYER) log(`At war with ${nm(e)} beside your ally`,'bad'); },
   traitor: (o,from) => { if (o===PLAYER){ log(`You left ${nm(from)} to its fate: a faction traitor for 2 minutes (goods and taxes halved, your men's blows a quarter weaker)`,'bad'); toast('Faction traitor'); } else log(`${nm(o)} leaves its ally ${nm(from)} to its fate: a faction traitor`, from===PLAYER ? 'bad' : undefined); },
   independent: (p,l) => { if (p===PLAYER){ log(`${nm(l)} would not defend you: you are free of its federation`,'good'); toast('Independent'); } else if (l===PLAYER) log(`${nm(p)} is free of your federation: you did not defend it`,'bad'); },
-  approvalAsked: (l,p,d) => { if (l===PLAYER){ log(`Your protectorate ${nm(p)} asks to claim on ${nm(d)}: approve it over the war bar within 30 s`); toast(`${nm(p)} asks for war`); } else if (p===PLAYER) log(`Your claims on ${nm(d)} wait for ${nm(l)}'s approval`); },
-  approvalAnswered: (l,p,d,yes) => { if (p===PLAYER) log(yes ? `${nm(l)} approves your claims on ${nm(d)}` : `${nm(l)} refuses your war on ${nm(d)}`, yes ? 'good' : 'bad'); },
+  approvalAsked: (l,p,d) => { if (l===PLAYER){ log(`Your protectorate ${nm(p)} asks to declare war on ${nm(d)}: approve it over the war bar within 30 s`); toast(`${nm(p)} asks for war`); } else if (p===PLAYER) log(`Your declaration of war on ${nm(d)} waits for ${nm(l)}'s approval`); },
+  approvalAnswered: (l,p,d,yes) => { if (p===PLAYER) log(yes ? `${nm(l)} approves your war on ${nm(d)}` : `${nm(l)} refuses your war on ${nm(d)}`, yes ? 'good' : 'bad'); },
   allianceBroken: (a,b) => { if (b===PLAYER) log(`${nm(a)} broke your alliance`,'bad'); },
   counterReady: (o,e) => { if (o===PLAYER){ log(`Your land is free of ${nm(e)}: your army is ready to counter-attack`,'good'); toast('Ready to counter-attack'); } },
   // research and the builders guild

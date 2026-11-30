@@ -80,7 +80,7 @@ export function updateHUD(now: number){
     ui.boardList.innerHTML=html;
     let ah='';
     for (const A of W.attacks){ if (A.done || A.att!==PLAYER) continue; const d=W.nations[A.def];
-      ah+=`<span class="chip"><i ${A.def ? `class="flag" style="${flagCSS(d.code)}"` : 'style="background:#cfc6a8"'}></i>${A.def?d.name:'Unclaimed land'} · ${fmt(A.gold)} gold</span>`; }
+      ah+=`<span class="chip"><i ${A.def ? `class="flag" style="${flagCSS(d.code)}"` : 'style="background:#cfc6a8"'}></i>${A.def?d.name:A.reg ? `Settling ${RG.names[A.reg]}` : 'Unclaimed land'} · ${fmt(A.gold)} gold</span>`; }
     ui.attacks.innerHTML=ah;
   }
   // each panel on its own: one that fails can't leave the others (the war chips, say) frozen as they were

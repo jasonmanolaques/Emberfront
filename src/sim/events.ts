@@ -14,7 +14,7 @@ export interface SimEvents {
   arrowShot(x0: number, y0: number, x1: number, y1: number, killed: boolean, victim: number): void;   // an archer's arrow hit someone
   produced(q: number, id: number, good: number, amount: number): void;   // a plantation, quarry or copper mine delivered
   warBegan(a: number, d: number): void;                        // a sent an army against d (more armies to a war)
-  crisis(a: number, d: number): void;                          // a massed its armies on d's border: a crisis, not yet a war
+  crisis(a: number, d: number): void;                          // a declared war on d: a crisis, not yet the fighting
   escalated(a: number, d: number): void;                       // a gave the word on its crisis with d: it is war
   siege(a: number, d: number, on: boolean): void;              // a's armies have encircled d's capital (on), or the siege is over
   deescalated(a: number, d: number): void;                     // a called its crisis with d off: everyone goes home
@@ -50,12 +50,10 @@ export interface SimEvents {
   regionChanged(r: number, o: number, prev: number): void;
   regionPicked(o: number, r: number, was: number): void;        // at the start, kingdom o claimed region r (giving up `was`, 0 if none)     // region r is now controlled by o (prev before), or its occupation changed
   regionTaken(r: number, by: number, from: number): void;      // an army brought region r's flag down (by occupies it), or raised it again (by its owner)
-  claimsAnswered(a: number, d: number, accept: boolean): void; // d gave up a's claims (accept) or refused them: war
   armyOrdered(o: number, id: number, order: string, r: number): void;   // army id of o was sent: 'attack', 'defend' or 'retreat' to region r
   armyLost(o: number, id: number, r: number): void;            // army id of o has nobody left standing in the field
   battle(a: number, b: number, x: number, y: number): void;    // armies of a and b met in battle at (x,y)
-  warWon(a: number, d: number): void;                          // a holds every region it claimed of d's
-  claimsChanged(a: number, d: number): void;                   // at war, a changed its claims on d
+  warWon(a: number, d: number): void;                          // a stormed d's castle: d falls to it
   treatyProposed(from: number, to: number, kind: number): void;   // a treaty (T_* in sim/pacts.ts) proposed to the player
   treatyRefused(from: number, to: number, kind: number, why: string): void;
   treatyMade(a: number, b: number, kind: number): void;
@@ -75,7 +73,7 @@ export interface SimEvents {
 const noop = () => {};
 export const on: SimEvents = {
   treatyProposed: noop, treatyRefused: noop, treatyMade: noop, treatyEnded: noop, traded: noop, called: noop, callAnswered: noop, joined: noop, joinedWar: noop, traitor: noop, independent: noop, approvalAsked: noop, approvalAnswered: noop,
-  regionChanged: noop, regionPicked: noop, claimsChanged: noop, battleRoll: noop, regionTaken: noop, claimsAnswered: noop, armyOrdered: noop, armyLost: noop, battle: noop, warWon: noop,
+  regionChanged: noop, regionPicked: noop, battleRoll: noop, regionTaken: noop, armyOrdered: noop, armyLost: noop, battle: noop, warWon: noop,
   tileChanged: noop, plotChanged: noop, roadBuilt: noop, plotIgnited: noop,
   buildingPlaced: noop, capitalFell: noop, eliminated: noop, roleChanged: noop,
   towerShot: noop, arrowShot: noop, produced: noop,

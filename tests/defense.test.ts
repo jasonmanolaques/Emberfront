@@ -12,7 +12,6 @@ import { build, plotProblem, structureOf, costFor, finishHouse } from '../src/si
 import { H_SOLDIER, H_VILLAGER, makeHuman, doorOf } from '../src/sim/population';
 import { bldHp, wear, TOWER_RELOADS, TOWER_DMGS, TOWER_HP, CASTLE_HP } from '../src/sim/defense';
 import { R_TOWERS, R_CASTLE } from '../src/sim/research';
-import { claim, answer } from '../src/sim/war';
 
 const N = (i: number) => W.nations[i];
 const run = (n: number) => { for (let i=0;i<n;i++) tick(); };
@@ -41,7 +40,6 @@ function dummy(x: number, y: number){
   const e=N(2); paintDisc(e,10); place(e,8);
   const [dx,dy]=doorOf(e), h=makeHuman(e,H_SOLDIER,dx,dy+2); W.humans.push(h); e.soldierShare=1; run(2);
   W.contact[2*W.M+1]=W.contact[1*W.M+2]=1;   // (they are neighbours, for the purpose)
-  void claim; void answer;
   h.x=x; h.y=y; h.sp=0; h.hp=1000; h.tier=3;
   return h;
 }

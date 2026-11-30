@@ -1,4 +1,4 @@
-// War for regions: claims and their answer, phalanxes and their orders, battles man to man, flags, and peace.
+// War for regions: declared (a crisis, then war), phalanxes and their orders, battles man to man, flags, and peace by what is occupied.
 // The map is all grass, cut into square regions 40 tiles a side (10 across, 7 down), so who holds what is easy to set up.
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, PW, T_GRASS, B_BARRACKS, GAME_SPEED } from '../src/core/constants';
@@ -11,12 +11,13 @@ import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK } from '../src/sim/population';
 import { maxHp } from '../src/sim/army';
-import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, CONTROL } from '../src/sim/regions';
-import { claim, claimProblem, answer, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, giveGoals, setClaims, claimsProblem, claimsOf, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, MAX_CLAIMS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
+import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
+import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
 import { annex, besideHeld, riderPace } from '../src/sim/war';
+import { settleProblem } from '../src/sim/territory';
 import { pace } from '../src/sim/population';
 import { capitalsOn } from '../src/sim/realmap';
 import { isle } from '../src/sim/state';
@@ -83,10 +84,10 @@ function army(o: number, k: number, r: number, spot=0, archers=0): Army {
   if (!a) throw new Error('no army');
   return a;
 }
-/** a claims regions of d's and d refuses: war. */
-function war(a: number, d: number, regs: number[]){
-  expect(claim(a,d,regs)).toBe(true);
-  expect(answer(d,a,false)).toBe(true);
+/** a declares war on d, and the crisis runs out: war. (The regions are only for the reader: no claims are made.) */
+function war(a: number, d: number, _regs: number[]=[]){
+  expect(declareWar(a,d)).toBe(true);
+  W.crisisAt[a*M()+d]=W.tickN-CRISIS_TICKS; tick();
   expect(W.wars[a*M()+d]).toBe(1);
 }
 
@@ -149,57 +150,54 @@ describe('regions', () => {
   });
 });
 
-describe('claims', () => {
-  it('are a chain of regions the other controls, the first beside one of ours, at most four', () => {
+describe('settling', () => {
+  it('goes a region at a time: one beside the kingdom\'s land, spreading over that region only; what is left comes back once it is full', () => {
     world();
-    const { home, theirs }=lands(4);
-    const [b1,b2,b3,b4]=theirs;
-    expect(claimProblem(1,2,[b2])).toMatch(/first region must border/);
-    expect(claimProblem(1,2,[b1,b3])).toMatch(/border one already claimed/);
-    expect(claimProblem(1,2,[home])).toMatch(/Only regions they control/);
-    expect(claimProblem(1,2,[b1,b2,b3,b4,b4])).toMatch(/At most|twice/);
-    expect(MAX_CLAIMS).toBe(4);
-    expect(claimProblem(1,2,[b1,b2,b3,b4])).toBeNull();
-    expect(claimProblem(1,2,[])).toMatch(/Pick a region/);
+    const [bx,by]=blockOf(N(1).capTile), home=regionAt(bx,by); cedeRegion(home,1); census();
+    const east=regionAt(bx+1,by), far=regionAt(bx+3,by);
+    if (region[N(2).capTile]===east || region[N(2).capTile]===far) return;
+    expect(settleProblem(1,far)).toMatch(/doesn't border your land/);
+    expect(settleProblem(1,east)).toBeNull();
+    const me=N(1); me.gold=5000; const before=me.tiles, had=new Uint8Array(NT); for (let t=0;t<NT;t++) if (owner[t]===1) had[t]=1;
+    queueCommand({ type:'attack', nation:1, tile:RG.tiles[RG.start[east]+5], ratio:1 }); tick();
+    expect(W.attacks.some(A => A.reg===east)).toBe(true);
+    until(() => !W.attacks.some(A => !A.done && A.att===1), 6000);
+    let mine=0, outside=0; for (let i=RG.start[east];i<RG.start[east+1];i++) if (owner[RG.tiles[i]]===1) mine++;
+    for (let t=0;t<NT;t++) if (owner[t]===1 && !had[t] && region[t]!==east) outside++;
+    expect(mine).toBe(RG.land[east]);   // (all of it)
+    expect(outside).toBe(0);            // (and nothing beyond it)
+    expect(me.tiles-before).toBe(RG.land[east]);
+    expect(me.gold).toBeGreaterThan(5000-RG.land[east]*1.5);   // (the rest came back)
+    expect(settleProblem(1,east)).toMatch(/full/);
+  });
+});
+
+describe('declaring war', () => {
+  it('needs a border with them (on land, or across the sea); never on an ally, never twice', () => {
+    world(); lands(1);
+    expect(bordering(1,2)).toBe(true);
+    expect(declareProblem(1,2)).toBeNull();
+    W.ally[1*M()+2]=W.ally[2*M()+1]=1;
+    expect(declareProblem(1,2)).toMatch(/allies/);
+    W.ally[1*M()+2]=W.ally[2*M()+1]=0;
+    expect(declareWar(1,2)).toBe(true);
+    expect(declareProblem(1,2)).toMatch(/declared war on them already/);
+    expect(declareProblem(2,1)).toMatch(/declared war on you/);
   });
 
-  it('are given up by a bot far weaker than the claimant (the regions change hands, no war), and refused by one that is not', () => {
-    world();
-    const { theirs }=lands(2);
-    W.srand=() => 0.1;
-    const theirsPeople=() => W.humans.filter(h => h.o===2);
-    for (const h of theirsPeople()) h.hp=0;   // (a kingdom with nobody: no strength at all, against one with soldiers)
-    for (let i=0;i<20;i++){ const [x,y]=doorOf(N(1)); W.humans.push(makeHuman(N(1),H_SOLDIER,x,y+1)); }
-    run(2);
-    queueCommand({ type:'claim', nation:1, target:2, regions:[theirs[0]] }); tick();
+  it('is a crisis of 40 seconds, with no claims and no answer, and then war; it may be taken back before', () => {
+    expect(CRISIS_TICKS).toBe(40*GAME_SPEED*10);
+    world(); lands(1);
+    queueCommand({ type:'declare', nation:1, target:2 }); tick();
     expect(inCrisis(1,2)).toBe(true);
-    until(() => !inCrisis(1,2), 200);
-    expect(W.wars[1*M()+2]).toBe(0);
-    expect(W.rOwner[theirs[0]]).toBe(1);
-    // the next claim, on one no weaker: refused, war
-    for (const h of W.humans.filter(h => h.o===1)) h.hp=0;
-    for (let i=0;i<20;i++){ const [x,y]=doorOf(N(2)); W.humans.push(makeHuman(N(2),H_SOLDIER,x,y+1)); }
-    run(2);
-    queueCommand({ type:'claim', nation:1, target:2, regions:[theirs[1]] }); tick();
-    until(() => !inCrisis(1,2), 200);
-    expect(W.wars[1*M()+2]).toBe(1);
-    expect(W.rOwner[theirs[1]]).toBe(2);
-  });
-
-  it('on the player wait for its answer: giving up hands them over; silence for 30 seconds is war', () => {
-    world();
-    const [bx,by]=blockOf(N(2).capTile), bh=regionAt(bx,by);
-    cedeRegion(bh,2);
-    const mine=RG.adj[bh].find(r => region[N(1).capTile]!==r)!; cedeRegion(mine,1); census();
-    expect(claim(2,1,[mine])).toBe(true);
-    queueCommand({ type:'answer', nation:1, target:2, accept:true }); tick();
-    expect(W.rOwner[mine]).toBe(2);
-    expect(W.wars[2*M()+1]).toBe(0);
-    const other=RG.adj[bh].find(r => r!==mine && region[N(1).capTile]!==r)!; cedeRegion(other,1); census();
-    expect(claim(2,1,[other])).toBe(true);
-    run(CRISIS_TICKS-5); expect(inCrisis(2,1)).toBe(true);
+    run(CRISIS_TICKS-5); expect(inCrisis(1,2)).toBe(true); expect(W.wars[1*M()+2]).toBe(0);
     run(10);
-    expect(W.wars[2*M()+1]).toBe(1);
+    expect(W.wars[1*M()+2]).toBe(1); expect(began(1,2)).toBe(true);
+    world(); lands(1);
+    expect(declareWar(2,1)).toBe(true);
+    deescalate(2,1);
+    run(CRISIS_TICKS+5);
+    expect(W.wars[2*M()+1]).toBe(0);
   });
 });
 
@@ -218,12 +216,12 @@ describe('armies', () => {
     for (const h of men) expect(h.hp).toBeCloseTo(maxHp(h),5);
   });
 
-  it('attack only claimed regions beside ground we hold, at war; are stationed in any region of ours; several may go for one region', () => {
+  it('attack any region of a kingdom at war with us, near or far; are stationed in any region of ours; several may go for one region', () => {
     world(); const { home, theirs }=lands(2);
     const a=army(1,10,home), b=army(1,10,home,-3);
-    expect(armyProblem(1,a.id,'attack',theirs[0])).toMatch(/claimed in a war/);
+    expect(armyProblem(1,a.id,'attack',theirs[0])).toMatch(/at war with/);
     war(1,2,theirs);
-    expect(armyProblem(1,a.id,'attack',theirs[1])).toMatch(/border ground you hold/);
+    expect(armyProblem(1,a.id,'attack',theirs[1])).toBeNull();   // (not beside anything we hold: it may still be attacked)
     expect(armyProblem(1,a.id,'station',home)).toBeNull();                  // (a region of our own: always)
     expect(armyProblem(1,a.id,'station',theirs[0])).toMatch(/stationed only in regions of yours/);
     expect(armyProblem(1,a.id,'attack',theirs[0])).toBeNull();
@@ -232,7 +230,7 @@ describe('armies', () => {
     expect(a.mode).toBe(A_MARCH);
   });
 
-  it('lower an undefended region\'s flag, occupy it, go on to the next; holding every claim wins the war', () => {
+  it('lower an undefended region\'s flag, occupy it, go on to the next; the war goes on till peace is made', () => {
     world(); const { home, theirs }=lands(2);
     const a=army(1,16,home);
     war(1,2,theirs);
@@ -246,8 +244,9 @@ describe('armies', () => {
     const t=RG.tiles[RG.start[theirs[0]]+10]; expect(owner[t]).toBe(2); expect(occ[t]).toBe(1);
     expect(armyProblem(1,a.id,'attack',theirs[1])).toBeNull();   // the next one is beside ground we hold now
     armyOrder(1,a.id,'attack',theirs[1]);
-    until(() => !W.wars[1*M()+2], CAPTURE_TICKS*4);
-    expect(theirs.every(r => W.rOwner[r]===1 && !W.rOcc[r])).toBe(true);
+    until(() => W.rOcc[theirs[1]]===1, CAPTURE_TICKS*4);
+    expect(W.wars[1*M()+2]).toBe(1);
+    expect(theirs.every(r => W.rOwner[r]===2 && W.rOcc[r]===1)).toBe(true);
     expect(down).toEqual(theirs);
     listen({ regionTaken: () => {} });
   });
@@ -327,22 +326,21 @@ describe('armies in peace and war', () => {
       war(1,2,theirs);
       armyOrder(1,a.id,'attack',theirs[0]);
       until(() => a.mode===A_HOLD, 3000);
-      const t=until(() => W.rOcc[theirs[0]]===1 || W.rOwner[theirs[0]]===1, CAPTURE_TICKS*2);   // (the only claim taken: the war is won, the region handed over at once)
+      const t=until(() => W.rOcc[theirs[0]]===1 || W.rOwner[theirs[0]]===1, CAPTURE_TICKS*2);   // (occupied)
       expect(t).toBeGreaterThan(CAPTURE_TICKS*0.9); expect(t).toBeLessThan(CAPTURE_TICKS*1.1);
     }
   });
 
-  it('attack two border regions at once with two armies, each beside ground we hold', () => {
+  it('attack two regions at once with two armies', () => {
     world(); const [bx,by]=blockOf(N(1).capTile), home=regionAt(bx,by); cedeRegion(home,1);
     const e=regionAt(bx+1,by), s2=regionAt(bx,by+1);
     for (const r of [e,s2]){ if (region[N(2).capTile]===r) return; cedeRegion(r,2); }
     census();
     const a=army(1,10,home), b=army(1,10,home,-3);
-    war(1,2,[e]); expect(setClaims(1,2,[e,s2])).toBe(true);   // (the crisis claims a chain; at war, any region of theirs may be added)
+    war(1,2);
     expect(armyOrder(1,a.id,'attack',e)).toBe(true);
     expect(armyOrder(1,b.id,'attack',s2)).toBe(true);
-    until(() => W.rOcc[e]===1 && W.rOcc[s2]===1 || !W.wars[1*M()+2], CAPTURE_TICKS*4);
-    expect(W.rOwner[e]).toBe(1); expect(W.rOwner[s2]).toBe(1);   // (both taken: the war is won)
+    until(() => W.rOcc[e]===1 && W.rOcc[s2]===1, CAPTURE_TICKS*4);
   });
 
   it('fight with the whole fighting row at once: each man the one opposite him, and men with nobody opposite go for the nearest, three on one at most', () => {
@@ -706,31 +704,26 @@ describe('taking regions', () => {
     world(); const { theirs }=lands(1);
     const b=army(2,5,theirs[0]), bq=b.plots[0];
     war(1,2,theirs);
-    expect(giveGoals(2,1)).toBe(true);
+    occupyRegion(theirs[0],1); makePeace(1,2,true);
     expect(W.rOwner[theirs[0]]).toBe(1);
     expect(pType[bq]===B_BARRACKS && pOwner[bq]===1 && pBurn[bq]<=0).toBe(false);
   });
 
-  it('a capital\'s region is never given up: not in a crisis, not in a peace; it defends itself as a fort of tier 4, for nothing', () => {
+  it('a capital\'s region is never handed over in a peace, only stormed; it defends itself as a fort of tier 4, for nothing', () => {
     world();
     const [bx,by]=blockOf(N(2).capTile), bh=regionAt(bx,by); cedeRegion(bh,2);
     const mine=RG.adj[bh][0]; cedeRegion(mine,1); census();
     const other=RG.adj[bh].find(r => r!==mine && !RG.adj[mine].includes(r) && r!==region[N(1).capTile])!; cedeRegion(other,2); census();
     expect(fortTier(bh)).toBe(4); expect(CASTLE_ARROW).toEqual([0,0.5,0.75,1]); void FORT_DMG;
     run(12); expect(fortUpkeep(2)).toBe(0);
-    // claimed in a crisis: it can't be given up (a bot refuses, the player's Give up is refused too)
-    expect(claim(1,2,[bh])).toBe(true);
-    expect(answer(2,1,true)).toBe(false);
-    expect(inCrisis(1,2)).toBe(true);
-    expect(answer(2,1,false)).toBe(true);
-    // at war: giving the war goals up hands over the rest, not the capital's region
-    expect(setClaims(1,2,[bh,other])).toBe(true);
-    expect(giveGoals(2,1)).toBe(true);
-    expect(W.rOwner[bh]).toBe(2); expect(W.rOwner[other]).toBe(1);
+    war(1,2);
+    occupyRegion(bh,1); occupyRegion(other,1);
+    makePeace(1,2,true);
+    expect(W.rOwner[bh]).toBe(2); expect(W.rOcc[bh]).toBe(0);
     expect(N(2).alive).toBe(true);
   });
 
-  it('a bot that loses one battle doesn\'t give up a chain of regions: it yields its war goals only once most are taken', () => {
+  it('a bot that loses one battle doesn\'t give up a chain of regions: a peace hands over only what was occupied', () => {
     world(); const { home, theirs }=lands(3);
     const a=army(1,40,home), d=army(2,8,theirs[0]);
     const B=N(2); B.nextThink=0; B.nextWar=1e9; B.nextOffer=0;
@@ -906,7 +899,7 @@ describe('v93', () => {
     expect(placeProblem(n,q,B_NAVAL)).toBe('Ports are closed');
   });
 
-  it('on Europe the sea is cut into zones, and a region across the sea from one of yours (England from France) may be claimed, and attacked', () => {
+  it('on Europe the sea is cut into zones, and a kingdom across the sea from one of yours (England from France) borders you: war may be declared on it', () => {
     newWorld(5,'europe-s');
     const caps=capitalsOn('europe-s'), at=(c: string) => caps.find(k => k.country.code===c)!.tile;
     expect(RG.sea.length).toBe(NT);
@@ -919,7 +912,8 @@ describe('v93', () => {
     const [england,coast]=pair!;
     expect(startMatch(at('FR'),['GB'],'FR')).toBe(true);
     cedeRegion(coast,1); cedeRegion(england,2); census();
-    expect(claimProblem(1,2,[england])).toBeNull();
+    expect(bordering(1,2)).toBe(true); expect(declareProblem(1,2)).toBeNull();
+    expect(RG.coast[england]).toBe(1); expect(RG.coast[coast]).toBe(1);   // (both on the open sea: an occupation of either can always be kept)
     expect(besideHeld(1,england)).toBe(true);
   });
 });
@@ -965,86 +959,60 @@ describe('peace', () => {
   /** A region of the player's beside its castle region (south of it, or south-east of it beside the bot's first region), ceded to it. */
   const ours = (dx=0) => { const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+dx,by+1); if (region[N(2).capTile]===r) throw new Error('bot castle in the way'); cedeRegion(r,1); census(); return r; };
 
-  it('war goals demanded and accepted: each side gets the claimed regions it holds, no more; given up, the other gets every region it claims and the giver keeps what it holds', () => {
-    world(); const { theirs }=lands(2), south=ours();
+  it('war goals: each side gets the regions of the other\'s it occupies, but one cut off from it (landlocked) goes back', () => {
+    world(); const { theirs }=lands(3), se=ours(1);   // (theirs: three in a row east of the player's castle region; se: the player's, below the first)
     war(1,2,theirs);
     expect(began(1,2)).toBe(true); expect(began(2,1)).toBe(false);
-    expect(claimsProblem(2,1,[south])).toBeNull();   // (the defender may claim too)
-    expect(setClaims(2,1,[south])).toBe(true);
-    occupyRegion(theirs[0],1); occupyRegion(south,2);
+    occupyRegion(theirs[0],1); occupyRegion(theirs[2],1); occupyRegion(se,2);
+    updateLegal();
+    expect(transferable(theirs[0])).toBe(true);    // (beside the player's own land)
+    expect(transferable(theirs[2])).toBe(false);   // (cut off: the region between is not the player's)
+    expect(transferable(se)).toBe(false);          // (its only way to the bot's land is through a region the player occupies)
+    // the occupation joined up: the one cut off can be kept now
+    occupyRegion(theirs[1],1); updateLegal();
+    expect(transferable(theirs[2])).toBe(true);
+    freeRegion(theirs[1]); updateLegal();
+    expect(transferable(theirs[2])).toBe(false);
     offerPeace(1,2,P_GOALS); expect(W.offerKind[1*M()+2]).toBe(P_GOALS);
     expect(acceptPeace(2,1)).toBe(true);
     expect(W.wars[1*M()+2]).toBe(0);
-    expect(W.rOwner[theirs[0]]).toBe(1);   // taken by the attacker: its
-    expect(W.rOwner[theirs[1]]).toBe(2);   // claimed, not taken: stays
-    expect(W.rOwner[south]).toBe(2);       // taken by the defender: its
-    expect(W.rOcc[theirs[0]]+W.rOcc[theirs[1]]+W.rOcc[south]).toBe(0);
-    // the defender demands them in turn: the same split
-    world(); const l3=lands(2), s3=ours();
-    war(1,2,l3.theirs); setClaims(2,1,[s3]); occupyRegion(s3,2);
-    offerPeace(2,1,P_GOALS); expect(W.offerKind[2*M()+1]).toBe(P_GOALS);
-    expect(acceptPeace(1,2)).toBe(true);
-    expect(W.rOwner[s3]).toBe(2); expect(l3.theirs.every(r => W.rOwner[r]===2)).toBe(true);
-    // given straight away by the defender: every region the attacker claims, while the defender keeps the one of the attacker's it holds
-    world(); const l2=lands(2), s2=ours();
-    war(1,2,l2.theirs); setClaims(2,1,[s2]); occupyRegion(s2,2);
-    expect(giveGoals(2,1)).toBe(true);
-    expect(W.wars[1*M()+2]).toBe(0);
-    expect(l2.theirs.every(r => W.rOwner[r]===1)).toBe(true);
-    expect(W.rOwner[s2]).toBe(2);
+    expect(W.rOwner[theirs[0]]).toBe(1);   // occupied, joined to the player's land: its
+    expect(W.rOwner[theirs[2]]).toBe(2);   // occupied but cut off: goes back
+    expect(W.rOwner[se]).toBe(1);          // occupied by the defender, but cut off: back to the player
+    for (const r of [...theirs,se]) expect(W.rOcc[r]).toBe(0);
   });
 
-  it('at war either side claims any region of the other\'s or lets claims go: down to one while the other claims nothing, down to none while it does', () => {
-    world(); const { home, theirs }=lands(3);
-    const a=army(1,16,home);
-    war(1,2,[theirs[0]]);
-    const far=RG.adj[theirs[2]].find(r => W.rOwner[r]!==1 && r!==theirs[1] && r!==theirs[0])!;
-    cedeRegion(far,2);
-    expect(claimsProblem(1,2,[])).toMatch(/at least one/);
-    expect(claimsProblem(2,1,[home])).toBeNull();
-    expect(claimsProblem(2,1,[theirs[1]])).toMatch(/only regions they control/i);
-    expect(setClaims(1,2,[theirs[0],theirs[1],far])).toBe(true);   // (far: not beside anything we hold, still claimable)
-    expect(claimsOf(1,2)).toEqual([theirs[0],theirs[1],far]);
-    armyOrder(1,a.id,'attack',theirs[0]);
-    until(() => W.rOcc[theirs[0]]===1, CAPTURE_TICKS*4);
-    expect(setClaims(1,2,[theirs[1]])).toBe(true);
-    expect(W.rOcc[theirs[0]]).toBe(0);
-    expect(W.wars[1*M()+2]).toBe(1);
-    // the defender claims: now the attacker may let all of its own go, and the war goes on for the defender's
-    expect(setClaims(2,1,[home])).toBe(true);
-    expect(claimsProblem(1,2,[])).toBeNull();
-    expect(setClaims(1,2,[])).toBe(true);
-    expect(claimsOf(1,2)).toEqual([]); expect(W.wars[1*M()+2]).toBe(1);
-    expect(claimsProblem(2,1,[])).toMatch(/at least one/);
+  it('a region with a coast on the open sea can always be kept: it is reached by sea', () => {
+    world(); const { theirs }=lands(3);
+    war(1,2,theirs);
+    occupyRegion(theirs[2],1); updateLegal();
+    expect(transferable(theirs[2])).toBe(false);
+    const was=RG.coast[theirs[2]]; RG.coast[theirs[2]]=1; updateLegal();
+    expect(transferable(theirs[2])).toBe(true);
+    makePeace(1,2,true);
+    expect(W.rOwner[theirs[2]]).toBe(1);
+    RG.coast[theirs[2]]=was;
   });
 
-  it('the defender attacks the regions it claims, whether or not the attacker holds regions of its own, and takes them', () => {
+  it('the defender attacks the attacker\'s regions just the same, and occupies them', () => {
     world(); const { home, theirs }=lands(2), se=ours(1);   // (se: the player's, beside the bot's first region)
     army(1,6,home); const d=army(2,16,theirs[0]);
+    expect(armyProblem(2,d.id,'attack',se)).toMatch(/at war with/);
     war(1,2,theirs);
-    occupyRegion(theirs[1],1);   // (the attacker holds one of the defender's regions)
-    expect(armyProblem(2,d.id,'attack',se)).toMatch(/claimed/);
-    expect(setClaims(2,1,[se])).toBe(true);
     expect(armyProblem(2,d.id,'attack',se)).toBeNull();
     expect(armyOrder(2,d.id,'attack',se)).toBe(true);
-    until(() => W.rOwner[se]===2, CAPTURE_TICKS*6);
-    expect(W.wars[1*M()+2]).toBe(0);   // (every region the defender claimed is taken: it has won, and peace splits the goals)
-    expect(W.rOwner[se]).toBe(2);
-    expect(W.rOwner[theirs[1]]).toBe(1);
+    until(() => W.rOcc[se]===2, CAPTURE_TICKS*6);
+    expect(W.wars[1*M()+2]).toBe(1);   // (nothing ends a war but a peace, or a castle stormed)
   });
 
-  it('a defending bot whose defence holds claims a border region of the attacker\'s, takes it, and offers peace for the war goals', () => {
+  it('a defending bot whose defence holds strikes back into the attacker\'s land, and offers peace for the war goals', () => {
     world(); const { home, theirs }=lands(2), se=ours(1);
     army(1,5,home); army(2,30,theirs[0]);
-    const B=N(2); B.attackAt=0.2; B.nextThink=0; B.nextWar=1e9; B.nextOffer=0; B.gold=1e6;
+    const B=N(2); B.attackAt=0; B.nextThink=0; B.nextWar=1e9; B.nextOffer=0; B.gold=1e6;
     war(1,2,theirs);
-    until(() => claimsOf(2,1).length>0, 6000);
-    expect(claimsOf(2,1)).toEqual([se]);   // (its castle region is not claimed by a bot this calm)
-    until(() => W.rOcc[se]===2 || W.rOwner[se]===2, 12000);
-    if (W.wars[1*M()+2]){
-      until(() => W.offerKind[2*M()+1]===P_GOALS, 4000);
-      expect(acceptPeace(1,2)).toBe(true);
-    }
+    until(() => W.rOcc[se]===2, 12000);   // (its castle region is not the bot's first goal while there is another beside it)
+    until(() => W.offerKind[2*M()+1]===P_GOALS, 4000);
+    expect(acceptPeace(1,2)).toBe(true);
     expect(W.rOwner[se]).toBe(2);
     expect(W.wars[1*M()+2]).toBe(0);
   });

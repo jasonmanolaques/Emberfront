@@ -3,19 +3,18 @@
      - a trade agreement: every 60 s (on the clock) each side gets, free, 15% of the wood, stone and copper the other made in that
        time (nothing is taken from the maker: it is a bonus to both, so the bigger producer gives the bigger gift). Either side may
        cancel it at any time.
-     - a non-aggression pact: for 3 minutes neither may claim on the other.
-     - an alliance: no claims on each other, and calls to arms. When a kingdom's claims make a crisis its allies are called to join
-       it (an offensive call, which they may decline freely); when a kingdom is claimed on its allies are called to defend it (a
+     - a non-aggression pact: for 3 minutes neither may declare war on the other.
+     - an alliance: no wars on each other, and calls to arms. When a kingdom declares war its allies are called to join it (an
+       offensive call, which they may decline freely); when war is declared on a kingdom its allies are called to defend it (a
        defensive call: declining it, or letting it run out, makes the ally a faction traitor for 2 minutes). An ally that joins adds
-       30 s to the crisis, to lay claims of its own on the enemy (regions beside its own, as any claim), and fights its own war with
-       the enemy beside the main one, ending when that one ends (each side getting the claimed regions it holds). With no claims of
-       its own it may march on its ally's war goals and take them for the ally, and its armies join its ally's battles against the
-       common enemy.
+       30 s to the crisis, and fights its own war with the enemy beside the main one (attacking any region of the enemy's), ending
+       when that one ends and as it ends (white peace, or each side keeping what it occupies). Its armies join its ally's battles
+       against the common enemy.
      - a federation: the proposer is the federation leader, the one who accepts its protectorate. They are allies; the protectorate
        pays its leader a quarter of every good it makes, as it makes it, and a tenth of its income. The leader's wars, offensive or
        defensive, are the protectorate's (it joins them, it can't decline); the leader must defend its protectorate (declining makes
-       it a faction traitor, and the protectorate is independent at once). A protectorate's claims wait for its leader's approval:
-       30 s, and silence is a refusal.
+       it a faction traitor, and the protectorate is independent at once). A protectorate's declarations of war wait for its
+       leader's approval: 30 s, and silence is a refusal.
    A faction traitor (2 minutes) makes its goods half as fast, gets half its taxes, and its men's blows and arrows do a quarter less;
    its name is red on the map for all to see.
    Bots answer at once: a trade agreement gladly with a kingdom strong in the good they make least of, warily with one far weaker
@@ -24,7 +23,7 @@
 import { GAME_SPEED } from '../core/constants';
 import { W, type Nation, type Call } from './state';
 import { on } from './events';
-import { allied, alliesOf, allyProblem, allyAnswer, atWar, inCrisis, claimable, claimsOf, claim, linkWar, makePeace, napLeft, warHooks, warringNow, MAX_ALLIES } from './war';
+import { bordering, allied, alliesOf, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, napLeft, warHooks, warringNow, MAX_ALLIES } from './war';
 import { isTraitor } from './goods';
 import { RG } from './regions';
 export { isTraitor };
@@ -36,7 +35,7 @@ export const NAP_TICKS = 180*SEC;            // a non-aggression pact: 3 minutes
 export const CALL_TICKS = 30*SEC;            // a call to arms stands 30 s
 export const JOIN_TIME = 30*SEC;             // an ally that joins a crisis adds 30 s to it
 export const TRAITOR_TICKS = 120*SEC;        // a faction traitor: 2 minutes
-export const APPROVE_TICKS = 30*SEC;         // a federation leader's time to approve its protectorate's claims
+export const APPROVE_TICKS = 30*SEC;         // a federation leader's time to approve its protectorate's declaration of war
 export const PROPOSAL_TICKS = 30*SEC;        // a treaty proposed to the player stands 30 s
 const BOT_WAIT = 2*SEC;                      // a bot answers a call or an approval within 2 s
 export const T_TRADE = 1, T_NAP = 2, T_ALLY = 3, T_FED = 4;
@@ -78,7 +77,7 @@ export function treatyProblem(a: number, b: number, kind: number): string | null
   if (W.proposals.some(p => p.from===a && p.to===b && p.kind===kind)) return 'Proposed already: waiting for their answer';
   if (kind===T_TRADE) return tradeOf(a,b) ? 'You trade with them already' : null;
   if (kind===T_NAP){
-    if (allied(a,b)) return 'Allies never claim on each other: no pact is needed';
+    if (allied(a,b)) return 'Allies never go to war with each other: no pact is needed';
     if (napLeft(a,b)) return 'Your pact with them still runs';
     return null;
   }
@@ -108,7 +107,7 @@ export function treatyAnswer(a: number, b: number, kind: number): string | null 
     return size<0.6 ? `${B.name} thinks you make too little to be worth it` : `${B.name} has no need of what you make`;
   }
   if (kind===T_NAP){
-    if (W.tickN-W.grudge[b*W.M+a] < 900) return `${B.name} has not forgotten your claims`;
+    if (W.tickN-W.grudge[b*W.M+a] < 900) return `${B.name} has not forgotten your declaration of war`;
     if (B.strength>A.strength*1.6 && r>0.25) return `${B.name} is the stronger and wants its hands free`;
     return null;
   }
@@ -168,7 +167,7 @@ export function cancelTreaty(a: number, b: number, kind: number){
 }
 
 /* ---------- calls to arms ---------- */
-/** a's claims on d made a crisis: a's allies are called to join it, d's to defend d (a protectorate joins its leader's quarrels at once). */
+/** a declared war on d (a crisis): a's allies are called to join it, d's to defend d (a protectorate joins its leader's quarrels at once). */
 function callAllies(a: number, d: number){
   const M=W.M;
   for (const [side,enemy,defend] of [[a,d,false],[d,a,true]] as [number, number, boolean][]){
@@ -181,7 +180,7 @@ function callAllies(a: number, d: number){
     }
   }
 }
-/** o joins the quarrel of a with d on the side of `side`: 30 s more to the crisis (to lay its own claims), and its own war with the enemy
+/** o joins the quarrel of a with d on the side of `side`: 30 s more to the crisis, and its own war with the enemy
     once the war is on. */
 function join(o: number, side: number, a: number, d: number){
   const M=W.M, k=a*M+d;
@@ -205,42 +204,30 @@ function betray(o: number, from: number){
   on.traitor(o,from);
   if (leaderOf(from)===o){ W.leader[from]=0; W.ally[o*W.M+from]=W.ally[from*W.M+o]=0; on.independent(from,o); }
 }
-/** Does joined kingdom `who` still have ground to claim from the enemy (regions beside its own)? */
+/** The enemy of a kingdom that joined the quarrel j. */
 export const joinEnemy = (j: { side: number; a: number; d: number }) => j.side===j.a ? j.d : j.a;
-/** The quarrels o joined that are still crises: o may lay claims of its own on the enemy in them. */
+/** The quarrels o joined. */
 export const joinsOf = (o: number) => W.joins.filter(j => j.who===o);
-/** Why o can't claim these regions of the enemy's in a crisis it joined, or null. */
-export function joinClaimProblem(o: number, enemy: number, regions: number[]): string | null {
-  const j=W.joins.find(j => j.who===o && joinEnemy(j)===enemy && inCrisis(j.a,j.d));
-  if (!j) return 'You have joined no crisis against them';
-  if (regions.length>4) return 'At most 4 regions';
-  if (new Set(regions).size!==regions.length) return 'A region is picked twice';
-  for (const r of regions) if (!r || r>=RG.n || W.rOwner[r]!==enemy) return 'Only regions they control can be claimed';
-  if (regions.length && !RG.near[regions[0]].some(q => W.rOwner[q]===o && !W.rOcc[q])) return 'The first region must border a region you control (on land, or across the sea)';
-  for (let i=1;i<regions.length;i++) if (!regions.slice(0,i).some(p => RG.near[p].includes(regions[i]))) return 'Each region must border one already claimed';
-  return null;
-}
-/** o's own claims on the enemy, in a crisis it joined (none: it fights for its ally's war goals). */
-export function joinClaim(o: number, enemy: number, regions: number[]){
-  if (joinClaimProblem(o,enemy,regions)) return false;
-  if (regions.length) W.claims.set(o*W.M+enemy,regions.slice()); else W.claims.delete(o*W.M+enemy);
-  on.claimsChanged(o,enemy);
-  return true;
+/** A peace between a and b: the wars joined beside theirs end too, the same way. */
+function peaceJoined(a: number, b: number, goals: boolean){
+  const M=W.M, ends: [number, number][]=[];
+  W.joins=W.joins.filter(j => { if (!((j.a===a && j.d===b) || (j.a===b && j.d===a))) return true; if (j.started) ends.push([j.who,joinEnemy(j)]); return false; });
+  for (const [x,y] of ends) if (W.wars[x*M+y]) makePeace(x,y,goals);
 }
 
-/* ---------- a protectorate's claims ---------- */
-function askLeader(p: number, d: number, regions: number[]){
+/* ---------- a protectorate's wars ---------- */
+function askLeader(p: number, d: number){
   if (W.approvals.some(q => q.p===p)) return;
-  W.approvals.push({ p, d, regions:regions.slice(), at:W.tickN });
+  W.approvals.push({ p, d, at:W.tickN });
   on.approvalAsked(leaderOf(p),p,d);
 }
 export const approvalsFor = (l: number) => W.approvals.filter(q => leaderOf(q.p)===l);
-/** Federation leader l approves (or refuses) its protectorate p's claims: approved, they go ahead as a crisis. */
+/** Federation leader l approves (or refuses) its protectorate p's declaration of war: approved, it goes ahead (a crisis). */
 export function approveWar(l: number, p: number, yes: boolean){
   const i=W.approvals.findIndex(q => q.p===p && leaderOf(p)===l); if (i<0) return false;
   const q=W.approvals[i]; W.approvals.splice(i,1);
   on.approvalAnswered(l,p,q.d,yes);
-  if (yes) claim(p,q.d,q.regions,true);
+  if (yes) declareWar(p,q.d,true);
   return true;
 }
 /** A bot leader approves a protectorate's war if it is not on the enemy's side, and the two of them are well the stronger. */
@@ -251,13 +238,13 @@ function botApproves(l: number, p: number, d: number){
 }
 
 /* ---------- bots ---------- */
-/** A bot answers a call to arms: an offensive call if it can claim something of the enemy's (or is strong) and isn't busy with another
+/** A bot answers a call to arms: an offensive call if it borders the enemy (or is strong) and isn't busy with another
     war; a defensive one nearly always, the more so the less it fears the enemy. */
 function botAnswerCall(c: Call){
   const O=W.nations[c.to], E=W.nations[c.defend ? c.a : c.d], r=W.srand();
   if (c.defend){ const fear=E.strength/Math.max(1,O.strength); return r<(fear>3 ? 0.45 : fear>1.5 ? 0.8 : 0.95); }
   if (warringNow(c.to)) return r<0.2;   // (busy with a war already)
-  return (claimable(c.to,c.d).length>0 || O.strength>E.strength*0.5) && r<0.75;
+  return (bordering(c.to,c.d) || O.strength>E.strength*0.5) && r<0.75;
 }
 /** Now and then a bot looks for a treaty: trade with a kingdom it borders (or any it can reach), a pact with a stronger neighbour, an
     alliance against a common danger, a federation when its odds are hopeless. */
@@ -314,11 +301,10 @@ export function updatePacts(){
     for (const j of W.joins){
       const e=joinEnemy(j), main=!!W.wars[j.a*M+j.d], crisis=inCrisis(j.a,j.d);
       if (!N[j.who]?.alive || !N[e]?.alive){ continue; }
-      if (!main && !crisis){ if (j.started && W.wars[j.who*M+e]) ended.push([j.who,e]); else W.claims.delete(j.who*M+e); continue; }   // (it is over: peace for them too; a crisis given up: their claims dropped)
+      if (!main && !crisis){ if (j.started && W.wars[j.who*M+e]) ended.push([j.who,e]); continue; }   // (it is over, its own way (a kingdom fallen): white peace for them)
       if (main && !j.started){
         j.started=true;
         if (!W.wars[j.who*M+e]){
-          if (!N[j.who].isPlayer && !claimsOf(j.who,e).length){ const c=claimable(j.who,e); if (c.length) W.claims.set(j.who*M+e,[c[(W.srand()*c.length)|0]]); }
           if (j.side===j.a) linkWar(j.who,e); else linkWar(e,j.who);
           on.joinedWar(j.who,e);
         }
@@ -326,9 +312,9 @@ export function updatePacts(){
       keep.push(j);
     }
     W.joins=keep;
-    for (const [x,y] of ended) if (W.wars[x*M+y]) makePeace(x,y,true);
+    for (const [x,y] of ended) if (W.wars[x*M+y]) makePeace(x,y,false);
   }
-  // a protectorate's claims: a bot leader answers, silence is a refusal
+  // a protectorate's declaration of war: a bot leader answers, silence is a refusal
   if (W.approvals.length){
     for (const q of W.approvals.slice()){
       const l=leaderOf(q.p);
@@ -351,3 +337,4 @@ export function updatePacts(){
 }
 warHooks.crisis=callAllies;
 warHooks.askLeader=askLeader;
+warHooks.peace=peaceJoined;
