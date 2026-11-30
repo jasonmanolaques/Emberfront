@@ -195,6 +195,7 @@ export type Command =
   | { type: 'deescalate'; nation: number; target: number }            // withdraw our claims on target before it answers
   | { type: 'merge'; nation: number; a: number; b: number }   // army b (a barracks' key) joins army a's order group; a leads and gives it its name
   | { type: 'unmerge'; nation: number; key: number }          // army key's order group is dissolved
+  | { type: 'cutTies'; nation: number; target: number }               // cut every diplomatic tie with target
   | { type: 'reinforceAll'; nation: number }                         // every army in the field sends for the men waiting at its barracks
   | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce'; region?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own)
 
@@ -218,6 +219,7 @@ export let pHp = new Float32Array(NP);     // damage a building has taken (multi
 export let pArmor = [new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];   // barracks: armour of tier 2 and 3 stored there
 export let pTier = new Uint8Array(NP);   // houses: 1 hovel, 2 stone house, 3 manor; watchtowers 1-3 (0 for anything else)
 export let pArch = new Uint8Array(NP);   // barracks plots that are archer barracks (1)
+export let pEmb = new Uint8Array(NP);    // an embassy's main plot: the country it serves (0: none yet; sim/pacts.ts)
 export let pSpan = new Uint8Array(NP);   // plantations, quarries, copper mines (main plot): 0 one plot, 1 two side by side, 2 a 2×2 block
 function placeCentres(){ for (let q=0;q<NP;q++){ const px=q%PW, py=(q/PW)|0; pCenter[q]=(py*4+2)*TW+px*4+2; } }
 placeCentres();
@@ -231,7 +233,7 @@ export function resizeGrid(w: number, h: number){
   pType=new Uint8Array(NP); pOwner=new Uint8Array(NP); pVar=new Uint8Array(NP); pBuild=new Uint8Array(NP);
   pMain=new Int32Array(NP); pCenter=new Int32Array(NP); pBurn=new Float32Array(NP); pTimer=new Float32Array(NP);
   pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];
-  pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP);
+  pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP);
   placeCentres();
 }
 
@@ -245,6 +247,7 @@ export const W = {
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
   napUntil: new Int32Array(1),       // [a*M+b] the tick their non-aggression pact runs out (neither may claim on the other until then)
   leader: new Int32Array(1),         // [o] the federation leader o is a protectorate of (0: none)
+  cutAt: new Int32Array(1),          // [a*M+b] the tick a cut its diplomatic ties with b (hostility within a minute of it: a faction traitor)
   traitorUntil: new Int32Array(1),   // [o] the tick o stops being a faction traitor (it declined to defend an ally)
   trades: [] as Trade[],             // trade agreements
   calls: [] as Call[],               // calls to arms not yet answered

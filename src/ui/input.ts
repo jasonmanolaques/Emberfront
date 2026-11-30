@@ -28,6 +28,7 @@ import { fortTier, capitalIn, PRODUCE_TICKS } from '../sim/buildings';
 import { garrisonOf, WORKS_YIELD } from '../sim/war';
 import { GAME_SPEED } from '../core/constants';
 import { isTraitor } from '../sim/goods';
+import { embassyAt, openEmbassy } from './embassy';
 import { picking, pickProblem } from '../sim/pick';
 
 interface Drag { sx: number; sy: number; lx: number; ly: number; moved: boolean; button: number; }
@@ -92,6 +93,7 @@ function endPointer(e: PointerEvent){
         if (client.settling){ if (t>=0) navalSettleAt(t,e.clientX,e.clientY); }
         else if (client.placing) placeAt(t);
         else if (pick) selectArmy(pick.id);   // a soldier of ours: his army in hand
+        else if (embassyAt(t)>=0){ closeResearch(); closeArmy(); closeNaval(); closeDiplomacy(); openEmbassy(embassyAt(t)); }   // an embassy, ours or another kingdom's: whom it serves, and the relations
         else if (o && o!==PLAYER){ closeResearch(); closeArmy(); closeNaval(); openDiplomacy(o); }   // another kingdom: talk first
         else if (!clickOwnBuilding(t)){
           if (armyOpen()) closeArmy(); else if (navalOpen()) closeNaval(); else if (researchOpen()) closeResearch(); else if (diplomacyOpen()) closeDiplomacy();

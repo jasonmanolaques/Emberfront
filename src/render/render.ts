@@ -3,10 +3,10 @@
    is screen pixels per render pixel. Close in, the map is drawn from the tiles of its picture
    (render/tiles.ts), a few made each frame, those nearest the middle of the screen first; far
    out (a map tile under DETAIL_CSS screen pixels), from the overview, one pixel a map tile. */
-import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, GAME_SPEED } from '../core/constants';
+import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, B_EMBASSY, GAME_SPEED } from '../core/constants';
 import { clamp, fmt, hexRGB } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
-import { W, owner, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, type Human } from '../sim/state';
+import { W, owner, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
 import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, fortProblem, fortSpot, capitalIn, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
@@ -377,6 +377,22 @@ function drawRegionFlags(vx0: number, vy0: number, vx1: number, vy1: number){
   for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && W.nations[o]){ const cut=!W.rLegal[r]; draw(r,W.nations[o].code,true,cut ? 0.6 : 0.5,cut); } }
   ctx.globalAlpha=1;
 }
+/** Over each embassy, on its pole, the flag of the country it serves (an embassy serving nobody yet: a bare pole). */
+function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  const wave=reduceMotion ? 0 : ((now/450)|0)&1;
+  for (let i=1;i<W.nations.length;i++){
+    const n=W.nations[i]; if (!n.alive) continue;
+    for (const q of n.blds){
+      if (pType[q]!==B_EMBASSY || pBurn[q]>0) continue;
+      const p=pEmb[q], P=p ? W.nations[p] : undefined; if (!P) continue;
+      const x=(q%PW)*PS+29*(PS/16), y=((q/PW)|0)*PS;
+      if (x<vx0-20 || y<vy0-20 || x>vx1+20 || y>vy1+20) continue;
+      ctx.imageSmoothingEnabled=false;
+      ctx.fillStyle=INK; ctx.fillRect(x+1,y-1+wave,12,9);
+      ctx.drawImage(flagImage(P.code),x+2,y+wave,10,7);
+    }
+  }
+}
 function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
   for (let r=1;r<RG.n;r++){
@@ -494,6 +510,7 @@ export function render(now: number, dt: number){
   if (client.state==='play') drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
   if (client.state==='play') drawStakes(now,vx0,vy0,vx1,vy1);
   drawFlags(now,vx0,vy0,vx1,vy1);
+  drawEmbassyFlags(now,vx0,vy0,vx1,vy1);
   drawInvasions();
 
   // people and armies, once close enough to tell them apart

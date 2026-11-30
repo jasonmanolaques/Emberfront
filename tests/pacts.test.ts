@@ -1,8 +1,9 @@
 // Diplomacy: trade agreements, non-aggression pacts, alliances and their calls to arms, the faction traitor, and the federation.
 // The map is all grass cut into square regions 40 tiles a side (10 across, 7 down), as in war.test.ts.
 import { describe, it, expect } from 'vitest';
-import { TW, TH, NT, T_GRASS, GAME_SPEED } from '../src/core/constants';
-import { W, isLand, terr, pBuild } from '../src/sim/state';
+import { TW, TH, NT, NP, PW, T_GRASS, GAME_SPEED, B_EMBASSY } from '../src/core/constants';
+import { build, placeProblem, toRuins, SIZE } from '../src/sim/buildings';
+import { W, isLand, terr, pBuild, pEmb } from '../src/sim/state';
 import { newWorld, startMatch, tick, queueCommand } from '../src/sim/sim';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { census } from '../src/sim/census';
@@ -10,7 +11,7 @@ import { RG, region, setRegions, cedeRegion } from '../src/sim/regions';
 import { declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS } from '../src/sim/war';
 import { occupyRegion } from '../src/sim/regions';
 import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
-import { proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
+import { embassiesOf, embassyFor, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
   T_TRADE, T_NAP, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, NAP_TICKS, CALL_TICKS, JOIN_TIME, TRAITOR_TICKS, APPROVE_TICKS } from '../src/sim/pacts';
 
 const N = (i: number) => W.nations[i];
@@ -30,10 +31,19 @@ function world(rivals=3){
   allocIsles();
   const names: string[]=[]; for (let by=0;by<7;by++) for (let bx=0;bx<10;bx++) names.push(`R${bx}.${by}`);
   setRegions(t => regionAt(((t%TW)/S)|0, (((t/TW)|0)/S)|0), names);
-  for (const n of W.nations.slice(1)){ n.nextThink=1e9; n.nextWar=1e9; n.humanProg=-1e9; n.embassies=1; n.gold=1e5; }
+  for (const n of W.nations.slice(1)){ n.nextThink=1e9; n.nextWar=1e9; n.humanProg=-1e9; n.gold=1e5; }
   census();
-  for (const n of W.nations.slice(1)) n.embassies=1;
+  for (const n of W.nations.slice(1)) embassies(n.id,3);
   W.dipNext.fill(1e9);   // (the bots propose nothing of their own here)
+}
+/** k embassies for kingdom o (2×1 plots each), on free plots nearest its castle. */
+function embassies(o: number, k: number){
+  const n=N(o), cq=n.capPlot, cx=cq%PW, cy=(cq/PW)|0;
+  cedeRegion(region[n.capTile],o); census();   // (room round its castle: the whole region)
+  const order=Array.from({ length: NP }, (_,q) => q).sort((p,q) => Math.hypot(p%PW-cx,((p/PW)|0)-cy)-Math.hypot(q%PW-cx,((q/PW)|0)-cy));
+  let built=0;
+  for (const q of order){ if (built>=k) break; n.stock=[100,100,100]; if (!placeProblem(n,q,B_EMBASSY) && build(n,q,B_EMBASSY)) built++; }
+  if (built<k) throw new Error('no room for embassies');
 }
 const castleFree = (r: number) => !W.nations.slice(1).some(n => n.alive && n.capTile>=0 && region[n.capTile]===r);
 /** Two side-by-side regions, neither with a castle: the first given to a, the second to d (so they border). Returns d's. */
@@ -41,7 +51,7 @@ function border(a: number, d: number, row: number){
   for (let bx=0;bx<9;bx++){
     const p=regionAt(bx,row), q=regionAt(bx+1,row);
     if (!castleFree(p) || !castleFree(q) || W.rOwner[p] || W.rOwner[q]) continue;
-    cedeRegion(p,a); cedeRegion(q,d); census(); for (const n of W.nations.slice(1)) n.embassies=1;
+    cedeRegion(p,a); cedeRegion(q,d); census();
     return q;
   }
   throw new Error('no room');
@@ -84,11 +94,40 @@ describe('trade agreements', () => {
     expect(treatyAnswer(1,2,T_TRADE)).toMatch(/too little/);
   });
 
-  it('needs an embassy on each side', () => {
-    world(); N(1).embassies=0;
-    expect(treatyProblem(1,2,T_TRADE)).toMatch(/Build an embassy/);
-    N(1).embassies=1; N(2).embassies=0;
-    expect(treatyProblem(1,2,T_NAP)).toMatch(/has no embassy/);
+  it('needs an embassy serving the other on each side: one embassy a country, serving every treaty with it', () => {
+    world();
+    const mine=embassiesOf(1), theirs=embassiesOf(2);
+    expect(mine.length).toBe(3); expect(SIZE[B_EMBASSY]).toEqual([2,1]);
+    expect(mine.every(q => !pEmb[q])).toBe(true);   // (serving nobody yet)
+    expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
+    const e=embassyFor(1,2); expect(e).toBeGreaterThanOrEqual(0); expect(embassyFor(2,1)).toBeGreaterThanOrEqual(0);
+    N(2).strength=N(1).strength;
+    expect(proposeTreaty(1,2,T_NAP)).toBe(true);
+    expect(embassyFor(1,2)).toBe(e); expect(mine.filter(q => pEmb[q]).length).toBe(1);   // (the same embassy serves both treaties)
+    // every embassy taken: no treaty with a fourth country till one more is built
+    for (const q of mine) if (!pEmb[q]) pEmb[q]=3;
+    expect(treatyProblem(1,4,T_TRADE)).toMatch(/serves another country/);
+    for (const q of theirs) toRuins(q);
+    expect(treatyProblem(1,2,T_ALLY)).toMatch(/has no embassy/);
+  });
+
+  it('cutting diplomatic ties ends every treaty lawfully; a hostile act within a minute makes a faction traitor', () => {
+    world();
+    W.leader.fill(0);
+    expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
+    W.ally[1*M()+2]=W.ally[2*M()+1]=1; W.napUntil[1*M()+2]=W.napUntil[2*M()+1]=W.tickN+999;
+    expect(cutProblem(1,2)).toBeNull();
+    queueCommand({ type:'cutTies', nation:1, target:2 }); tick();
+    expect(tradeOf(1,2)).toBeUndefined(); expect(allied(1,2)).toBe(false); expect(W.napUntil[1*M()+2]).toBeLessThanOrEqual(W.tickN);
+    expect(embassyFor(1,2)).toBe(-1); expect(embassyFor(2,1)).toBe(-1);   // (the embassies free again)
+    expect(isTraitor(1)).toBe(false);   // (lawful)
+    expect(cutLeft(1,2)).toBeGreaterThan(0); expect(CUT_TICKS).toBe(60*SEC);
+    border(1,2,0);
+    expect(declareWar(1,2)).toBe(true);   // (within the minute)
+    expect(isTraitor(1)).toBe(true);
+    // after the minute: no penalty
+    world(); proposeTreaty(1,2,T_TRADE); cutTies(1,2); W.tickN+=CUT_TICKS+1; border(1,2,0);
+    expect(declareWar(1,2)).toBe(true); expect(isTraitor(1)).toBe(false);
   });
 });
 

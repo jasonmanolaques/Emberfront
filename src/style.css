@@ -503,3 +503,39 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .cm i.flag{width:15px;height:10px;flex:none;border:1px solid var(--ink)}
 .cm .cn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm .cd{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* the embassy panel (v99): who it serves, and the relations between the two */
+#embassy{left:50%;top:50%;transform:translate(-50%,-60%);width:min(340px,calc(100% - 32px));padding:12px 14px 14px;display:grid;gap:8px;z-index:4}
+#embassy .dhead{display:flex;align-items:center;gap:8px}
+#embassy .dname{font-weight:700;font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#embassy .x{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
+.emserves{display:flex;align-items:center;gap:8px;font-size:14px}
+.emserves .bigflag{width:36px;height:24px}
+.emserves b{color:var(--gold)}
+.emrel{list-style:none;margin:0;padding:6px 8px;display:grid;gap:4px;font-size:12.5px;background:var(--plate-2);border:2px solid var(--edge)}
+.emrel li{display:flex;gap:6px;align-items:baseline}
+.emrel li::before{content:"·";color:var(--muted)}
+.emrel li.good{color:var(--good)} .emrel li.bad{color:#ff9a8a} .emrel li.none{color:var(--muted)}
+/* the war's preview (v99): both sides' strength, the allies each may call */
+#warPrev{left:50%;top:50%;transform:translate(-50%,-55%);width:min(460px,calc(100% - 32px));padding:12px 14px 14px;display:grid;gap:10px;z-index:7;border-color:var(--bad)}
+#warPrev .dhead{display:flex;align-items:center;gap:8px}
+#warPrev .dname{font-weight:700;font-size:17px;flex:1}
+#warPrev .dname span{color:#ff9a8a}
+#warPrev .x{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
+.wpgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wpside{display:grid;gap:3px;align-content:start;background:var(--plate-2);border:2px solid var(--edge);padding:6px 8px;font-size:12.5px}
+.wpside h4{margin:0 0 2px;font-size:13px;display:flex;justify-content:space-between;color:var(--gold)}
+.wpside.them h4{color:#ff9a8a}
+.wprow{display:flex;align-items:center;gap:5px;min-width:0}
+.wprow i.flag{width:15px;height:10px;flex:none;border:1px solid var(--ink)}
+.wprow .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wprow .s{font-variant-numeric:tabular-nums}
+.wprow small{color:var(--muted);font-size:10.5px}
+.wptot{border-top:1px solid var(--edge);margin-top:3px;padding-top:3px;display:flex;justify-content:space-between;font-weight:700}
+.wptot small{font-weight:500;color:var(--muted)}
+
+/* one plate a war (v99): its enemies, each with its peace, under the coalitions */
+.wfront{display:grid;gap:3px;pointer-events:auto;background:var(--plate);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);padding:5px 7px}
+.wfl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
+.wfl i.flag{width:15px;height:10px;border:1px solid var(--ink)}
+.wfl .wn{color:var(--gold);font-weight:700}

@@ -306,6 +306,23 @@ function drawEmbassy(ox: number, oy: number, n: NationStyle){
   R(ox+10,oy+1,4,3,n.roof); R(ox+10,oy+1,4,1,n.roofL); R(ox+10,oy+3,4,1,n.roofD);   // the banner
   P(ox+1,oy+14,'#5f8f3e'); P(ox+13,oy+14,'#5f8f3e');   // box hedges
 }
+/** The embassy (2×1 plots, since v98): the white stone house of diplomats (above) on the left; on the right its walled court, a fountain
+    playing in it under clipped trees, a gate in its wall, and at the corner a tall flagpole for the flag of the country the embassy serves
+    (that flag is painted over it on the map, render.ts: it changes with the country). */
+function drawEmbassyBig(ox: number, oy: number, n: NationStyle){
+  drawEmbassy(ox,oy,n);
+  R(ox+14,oy,1,15,'#ece6d8'); R(ox+14,oy+7,1,8,'#c8bfa8');   // (the house's own pole gone: a wall joins the court)
+  const wall='#d9d0bc', wallD='#b3a88e', cob='#8f8676';
+  R(ox+16,oy+15,15,1,SH);
+  R(ox+16,oy+8,15,7,'#7da45a'); R(ox+17,oy+9,13,5,'#8db868');   // the court's lawn
+  R(ox+16,oy+8,15,1,wall); R(ox+16,oy+14,15,1,wall); R(ox+30,oy+8,1,7,wall); R(ox+16,oy+15,15,0,wallD);   // its low wall
+  R(ox+22,oy+14,3,1,cob); P(ox+22,oy+13,wallD); P(ox+24,oy+13,wallD);   // the gate
+  R(ox+21,oy+10,5,3,cob); R(ox+22,oy+11,3,1,'#6fb4e0'); P(ox+23,oy+10,'#bfe6ff'); P(ox+23,oy+9,'#dff4ff');   // the fountain
+  for (const [x,y] of [[18,9],[28,9],[18,12],[28,12]] as [number,number][]){ R(ox+x,oy+y,2,2,'#4f7f34'); P(ox+x,oy+y,'#6a9c48'); }   // clipped trees
+  R(ox+29,oy+1,1,13,C.woodD); P(ox+29,oy,'#d6ad4c'); R(ox+28,oy+14,3,1,wallD);   // the flagpole for the served country's flag
+  R(ox+16,oy+4,8,1,n.roof); R(ox+16,oy+5,8,3,'#ece6d8'); R(ox+16,oy+5,8,1,'#fbf8f0'); P(ox+19,oy+6,'#3a4a5c'); P(ox+21,oy+6,'#3a4a5c');   // the chancery wing
+  R(ox+16,oy+3,8,1,C.slate);
+}
 /** The research station (2×1 plots): an academy. A library wing with lit windows over its shelves, a portico of four columns under a pediment
     in the kingdom's colours (the scholars' door), and a round observatory tower whose copper dome stands open to the sky, a brass telescope
     looking out; a sundial in the garden. (The light in the dome's slit and the windows flicker: drawWorking.) */
@@ -571,7 +588,6 @@ export function drawPlot(q: number){
   else if (ty===B_FARM){ const m=joins(q); stamp(ox,oy,PS,PS,()=>drawFarm(0,0,n,pOwner[q]%3,m)); }   // one crop per kingdom, so joined fields match
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
   else if (ty===B_BARRACKS){ const m=joins(q), a=!!pArch[q]; stamp(ox,oy,PS,PS,()=>drawBarracks(0,0,n,m,a)); }
-  else if (ty===B_EMBASSY) stamp(ox,oy,PS,PS,()=>drawEmbassy(0,0,n));
   else if (ty===B_MINE) stamp(ox,oy,PS,PS,()=>drawMine(0,0,n));
   else if (ty===B_RUINS) stamp(ox,oy,PS,PS,()=>drawRuins(0,0,pVar[q]));
   else if (ty===B_CPART){ /* part of a burned castle still standing: leave */ }
@@ -592,7 +608,6 @@ export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationS
   else if (type===B_TOWER) drawTower(0,0,n,0);
   else if (type===B_HOUSE) drawHouse(0,0,n,0,false);
   else if (type===B_SMITHY) drawSmithy(0,0,n);
-  else if (type===B_EMBASSY) drawEmbassy(0,0,n);
   else if (type===B_NAVAL) drawNaval(0,0,n,orient ? 2 : 4,orient ? 4 : 2,-1);
   else if (BIG[type]){ drawBig(0,0,type,n); drawWorking(ctx,type,0,0,0.99,0); }
   outline(ctx,0,0,ctx.canvas.width,ctx.canvas.height,EDGE);
@@ -604,7 +619,7 @@ export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationS
    square), each size drawn in its own detail; the builders guild, the hospital and the coin minter are 2×1. A region's works (its own
    sawmill, quarry or copper mine round its flag: nobody's, working for whoever holds the region) are drawn apart (drawWorks), older
    and weathered, in stone and grey slate rather than a kingdom's colours. */
-export const BIG: Record<number, [number, number]> = { [B_PLANTATION]: [2,2], [B_QUARRY]: [2,2], [B_COPPERMINE]: [2,2], [B_GUILD]: [2,1], [B_HOSPITAL]: [2,1], [B_MINTER]: [2,1], [B_RESEARCH]: [2,1] };
+export const BIG: Record<number, [number, number]> = { [B_EMBASSY]: [2,1], [B_PLANTATION]: [2,2], [B_QUARRY]: [2,2], [B_COPPERMINE]: [2,2], [B_GUILD]: [2,1], [B_HOSPITAL]: [2,1], [B_MINTER]: [2,1], [B_RESEARCH]: [2,1] };
 /** A cheap fixed 0..1 scatter from two numbers, so the dirt of a yard is speckled the same way every time. */
 const speck = (a: number, b: number) => { let h=(Math.imul(a|0,374761393)+Math.imul(b|0,668265263)+1013904223)|0; h=Math.imul(h^(h>>>15),2246822519); h=Math.imul(h^(h>>>13),3266489917); h^=h>>>16; return (h>>>0)/4294967296; };
 
@@ -799,6 +814,7 @@ function drawBig(ox: number, oy: number, type: number, n: NationStyle, w=BIG[typ
   if (type===B_GUILD){ drawGuild(ox,oy,n); return; }
   if (type===B_HOSPITAL){ drawHospital(ox,oy,n); return; }
   if (type===B_MINTER){ drawMinter(ox,oy,n); return; }
+  if (type===B_EMBASSY){ drawEmbassyBig(ox,oy,n); return; }
   if (type===B_RESEARCH){ drawAcademy(ox,oy,n); return; }
   if (type===B_PLANTATION) drawSawmill(ox,oy,n,w*16,h*16);
   else if (type===B_QUARRY) drawQuarry(ox,oy,n,w*16,h*16);

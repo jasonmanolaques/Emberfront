@@ -92,6 +92,19 @@
       <p class="dnote" id="dNote"></p>
     </div>
   </section>
+  <section id="embassy" class="plate" hidden aria-label="Embassy">
+    <div class="dhead"><span class="crest" id="emCrest"></span><span class="dname" id="emName">Embassy</span><button id="emClose" class="x" aria-label="Close">×</button></div>
+    <div class="emserves" id="emServes"></div>
+    <ul class="emrel" id="emRel"></ul>
+    <div class="drow" id="emActs"><button id="emTalk">Diplomacy…</button><button id="emCut" class="danger">Cut diplomatic ties</button></div>
+    <p class="dnote" id="emNote"></p>
+  </section>
+  <section id="warPrev" class="plate" hidden role="dialog" aria-label="Declare war">
+    <div class="dhead"><span class="dname">⚔ Declare war on <span id="wpName"></span>?</span><button id="wpClose" class="x" aria-label="Close">×</button></div>
+    <div class="wpgrid" id="wpGrid"></div>
+    <p class="dnote" id="wpNote"></p>
+    <div class="drow"><button id="wpGo" class="danger">⚔ Declare war</button><button id="wpCancel" class="ghost">Cancel</button></div>
+  </section>
   <section id="army" class="plate" hidden aria-label="Barracks">
     <div class="dhead"><canvas id="aIcon" width="16" height="16" aria-hidden="true"></canvas><span class="dname" id="aName">Barracks</span><button id="aClose" class="x" aria-label="Close">×</button></div>
     <dl class="stats dstats">

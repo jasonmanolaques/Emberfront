@@ -1,5 +1,9 @@
 /* ---------- diplomacy: treaties, calls to arms, the faction traitor and the federation ----------
-   Through embassies (one on each side) a kingdom may propose four treaties to another:
+   Through embassies a kingdom may propose four treaties to another. Each embassy (2×1 plots) serves one country, whose flag flies over
+   it: a treaty needs an embassy serving the other on each side (a free one is given to it with the first treaty), and that one embassy
+   serves every treaty between them. Cutting diplomatic ties (from the embassy) ends every treaty between the two, lawfully: no faction
+   traitor, the embassies free again; but a hostile act on the other within a minute of it (a war declared, or joined against it) makes
+   the one who cut them a faction traitor. The four treaties:
      - a trade agreement: every 60 s (on the clock) each side gets, free, 15% of the wood, stone and copper the other made in that
        time (nothing is taken from the maker: it is a bonus to both, so the bigger producer gives the bigger gift). Either side may
        cancel it at any time.
@@ -21,7 +25,8 @@
    (it brings little and gets much); a pact unless they are much the stronger; an alliance as before; a federation, as the
    protectorate, only facing very bad odds. They propose treaties too, now and then, the player among those they ask. */
 import { GAME_SPEED } from '../core/constants';
-import { W, type Nation, type Call } from './state';
+import { W, pType, pOwner, pBurn, pEmb, type Nation, type Call } from './state';
+import { B_EMBASSY } from '../core/constants';
 import { on } from './events';
 import { bordering, allied, alliesOf, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, napLeft, warHooks, warringNow, MAX_ALLIES } from './war';
 import { isTraitor } from './goods';
@@ -66,14 +71,75 @@ export function tradeFor(o: number, p: number){
   return t.a===o ? { get:e.toA, give:e.toB, left:e.left } : { get:e.toB, give:e.toA, left:e.left };
 }
 
+/* ---------- embassies: one a country ---------- */
+export const CUT_TICKS = 60*SEC;             // a hostile act within a minute of cutting ties: a faction traitor
+/** Kingdom o's standing embassies (their main plots). */
+export function embassiesOf(o: number){ const n=W.nations[o], out: number[]=[]; if (n) for (const q of n.blds) if (pType[q]===B_EMBASSY && pOwner[q]===o && pBurn[q]<=0) out.push(q); return out; }
+/** o's embassy serving country p, or -1. */
+export const embassyFor = (o: number, p: number) => embassiesOf(o).find(q => pEmb[q]===p) ?? -1;
+/** An embassy of o's serving nobody (or a kingdom fallen), or -1. */
+export const freeEmbassy = (o: number) => embassiesOf(o).find(q => !pEmb[q] || !W.nations[pEmb[q]]?.alive) ?? -1;
+/** Has o an embassy for p, or one free to serve it? */
+export const canHost = (o: number, p: number) => embassyFor(o,p)>=0 || freeEmbassy(o)>=0;
+/** o's embassy for p, a free one given to p if it has none yet. */
+function tie(o: number, p: number){ if (embassyFor(o,p)>=0) return; const q=freeEmbassy(o); if (q>=0){ pEmb[q]=p; on.plotChanged(q); } }
+/** Why a and b can't make a treaty for want of embassies, or null. */
+export function embassyProblem(a: number, b: number): string | null {
+  const B=W.nations[b];
+  if (!embassiesOf(a).length) return 'Build an embassy first: each serves one country, and treaties go through it';
+  if (!canHost(a,b)) return `Every embassy of yours serves another country: build one more for ${B.name}`;
+  if (!embassiesOf(b).length) return `${B.name} has no embassy`;
+  if (!canHost(b,a)) return `${B.name} has no embassy free for you`;
+  return null;
+}
+/** Any treaty or tie between a and b to cut? */
+export function cutProblem(a: number, b: number): string | null {
+  const any=tradeOf(a,b) || napLeft(a,b) || allied(a,b) || leaderOf(a)===b || leaderOf(b)===a || embassyFor(a,b)>=0 || embassyFor(b,a)>=0;
+  return any ? null : 'There are no ties with them to cut';
+}
+/** a cuts its diplomatic ties with b: every treaty between them ends (trade, pact, alliance, federation either way), lawfully, with no faction
+    traitor; their embassies for each other are free again. For a minute after, a hostile act of a's on b makes a a faction traitor. */
+export function cutTies(a: number, b: number){
+  if (cutProblem(a,b)) return false;
+  const M=W.M;
+  W.trades=W.trades.filter(t => !((t.a===a && t.b===b) || (t.a===b && t.b===a)));
+  W.napUntil[a*M+b]=W.napUntil[b*M+a]=0;
+  W.ally[a*M+b]=W.ally[b*M+a]=0;
+  if (W.leader[a]===b) W.leader[a]=0; if (W.leader[b]===a) W.leader[b]=0;
+  W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
+  W.proposals=W.proposals.filter(p => !((p.from===a && p.to===b) || (p.from===b && p.to===a)));
+  for (const [o,p] of [[a,b],[b,a]]){ const q=embassyFor(o,p); if (q>=0){ pEmb[q]=0; on.plotChanged(q); } }
+  W.cutAt[a*M+b]=W.tickN;
+  on.tiesCut(a,b);
+  return true;
+}
+/** Ticks left of a's minute after cutting its ties with b (0: none). */
+export const cutLeft = (a: number, b: number) => Math.max(0,CUT_TICKS-(W.tickN-(W.cutAt[a*W.M+b] ?? -1e9)));
+/** a acts against b (declares war on it, or joins a war against it): within a minute of cutting its ties with b, a is a faction traitor. */
+function hostile(a: number, b: number){
+  if (!cutLeft(a,b)) return;
+  W.traitorUntil[a]=W.tickN+TRAITOR_TICKS;
+  on.traitor(a,b,true);
+}
+/** Who would join a war of `side` against `enemy` if called (allies not bound to the enemy too), and whether each is bound to (a protectorate
+    of `side`'s). For the war's preview, and the bots' reckoning. */
+export function joinersFor(side: number, enemy: number): { who: number; forced: boolean }[] {
+  const out: { who: number; forced: boolean }[]=[], M=W.M;
+  for (let o=1;o<M;o++){
+    if (o===side || o===enemy || !allied(side,o) || !W.nations[o]?.alive) continue;
+    if (allied(o,enemy) || napLeft(o,enemy) || W.wars[o*M+enemy]) continue;
+    out.push({ who:o, forced:leaderOf(o)===side });
+  }
+  return out;
+}
+
 /** Why a can't propose this treaty to b, or null. */
 export function treatyProblem(a: number, b: number, kind: number): string | null {
   const A=W.nations[a], B=W.nations[b];
   if (!A?.alive || !B?.alive || !b || a===b) return 'That kingdom is gone';
-  if (kind===T_ALLY) return allyProblem(a,b);
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
-  if (!A.embassies) return 'Build an embassy first: treaties are made through embassies, one on each side';
-  if (!B.embassies) return `${B.name} has no embassy: a treaty needs one on each side`;
+  const emb=embassyProblem(a,b); if (emb) return emb;
+  if (kind===T_ALLY) return allyProblem(a,b);
   if (W.proposals.some(p => p.from===a && p.to===b && p.kind===kind)) return 'Proposed already: waiting for their answer';
   if (kind===T_TRADE) return tradeOf(a,b) ? 'You trade with them already' : null;
   if (kind===T_NAP){
@@ -137,6 +203,7 @@ export function answerTreaty(to: number, from: number, kind: number, accept: boo
 }
 function makeTreaty(a: number, b: number, kind: number){
   const M=W.M, A=W.nations[a], B=W.nations[b];
+  tie(a,b); tie(b,a);   // (the embassies that serve them)
   if (kind===T_TRADE) W.trades.push({ a, b, at:W.tickN, sa:A.made.slice(), sb:B.made.slice() });
   else if (kind===T_NAP){ W.napUntil[a*M+b]=W.napUntil[b*M+a]=W.tickN+NAP_TICKS; }
   else if (kind===T_ALLY || kind===T_FED){
@@ -170,11 +237,12 @@ export function cancelTreaty(a: number, b: number, kind: number){
 /** a declared war on d (a crisis): a's allies are called to join it, d's to defend d (a protectorate joins its leader's quarrels at once). */
 function callAllies(a: number, d: number){
   const M=W.M;
+  hostile(a,d);
   for (const [side,enemy,defend] of [[a,d,false],[d,a,true]] as [number, number, boolean][]){
     for (let o=1;o<M;o++){
       if (o===side || o===enemy || !allied(side,o) || !W.nations[o].alive) continue;
       if (allied(o,enemy) || napLeft(o,enemy) || W.wars[o*M+enemy] || W.joins.some(j => j.who===o && j.a===a && j.d===d)) continue;   // (bound to the other side too, or in that war already)
-      if (leaderOf(o)===side){ join(o,side,a,d); continue; }   // (a protectorate has no choice)
+      if (leaderOf(o)===side){ join(o,side,a,d,true); continue; }   // (a protectorate has no choice)
       W.calls.push({ to:o, from:side, a, d, defend, at:W.tickN });
       on.called(o,side,a,d,defend);
     }
@@ -182,8 +250,9 @@ function callAllies(a: number, d: number){
 }
 /** o joins the quarrel of a with d on the side of `side`: 30 s more to the crisis, and its own war with the enemy
     once the war is on. */
-function join(o: number, side: number, a: number, d: number){
+function join(o: number, side: number, a: number, d: number, forced=false){
   const M=W.M, k=a*M+d;
+  if (!forced) hostile(o,side===a ? d : a);
   W.joins.push({ who:o, side, a, d, started:false });
   if (inCrisis(a,d)) W.crisisAt[k]=Math.min(W.crisisAt[k]+JOIN_TIME, W.tickN+JOIN_TIME);
   on.joined(o,side,a,d);
@@ -201,7 +270,7 @@ export function answerCall(o: number, a: number, d: number, accept: boolean){
 /** o let down its ally `from` in a defensive war: a faction traitor; a federation leader that won't defend its protectorate loses it. */
 function betray(o: number, from: number){
   W.traitorUntil[o]=W.tickN+TRAITOR_TICKS;
-  on.traitor(o,from);
+  on.traitor(o,from,false);
   if (leaderOf(from)===o){ W.leader[from]=0; W.ally[o*W.M+from]=W.ally[from*W.M+o]=0; on.independent(from,o); }
 }
 /** The enemy of a kingdom that joined the quarrel j. */
@@ -252,7 +321,7 @@ function botDiplomacy(n: Nation){
   const id=n.id, M=W.M;
   if (!n.embassies) return;
   const pool: number[]=[];
-  for (let o=1;o<M;o++){ const O=W.nations[o]; if (o!==id && O.alive && O.embassies && !atWar(id,o)) pool.push(o); }
+  for (let o=1;o<M;o++){ const O=W.nations[o]; if (o!==id && O.alive && O.embassies && !atWar(id,o) && canHost(id,o) && canHost(o,id)) pool.push(o); }
   if (!pool.length) return;
   const near=pool.filter(o => W.contact[id*M+o]), from=near.length && W.srand()<0.75 ? near : pool;
   const o=from[(W.srand()*from.length)|0], O=W.nations[o];

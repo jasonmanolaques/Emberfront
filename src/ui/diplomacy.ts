@@ -11,7 +11,8 @@ import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
-import { treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_NAP, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
+import { refreshEmbassy, setupEmbassy, closeEmbassy } from './embassy';
+import { joinersFor, treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_NAP, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
 
 const panel=$('diplo'), wars=$('wars');
 let target=0;
@@ -30,6 +31,7 @@ export const diplomacyOpen = () => !panel.hidden;
 
 /** Keeps the open panel in step with the match. */
 export function refreshDiplomacy(){
+  refreshWarPreview(); refreshEmbassy();
   if (panel.hidden) return;
   const me=W.nations[PLAYER], n=W.nations[target];
   if (!me || !n || !n.alive || !me.alive){ closeDiplomacy(); return; }
@@ -50,6 +52,35 @@ export function refreshDiplomacy(){
   warBtn.textContent = '⚔ Declare war';
   warBtn.disabled=!!why; warBtn.title=why ?? `Declare war on ${n.name}: ${secs(CRISIS_TICKS)} s to make ready, then any of their regions may be attacked (and yours by them)`;
   $('dNote').textContent = why && why!=='You are already at war' ? why : '';
+}
+
+/* ---------- the war's preview: before war is declared, the strength of both sides, with the allies each may call ---------- */
+let preview=0;
+/** Opens the preview of a war on o: the player and the allies it would call, against o and the allies o would call (its protectorates surely,
+    the others if they answer), with their strength, and each side's total, sure and at most. */
+export function openWarPreview(o: number){
+  if (!W.nations[o]?.alive || o===PLAYER) return;
+  preview=o; $('warPrev').hidden=false; refreshWarPreview();
+}
+export function closeWarPreview(){ preview=0; $('warPrev').hidden=true; }
+function refreshWarPreview(){
+  if (!preview) return;
+  const o=preview, me=W.nations[PLAYER], T=W.nations[o];
+  if (!me?.alive || !T?.alive){ closeWarPreview(); return; }
+  $('wpName').textContent=T.name;
+  const side=(cls: string, title: string, lead: number, joiners: { who: number; forced: boolean }[]) => {
+    const L=W.nations[lead]; let sure=L.strength, most=L.strength;
+    const row=(n: number, tag: string) => `<div class="wprow"><i class="flag" style="${flagCSS(W.nations[n].code)}"></i><span class="n">${esc(n===PLAYER ? 'You' : W.nations[n].name)}${tag ? ` <small>${tag}</small>` : ''}</span><span class="s">${fmt(W.nations[n].strength)}</span></div>`;
+    let rows=row(lead,'');
+    for (const j of joiners){ const s2=W.nations[j.who].strength; most+=s2; if (j.forced) sure+=s2; rows+=row(j.who,j.forced ? 'protectorate: will join' : 'ally: may join'); }
+    return `<div class="wpside ${cls}"><h4>${title}</h4>${rows}<div class="wptot"><span>Total</span><span>${fmt(sure)}${most>sure ? ` <small>to ${fmt(most)}</small>` : ''}</span></div></div>`;
+  };
+  const ours=joinersFor(PLAYER,o), theirs=joinersFor(o,PLAYER);
+  const html=side('us','Your side',PLAYER,ours)+side('them','Their side',o,theirs);
+  if ($('wpGrid').innerHTML!==html) $('wpGrid').innerHTML=html;
+  const why=declareProblem(PLAYER,o), many=theirs.length;
+  $('wpNote').textContent = why ?? (many ? `If its allies answer the call, you are at war with ${many+1} kingdoms, not one. The crisis lasts ${secs(CRISIS_TICKS)} s; your allies are called too.` : `${T.name} has no ally to call. The crisis lasts ${secs(CRISIS_TICKS)} s; your allies are called to join you.`);
+  ($('wpGo') as HTMLButtonElement).disabled=!!why;
 }
 
 /* ---------- the treaties: trade, a non-aggression pact, an alliance, a federation ---------- */
@@ -109,37 +140,44 @@ export function updateWarChips(){
   const b=(o: number, act: string, label: string, title: string, cls='') => `<button class="fword ${cls}" data-o="${o}" data-act="${act}" title="${esc(title)}">${label}</button>`;
   const x=(o: number) => `<button class="x fclose" data-o="${o}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button>`;
   if (all.some(f => f.war)) updateLegal();
-  const html=all.filter(f => !dismissed.has(f.o)).map(f => {
+  const shown=all.filter(f => !dismissed.has(f.o));
+  const crises=shown.filter(f => f.crisis).map(f => {
     const N=W.nations[f.o], flag=`<i class="bigflag" style="${flagCSS(N.code)}"></i>`;
-    if (f.crisis){
-      // a crisis: who, a big flag, and the time left before the fighting, as a bar
-      const left=crisisWait(f.a,f.d), pct=Math.max(0,Math.min(100,left/CRISIS_TICKS*100)), mine=f.a===PLAYER;
-      const head=mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
-      const sub=mine ? 'Station your armies on the border: the fighting starts when the time is up' : 'Station your armies in your border regions: when the time is up they may attack any of your regions';
-      const acts=mine ? b(f.o,'calm','Take it back','Call the war off before it starts') : '';
-      return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">${sub}</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
-    }
-    // a war: what each side occupies (and how much of it is cut off), and the peace offers
-    const mine=occupiedBy(PLAYER,f.o), theirs=occupiedBy(f.o,PLAYER), keep=(regs: number[]) => regs.filter(r => W.rLegal[r]).length;
-    const sum=(regs: number[]) => { const k=keep(regs), cut=regs.length-k; return `${regs.length} region${regs.length===1 ? '' : 's'}${cut ? ` (${cut} cut off)` : ''}`; };
-    const line=`War with <span class="wn">${esc(N.name)}</span> · you occupy ${sum(mine)} · they occupy ${sum(theirs)} · ${menAgainst(PLAYER,f.o)} of yours in the field, ${menAgainst(f.o,PLAYER)} of theirs`;
-    const [us,them]=coalitions(f.o), M=W.M;
-    const deadOf=(m: number, foes: number[]) => { let k=0; for (const e of foes) k+=W.kills[e*M+m] ?? 0; return k; };
+    // a crisis: who, a big flag, and the time left before the fighting, as a bar
+    const left=crisisWait(f.a,f.d), pct=Math.max(0,Math.min(100,left/CRISIS_TICKS*100)), mine=f.a===PLAYER;
+    const head=mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
+    const sub=mine ? 'Station your armies on the border: the fighting starts when the time is up' : 'Station your armies in your border regions: when the time is up they may attack any of your regions';
+    const acts=mine ? b(f.o,'calm','Take it back','Call the war off before it starts') : '';
+    return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">${sub}</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
+  });
+  // the wars, one plate a quarrel: everyone in it once, with their dead; then each enemy the player fights in it, with its peace
+  const groups=new Map<string, { us: number[]; them: number[]; rows: Row[] }>();
+  for (const f of shown){ if (!f.war) continue; const c=coalitions(f.o); let g=groups.get(c.key); if (!g){ g={ us:c.us, them:c.them, rows:[] }; groups.set(c.key,g); } g.rows.push(f); }
+  const M=W.M, deadOf=(m: number, foes: number[]) => { let k=0; for (const e of foes) k+=W.kills[e*M+m] ?? 0; return k; };
+  const keep=(regs: number[]) => regs.filter(r => W.rLegal[r]).length;
+  const sum=(regs: number[]) => { const k=keep(regs), cut=regs.length-k; return `${regs.length}${cut ? ` (${cut} cut off)` : ''}`; };
+  const plates=[...groups.values()].map(g => {
     const side=(title: string, list: number[], foes: number[]) => { const total=list.reduce((t,m) => t+deadOf(m,foes),0);
       return `<div class="cside"><div class="ch">${title}<span>${total} dead</span></div>${list.map(m => `<div class="cm"><i class="flag" style="${flagCSS(W.nations[m].code)}"></i><span class="cn">${esc(m===PLAYER ? 'You' : W.nations[m].name)}</span><span class="cd">${deadOf(m,foes)} dead</span></div>`).join('')}</div>`; };
-    const coal=`<div class="coal">${side('Your side',us,them)}${side('Their side',them,us)}</div>`;
-    const goals=`each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)}); those cut off go back`;
-    const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
-    const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
-    const acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace: ${goals}`)+b(f.o,'white','Offer white peace','Peace as it was before the war: every occupied region goes back')));
-    return `<div class="front war" data-o="${f.o}"><div class="fhead"><span class="chip war${f.theyOffer ? ' offer' : ''}">${flag}<span>${line}</span></span>${x(f.o)}</div>${coal}<div class="fwords">${acts}</div></div>`;
-  }).join('');
+    const lead=W.nations[g.them[0]], names=g.them.map(o => esc(W.nations[o].name)).join(', ');
+    const fronts=g.rows.map(f => {
+      const N=W.nations[f.o], mine=occupiedBy(PLAYER,f.o), theirs=occupiedBy(f.o,PLAYER);
+      const goals=`each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)}); those cut off go back`;
+      const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
+      const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
+      const acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace with ${N.name}: ${goals}`)+b(f.o,'white','White peace',`Peace with ${N.name} as it was before the war: every occupied region goes back`)));
+      return `<div class="wfront"><span class="wfl"><i class="flag" style="${flagCSS(N.code)}"></i><span class="wn">${esc(N.name)}</span> · you occupy ${sum(mine)} · they occupy ${sum(theirs)} · men in the field ${menAgainst(PLAYER,f.o)} : ${menAgainst(f.o,PLAYER)}</span><div class="fwords">${acts}</div></div>`;
+    }).join('');
+    const offerAny=g.rows.some(f => f.theyOffer);
+    return `<div class="front war" data-o="${g.rows[0].o}"><div class="fhead"><span class="chip war${offerAny ? ' offer' : ''}"><i class="bigflag" style="${flagCSS(lead.code)}"></i><span>War with <span class="wn">${names}</span></span></span><button class="x fclose" data-os="${g.rows.map(f => f.o).join(',')}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button></div><div class="coal">${side('Your side',g.us,g.them)}${side('Their side',g.them,g.us)}</div>${fronts}</div>`;
+  });
+  const html=crises.join('')+plates.join('');
   const all2=asks()+html;
   if (all2!==lastChips){ lastChips=all2; wars.innerHTML=all2; }
 }
 /** The two coalitions of the player's war with o, each its leader first and then those who joined it, one under another: the quarrel is the one
     the player joined against o, or o joined against the player, or their own. */
-function coalitions(o: number): [number[], number[]] {
+function coalitions(o: number): { key: string; us: number[]; them: number[] } {
   let qa: number, qd: number, mySide: number;
   const j=W.joins.find(j => j.who===PLAYER && joinEnemy(j)===o), k=W.joins.find(j => j.who===o && joinEnemy(j)===PLAYER);
   if (j){ qa=j.a; qd=j.d; mySide=j.side; }
@@ -149,7 +187,7 @@ function coalitions(o: number): [number[], number[]] {
   const members=(lead: number) => { const out=[lead]; for (const x of W.joins) if (x.a===qa && x.d===qd && x.side===lead && W.nations[x.who]?.alive && !out.includes(x.who)) out.push(x.who); return out; };
   const us=members(mySide), them=members(other);
   if (!us.includes(PLAYER)) us.splice(1,0,PLAYER);   // (the player, in its ally's quarrel: under the ally it joined)
-  return [us,them];
+  return { key:`${qa}-${qd}`, us, them };
 }
 /** What waits on the player's word, over the war bar: treaties proposed to it, calls to arms, its protectorates' claims; the crises it joined
     (its own claims laid there); and its time as a faction traitor. */
@@ -192,6 +230,7 @@ export function closePop(){}
 /** (The fallen are counted by the simulation: W.kills.) */
 export function noteDeath(_id: number, _o: number, _kind: number){}
 export function setupDiplomacy(){
+  setupEmbassy(openDiplomacy);
   $('dClose').onclick=closeDiplomacy;
   $('dAlly').onclick=()=>{ const box=$('dTreaties'); box.hidden=!box.hidden; lastTreaties=''; refreshTreaties(); };
   $('dTreaties').addEventListener('click',e=>{
@@ -201,10 +240,12 @@ export function setupDiplomacy(){
     else queueCommand({ type:'treatyCancel', nation:PLAYER, target, kind });
     b.disabled=true; lastTreaties='';
   });
-  $('dWar').onclick=()=>{ if (!target) return; queueCommand({ type:'declare', nation:PLAYER, target }); closeDiplomacy(); };
+  $('dWar').onclick=()=>{ if (!target) return; const o=target; closeDiplomacy(); openWarPreview(o); };
+  $('wpGo').onclick=()=>{ if (preview && !declareProblem(PLAYER,preview)) queueCommand({ type:'declare', nation:PLAYER, target:preview }); closeWarPreview(); };
+  $('wpCancel').onclick=closeWarPreview; $('wpClose').onclick=closeWarPreview;
   wars.addEventListener('click',e=>{
     const x=(e.target as HTMLElement).closest('button.fclose') as HTMLButtonElement | null;
-    if (x){ dismissed.add(+x.dataset.o!); lastChips='\0'; updateWarChips(); return; }
+    if (x){ for (const o of (x.dataset.os ?? x.dataset.o!).split(',')) dismissed.add(+o); lastChips='\0'; updateWarChips(); return; }
     const b=(e.target as HTMLElement).closest('button.fword') as HTMLButtonElement | null; if (!b || b.disabled) return;
     const o=+b.dataset.o!, act=b.dataset.act;
     if (act==='taccept' || act==='tdecline') queueCommand({ type:'treatyAnswer', nation:PLAYER, target:o, kind:+b.dataset.k!, accept:act==='taccept' });
@@ -217,4 +258,4 @@ export function setupDiplomacy(){
     lastChips=''; b.disabled=true;
   });
 }
-export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); wars.innerHTML=''; lastChips=''; }
+export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); closeWarPreview(); closeEmbassy(); wars.innerHTML=''; lastChips=''; }

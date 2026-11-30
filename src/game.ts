@@ -153,7 +153,12 @@ listen({
   callAnswered: (to,from,yes) => { if (from===PLAYER) log(yes ? `${nm(to)} answers your call to arms` : `${nm(to)} will not join you`, yes ? 'good' : 'bad'); },
   joined: (o,side,a,d) => { const e=side===a ? d : a; if (o===PLAYER){ log(`You join ${nm(side)} against ${nm(e)}: 30 s more to make ready`,'good'); } else if (e===PLAYER){ log(`${nm(o)} joins ${nm(side)} against you`,'bad'); toast(`${nm(o)} joins against you`); } else if (side===PLAYER) log(`${nm(o)} joins you against ${nm(e)}`,'good'); },
   joinedWar: (o,e) => { if (o===PLAYER) log(`At war with ${nm(e)} beside your ally`,'bad'); },
-  traitor: (o,from) => { if (o===PLAYER){ log(`You left ${nm(from)} to its fate: a faction traitor for 2 minutes (goods and taxes halved, your men's blows a quarter weaker)`,'bad'); toast('Faction traitor'); } else log(`${nm(o)} leaves its ally ${nm(from)} to its fate: a faction traitor`, from===PLAYER ? 'bad' : undefined); },
+  traitor: (o,from,cut) => {
+    const why=cut ? `turned on ${nm(from)} within a minute of cutting your ties` : `left ${nm(from)} to its fate`;
+    if (o===PLAYER){ log(`You ${why}: a faction traitor for 2 minutes (goods and taxes halved, your men's blows a quarter weaker)`,'bad'); toast('Faction traitor'); }
+    else log(cut ? `${nm(o)} turns on ${nm(from)} right after cutting their ties: a faction traitor` : `${nm(o)} leaves its ally ${nm(from)} to its fate: a faction traitor`, from===PLAYER ? 'bad' : undefined);
+  },
+  tiesCut: (a,b) => { if (a===PLAYER) log(`You cut your diplomatic ties with ${nm(b)}: every treaty with them is over (act against them within a minute and you are a faction traitor)`); else if (b===PLAYER){ log(`${nm(a)} cuts its diplomatic ties with you: every treaty between you is over`,'bad'); toast(`${nm(a)} cuts ties`); } },
   independent: (p,l) => { if (p===PLAYER){ log(`${nm(l)} would not defend you: you are free of its federation`,'good'); toast('Independent'); } else if (l===PLAYER) log(`${nm(p)} is free of your federation: you did not defend it`,'bad'); },
   approvalAsked: (l,p,d) => { if (l===PLAYER){ log(`Your protectorate ${nm(p)} asks to declare war on ${nm(d)}: approve it over the war bar within 30 s`); toast(`${nm(p)} asks for war`); } else if (p===PLAYER) log(`Your declaration of war on ${nm(d)} waits for ${nm(l)}'s approval`); },
   approvalAnswered: (l,p,d,yes) => { if (p===PLAYER) log(yes ? `${nm(l)} approves your war on ${nm(d)}` : `${nm(l)} refuses your war on ${nm(d)}`, yes ? 'good' : 'bad'); },

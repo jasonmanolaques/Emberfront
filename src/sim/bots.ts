@@ -85,7 +85,7 @@ function wishlist(n: Nation, exposed: boolean){
   if (n.minters < 1+(n.tiles/1500|0)) w.push(B_MINTER);
   // learning once the kingdom has found its feet, and a guild to build on what it learns
   if (n.farms && n.tiles>=300 && !TOPICS.every(t => maxed(n,t)) && n.labs < 1+(n.tiles/2500|0)) w.push(B_RESEARCH);
-  if (!n.embassies && n.farms>=2 && n.tiles>=150) w.push(B_EMBASSY);   // (diplomats: treaties are made through embassies)
+  if (n.farms>=2 && n.tiles>=150 && freeEmbassy(n.id)<0 && n.embassies<1+(n.tiles/1200|0)) w.push(B_EMBASSY);   // (diplomats: an embassy serves one country, so one more when all serve others)
   if (n.tier[R_HOUSING]>=2 && n.guilds < 1+(n.tiles/4000|0)) w.push(B_GUILD);
   if (n.tier[R_INFANTRY]>=2 && n.barracks && n.smithies < 1+(n.barracks/6|0)) w.push(B_SMITHY);
   // a hospital (more with a bigger army and a bigger land) once field medics are learned: fewer soldiers lost for good
@@ -494,7 +494,11 @@ function botWar(n: Nation){
   let best=0, bs=need;
   for (const o of near){
     const D=W.nations[o]; if (!D.alive || allied(id,o) || declareProblem(id,o)) continue;
-    const s=pool/defence(D)*(0.8+srand()*0.4);
+    // the whole of what it would face: the target and the allies it would call (its protectorates surely, the others likely), against its own and its allies'
+    let them=defence(D), us=pool;
+    for (const j of joinersFor(o,id)) them+=defence(W.nations[j.who])*(j.forced ? 1 : 0.7);
+    for (const j of joinersFor(id,o)) us+=0.7*W.nations[j.who].soldiers*(j.forced ? 1 : 0.6);
+    const s=us/them*(0.8+srand()*0.4);
     if (s>bs){ bs=s; best=o; }
   }
   if (!best){ n.nextWar=W.simTime+60+srand()*60; return; }
@@ -543,6 +547,7 @@ function deploy(n: Nation){
 }
 
 import { botSea } from './botsea';
+import { freeEmbassy, joinersFor } from './pacts';
 /** The region a bot settles next: one with free land beside its own, the more free land the better (a region whose works make the good it is
     shortest of counting extra), nearer its castle better, a little at random; 0 if there is none. */
 function settleChoice(n: Nation){

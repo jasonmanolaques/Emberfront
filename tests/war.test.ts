@@ -23,6 +23,7 @@ import { capitalsOn } from '../src/sim/realmap';
 import { isle } from '../src/sim/state';
 import { NP, B_NAVAL, B_EMBASSY } from '../src/core/constants';
 import { allyProblem } from '../src/sim/war';
+import { treatyProblem, T_ALLY } from '../src/sim/pacts';
 import { waiting, fortUpkeep, FORT_DMG, began, outlook, ARROW_DMG, ARCHER_WAGE, siteOf, castleArchers, blowOf, garrisonOf, GARRISON, GARRISON_TICKS, WORKS_YIELD } from '../src/sim/war';
 import { B_WORKS } from '../src/core/constants';
 import { pMain } from '../src/sim/state';
@@ -962,15 +963,17 @@ describe('v93', () => {
 });
 
 describe('v95', () => {
-  it('an alliance needs an embassy on each side', () => {
+  it('an alliance needs an embassy on each side (2×1 plots since v99, each serving one country)', () => {
     world(); lands(1);
-    expect(allyProblem(1,2)).toMatch(/Build an embassy/);
-    const n=N(1); n.stock=[100,100,100];
-    let q=0; while (q<NP && placeProblem(n,q,B_EMBASSY)) q++;
-    expect(build(n,q,B_EMBASSY)).toBe(true); expect(n.embassies).toBe(1);
-    expect(allyProblem(1,2)).toMatch(/has no embassy/);
-    N(2).embassies=1;
-    expect(allyProblem(1,2)).toBeNull();
+    expect(treatyProblem(1,2,T_ALLY)).toMatch(/Build an embassy/);
+    for (const o of [1,2]){
+      const n=N(o); n.stock=[100,100,100];
+      let q=0; while (q<NP && placeProblem(n,q,B_EMBASSY)) q++;
+      expect(build(n,q,B_EMBASSY)).toBe(true); expect(n.embassies).toBe(1);
+      if (o===1) expect(treatyProblem(1,2,T_ALLY)).toMatch(/has no embassy/);
+    }
+    expect(treatyProblem(1,2,T_ALLY)).toBeNull();
+    void allyProblem;
   });
 
   it('a flag coming down tells how fast: the map shows its bar and the time left', () => {

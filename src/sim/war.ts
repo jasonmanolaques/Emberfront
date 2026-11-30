@@ -128,7 +128,7 @@ export function resetWar(M: number){
   W.ally=new Uint8Array(MM); W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
-  W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.leader=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
+  W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
   warring=new Uint8Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
 }
 
@@ -291,8 +291,6 @@ export function allyProblem(a: number, b: number): string | null {
   if (allied(a,b)) return 'You are already allies';
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
   if (alliesOf(a)>=MAX_ALLIES) return `You already have ${MAX_ALLIES} allies`;
-  if (!A.embassies) return 'Build an embassy first: an alliance is proposed through embassies, one on each side';
-  if (!B.embassies) return `${B.name} has no embassy: an alliance needs one on each side`;
   return null;
 }
 /** What b says to an alliance with a: null if it agrees, otherwise why not. */

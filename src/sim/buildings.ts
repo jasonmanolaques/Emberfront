@@ -6,7 +6,7 @@
    more than its parts did apart. ---------- */
 import { plannedWall } from './fort';
 import { TW, PW, PH, NP, T_FOREST, B_WORKS, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, TH, isStructure, NAVAL, B_EMBASSY } from '../core/constants';
-import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation } from './state';
+import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation, pEmb } from './state';
 import { R_GATHER, hasMedics } from './research';
 import { on } from './events';
 import { deliver, isTraitor } from './goods';
@@ -24,11 +24,12 @@ export function captureBuilding(q: number, o: number){
   const main=pType[q]===B_PART ? pMain[q] : q, prev=pOwner[main]; if (prev===o || !prev) return;
   const P=W.nations[prev], N=W.nations[o];
   for (const k of cover(main)){ pOwner[k]=o; pIn[k]=0; on.plotChanged(k); }
+  pEmb[main]=0;   // (an embassy taken serves nobody till its new owner makes a treaty)
   const i=P.blds.indexOf(main); if (i>=0) P.blds.splice(i,1);
   if (!N.blds.includes(main)) N.blds.push(main);
   for (const h of W.humans) if (h.o===prev){ if (h.rest===main) h.rest=-1; if (h.home===main) h.home=-1; if (h.work===main) h.work=-1; if (h.site===main) h.site=-1; if (h.post===main) h.post=-1; }
 }
-export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }
+export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pEmb[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }
 
 export function isBld(ty: number){ return isStructure(ty) || ty===B_CASTLE || ty===B_CPART; }
 function nbBuildings(q: number, id: number){
@@ -74,7 +75,7 @@ function connectRoad(q: number, id: number, far: boolean){
 function placeBuilding(q: number, id: number, type: number, isNew: boolean){
   if (type===B_EMPTY) return;
   pType[q]=type; pOwner[q]=id; pVar[q]=(W.srand()*(type===B_HOUSE ? 18 : 3))|0;   // (a house: one of 3 shapes, in one of 3 colourings)
-   pTimer[q]=0; pAband[q]=0; pHp[q]=0; pTier[q]=type===B_HOUSE || type===B_TOWER ? 1 : 0; pSpan[q]=0; pArmor[2][q]=pArmor[3][q]=0; pArch[q]=0;
+   pTimer[q]=0; pAband[q]=0; pHp[q]=0; pTier[q]=type===B_HOUSE || type===B_TOWER ? 1 : 0; pSpan[q]=0; pArmor[2][q]=pArmor[3][q]=0; pArch[q]=0; pEmb[q]=0;
   on.plotChanged(q);
   const n=W.nations[id]; n.bCount++;
   if (type!==B_FARM) connectRoad(q,id,isNew);
@@ -119,7 +120,7 @@ export function finishHouse(q: number, id: number){
 /* ---------- buildings a kingdom places ---------- */
 export interface Structure { type: number; name: string; cost: number[]; info: string; }   // cost: [wood, stone, copper]
 // buildings placed bigger than one plot: [width, height] in plots
-export const SIZE: Record<number, [number, number]> = { [B_GUILD]: [2,1], [B_HOSPITAL]: [2,1], [B_MINTER]: [2,1], [B_RESEARCH]: [2,1], [B_PLANTATION]: [2,2], [B_QUARRY]: [2,2], [B_COPPERMINE]: [2,2], [B_NAVAL]: [4,2] };
+export const SIZE: Record<number, [number, number]> = { [B_EMBASSY]: [2,1], [B_GUILD]: [2,1], [B_HOSPITAL]: [2,1], [B_MINTER]: [2,1], [B_RESEARCH]: [2,1], [B_PLANTATION]: [2,2], [B_QUARRY]: [2,2], [B_COPPERMINE]: [2,2], [B_NAVAL]: [4,2] };
 /** The plots a building of `type` placed with its top-left on plot q covers (a naval base is 4×2, or, turned, 2×4). */
 export function footprint(q: number, type: number, orient=0){ return rect(q, type===B_NAVAL && orient ? [2,4] : SIZE[type] ?? [1,1]); }
 const rect = (q: number, [w,h]: number[]) => { const out: number[]=[]; for (let y=0;y<h;y++) for (let x=0;x<w;x++) out.push(q+y*PW+x); return out; };
@@ -156,7 +157,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2 plots. +2 wood every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2 plots. +2 stone every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2 plots. +1 copper every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
-  { type: B_EMBASSY,    name: 'Embassy', cost: [5,30,5], info: 'Diplomats in a stately house under your flag. Treaties (trade, a non-aggression pact, an alliance, a federation) are made only between two kingdoms that both have an embassy.' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [5,30,5], info: '2×1 plots. Each embassy serves one country, its flag flying over it: treaties with a country need an embassy for it, on both sides. Click one for its relations.' },
   { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1 plots. A scholar earns 1 research point a second. Click to pick what to study.' },
   { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'A builder upgrades your houses and towers for free.' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
@@ -267,7 +268,7 @@ export function demolish(q: number){
   const plots=ty===B_SITE ? [m] : cover(m);
   for (const k of plots){
     if (ty===B_BARRACKS && pArch[k] && n) n.archeries=Math.max(0,n.archeries-1);
-    pType[k]=B_EMPTY; pOwner[k]=0; pMain[k]=0; pTimer[k]=0; pAband[k]=0; pHp[k]=0; pTier[k]=0; pSpan[k]=0; pArmor[2][k]=pArmor[3][k]=0; pArch[k]=0;
+    pType[k]=B_EMPTY; pOwner[k]=0; pMain[k]=0; pTimer[k]=0; pAband[k]=0; pHp[k]=0; pTier[k]=0; pSpan[k]=0; pArmor[2][k]=pArmor[3][k]=0; pArch[k]=0; pEmb[k]=0;
     on.plotChanged(k);
   }
   if (!n) return;

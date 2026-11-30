@@ -20,7 +20,7 @@ import { buildRegions, resetRegions, updateRegions, region } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
 import { isTraitor, PROTECT_GOLD } from './goods';
-import { proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
+import { cutTies, proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 
 
@@ -277,6 +277,8 @@ function applyCommand(c: Command){
 
   } else if (c.type==='declare'){
     declareWar(c.nation,c.target);
+  } else if (c.type==='cutTies'){
+    cutTies(c.nation,c.target);
   } else if (c.type==='reinforceAll'){
     reinforceAll(c.nation);
   } else if (c.type==='army'){
