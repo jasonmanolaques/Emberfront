@@ -15,7 +15,7 @@ import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
 import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
 import { fortUpkeep } from './war';
-import { resetWar, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
+import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
@@ -28,7 +28,7 @@ import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } 
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
   return { id, name, hex, isPlayer, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
-    plots:[], blds:[], bCount:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, carpenters:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
+    plots:[], blds:[], bCount:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
     soldierShare:0, humanProg:0, villagers:0, soldiers:0, militia:0, called:0, wageS:0, wageM:0, training:0, beggars:0, homeless:0, taxpayers:0, stock:[0,0,0], abandoned:0, surplusTicks:0,
     study:R_HOUSING, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
@@ -277,6 +277,8 @@ function applyCommand(c: Command){
 
   } else if (c.type==='declare'){
     declareWar(c.nation,c.target);
+  } else if (c.type==='reinforceAll'){
+    reinforceAll(c.nation);
   } else if (c.type==='army'){
     armyOrder(c.nation,c.army,c.order,c.region ?? 0);
   } else if (c.type==='merge'){

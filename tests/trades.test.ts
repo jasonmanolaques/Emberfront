@@ -1,6 +1,6 @@
 // Trades and the soldier slider: the price of a first building, the limit set by the professionals, and the lock.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { B_BARRACKS, TW, TH, NP, PW, B_FARM, B_TOWER, B_RESEARCH, B_CARPENTER, GAME_SPEED, GOLD_PER_TILE } from '../src/core/constants';
+import { B_BARRACKS, TW, TH, NP, PW, B_FARM, B_TOWER, B_RESEARCH, GAME_SPEED, GOLD_PER_TILE } from '../src/core/constants';
 import { plotProblem, build } from '../src/sim/buildings';
 import { taxRate, incomeParts } from '../src/sim/sim';
 import { TIER_XP, TOPICS, R_TAXES, R_HOUSING } from '../src/sim/research';
@@ -11,7 +11,7 @@ import { units, buildUnits } from '../src/sim/army';
 import { strike } from '../src/sim/war';
 import { makeHuman, doorOf } from '../src/sim/population';
 import { tileCost } from '../src/sim/territory';
-import { BUILD_TICKS, CARPENT_TICKS, TASK_SUPPLY, TASK_HOME_BUILD, HUMAN_EVERY } from '../src/sim/population';
+import { BUILD_TICKS, TASK_SUPPLY, TASK_HOME_BUILD, HUMAN_EVERY } from '../src/sim/population';
 import { W } from '../src/sim/state';
 import { STRUCTURES, structureOf, costFor, RISE } from '../src/sim/buildings';
 import { setOwner } from '../src/sim/territory';
@@ -108,9 +108,8 @@ describe('numbers', () => {
     n.tier[R_TAXES]=2; expect(taxRate(n)).toBeCloseTo(0.6,9);
     n.tier[R_TAXES]=3; expect(taxRate(n)).toBeCloseTo(1.1,9);
   });
-  it('a spawned villager takes 15 seconds on the clock to build his home, a carpenter 20', () => {
+  it('a spawned villager takes 15 seconds on the clock to build his home', () => {
     expect(BUILD_TICKS).toBe(15*GAME_SPEED*10);
-    expect(CARPENT_TICKS).toBe(20*GAME_SPEED*10);
   });
   it('settles unclaimed land at the usual price from the start (no land rush)', () => {
     const t=(me().capTile%TW)+TW*(((me().capTile/TW)|0)+30);
@@ -143,18 +142,6 @@ describe('scholars and the call-up', () => {
     expect(scholar.kind).toBe(H_SOLDIER);
     expect(scholar.militia).toBe(false);
     expect(scholar.work).toBe(-1);
-  });
-  it('a carpenter walks back to his workshop for materials after each house', () => {
-    roomy();
-    const n=me(); n.stock=[500,500,500];
-    const [q,...rest]=near(); expect(build(n,q,B_CARPENTER)).toBe(true);
-    for (let i=0;i<8000 && !W.humans.some(h => h.o===1 && h.work===q);i++) tick();
-    const c=W.humans.find(h => h.o===1 && h.work===q)!; expect(c).toBeDefined();
-    let sawBuild=false, sawSupply=false;
-    for (let i=0;i<CARPENT_TICKS*4 && !sawSupply;i++){ tick(); if (c.task===TASK_HOME_BUILD) sawBuild=true; if (sawBuild && c.task===TASK_SUPPLY) sawSupply=true; }
-    void rest;
-    expect(sawBuild).toBe(true);
-    expect(sawSupply).toBe(true);
   });
 });
 

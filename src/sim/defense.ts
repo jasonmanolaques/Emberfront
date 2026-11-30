@@ -10,7 +10,7 @@
    two thirds.
    Two watchtowers of a kingdom side by side are joined by a wall. While both stand, nobody but
    that kingdom and its allies gets across it: an army goes round, or knocks down a tower. */
-import { TW, NT, PW, PH, B_HOUSE, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_MINE, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_CASTLE, B_NAVAL } from '../core/constants';
+import { TW, NT, PW, PH, B_HOUSE, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_MINE, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CASTLE, B_NAVAL } from '../core/constants';
 import { W, pType, pOwner, pTier, pHp, pBurn } from './state';
 import { HOUSE_TOUGH, R_CASTLE } from './research';
 import { isGatherer, gatherTier } from './buildings';
@@ -26,7 +26,7 @@ export const HOUSE_HP = 20, GATHER_HP = 30;     // blows a hovel takes (a stone 
 
 /** Blows a building takes before it burns (the castle: before the kingdom falls). */
 export const BLD_HP: Record<number, number> = { [B_HOUSE]: HOUSE_HP, [B_FARM]: 30, [B_TOWER]: TOWER_HP[1], [B_BARRACKS]: 40, [B_MINTER]: 30,
-  [B_PLANTATION]: GATHER_HP, [B_QUARRY]: GATHER_HP, [B_COPPERMINE]: GATHER_HP, [B_MINE]: 20, [B_RESEARCH]: 30, [B_GUILD]: 30, [B_SMITHY]: 30, [B_CARPENTER]: 30, [B_HOSPITAL]: 30, [B_NAVAL]: 50, [B_CASTLE]: CASTLE_HP[1] };
+  [B_PLANTATION]: GATHER_HP, [B_QUARRY]: GATHER_HP, [B_COPPERMINE]: GATHER_HP, [B_MINE]: 20, [B_RESEARCH]: 30, [B_GUILD]: 30, [B_SMITHY]: 30, [B_HOSPITAL]: 30, [B_NAVAL]: 50, [B_CASTLE]: CASTLE_HP[1] };
 
 /** The tier of the watchtower on plot q, and of kingdom o's castle. */
 export const towerTier = (q: number) => pTier[q] || 1;

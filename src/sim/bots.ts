@@ -1,5 +1,5 @@
 /* ---------- bots ---------- */
-import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_HOUSE, B_ARCHERY, PW, PH, NP, TW, WAGE, NAVAL } from '../core/constants';
+import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, PW, PH, NP, TW, WAGE, NAVAL, GAME_SPEED } from '../core/constants';
 import { W, isle, pType, pOwner, pAband, pMain, type Nation } from './state';
 import { settleRegion, freeIn, touchesFree } from './territory';
 import { grossIncome } from './sim';
@@ -8,7 +8,7 @@ import { UNIT_SIZE, units } from './army';
 import { STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
 import { waiting, FORT_UPKEEP } from './war';
-import { allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
+import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
 import { tileOf } from './population';
 import type { Army } from './state';
@@ -31,7 +31,7 @@ export const stuck = (n: Nation) => beggarProblem(n) && !W.contact[n.id*W.M] && 
 const spareHomes = (n: Nation) => !beggarProblem(n) && (n.abandoned>0 || n.beds>=n.villagers+n.soldiers+n.beggars+3);
 /** How many of n's plots stand empty. */
 const emptyPlots = (n: Nation) => { let k=0; for (const q of n.plots) if (pType[q]===B_EMPTY || pType[q]===B_RUINS) k++; return k; };
-const TOWN = [B_BARRACKS, B_ARCHERY, B_MINTER, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER];   // workshops: inside the wall
+const TOWN = [B_BARRACKS, B_ARCHERY, B_MINTER, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL];   // workshops: inside the wall
 /** What a bot builds before anything else, while it has too few: the stockpile only comes from the
     gathering buildings, so wood first (a plantation pays for itself in 2 and a half minutes), then
     stone and copper, and a research station to join them into bigger ones. It saves up for these. */
@@ -86,8 +86,6 @@ function wishlist(n: Nation, exposed: boolean){
   // learning once the kingdom has found its feet, and a guild to build on what it learns
   if (n.farms && n.tiles>=300 && !TOPICS.every(t => maxed(n,t)) && n.labs < 1+(n.tiles/2500|0)) w.push(B_RESEARCH);
   if (!n.embassies && n.farms>=2 && n.tiles>=150) w.push(B_EMBASSY);   // (diplomats: treaties are made through embassies)
-  // carpenters add hovels for nothing: for a bot with people short of homes
-  if ((hungry || n.homeless>2) && n.carpenters < 1+(n.tiles/1500|0)) w.push(B_CARPENTER);
   if (n.tier[R_HOUSING]>=2 && n.guilds < 1+(n.tiles/4000|0)) w.push(B_GUILD);
   if (n.tier[R_INFANTRY]>=2 && n.barracks && n.smithies < 1+(n.barracks/6|0)) w.push(B_SMITHY);
   // a hospital (more with a bigger army and a bigger land) once field medics are learned: fewer soldiers lost for good
@@ -348,13 +346,28 @@ function idle(x: Army){
   return x.mode===A_HOLD && (x.order===O_NONE || (x.order===O_ATTACK && W.rOcc[x.goal]===x.o) || (x.order===O_DEFEND && !x.enemy));   // (stationed in a region of its own, with no war to defend it in)
 }
 const distTo = (x: Army, r: number) => { const [fx,fy]=flagXY(r); return Math.hypot(fx-x.x,fy-x.y); };
-/** In a fight it is losing badly, or worn down in the field with nothing to do: an army falls back, or goes home to heal. */
+/** Ticks for army x's men waiting at its barracks to ride up to it (from the nearest of them; riders go 1.8 times the march's pace), or
+    Infinity if nobody waits. */
+function etaOf(x: Army){
+  let d=Infinity; for (const h of armyMembers(x)) if (h.war<0 && h.hp>0) d=Math.min(d,Math.hypot(h.x-x.x,h.y-x.y));
+  return d/(ARMY_SP*0.1*1.8);
+}
+/** About how long army x's line holds against an army of `foe` men: a row of ten takes some 15 s on the clock to break, the fewer against
+    the more the quicker. */
+const holdsFor = (x: Army, foe: number) => Math.ceil(x.men/WIDTH)*15*GAME_SPEED*10*Math.min(1.5,x.men/Math.max(1,foe));
+/** In a fight, a bot sends for its army's men waiting at the barracks whenever they would ride up before its line breaks, and holds on while
+    they are coming; losing badly with no help in time, it falls back. Worn down in the field with nothing to do, an army goes home to heal.
+    At war, an army out in the field sends for the men waiting at its barracks as soon as two or more wait. */
 function husband(id: number){
   for (const x of W.armies){
     if (x.o!==id || x.mode===A_HOME) continue;
+    if (x.host>=0){ if (waiting(x)>=2 && !x.coming.length && W.armies.some(y => y.id===x.host && y.mode===A_BATTLE)) armyOrder(id,x.id,'reinforce'); continue; }   // (merged into another's ranks: its reinforcements go there)
     if (x.mode===A_BATTLE){
-      const f=x.foe>=0 ? armyOf(x.foe) : undefined;
-      if (f && f.men>=4 && x.men<f.men*0.45){   // losing badly: it falls back to the nearest region it holds (an order elsewhere breaks off the fight)
+      const f=x.foe>=0 ? armyOf(x.foe) : undefined, w=waiting(x);
+      const inTime=!!f && w>0 && !x.coming.length && etaOf(x)<holdsFor(x,f.men);
+      if (inTime) armyOrder(id,x.id,'reinforce');
+      const help=x.coming.length+(inTime ? w : 0);
+      if (f && f.men>=4 && x.men<f.men*0.45 && !(help && x.men+help>=f.men*0.7)){   // losing badly, no help in time: it falls back to the nearest region it holds (an order elsewhere breaks off the fight)
         const here=region[tileOf(x.x,x.y)]; let best=0, bd=Infinity;
         for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==id || W.rOcc[r] || r===here || RG.flag[r]<0) continue; const d=distTo(x,r); if (d<bd){ bd=d; best=r; } }
         if (best) armyOrder(id,x.id,'station',best); else armyOrder(id,x.id,'return');
@@ -362,7 +375,7 @@ function husband(id: number){
       continue;
     }
     if (x.mode===A_HOLD && strengthOf(x)<0.35 && (x.order!==O_DEFEND || x.men<MIN_ARMY) && waiting(x)<MIN_ARMY) armyOrder(id,x.id,'return');
-    else if (x.enemy && waiting(x)>=MIN_ARMY && !x.coming.length) armyOrder(id,x.id,'reinforce');   // (at war: the men waiting at the barracks go up to it)
+    else if ((x.enemy || warringNow(id)) && waiting(x)>=2 && !x.coming.length) armyOrder(id,x.id,'reinforce');   // (at war: the men waiting at the barracks go up to it)
     if (x.mode===A_HOLD && x.order===O_NONE && x.enemy===0 && !W.armies.some(y => y.o===id && y.enemy) ) armyOrder(id,x.id,'return');
   }
 }

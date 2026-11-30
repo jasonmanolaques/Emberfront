@@ -36,7 +36,7 @@ function fieldReport(key: number){
 export function armyStatus(x: import('../sim/state').Army){
   const r=x.goal ? regionName(x.goal) : '', men=`${x.men} men`;
   const wait='';
-  if (x.host>=0){ const H=W.armies.find(a => a.id===x.host); return `${x.lent.length} men · fighting in the battle${H ? ` for ${regionName(H.goal)}` : ''} beside another army`; }
+  if (x.host>=0){ const H=W.armies.find(a => a.id===x.host); return `${x.lent.length} men · merged with another army${H ? (H.mode===A_BATTLE ? ` in the battle for ${regionName(H.goal)}` : ` in ${regionName(H.goal)}`) : ''}`; }
   return armyLine(x,r,men)+wait;
 }
 function armyLine(x: import('../sim/state').Army, r: string, men: string){

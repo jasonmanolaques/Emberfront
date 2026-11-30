@@ -1,11 +1,11 @@
 // Buildings a kingdom places, and the gold economy.
 import { describe, it, expect } from 'vitest';
-import { MINTER_BONUS, TW, TH, NP, PW, NT, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_CARPENTER, B_FARM, B_BARRACKS, B_NAVAL, B_HOSPITAL, B_TOWER, B_MINTER, B_HOUSE, B_CASTLE, B_CPART, B_EMPTY, B_RUINS, B_SITE, B_WORKS, B_EMBASSY, GOLD_START, WAGE, WAGE_IDLE, GOLD_PER_TILE, TAX_PER_VILLAGER, LAND_TAX, STR_VILLAGER, STR_MILITIA, STR_SOLDIER } from '../src/core/constants';
+import { MINTER_BONUS, TW, TH, NP, PW, NT, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_FARM, B_BARRACKS, B_NAVAL, B_HOSPITAL, B_TOWER, B_MINTER, B_HOUSE, B_CASTLE, B_CPART, B_EMPTY, B_RUINS, B_SITE, B_WORKS, B_EMBASSY, GOLD_START, WAGE, WAGE_IDLE, GOLD_PER_TILE, TAX_PER_VILLAGER, LAND_TAX, STR_VILLAGER, STR_MILITIA, STR_SOLDIER } from '../src/core/constants';
 import { W, owner, isLand, pType, pCenter, pBuild, type Human } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick, incomeParts } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
 import { setOwner, tileCost } from '../src/sim/territory';
-import { STRUCTURES, structureOf, costFor, build, buildBlock, blockPlan, blockPlots, plotProblem, placeProblem } from '../src/sim/buildings';
+import { RISE, STRUCTURES, structureOf, costFor, build, buildBlock, blockPlan, blockPlots, plotProblem, placeProblem } from '../src/sim/buildings';
 import { humanRate, houseBonus, HUMAN_EVERY as E, H_SOLDIER, H_VILLAGER, SOLDIER_HP, frontOf, doorOf, switching, makeHuman } from '../src/sim/population';
 
 const me = () => W.nations[1];
@@ -46,7 +46,8 @@ describe('building costs and placement', () => {
     expect(structureOf(B_FARM)!.cost).toEqual([5,2,0]);
     expect(structureOf(B_BARRACKS)!.cost).toEqual([5,5,0]);
     expect(structureOf(B_TOWER)!.cost).toEqual([15,50,15]);   // (a fort of four towers round a region's flag)
-    expect(structureOf(B_MINTER)!.cost).toEqual([5,5,5]);
+    expect(structureOf(B_MINTER)!.cost).toEqual([10,10,10]);   // (doubled in v98)
+    expect(RISE[B_MINTER]).toBe(0.2);   // (each one 20% dearer than the last: 10% before v98)
     expect(structureOf(B_PLANTATION)!.cost).toEqual([10,0,0]);
     expect(structureOf(B_QUARRY)!.cost).toEqual([5,10,0]);
     expect(structureOf(B_COPPERMINE)!.cost).toEqual([10,10,0]);
@@ -56,8 +57,7 @@ describe('building costs and placement', () => {
     expect(structureOf(B_NAVAL)!.cost).toEqual([15,5,0]);
     expect(structureOf(B_HOSPITAL)!.cost).toEqual([15,25,10]);
     expect(structureOf(B_EMBASSY)!.cost).toEqual([5,30,5]);
-    expect(STRUCTURES).toHaveLength(15);
-    expect(structureOf(B_CARPENTER)!.cost).toEqual([50,20,5]);
+    expect(STRUCTURES).toHaveLength(14);   // (the carpenters gone)
   });
 
   it('takes the resources and places the building, but only if they are all there', () => {

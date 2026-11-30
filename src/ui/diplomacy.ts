@@ -123,14 +123,33 @@ export function updateWarChips(){
     const mine=occupiedBy(PLAYER,f.o), theirs=occupiedBy(f.o,PLAYER), keep=(regs: number[]) => regs.filter(r => W.rLegal[r]).length;
     const sum=(regs: number[]) => { const k=keep(regs), cut=regs.length-k; return `${regs.length} region${regs.length===1 ? '' : 's'}${cut ? ` (${cut} cut off)` : ''}`; };
     const line=`War with <span class="wn">${esc(N.name)}</span> · you occupy ${sum(mine)} · they occupy ${sum(theirs)} · ${menAgainst(PLAYER,f.o)} of yours in the field, ${menAgainst(f.o,PLAYER)} of theirs`;
+    const [us,them]=coalitions(f.o), M=W.M;
+    const deadOf=(m: number, foes: number[]) => { let k=0; for (const e of foes) k+=W.kills[e*M+m] ?? 0; return k; };
+    const side=(title: string, list: number[], foes: number[]) => { const total=list.reduce((t,m) => t+deadOf(m,foes),0);
+      return `<div class="cside"><div class="ch">${title}<span>${total} dead</span></div>${list.map(m => `<div class="cm"><i class="flag" style="${flagCSS(W.nations[m].code)}"></i><span class="cn">${esc(m===PLAYER ? 'You' : W.nations[m].name)}</span><span class="cd">${deadOf(m,foes)} dead</span></div>`).join('')}</div>`; };
+    const coal=`<div class="coal">${side('Your side',us,them)}${side('Their side',them,us)}</div>`;
     const goals=`each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)}); those cut off go back`;
     const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
     const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
     const acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace: ${goals}`)+b(f.o,'white','Offer white peace','Peace as it was before the war: every occupied region goes back')));
-    return `<div class="front war" data-o="${f.o}"><div class="fhead"><span class="chip war${f.theyOffer ? ' offer' : ''}">${flag}<span>${line}</span></span>${x(f.o)}</div><div class="fwords">${acts}</div></div>`;
+    return `<div class="front war" data-o="${f.o}"><div class="fhead"><span class="chip war${f.theyOffer ? ' offer' : ''}">${flag}<span>${line}</span></span>${x(f.o)}</div>${coal}<div class="fwords">${acts}</div></div>`;
   }).join('');
   const all2=asks()+html;
   if (all2!==lastChips){ lastChips=all2; wars.innerHTML=all2; }
+}
+/** The two coalitions of the player's war with o, each its leader first and then those who joined it, one under another: the quarrel is the one
+    the player joined against o, or o joined against the player, or their own. */
+function coalitions(o: number): [number[], number[]] {
+  let qa: number, qd: number, mySide: number;
+  const j=W.joins.find(j => j.who===PLAYER && joinEnemy(j)===o), k=W.joins.find(j => j.who===o && joinEnemy(j)===PLAYER);
+  if (j){ qa=j.a; qd=j.d; mySide=j.side; }
+  else if (k){ qa=k.a; qd=k.d; mySide=k.side===k.a ? k.d : k.a; }
+  else { qa=began(PLAYER,o) ? PLAYER : o; qd=qa===PLAYER ? o : PLAYER; mySide=PLAYER; }
+  const other=mySide===qa ? qd : qa;
+  const members=(lead: number) => { const out=[lead]; for (const x of W.joins) if (x.a===qa && x.d===qd && x.side===lead && W.nations[x.who]?.alive && !out.includes(x.who)) out.push(x.who); return out; };
+  const us=members(mySide), them=members(other);
+  if (!us.includes(PLAYER)) us.splice(1,0,PLAYER);   // (the player, in its ally's quarrel: under the ally it joined)
+  return [us,them];
 }
 /** What waits on the player's word, over the war bar: treaties proposed to it, calls to arms, its protectorates' claims; the crises it joined
     (its own claims laid there); and its time as a faction traitor. */

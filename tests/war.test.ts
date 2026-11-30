@@ -573,7 +573,7 @@ describe('orders', () => {
 
 
 
-  it('a second army sent where one of ours is fighting joins the battle: its men take places in the first one\'s lines, by the priority law; afterwards it moves to a region of ours beside it', () => {
+  it('a second army sent where one of ours is fighting joins the battle: its men take places in the first one\'s lines, by the priority law; it stays merged while they share the region, and leaves when given an order', () => {
     world(); const { home, theirs }=lands(2);
     const a=army(1,10,home), b=army(1,10,home,1,5), d=army(2,40,theirs[0]);
     for (const h of W.humans) if (h.war===d.id) h.hp=1e6;   // (the battle goes on until the test ends it)
@@ -585,7 +585,7 @@ describe('orders', () => {
     expect(armyOrder(1,b.id,'attack',theirs[0])).toBe(true);
     until(() => b.host===a.id, 6000);
     expect(a.guests).toContain(b.id); expect(b.men).toBe(0);
-    expect(armyProblem(1,b.id,'return')).toMatch(/alongside/);
+    expect(armyProblem(1,b.id,'return')).toBeNull();   // (since v98 a merged army takes orders: it takes its men back and goes)
     until(() => b.lent.length===10, 600);   // (the stragglers ride up and fall in too)
     const lent=new Set(b.lent);
     for (const id of lent) expect(W.humans.find(h => h.id===id)!.war).toBe(a.id);
@@ -593,14 +593,57 @@ describe('orders', () => {
     const rows=a.rows.map(r => r.filter(id => id).map(id => W.humans.find(h => h.id===id)!));
     expect(rows.flat().filter(h => lent.has(h.id)).length).toBe(10);   // all in the host's lines
     rows.forEach((r,i) => { for (const h of r) expect(!!h.arch).toBe(i>=a.spearRows); });   // spearmen in the front rows (line 1), archers behind them (line 4)
-    // the fight is over: it leaves the host's lines and moves to a region of ours beside the battle
+    // the fight is over: the two hold the region they were sent to, still as one
     for (const h of W.humans) if (h.war===d.id) h.hp=0;
-    until(() => b.host<0, 300);
-    expect(a.guests).toHaveLength(0);
+    until(() => a.mode===A_HOLD, 300); run(20);
+    expect(b.host).toBe(a.id);
+    // an order for the guest: it takes its men back and goes (nobody else is moved)
+    expect(armyOrder(1,b.id,'station',home)).toBe(true);
+    expect(b.host).toBe(-1); expect(a.guests).toHaveLength(0);
     for (const id of lent) expect(W.humans.find(h => h.id===id)!.war).toBe(b.id);
-    expect(RG.adj[theirs[0]]).toContain(b.goal); expect(W.rOwner[b.goal]).toBe(1);
-    until(() => b.mode===A_HOLD, 3000);
-    expect(region[(((b.y/2)|0)*TW+((b.x/2)|0))]).toBe(b.goal);
+    expect(b.goal).toBe(home); expect(a.goal).toBe(theirs[0]);
+  });
+
+  it('two armies holding one region merge for as long as they share it; the host moving on leaves the guest holding where it stands', () => {
+    world(); const { home }=lands(1);
+    const [bx,by]=blockOf(N(1).capTile), other=regionAt(bx,by+1); cedeRegion(other,1); census();
+    const a=army(1,10,home), b=army(1,10,home,-3);
+    armyOrder(1,a.id,'station',other); until(() => a.mode===A_HOLD, 3000);
+    armyOrder(1,b.id,'station',other);
+    until(() => b.host===a.id || a.host===b.id, 3000);
+    const [H,G]=b.host===a.id ? [a,b] : [b,a];   // (the older army hosts)
+    expect(G.men).toBe(0); run(10); expect(H.men).toBe(20);   // (one phalanx of twenty)
+    armyOrder(1,H.id,'return');
+    run(10);
+    expect(G.host).toBe(-1); expect(G.mode).toBe(A_HOLD); expect(G.goal).toBe(other);   // (not rerouted: it holds the region it was sent to)
+    expect(G.men).toBe(10);
+  });
+
+  it('Reinforce all: every army out sends for the men waiting at its barracks, none of them rerouted', () => {
+    world(); const { home, theirs }=lands(2);
+    const [bx,by]=blockOf(N(1).capTile), other=regionAt(bx,by+1); cedeRegion(other,1); census();
+    const a=army(1,10,home), b=army(1,10,home,-3);
+    armyOrder(1,a.id,'station',other); armyOrder(1,b.id,'station',home);
+    until(() => a.mode===A_HOLD && b.mode===A_HOLD, 3000);
+    for (const x of [a,b]) for (let i=0;i<3;i++){ const u=W.humans.find(h => h.o===1 && h.war===x.id)!; u.war=-1; }   // (three of each wait at the barracks, as the newly trained and the healed do)
+    expect(waiting(a)).toBe(3); expect(waiting(b)).toBe(3);
+    const goals=[a.goal,b.goal];
+    queueCommand({ type:'reinforceAll', nation:1 }); tick();
+    for (const x of [a,b]) expect(W.humans.filter(h => h.o===1 && h.war===x.id).length).toBe(10);   // (all called up: they stood beside it, so they are in its ranks at once)
+    expect(waiting(a)+waiting(b)).toBe(0);
+    expect([a.goal,b.goal]).toEqual(goals);
+    void theirs;
+  });
+
+  it('a bot at war sends for the men waiting at an army\'s barracks', () => {
+    world(); const { theirs }=lands(2);
+    const d=army(2,10,theirs[0]);
+    war(1,2,theirs);
+    armyOrder(2,d.id,'defend',theirs[0]); until(() => d.mode===A_HOLD, 3000);
+    for (let i=0;i<3;i++){ const u=W.humans.find(h => h.o===2 && h.war===d.id)!; u.war=-1; }
+    const B=N(2); B.nextThink=0; B.nextWar=1e9; B.nextOffer=1e9; B.gold=1e6;
+    tick();
+    expect(W.humans.filter(h => h.o===2 && h.war===d.id).length).toBe(10);
   });
 
   it('the defender\'s armies reinforce one another in a battle the same way', () => {

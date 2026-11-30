@@ -5,7 +5,7 @@
    Farms, barracks, watchtowers and coin minters are modular: each plot looks at its four
    neighbours, and plots of the same kind and owner join up, so fields merge into one farmland,
    barracks into one long hall, minters into one workshop, and towers link with walls. */
-import { PW, PH, NP, PS, B_HOUSE, B_FARM, B_TOWER, B_MINE, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_NAVAL, B_ARCHERY, B_WORKS, B_EMBASSY, TW } from '../core/constants';
+import { PW, PH, NP, PS, B_HOUSE, B_FARM, B_TOWER, B_MINE, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, B_WORKS, B_EMBASSY, TW } from '../core/constants';
 import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCenter } from '../sim/state';
 import { region, RG } from '../sim/regions';
 import { paintSmallFlag } from './flags';
@@ -349,16 +349,6 @@ function drawSmithy(ox: number, oy: number, n: NationStyle){
   R(ox+12,oy+8,2,1,'#8d949b'); P(ox+12,oy+9,'#6c737a'); P(ox+13,oy+9,n.roof);               // a helm hung up, in the kingdom's colours
 }
 
-/** Carpenters: a timber workshop under a roof in the kingdom's colour, planks stacked beside it, a sawhorse with a board on it and a saw on the wall. */
-function drawCarpenter(ox: number, oy: number, n: NationStyle){
-  R(ox+1,oy+14,14,1,SH);
-  R(ox+2,oy+7,9,7,'#9a6e42'); R(ox+2,oy+7,9,1,'#c2915c'); for (let x=4;x<11;x+=2) R(ox+x,oy+8,1,6,'#7d5632');   // plank walls
-  R(ox+1,oy+5,11,2,n.roofD); R(ox+2,oy+3,9,2,n.roof); R(ox+3,oy+2,7,1,n.roofL); R(ox+1,oy+6,11,1,'#3b2a1e');       // the roof
-  R(ox+3,oy+9,4,5,'#33241a'); R(ox+8,oy+9,2,2,'#ffcf6a');                                                           // door and window
-  R(ox+8,oy+12,3,1,'#bfc6cc'); P(ox+8,oy+11,'#8a9399'); P(ox+10,oy+11,'#8a9399');                                  // a saw on the wall
-  R(ox+12,oy+8,3,6,'#d9b27a'); R(ox+12,oy+8,3,1,'#ecd2a0'); R(ox+12,oy+10,3,1,'#b08850'); R(ox+12,oy+12,3,1,'#b08850'); // stacked planks
-  R(ox+12,oy+5,1,3,'#6c4a2c'); R(ox+13,oy+5,2,2,n.roof);                                                           // the kingdom's pennant
-}
 
 /** Blacksmiths joined side by side (2×1) or four together (2×2): the forges in a row, their roofs bridged over the seams. Looks only. */
 function drawSmithyBig(ox: number, oy: number, n: NationStyle, w: number, h: number){
@@ -581,7 +571,6 @@ export function drawPlot(q: number){
   else if (ty===B_FARM){ const m=joins(q); stamp(ox,oy,PS,PS,()=>drawFarm(0,0,n,pOwner[q]%3,m)); }   // one crop per kingdom, so joined fields match
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
   else if (ty===B_BARRACKS){ const m=joins(q), a=!!pArch[q]; stamp(ox,oy,PS,PS,()=>drawBarracks(0,0,n,m,a)); }
-  else if (ty===B_CARPENTER) stamp(ox,oy,PS,PS,()=>drawCarpenter(0,0,n));
   else if (ty===B_EMBASSY) stamp(ox,oy,PS,PS,()=>drawEmbassy(0,0,n));
   else if (ty===B_MINE) stamp(ox,oy,PS,PS,()=>drawMine(0,0,n));
   else if (ty===B_RUINS) stamp(ox,oy,PS,PS,()=>drawRuins(0,0,pVar[q]));
@@ -603,7 +592,6 @@ export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationS
   else if (type===B_TOWER) drawTower(0,0,n,0);
   else if (type===B_HOUSE) drawHouse(0,0,n,0,false);
   else if (type===B_SMITHY) drawSmithy(0,0,n);
-  else if (type===B_CARPENTER) drawCarpenter(0,0,n);
   else if (type===B_EMBASSY) drawEmbassy(0,0,n);
   else if (type===B_NAVAL) drawNaval(0,0,n,orient ? 2 : 4,orient ? 4 : 2,-1);
   else if (BIG[type]){ drawBig(0,0,type,n); drawWorking(ctx,type,0,0,0.99,0); }

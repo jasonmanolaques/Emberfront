@@ -31,7 +31,7 @@
     </dl>
     <dl class="stats people">
       <div title="Villagers with no trade: the ones recruiting calls up first"><dt>Villagers</dt><dd id="meVillagers">0</dd></div>
-      <div id="meJobsCell" role="button" tabindex="0" aria-expanded="false" title="Villagers who have become builders, smiths, doctors, carpenters or scholars: click for what each is doing"><dt>Trades ▸</dt><dd id="meJobsN">0</dd></div>
+      <div id="meJobsCell" role="button" tabindex="0" aria-expanded="false" title="Villagers who have become builders, smiths, doctors or scholars: click for what each is doing"><dt>Trades ▸</dt><dd id="meJobsN">0</dd></div>
       <div><dt>Soldiers</dt><dd id="meSoldiers">0</dd></div>
       <div id="meMilitiaRow" title="Raised at the castle, beyond your barracks room or with no barracks: they rest in your houses, guard watchtowers that call for them, pay no tax and draw no wages until called up" hidden><dt>Militia</dt><dd id="meMilitia">0</dd></div>
       <div><dt>Training</dt><dd id="meTraining">0</dd></div>
@@ -61,7 +61,7 @@
       <button class="cat q-resources" data-cat="resources" title="Resource buildings: plantation, quarry, copper mine" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
       <button class="cat q-society" data-cat="society" title="Society advancement: research station, embassy" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
     </div>
-    <label for="soldiers" class="split"><span>People serving as soldiers</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="The blue part of the bar is your professionals (builders, smiths, doctors, carpenters): the slider stops short of it so recruiting never takes them from their work. Click to override in an emergency and call them up too: they become militia, the reserve unit. Click again to lock the limit back.">🔒</button><b id="soldiersVal">0%</b></label>
+    <label for="soldiers" class="split"><span>People serving as soldiers</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="The blue part of the bar is your professionals (builders, smiths, doctors): the slider stops short of it so recruiting never takes them from their work. Click to override in an emergency and call them up too: they become militia, the reserve unit. Click again to lock the limit back.">🔒</button><b id="soldiersVal">0%</b></label>
     <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="5" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>
     <span class="hint" id="soldiersHint">No barracks: build one to train soldiers</span>
     <div id="attacks"></div>
@@ -162,6 +162,7 @@
   <div id="wars" aria-label="Wars"></div>
   <section id="command" class="plate" hidden aria-label="Armies">
     <div class="dhead"><span class="dname">Armies</span><span class="tag" id="cmCount"></span><button id="cmRename" class="x" aria-label="Rename an army" aria-pressed="false" title="Rename an army">✎</button><button id="cmMerge" class="x" aria-label="Merge armies" aria-pressed="false" title="Merge armies: they take their orders together, as one group named after the first you pick">⛓</button><button id="cmFold" class="x" aria-label="Fold the list" aria-expanded="true" title="Fold the list">▾</button></div>
+    <button id="cmReinAll" class="ao rein all" type="button" title="Every army out in the field sends for the men waiting at its barracks: they ride up to each where it is, and no army changes its orders"><b>⇪ Reinforce all</b><small id="cmReinAllSub">Nobody waits at the barracks</small></button>
     <div id="cmList"></div>
   </section>
 

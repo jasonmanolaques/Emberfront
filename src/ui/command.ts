@@ -18,6 +18,7 @@ import { armyStatus } from './army';
 import { toast } from './hud';
 import { $ } from './dom';
 
+const reinAll=$('cmReinAll') as HTMLButtonElement, reinSub=$('cmReinAllSub');
 const panel=$('command'), list=$('cmList'), count=$('cmCount'), fold=$('cmFold') as HTMLButtonElement, renameBtn=$('cmRename') as HTMLButtonElement, mergeBtn=$('cmMerge') as HTMLButtonElement;
 let mode: 'list' | 'pick' | 'edit' | 'merge1' | 'merge2' = 'list', editKey=-1, focusEdit=false, mergeFirst=-1;
 let folded=typeof innerWidth==='number' && innerWidth<=640, html='';
@@ -51,7 +52,7 @@ const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; t
 
 /** The orders under the open row. */
 function orders(x: Army){
-  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; any region of a kingdom you are at war with, to attack it and bring its flag down. Sent where another of your armies is fighting, it joins the battle (its men in that army\'s ranks) and afterwards moves to a region of yours beside it. To retreat, send a fighting army to another region: it breaks off the battle and goes. Home garrisons it at its barracks, for less upkeep.';
+  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; any region of a kingdom you are at war with, to attack it and bring its flag down. Sent where another of your armies is fighting, or holding, it joins it (its men in that army\'s ranks) for as long as they share the region; given an order, it takes its men back and goes. To retreat, send a fighting army to another region: it breaks off the battle and goes. Home garrisons it at its barracks, for less upkeep.';
   const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce');
   return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Its men waiting at the barracks (new recruits, the healed) ride up to it on horses and join its ranks at the back, in a fight too' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to its barracks: its men heal, and are paid less' })}</div>`;
 }
@@ -74,6 +75,12 @@ export function refreshCommand(){
   panel.hidden=false;
   if (client.selected>=0 && !A.some(x => x.id===client.selected)) client.selected=-1;
   count.textContent=String(A.length);
+  // Reinforce all: how many wait at the barracks of the armies out in the field, and how many armies would send for them
+  let waitAll=0, armiesAll=0; for (const x of A){ if (!armyProblem(PLAYER,x.id,'reinforce')){ waitAll+=waiting(x); armiesAll++; } }
+  const out=A.some(x => x.mode!==A_HOME);
+  reinAll.hidden=folded || !out; reinAll.disabled=!armiesAll;
+  const sub=armiesAll ? `${waitAll} men ride up to ${armiesAll} arm${armiesAll===1 ? 'y' : 'ies'}, where they stand` : A.some(x => x.coming.length) ? 'Reinforcements are on their way' : 'Nobody waits at the barracks';
+  if (reinSub.textContent!==sub) reinSub.textContent=sub;
   fold.setAttribute('aria-expanded',String(!folded)); fold.textContent=folded ? '▸' : '▾';
   const U=(units[PLAYER] ?? []).slice().sort((a,b) => a.key-b.key);
   let next='';
@@ -119,6 +126,7 @@ renameBtn.addEventListener('click',() => { mode=mode==='pick' ? 'list' : 'pick';
 mergeBtn.addEventListener('click',() => { mode=mode==='merge1' || mode==='merge2' ? 'list' : 'merge1'; mergeFirst=-1; folded=false; html=''; refreshCommand(); });
 list.addEventListener('keydown', e => { if ((e.target as HTMLElement).id!=='cmNameIn') return; if (e.key==='Enter'){ e.preventDefault(); saveName(); } else if (e.key==='Escape'){ e.stopPropagation(); mode='list'; html=''; refreshCommand(); } });
 fold.addEventListener('click',() => { folded=!folded; html=''; refreshCommand(); });
+reinAll.addEventListener('click',() => { if (reinAll.disabled) return; queueCommand({ type:'reinforceAll', nation:PLAYER }); reinAll.disabled=true; toast('Reinforcements ride out to every army in the field'); });
 
 /** The army of ours with a man near device pixel (sx,sy), if any. */
 export function armyAt(sx: number, sy: number): Army | undefined {

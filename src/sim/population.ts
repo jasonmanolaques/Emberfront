@@ -32,7 +32,7 @@
    to the barracks that needs it most nearly (sim/army.ts says which armour each one wants).
    Soldiers never gather. They wait at their barracks, or guard a watchtower that calls for
    them, until the kingdom sends them to war (sim/war.ts). */
-import { STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_CARPENTER, B_RESEARCH } from '../core/constants';
+import { STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
 import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation } from './state';
 import { homeScore, startSite, cancelSite, finishHouse, plotProblem } from './buildings';
 import { on } from './events';
@@ -62,7 +62,7 @@ export const TASK_ROAM = 0,      // between jobs: villagers think or stroll betw
              TASK_REST_GO = 15,      // villagers with nothing to do: walking home to rest
              TASK_REST = 16,         // resting inside a house, out of sight
              TASK_BOAT = 17,         // a soldier of a naval invasion aboard a ship (out of sight), or on his way home by sea
-             TASK_SUPPLY = 22,       // a carpenter or builder walking back to his workshop for materials after a job
+             TASK_SUPPLY = 22,       // a builder walking back to his workshop for materials after a job
              TASK_STUDY = 23;        // a scholar at his research station's door (while he is there, the station earns its points)
 export const HUMAN_EVERY = 140;  // progress per new human: 140 ticks (14 s, 7 s on the clock), each farm adds 3% speed
 export const FARM_BONUS = 0.03;
@@ -73,7 +73,7 @@ export const spareBeds = (n: Nation, people: number) => Math.max(0,n.beds-people
 export const houseBonus = (n: Nation, people: number) => n.beds>0 ? HOUSE_MAX*spareBeds(n,people)/n.beds + BED_BONUS*n.beds : 0;
 export const HOUSE_MAX = 2;      // the bonus of a kingdom whose houses all stand empty: +200%
 export const BED_BONUS = 0.005; // and every bed it has, empty or full, adds 0.5% (100 beds: +50%)
-/** How many of n's people work at a trade: builders, smiths, doctors, carpenters and scholars. */
+/** How many of n's people work at a trade: builders, smiths, doctors and scholars. */
 export const professionals = (n: Nation) => n.jobs[0]+n.jobs[1]+n.jobs[2]+n.jobs[3]+n.jobs[4];
 /** The largest share of its people the soldier slider may ask for: all but the professionals, whom recruiting would take from their work (unless the lock is on). */
 export function soldierMax(n: Nation){
@@ -93,8 +93,7 @@ const WALK_MAX = 1200;           // ...and at most (2 minutes), whatever
 export const BOOK = 5;
 const LOOK_TICKS = 100;          // a villager with nothing to do looks for work again every 10 to 12 seconds
 const lookAgain = () => (LOOK_TICKS+W.prand()*20)|0;
-export const CARPENT_TICKS = 20*GAME_SPEED*10;   // ticks a carpenter takes over one hovel: 20 seconds on the clock
-export const BUILD_TICKS = 15*GAME_SPEED*10;   // ticks a spawned villager takes to put up his own home: 15 seconds on the clock (a carpenter, 20, builds extra ones for nothing)
+export const BUILD_TICKS = 15*GAME_SPEED*10;   // ticks a spawned villager takes to put up his own home: 15 seconds on the clock
 export const BEG_TICKS = 600;    // ticks homeless before a villager turns beggar (60 s)
 export const STARVE_TICKS = 900; // ticks homeless before a beggar dies of want (90 s)
 export const ABANDON_TICKS = 200;// ticks with more houses than people before the extra ones stand empty (20 s)
@@ -259,12 +258,6 @@ function goBuildHome(h: Human){
   return false;
 }
 
-/** A carpenter sets off to put up one more hovel, for nothing: wherever there is room, while the kingdom has fewer than three beds for each of its people. */
-function goCarpenter(h: Human){
-  const n=W.nations[h.o], k=housing[h.o];
-  if (!n.plots.length || (k && n.beds>=Math.max(20,k.people*3))) return false;
-  return goBuildHome(h);
-}
 /** A scholar goes to the door of his research station and stays there: that is where the station's points are earned. */
 function goStudy(h: Human){
   const [x,y]=frontOf(h.work);
@@ -275,10 +268,10 @@ function goStudy(h: Human){
 }
 /** Is villager h a scholar at his station, studying? */
 export const studying = (h: Human) => h.kind===H_VILLAGER && !h.beggar && h.work>=0 && pType[h.work]===B_RESEARCH && h.task===TASK_STUDY && Math.hypot(frontOf(h.work)[0]-h.x,frontOf(h.work)[1]-h.y)<2;
-/** A carpenter or builder who has finished a job walks back to his workshop for the materials of the next one: the further he worked from it, the longer the wait. */
+/** A builder who has finished a job walks back to his workshop for the materials of the next one: the further he worked from it, the longer the wait. */
 function resupply(h: Human){
   const w=h.work;
-  if (w>=0 && h.kind===H_VILLAGER && (pType[w]===B_CARPENTER || pType[w]===B_GUILD) && workshop(w,h.o)){
+  if (w>=0 && h.kind===H_VILLAGER && pType[w]===B_GUILD && workshop(w,h.o)){
     const [x,y]=frontOf(w);
     if (Math.hypot(x-h.x,y-h.y)>2){
       release(h); h.fix=-1; h.home=-1; h.tx=x; h.ty=y; h.task=TASK_SUPPLY; h.wait=0;
@@ -293,7 +286,7 @@ function think(h: Human){
   release(h); h.task=TASK_ROAM;
   if (h.beggar){ roamTarget(h); return; }   // beggars just drift about town
   if (h.work>=0 && h.kind===H_VILLAGER && pType[h.work]===B_HOSPITAL){ h.dest=-1; h.task=TASK_DOC_BACK; h.path=[]; h.wait=0; return; }   // a doctor: to the hospital, and inside
-  if (h.work>=0 && h.kind===H_VILLAGER){ if (!(pType[h.work]===B_CARPENTER ? goCarpenter(h) : pType[h.work]===B_SMITHY ? goForge(h) : pType[h.work]===B_RESEARCH ? goStudy(h) : goImprove(h))) roamTarget(h); return; }   // builders and smiths work, or wait at their workshop
+  if (h.work>=0 && h.kind===H_VILLAGER){ if (!(pType[h.work]===B_SMITHY ? goForge(h) : pType[h.work]===B_RESEARCH ? goStudy(h) : goImprove(h))) roamTarget(h); return; }   // builders and smiths work, or wait at their workshop
   if (h.kind===H_VILLAGER && needsHome(n) && roomForHome(n) && goBuildHome(h)) return;
   if (h.kind!==H_VILLAGER){ roamTarget(h); return; }
   if (h.housed && goRest(h,was)) return;   // nothing to do: home to rest (if he has one)
@@ -450,13 +443,29 @@ function birthplace(n: Nation, militia: boolean): [number, number] {
   }
   return doorOf(n);
 }
-function spawnHuman(n: Nation, kind: number, militia=false){
+/** A newcomer of n's: a villager, who (since v98) is called up at once if the kingdom wants more under arms and a barracks has room for him,
+    and otherwise sets off to build himself a hovel on a free plot (whether or not the kingdom is short of beds: its housing grows with its
+    people; the builders guild's stone houses and manors are what make more room in the same plots). With no plot free he goes about as
+    any villager does. */
+function spawnHuman(n: Nation, kind: number, militia=false, mine?: Human[]){
   const [x,y]=birthplace(n,militia);
   const h=makeHuman(n,kind,x,y);
   if (militia){ h.militia=true; h.hp=MILITIA_HP; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; }
   W.humans.push(h);
   if (housing[n.id]) housing[n.id].people++;   // counts himself before deciding whether he needs a home
+  if (kind===H_VILLAGER && !militia && mine){
+    if (recruitNow(n,h,mine)) return;
+    if (roomForHome(n) && goBuildHome(h)){ h.wait=0; return; }
+  }
   think(h); h.wait=0;
+}
+/** Does the kingdom want newcomer h under arms now (its soldier share not met, gold for wages, room in a barracks)? Then he walks to the
+    barracks nearest him with room, to train. */
+function recruitNow(n: Nation, h: Human, mine: Human[]){
+  if (n.gold<0 || Math.round(n.soldierShare*(mine.length+1))-armed(mine)<=0) return false;
+  let best: number[] | null=null, bd=Infinity;
+  for (const [u,k] of roomIn(n,mine)){ if (k<=0) continue; const d=(u.x-h.x)**2+(u.y-h.y)**2; if (d<bd){ bd=d; best=u.plots; } }
+  return !!best && sendToTrain(h,nearestPlot(best,h.x,h.y),T_SOLDIER);
 }
 
 /** Sends h to plot b (a barracks, or the castle for militia) to come out as `to` (T_*). A soldier who
@@ -677,7 +686,7 @@ function improve(n: Nation, q: number){
 }
 /** Every builders guild has one builder and every blacksmith one smith. A workshop without its
     worker takes the villager nearest it, straight away when it is new, a while after he fell. */
-const workshop = (q: number, id: number) => standing(q,B_GUILD,id) || standing(q,B_SMITHY,id) || standing(q,B_CARPENTER,id) || standing(q,B_RESEARCH,id) || hospitalStands(q,id);
+const workshop = (q: number, id: number) => standing(q,B_GUILD,id) || standing(q,B_SMITHY,id) || standing(q,B_RESEARCH,id) || hospitalStands(q,id);
 const slots = (q: number) => pType[q]===B_HOSPITAL ? 2 : pType[q]===B_SMITHY ? [1,2,4][pSpan[q]] ?? 1 : 1;   // a hospital has two doctors; blacksmiths side by side join into one that is only drawn bigger: each plot of it has its own smith
 function staffGuilds(n: Nation, mine: Human[]){
   const staffed=new Map<number, number>();
@@ -819,7 +828,7 @@ function step(h: Human){
   if (d<0.6){
     h.x=gx; h.y=gy;
     if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=TRAIN_TICKS; return; }
-    if (h.task===TASK_HOME_GO){ h.task=TASK_HOME_BUILD; h.wait=h.work>=0 && pType[h.work]===B_CARPENTER ? CARPENT_TICKS : BUILD_TICKS; return; }
+    if (h.task===TASK_HOME_GO){ h.task=TASK_HOME_BUILD; h.wait=BUILD_TICKS; return; }
     if (h.task===TASK_FIX_GO){ h.task=TASK_FIX; h.wait=FIX_TICKS(pTier[h.fix]); return; }
     if (h.task===TASK_SMITH_FETCH){
       if (n.stock[2]>=ARMOR_COPPER){ n.stock[2]-=ARMOR_COPPER; h.load=1; } else h.make=0;   // no copper in store: the job is off
@@ -880,7 +889,7 @@ export function updatePopulation(){
     if (!N[h.o].alive || (!doc && !mayStand(h,owner[tileOf(h.x,h.y)])) || h.hp<=0){
       const hurt=h.hp<=0 && N[h.o].alive && wound(h);   // (with field medics, some who fall are only wounded: no blood, and a cross)
       if (h.hp<=0 && N[h.o].alive && !hurt) on.died(h.x,h.y,h.o,h.id,h.kind===H_SOLDIER ? 1 : h.beggar ? 2 : 0,h.militia ? 0 : h.tier,h.beggar && h.homeless>=STARVE_TICKS);   // they drop where they fell
-      if (h.work>=0 && (pType[h.work]===B_GUILD || pType[h.work]===B_SMITHY || pType[h.work]===B_CARPENTER || pType[h.work]===B_RESEARCH || pType[h.work]===B_HOSPITAL)) pTimer[h.work]=REHIRE_TICKS+1;   // the workshop waits a while for a new hand
+      if (h.work>=0 && (pType[h.work]===B_GUILD || pType[h.work]===B_SMITHY || pType[h.work]===B_RESEARCH || pType[h.work]===B_HOSPITAL)) pTimer[h.work]=REHIRE_TICKS+1;   // the workshop waits a while for a new hand
       release(h); H[i]=H[H.length-1]; H.pop();
     }
   }
@@ -902,7 +911,7 @@ export function updatePopulation(){
       n.humanProg-=HUMAN_EVERY;
       // every newcomer is a villager, out of a house's door, who trains at a barracks to be a soldier (balance); a siege changes nothing: the
       // castle's garrison fights it (sim/war.ts)
-      spawnHuman(n, H_VILLAGER, false);
+      spawnHuman(n, H_VILLAGER, false, mine);
       mine.push(H[H.length-1]);
     }
     payroll(n, mine);

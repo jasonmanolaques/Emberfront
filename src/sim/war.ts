@@ -525,9 +525,8 @@ export function siteOf(r: number): [number, number] {
 /** Why army `id` of kingdom o can't take this order, or null. */
 export function armyProblem(o: number, id: number, order: string, r=0): string | null {
   const x=armyById.get(id); if (!x || x.o!==o || x.garrison) return 'That army is gone';
-  if (x.host>=0) return 'It is fighting alongside another army of yours: it takes orders again once the battle is over';
   if (order==='return'){ if (x.mode===A_HOME && !x.men) return 'It is at home'; return null; }
-  if (order==='reinforce'){ if (x.mode===A_HOME) return 'It is at home: its men are all with it'; if (!waiting(x)) return 'Nobody of it waits at its barracks'; return null; }
+  if (order==='reinforce'){ if (x.mode===A_HOME) return 'It is at home: its men are all with it'; if (!waiting(x)) return 'Nobody of it waits at its barracks'; if (x.coming.length) return 'Its reinforcements are on their way'; return null; }
   if (x.mode===A_HOME && !membersOf(x).some(fit)) return 'Nobody of it is at home';
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
@@ -547,6 +546,7 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
 export function armyOrder(o: number, id: number, order: string, r=0){
   if (armyProblem(o,id,order,r)) return false;
   const x=armyById.get(id)!;
+  if (x.host>=0 && order!=='reinforce') releaseGuest(x,armyById.get(x.host));   // (merged into another: it takes its men back first, and goes its own way)
   if (order==='return'){ sendHome(x); return true; }
   if (order==='reinforce'){ reinforce(x); return true; }
   x.next=null;
@@ -708,6 +708,13 @@ function bringUp(x: Army){
   }
   x.coming=keep;
 }
+/** Every army of kingdom o out in the field sends for the men waiting at its barracks (the 'Reinforce all' button): none of them is moved or
+    given another order, the men ride to each where it is. Returns how many armies sent for them. */
+export function reinforceAll(o: number){
+  let k=0;
+  for (const x of W.armies) if (x.o===o && !x.garrison && !armyProblem(o,x.id,'reinforce')){ reinforce(x); k++; }
+  return k;
+}
 /** Army x's men waiting at its barracks set out to join it where it is. */
 function reinforce(x: Army){
   for (const h of membersOf(x)) if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; x.coming.push(h.id); }
@@ -761,17 +768,27 @@ function lost(x: Army){
   x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.path=[]; x.rows=[]; x.spearRows=0; x.men=0; x.safe=0;
   on.armyLost(x.o,x.id,was);
 }
-/* ---------- reinforcing a battle ----------
+/* ---------- armies together: a battle reinforced, a province shared ----------
    Any number of a kingdom's armies may be sent to one region. One that comes to a battle of its kingdom's there (or stands in that region
    when the battle begins near it) joins it: its men take their places in the fighting army's ranks by the priority lines (spearmen in the
-   spearmen's rows, archers in the archers'), and fight as one army till the battle is over. Then it takes its men back and goes to a
-   friendly region beside it (a castle's garrison goes back in). */
+   spearmen's rows, archers in the archers'), and fight as one army. Two of a kingdom's armies holding the same region merge the same way
+   (since v98), the older one's ranks taking the other's men, so they stand and fight as one. The merge is for as long as they share the
+   region: when the host moves on, or the guest is given an order, the guest takes its men back. Nobody is rerouted: a guest whose goal was
+   another region (it joined a battle on its way) goes on there once the battle is over; one whose goal was this region holds it, where it
+   stands (a castle's garrison goes back in). */
 function joinBattles(){
   const now=W.tickN;
   for (const g of W.armies){
     if (g.mode===A_HOME || g.mode===A_BATTLE || g.host>=0 || !g.men || g.safe>now || g.order===O_RETURN || g.order===O_RETREAT) continue;
     const rg=region[tileOf(g.x,g.y)];
     let best: Army | undefined, bd=(ENGAGE_R*1.6)**2;
+    if (g.mode===A_HOLD && !g.garrison && !g.guests.length && rg){   // (holding a region another of its kingdom's holds: the two stand as one)
+      for (const h of W.armies){
+        if (h===g || h.o!==g.o || h.mode!==A_HOLD || h.host>=0 || h.garrison || h.id>g.id || !h.men || region[tileOf(h.x,h.y)]!==rg) continue;
+        best=h; break;
+      }
+      if (best){ joinBattle(g,best); continue; }
+    }
     for (const h of W.armies){
       if (h===g || h.mode!==A_BATTLE || h.host>=0) continue;
       if (h.o!==g.o){ const f=armyById.get(h.foe); if (!allied(g.o,h.o) || !f || !W.atWar[g.o*W.M+f.o]) continue; }   // (an ally's battle with an enemy of both: its ranks take them in for the battle)
@@ -788,11 +805,14 @@ function joinBattle(g: Army, h: Army){
   h.guests.push(g.id);
   on.armyOrdered(g.o,g.id,'join',region[tileOf(h.x,h.y)]);
 }
-/** The armies that joined a battle now over (won, lost, or broken off) take their men back; each goes on to a friendly region beside it. */
+/** The armies merged into another take their men back once it is no longer fighting or holding the region they share (it has moved on,
+    or is gone), or once a battle they joined on their way elsewhere is over. */
 function releaseGuests(){
   for (const g of W.armies){
     if (g.host<0) continue;
-    const H=armyById.get(g.host); if (H && H.mode===A_BATTLE) continue;
+    const H=armyById.get(g.host);
+    if (H && H.mode===A_BATTLE) continue;
+    if (H && H.mode===A_HOLD && (!g.goal || g.goal===region[tileOf(H.x,H.y)])) continue;   // (sharing the region it was sent to: it stays merged)
     releaseGuest(g,H);
   }
 }
@@ -803,13 +823,9 @@ function releaseGuest(g: Army, H: Army | undefined){
   g.host=-1; g.lent=[]; g.rows=[]; g.trail=[]; g.mode=A_HOLD; g.men=alive;
   if (H){ g.x=H.x; g.y=H.y; g.fx=H.fx; g.fy=H.fy; }
   if (!alive || g.garrison) return;   // (nobody left: it is lost; a garrison goes back in by itself)
-  const here=region[tileOf(g.x,g.y)], friendly=(r: number) => holdsRegion(g.o,r) || (!!W.rOwner[r] && allied(g.o,W.rOwner[r]) && !W.rOcc[r]);
-  let best=0, bd=Infinity;
-  for (const r of RG.adj[here] ?? []){ if (!friendly(r) || RG.flag[r]<0) continue; const [fx,fy]=siteOf(r), d=(fx-g.x)**2+(fy-g.y)**2; if (d<bd){ bd=d; best=r; } }
-  if (!best) for (let r=1;r<RG.n;r++){ if (r===here || !friendly(r) || RG.flag[r]<0) continue; const [fx,fy]=siteOf(r), d=(fx-g.x)**2+(fy-g.y)**2; if (d<bd){ bd=d; best=r; } }
-  if (!best){ sendHome(g); return; }
-  sendOut(g,best,O_DEFEND,0);
-  on.armyOrdered(g.o,g.id,'regroup',best);
+  const here=region[tileOf(g.x,g.y)];
+  if (g.goal && g.goal!==here && (g.order===O_ATTACK || g.order===O_DEFEND)){ sendOut(g,g.goal,g.order,g.enemy); on.armyOrdered(g.o,g.id,'regroup',g.goal); return; }   // (it joined a battle on its way: on to where it was going)
+  g.path=[]; g.mode=A_HOLD;   // (its goal was here: it holds it, where it stands)
 }
 
 /* ---------- a castle's garrison ----------

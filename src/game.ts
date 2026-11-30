@@ -96,7 +96,7 @@ listen({
   },
   warWon: (a,d) => { if (a===PLAYER){ log(`You storm ${nm(d)}'s castle: the war is won, the kingdom is yours`,'good'); toast('War won'); } else if (d===PLAYER){ log(`${nm(a)} storms your castle: the war is lost`,'bad'); toast('War lost'); } },
   armyOrdered: (o,_id,order,r) => { if (o!==PLAYER) return;
-    if (order==='join') log(`An army of yours joins the battle in ${regionName(r)}: its men fight in the ranks of the army there`);
+    if (order==='join') log(`An army of yours joins another in ${regionName(r)}: they stand and fight as one while they share it`);
     else if (order==='regroup') log(`The battle is over: an army that joined it moves to ${regionName(r)}`);
     else if (order==='garrison') log(`Your castle's garrison marches out to meet the siege`,'bad');
     else if (order==='retreat') log(`Your army falls back to ${regionName(r)}: it rallies for 30 s before it takes orders again`,'bad'); },

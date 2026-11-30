@@ -26,7 +26,7 @@ export interface Nation {
   plots: number[]; blds: number[]; bCount: number;
   houses: number; farms: number; towers: number; mines: number; barracks: number; minters: number;
   archeries: number;                 // of its barracks plots, those that are archer barracks (pArch)
-  plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; carpenters: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
+  plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
   fleet: number;                     // ships docked and ready (any naval base's: they are the kingdom's)
   beds: number;                      // people the houses can hold: a hovel 1, a stone house 2, a manor 3
   sumX: number; sumY: number; ltx: number; lty: number; peak: number;   // ltx/lty: where the kingdom's label sits
@@ -195,6 +195,7 @@ export type Command =
   | { type: 'deescalate'; nation: number; target: number }            // withdraw our claims on target before it answers
   | { type: 'merge'; nation: number; a: number; b: number }   // army b (a barracks' key) joins army a's order group; a leads and gives it its name
   | { type: 'unmerge'; nation: number; key: number }          // army key's order group is dissolved
+  | { type: 'reinforceAll'; nation: number }                         // every army in the field sends for the men waiting at its barracks
   | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce'; region?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own)
 
 export let elev = new Float32Array(NT), moist = new Float32Array(NT);

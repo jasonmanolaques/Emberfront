@@ -7,9 +7,11 @@ import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { build, plotProblem, cancelSite } from '../src/sim/buildings';
 import { humanRate, houseBonus, BED_BONUS, FARM_BONUS, H_VILLAGER, H_SOLDIER, TASK_ROAM, TASK_HOME_GO, TASK_HOME_BUILD, BUILD_TICKS, ABANDON_TICKS, BEG_TICKS, STARVE_TICKS } from '../src/sim/population';
 import { listen } from '../src/sim/events';
-import { B_BARRACKS, B_CARPENTER, B_NAVAL } from '../src/core/constants';
+import { B_BARRACKS, B_NAVAL } from '../src/core/constants';
 import { costFor, structureOf } from '../src/sim/buildings';
-import { CARPENT_TICKS, BOOK } from '../src/sim/population';
+import { units } from '../src/sim/army';
+import { BOOK, TASK_TO_TRAIN } from '../src/sim/population';
+import { STRUCTURES } from '../src/sim/buildings';
 import { census } from '../src/sim/census';
 
 const me = () => W.nations[1];
@@ -76,19 +78,16 @@ describe('building homes', () => {
     expect(new Set(mine().filter(h => h.home>=0).map(h => h.home)).size).toBe(b);   // no two build the same house
   });
 
-  it('sends a newcomer straight to work when a house is free', () => {
+  it('has every newcomer build a home of his own, even with a house free (since v98)', () => {
     start(12345, 0); expand(6);
     until(() => me().houses>=6); me().humanProg=-1e9; until(() => !building().length); me().humanProg=0;   // (builders take 15 s: stop the arrivals for a moment so all are done)
-    // two people die; their houses stay
-    const h0=houses().length;
-    for (const h of mine().slice(0,2)) h.hp=0;
+    for (const h of mine().slice(0,2)) h.hp=0;   // (two die: their houses stay, with room in them)
     tick();
     const before=new Set(mine().map(h => h.id));
     until(() => mine().some(h => !before.has(h.id)));
     const newcomer=mine().find(h => !before.has(h.id))!;
     expect(newcomer.kind).toBe(H_VILLAGER);
-    expect([TASK_HOME_GO, TASK_HOME_BUILD]).not.toContain(newcomer.task);
-    expect(houses()).toHaveLength(h0);
+    expect([TASK_HOME_GO, TASK_HOME_BUILD]).toContain(newcomer.task);
   });
 
   it('counts soldiers as people who need a home too', () => {
@@ -135,9 +134,8 @@ describe('empty houses', () => {
     me().humanProg=0; const target=mine().length+2;
     until(() => mine().length>=target);
     run(10);
-    expect(houses().filter(q => pAband[q])).toHaveLength(spare-2);
-    for (const q of innermost) expect(pAband[q]).toBe(0);
-    expect(building()).toHaveLength(0);       // they moved in rather than building
+    expect(building().length).toBeGreaterThan(0);   // (since v98 newcomers build homes of their own, empty houses or not)
+    void innermost;
   });
 });
 
@@ -149,7 +147,7 @@ describe('tax', () => {
     tick();
     expect(n.income).toBeCloseTo((TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles)*(1+0.1*n.minters), 9);
     // two minters on top
-    for (let k=0;k<2;k++){ let q=-1; for (let p=0;p<NP && q<0;p++) if (!plotProblem(n,p)) q=p; n.stock=[9,9,9]; build(n,q,B_MINTER); }   // (the second costs a tenth more)
+    for (let k=0;k<2;k++){ let q=-1; for (let p=0;p<NP && q<0;p++) if (!plotProblem(n,p)) q=p; n.stock=[30,30,30]; build(n,q,B_MINTER); }   // (10 each since v98, the second a fifth more)
     tick();
     expect(n.income).toBeCloseTo((TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles)*1.1, 9);
     void B_EMPTY;
@@ -257,29 +255,34 @@ describe('empty houses speed up the raising of people', () => {
   });
 });
 
-describe('carpenters', () => {
-  it('cost 50 wood, 20 stone and 5 copper, take a villager as their carpenter, and put up a free hovel in 20 seconds, then another', () => {
+describe('homes for newcomers', () => {
+  it('every newcomer builds himself a hovel on a free plot, short of beds or not; there are no carpenters any more', () => {
     start(12345, 0); expand(6); until(() => houses().length>=6 && mine().length>=12);
-    expect(structureOf(B_CARPENTER)!.cost).toEqual([50,20,5]);
-    expect(CARPENT_TICKS).toBe(400);
-    const plots=me().plots.filter(q => !plotProblem(me(),q));
-    me().stock=[100,100,100]; expect(build(me(),plots[0],B_CARPENTER)).toBe(true);
-    const spent=[...me().stock];
-    expect(spent).toEqual([50,80,95]);
-    until(() => mine().some(h => h.work>=0 && pType[h.work]===B_CARPENTER), 3000);   // (a free villager takes the job: those putting up their own homes take 15 s)
-    const c=mine().find(h => h.work>=0 && pType[h.work]===B_CARPENTER)!;
-    expect(c).toBeDefined();
-    me().humanProg=-1e9;   // nobody new: the kingdom stays as it is
-    const before=houses().length;
-    // he walks to a site, works for 20 seconds, and the house goes up: nothing taken from the stockpile
-    until(() => c.task===TASK_HOME_BUILD, 800);
-    const site=c.home;
-    run(CARPENT_TICKS-5); expect(pType[site]).toBe(B_SITE);
-    run(10); expect(pType[site]).toBe(B_HOUSE);
-    expect(houses().length).toBeGreaterThanOrEqual(before+1);
-    expect(me().stock).toEqual(spent);
-    until(() => c.home>=0 && c.home!==site, 2500);   // and on to the next site
+    expect(STRUCTURES.some(t => t.name==='Carpenters')).toBe(false);
+    me().soldierShare=0;
+    me().beds=999;   // (beds to spare: before v98 nobody would build)
+    const before=W.humans.length;
+    me().humanProg=1e9; tick();   // (a newcomer, now)
+    const h=W.humans.slice(before).find(x => x.o===1)!;
+    expect(h).toBeDefined();
+    expect(h.home).toBeGreaterThanOrEqual(0);   // (on his way to a site of his own)
+    expect(pType[h.home]).toBe(B_SITE);
   });
+  it('a newcomer the kingdom wants under arms goes to a barracks with room at once, and builds nothing', () => {
+    start(12345, 0); expand(6); until(() => houses().length>=6 && mine().length>=12);
+    const plots=me().plots.filter(q => !plotProblem(me(),q)); me().stock=[100,100,100];
+    expect(build(me(),plots[0],B_BARRACKS)).toBe(true); census(); run(BOOK*2);
+    expect((units[1] ?? []).length).toBe(1);
+    me().soldierShare=1; me().gold=1000;
+    const before=W.humans.length;
+    me().humanProg=1e9; tick();
+    const h=W.humans.slice(before).find(x => x.o===1)!;
+    expect(h.home).toBe(-1);
+    expect(h.task).toBe(TASK_TO_TRAIN);
+  });
+});
+
+describe('dearer by the number', () => {
   it('make the next barracks, blacksmith and naval base dearer: 5%, 5% and 10% each', () => {
     start(12345, 0);
     const base=(t: number) => structureOf(t)!.cost;
