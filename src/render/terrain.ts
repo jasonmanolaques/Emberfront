@@ -196,6 +196,7 @@ function ovPaint(t: number){
     else { c=tint(c,n.ia,n.fr,n.fg,n.fb); if (occ[t]) c=mixP(c,styleOf(occ[t]).bp,0.45); }
   }
   const rg=region[t]; if (rg && ((x>0 && isLand[t-1] && region[t-1]!==rg) || (y>0 && isLand[t-TW] && region[t-TW]!==rg))) c=mixP(c,REGION_LINE,0.28);   // (the regions' lines, faint)
+  const sz=RG.sea.length ? RG.sea[t] : 0; if (sz && ((x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz) || (y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz))) c=mixP(c,SEA_LINE,0.25);   // (and the sea's)
   ovBuf[t]=c;
   if (x<ox0) ox0=x; if (x>ox1) ox1=x; if (y<oy0) oy0=y; if (y>oy1) oy1=y;
 }
@@ -229,7 +230,14 @@ function paintIn(c: Tile, t: number){
   if (rl || ru){
     for (let sy=0;sy<RS;sy++){ const i=i0+sy*RW; for (let sx=0;sx<RS;sx++) if ((rl && sx===0) || (ru && sy===0)) wbuf[i+sx]=mixP(wbuf[i+sx],REGION_LINE,0.5); }
   }
+  // the sea's regions: a faint pale line where two meet (since v113: armies sail to them, and fight there)
+  const sz=RG.sea.length ? RG.sea[t] : 0;
+  if (sz){
+    const sl=x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz, su=y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz;
+    if (sl || su) for (let sy=0;sy<RS;sy++){ const i=i0+sy*RW; for (let sx=0;sx<RS;sx++) if ((sl && sx===0) || (su && sy===0)) wbuf[i+sx]=mixP(wbuf[i+sx],SEA_LINE,0.3); }
+  }
 }
+const SEA_LINE=pack(196,226,238);
 const REGION_LINE=pack(26,18,12);
 /** Repaints tile t and its eight neighbours (their borders depend on it). */
 export function repaint(t: number){

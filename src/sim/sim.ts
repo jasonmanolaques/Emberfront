@@ -16,12 +16,14 @@ import { botThink } from './bots';
 import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
 import { fortUpkeep } from './war';
 import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
-import { buildRegions, resetRegions, updateRegions, region } from './regions';
+import { buildRegions, resetRegions, updateRegions, region, landHooks } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
 import { isTraitor, PROTECT_GOLD, deliver } from './goods';
 import { cutTies, proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
 import { dcos, dsin, hypot } from '../core/dmath';
+// specks of land no region reached become sea at map setup (sim/regions.ts tidyLand, since v113): the land and water are labelled again
+landHooks.relabel=() => { labelWorld(); const lt: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t]) lt.push(t); W.landTiles=Int32Array.from(lt); W.landCount=lt.length; };
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 
 

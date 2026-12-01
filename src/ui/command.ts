@@ -5,10 +5,10 @@
    at war is attacked; one of ours (or an ally's, or one we occupy) is held. Under the row,
    Retreat (break off and fall back to the nearest region we hold) and Home (back to the barracks, to heal). */
 import { K, PLAYER } from '../core/constants';
-import { W, type Army } from '../sim/state';
+import { W, isLand, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
 import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById } from '../sim/war';
-import { region, regionName } from '../sim/regions';
+import { region, regionName, RG } from '../sim/regions';
 import { tileOf, inBarracks } from '../sim/population';
 import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGES } from '../sim/army';
 import { fmt } from '../core/util';
@@ -161,6 +161,11 @@ export function rightClick(sx: number, sy: number){
   const x=selectedArmy();
   if (!x){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); return; }
   const t=tileAt(sx,sy), r=t>=0 ? region[t] : 0;
+  if (!r && t>=0 && !isLand[t] && RG.sea[t]){   // (the sea: to the middle of that sea region, and it holds there; since v113)
+    const z=RG.sea[t], why=armyProblem(PLAYER,x.id,'sail',z);
+    if (why){ toast(why); return; }
+    queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'sail', region:z }); toast(`${rowName(x)}: sails to the ${RG.seaName[z]}`); return;
+  }
   if (!r){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); else deselect(); return; }
   const d=W.rOwner[r];
   const order=d && d!==PLAYER && W.wars[PLAYER*W.M+d] && W.rOcc[r]!==PLAYER ? 'attack' : 'station';   // (a region we occupy: the army is stationed there, to keep it)

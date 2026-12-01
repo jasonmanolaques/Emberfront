@@ -18,7 +18,7 @@ import { armyOpen, closeArmy } from './army';
 import { navalOpen, closeNaval } from './naval';
 import { hasLandOn } from '../sim/naval';
 import { navalSettleAt, cancelNavalSettle } from '../game';
-import { rightClick, deselect, armyAt, selectArmy } from './command';
+import { rightClick, deselect, armyAt, selectArmy, selectedArmy } from './command';
 import { nationsOpen, closeNations } from './nations';
 import { region, regionName, RG } from '../sim/regions';
 const regionLand = (r: number) => RG.land[r];
@@ -44,6 +44,17 @@ function updateTip(e: PointerEvent){
     const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your starting region' : `Claimed by ${W.nations[o].name}`) : why ?? 'Free: click to claim it', l3=`${RG.land[r]} tiles of land · ${RG.res[r]===3 ? 'farmland: as good as 4 farms' : `its works make ${['wood','stone','copper'][RG.res[r]]}`}`;
     ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span><span class="t2"></span>`;
     ui.tip.children[0].textContent=l1; ui.tip.children[1].textContent=l2; ui.tip.children[2].textContent=l3; ui.tip.hidden=false;
+    const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
+    let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
+    if (x+tipR.width>gr.width-8) x=e.clientX-gr.left-tipR.width-12; if (y+tipR.height>gr.height-8) y=e.clientY-gr.top-tipR.height-12;
+    ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
+    return;
+  }
+  if (hover.mouse && client.state==='play' && hover.tile>=0 && !isLand[hover.tile] && !drag?.moved && RG.sea[hover.tile]){   // (a sea region: its name; since v113)
+    const z=RG.sea[hover.tile], armed=selectedArmy();
+    ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span>`;
+    ui.tip.children[0].textContent=RG.seaName[z]; ui.tip.children[1].textContent=armed ? 'Right-click: sail there and hold it (an enemy sailing in must fight)' : 'A sea region: armies sail to it, and fight there';
+    ui.tip.hidden=false;
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
     let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
     if (x+tipR.width>gr.width-8) x=e.clientX-gr.left-tipR.width-12; if (y+tipR.height>gr.height-8) y=e.clientY-gr.top-tipR.height-12;

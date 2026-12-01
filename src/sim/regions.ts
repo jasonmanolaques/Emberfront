@@ -9,7 +9,7 @@
    occupier); a peace hands occupied regions over.
    The static map of the regions lives here; what changes in a match (who controls each region, how
    high its flag stands, who occupies it, and how much of it each kingdom owns) lives in W. */
-import { TW, TH, NT, PW, PH, NP, B_EMPTY, B_WORKS, T_FOREST, T_HILLS, T_MOUNT, T_SNOW } from '../core/constants';
+import { TW, TH, NT, PW, PH, NP, B_EMPTY, B_WORKS, T_FOREST, T_HILLS, T_MOUNT, T_SNOW, T_SHALLOW } from '../core/constants';
 import { mulberry32 } from '../core/rng';
 import { W, owner, occ, isLand, isle, pType, pMain, pBuild, pCenter, terr, elev, landChanged } from './state';
 import { VIEWS } from './mapview';
@@ -33,7 +33,10 @@ export const RG = {
   adj: [[]] as number[][],                // the regions each one borders on land
   near: [[]] as number[][],               // ...and over the sea too: those on the same sea zone (claims and attacks reach them; see seaZones)
   coast: new Uint8Array(1),               // 1 if the region has a coast on the open sea (a sea zone a seed reached, not a lake)
-  sea: new Int32Array(0),                 // the sea zone of each water tile (0 on land): big provinces of the sea, with no part in play but to tell which coasts face each other
+  sea: new Int32Array(0),                 // the sea zone of each water tile (0 on land): the regions of the sea (since v113 armies sail to them, and fight there)
+  seaN: 0,                                // how many sea zones there are (1..seaN)
+  seaMid: new Int32Array(0),              // [zone] its middle: the water tile of it nearest its centre, where an army sent there holds
+  seaName: [''] as string[],              // [zone] its name: the sea off the province with most coast on it ('Sea off Peloponnisos'), or a lake
   isle: new Int32Array(1),                // the landmass each region's flag stands on
   res: new Uint8Array(1),                 // the good each region's works make: 0 wood (a sawmill), 1 stone (a quarry), 2 copper (a copper mine)
   site: new Int32Array(1),                // the top-left plot of each region's works (2×2 plots round its flag), -1 if it has no room for them
@@ -104,7 +107,29 @@ function genRegions(seed: number){
 export function buildRegions(map: string, seed: number){
   if (region.length!==NT) region=new Uint16Array(NT);
   const g=map==='gen' || !VIEWS[map] ? genRegions(seed) : realRegions(map);
+  const caps=map!=='gen' && VIEWS[map] ? capitalsOn(map) : [];
+  drowned=tidyLand(g,caps);
+  if (drowned) landHooks.relabel();   // (the land and water labelled again before the regions are finished: they take their landmasses from it)
   finishRegions(g.names,g.flags);
+}
+/** Every land tile is a region's (since v113): land the map's regions don't cover joins the nearest region on its landmass, over the land
+    however far; a landmass no region reaches at all (a speck of an island) is made sea. Returns how many tiles were made sea (the land and
+    the water are labelled again then: sim.ts). */
+export let drowned=0;
+export const landHooks: { relabel: () => void } = { relabel: () => {} };   // (set by sim.ts, which has the labelling: no import of naval.ts here)
+function tidyLand(g: { names: string[]; flags: Int32Array }, caps: { tile: number; country: { name: string } }[]){
+  const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
+  const grow=(from: number) => { for (let h=from;h<q.length;h++){ const t=q[h], x=t%TW;
+    for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=region[t]; q.push(k); } } };
+  grow(0);
+  // an island no region reached with a country's capital on it (Malta) is a region of its own, named after the country
+  const extra: number[]=[];
+  for (const c of caps){ const t=c.tile; if (t<0 || t>=NT || !isLand[t] || region[t]) continue;
+    const r=g.names.length+1; g.names.push(c.country.name); extra.push(-1); region[t]=r; const at=q.length; q.push(t); grow(at); }
+  if (extra.length){ const f=new Int32Array(g.names.length+1).fill(-1); f.set(g.flags.subarray(0,Math.min(g.flags.length,f.length))); g.flags=f; }
+  let n=0;
+  for (let t=0;t<NT;t++) if (isLand[t] && !region[t]){ isLand[t]=0; terr[t]=T_SHALLOW; n++; }
+  return n;
 }
 /** Lays regions out by hand (tests): `of(t)` the region of each land tile (0 none), named by `names` (region 1 first). */
 export function setRegions(of: (t: number) => number, names: string[]){
@@ -218,13 +243,21 @@ function seaZones(){
   flood();
   const open=zones;   // (the zones seeded so far are the open sea)
   for (let t=0;t<NT;t++) if (!isLand[t] && !sea[t]){ sea[t]=++zones; q[tail++]=t; flood(); }   // (lakes and bays no seed reached)
+  // each zone's middle (the tile of it nearest its centre) and its name (the province with most coast on it): since v113, where armies sail
+  const sx=new Float64Array(zones+1), sy=new Float64Array(zones+1), sk=new Int32Array(zones+1);
+  for (let t=0;t<NT;t++){ const z=sea[t]; if (z){ sx[z]+=t%TW; sy[z]+=(t/TW)|0; sk[z]++; } }
+  const mid=new Int32Array(zones+1).fill(-1), md=new Float64Array(zones+1).fill(Infinity);
+  for (let t=0;t<NT;t++){ const z=sea[t]; if (!z) continue; const d=(t%TW-sx[z]/sk[z])**2+(((t/TW)|0)-sy[z]/sk[z])**2; if (d<md[z]){ md[z]=d; mid[z]=t; } }
+  const shore=Array.from({ length: zones+1 }, () => new Map<number, number>());
   const coastal=new Uint8Array(n);
   const coast: Set<number>[]=Array.from({ length: zones+1 }, () => new Set<number>());
   for (let t=0;t<NT;t++){
     const r=region[t]; if (!r || !isLand[t]) continue;
     const x=t%TW;
-    for (const k of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]) if (k>=0 && sea[k]){ coast[sea[k]].add(r); if (sea[k]<=open) coastal[r]=1; }
+    for (const k of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]) if (k>=0 && sea[k]){ coast[sea[k]].add(r); if (sea[k]<=open) coastal[r]=1; const m=shore[sea[k]]; m.set(r,(m.get(r) ?? 0)+1); }
   }
+  RG.seaN=zones; RG.seaMid=mid;
+  RG.seaName=['']; for (let z=1;z<=zones;z++){ let br=0, bk=0; for (const [r,k] of shore[z]) if (k>bk || (k===bk && r<br)){ bk=k; br=r; } RG.seaName.push(br ? `${z>open ? 'Waters by' : 'Sea off'} ${RG.names[br]}` : 'Open sea'); }
   const near: Set<number>[]=Array.from({ length: n }, (_,r) => new Set(RG.adj[r] ?? []));
   for (const c of coast){ const L=[...c]; for (const a of L) for (const b of L) if (a!==b) near[a].add(b); }
   RG.sea=sea; RG.coast=coastal; RG.near=near.map(s => [...s].sort((a,b) => a-b));

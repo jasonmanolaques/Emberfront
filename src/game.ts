@@ -303,7 +303,8 @@ function enterPlay(){
 /** Settling unclaimed land: spend `ratio` of the treasury pushing the border toward tile t.
     (Other kingdoms' land opens diplomacy.) */
 export function playerAttack(t: number, ratio=0.4){
-  const me=W.nations[PLAYER]; if (!me || !me.alive || t<0 || !isLand[t] || owner[t]) return;
+  const me=W.nations[PLAYER]; if (!me || !me.alive || t<0 || !isLand[t]) return;
+  if (owner[t]){ const r=region[t]; if (!r || W.rOwner[r] || W.rOcc[r]) return; }   // (owned land: only in a region nobody controls yet, to settle the rest of it or outbid; since v113 this went nowhere)
   // the order always goes to the simulation, which has the final say; the checks here are only for feedback
   queueCommand({ type:'attack', nation:PLAYER, tile:t, ratio });
   { const r=region[t], why=r ? settleProblem(PLAYER,r) : bordersOn(PLAYER,0) ? null : 'Your border no longer touches unclaimed land'; if (why){ toast(why); return; } }

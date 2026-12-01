@@ -204,7 +204,7 @@ export type Command =
   | { type: 'unmerge'; nation: number; key: number }          // army key's order group is dissolved
   | { type: 'cutTies'; nation: number; target: number }               // cut every diplomatic tie with target
   | { type: 'reinforceAll'; nation: number }                         // every army in the field sends for the men waiting at its barracks
-  | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce'; region?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own)
+  | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce' | 'sail'; region?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own)
 
 export let elev = new Float32Array(NT), moist = new Float32Array(NT);
 // resources: at most one per tile (R_* in resources.ts), harvests left, claimed by a villager

@@ -608,6 +608,7 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
   if (order==='return'){ if (x.mode===A_HOME && !x.men) return 'It is at home'; return null; }
   if (order==='reinforce'){ if (x.mode===A_HOME) return 'It is at home: its men are all with it'; if (!waiting(x)) return 'Nobody of it waits at its barracks'; if (x.coming.length) return 'Its reinforcements are on their way'; return null; }
   if (x.mode===A_HOME && !membersOf(x).some(fit)) return 'Nobody of it is at home';
+  if (order==='sail') return r>0 && r<=RG.seaN && RG.seaMid[r]>=0 ? null : 'Pick a stretch of sea';   // (since v113: to the middle of a sea region)
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
   if (order==='attack'){
@@ -631,6 +632,12 @@ export function armyOrder(o: number, id: number, order: string, r=0){
   if (x.host>=0 && order!=='reinforce') releaseGuest(x,armyById.get(x.host));   // (merged into another: it takes its men back first, and goes its own way)
   if (order==='return'){ sendHome(x); return true; }
   if (order==='reinforce'){ reinforce(x); return true; }
+  if (order==='sail'){   // (to the middle of sea region r, and holds there: a blockade; since v113)
+    if (x.mode===A_HOME){ let k=0; for (const h of membersOf(x)) if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; } x.men=k; }
+    const t=RG.seaMid[r]; x.next=null; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0;
+    planWay(x,(t%TW)*2+1,((t/TW)|0)*2+1); startMarch(x); on.armyOrdered(o,x.id,'sail',r);
+    return true;
+  }
   x.next=null;
   const fighting=x.mode===A_BATTLE;
   if (fighting) breakOff(x);   // (sent elsewhere from a battle: it breaks off and goes, which is how an army retreats)
@@ -652,22 +659,36 @@ function afterBattle(x: Army){
   if (x.order===O_RETURN || x.order===O_RETREAT || x.garrison){ x.mode=x.path.length ? A_MARCH : A_HOLD; return; }
   const r=region[tileOf(x.x,x.y)], c=r ? capitalIn(r) : 0, M=W.M;
   if (c && c!==x.o && W.atWar[x.o*M+c]){ x.order=O_ATTACK; x.goal=r; x.enemy=c; const [gx,gy]=siteOf(r); planWay(x,gx,gy); startMarch(x); return; }
+  if (!W.nations[x.o]?.isPlayer){   // (a bot's army carries on where it was going, so it keeps pushing; with nowhere to go, out at sea, home: since v113)
+    if (x.goal && x.goal!==r && (x.order===O_ATTACK || x.order===O_DEFEND)){ const [gx,gy]=siteOf(x.goal); planWay(x,gx,gy); startMarch(x); return; }
+    if (!r){ sendHome(x); return; }
+  }
   x.path=[]; x.pend.length=0; x.mode=A_HOLD;
   if (r && r!==x.goal){   // (it was on its way elsewhere: it stays here, its goal now this region)
     const d=W.rOwner[r], foe=d && d!==x.o && W.atWar[x.o*M+d] ? d : !d && contested(r) ? enemyIn(r,x.o) : 0;
     x.goal=r; x.order=foe ? O_ATTACK : O_DEFEND; x.enemy=foe || (W.rOcc[r] && W.atWar[x.o*M+W.rOcc[r]] ? W.rOcc[r] : 0);
   }
 }
+/** Where an army stands, for meeting enemies there: its region on land, minus its sea region at sea (since v113: the sea is cut into regions). */
+const placeAt = (x: number, y: number) => { const t=tileOf(x,y); return region[t] || (RG.sea[t] ? -RG.sea[t] : 0); };
 /** Every 5 ticks: an army holding a region with an enemy army in it (not fighting, nor a garrison kept in) goes for it, so two enemies in one
     region always meet (since v111: a defender holding at its barracks in its capital's region, and a besieger at the castle, stood apart). */
 function seekFoes(){
   const M=W.M;
+  // a blockade (since v113): an army sailing into a sea region an enemy army holds stops there, and they fight
+  const held=new Map<number, Army[]>();
+  for (const y of W.armies){ if (y.mode!==A_HOLD || !y.men || y.host>=0 || y.garrison) continue; const p=placeAt(y.x,y.y); if (p<0){ let l=held.get(p); if (!l){ l=[]; held.set(p,l); } l.push(y); } }
+  if (held.size) for (const x of W.armies){
+    if (x.mode!==A_MARCH || !x.men || x.host>=0 || x.garrison || x.order===O_RETURN) continue;
+    const l=held.get(placeAt(x.x,x.y)); if (!l || !l.some(y => W.atWar[x.o*M+y.o] && !((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)))) continue;
+    x.mode=A_HOLD;   // (and goes for them: after the battle a bot's army sails on to its goal, the player's holds where it fought)
+  }
   for (const x of W.armies){
     if (x.mode!==A_HOLD || x.garrison || x.host>=0 || !x.men || x.order===O_RETURN) continue;
-    const r=region[tileOf(x.x,x.y)]; if (!r) continue;
+    const r=placeAt(x.x,x.y); if (!r) continue;
     let best: Army | undefined, bd=Infinity;
     for (const y of W.armies){
-      if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || y.host>=0 || !W.atWar[x.o*M+y.o] || keptIn(y) || region[tileOf(y.x,y.y)]!==r) continue;
+      if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || y.host>=0 || !W.atWar[x.o*M+y.o] || keptIn(y) || placeAt(y.x,y.y)!==r) continue;
       if ((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)) continue;
       const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
     }

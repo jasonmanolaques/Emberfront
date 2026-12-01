@@ -1,8 +1,8 @@
 /* ---------- bots ---------- */
-import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, B_ELITE, PW, PH, NP, TW, WAGE, NAVAL, GAME_SPEED } from '../core/constants';
+import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, B_ELITE, PW, PH, NP, TW, WAGE, WAGE_IDLE, NAVAL, GAME_SPEED } from '../core/constants';
 import { W, isle, pType, pOwner, pAband, pMain, type Nation, pElite } from './state';
 import { settleRegion, freeIn, settleProblem, touchesOpen } from './territory';
-import { grossIncome } from './sim';
+import { grossIncome, incomeParts } from './sim';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS, TOPICS, MAX_TIER, setStudy, maxed, hasMedics } from './research';
 import { UNIT_SIZE, units } from './army';
 import { eliteStructure, STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
@@ -321,8 +321,11 @@ const saving = (n: Nation) => W.simTime>=n.nextWar-PLAN_AHEAD && n.homeless<=2 &
     over a minute and a half (tax alone keeps only about a third of a kingdom under arms). */
 function affordable(n: Nation, war: boolean){
   const people=n.villagers+n.soldiers+n.beggars; if (!people) return 1;
-  const budget=grossIncome(n)*(n.gold<0 ? 0.6 : n.gold>400 ? 1.3 : 0.85) + (war && n.gold>0 ? n.gold/WAR_CHEST : 0);
-  return budget/WAGE/people;
+  // (since v113 what conscription costs too: at share s the income is base·(1−0.5s), and soldiers in the field draw more than the WAGE at
+  // home; solving base·k·(1−0.5s) + chest = s·people·wage for s. Before, bots raised more than they could pay, and went bankrupt)
+  const p=incomeParts(n), base=p.tax+p.land+p.boost, k=n.gold<0 ? 0.6 : n.gold>400 ? 1.3 : 0.85, chest=war && n.gold>0 ? n.gold/WAR_CHEST : 0;
+  const wage=war ? WAGE : WAGE_IDLE;
+  return (base*k+chest)/(people*wage+0.5*base*k);
 }
 function wantedShare(n: Nation){
   const M=W.M, id=n.id, peace=0.12+(n.attackAt-0.5)*0.5;   // 12% to 27% by temper
@@ -480,6 +483,17 @@ function botWar(n: Nation){
   // raise or stand down the army as the times demand (quickly up, slowly down)
   const want=armyShare(n), d=want-n.soldierShare;
   n.soldierShare=Math.min(1,Math.max(0,n.soldierShare+Math.max(-0.04,Math.min(0.1,d))));
+  // broke and losing money (since v113): cut the costs before the soldiers desert. Fewer under arms, and every army that is not defending its
+  // own land goes home, where it costs less; it comes out again if it is attacked (it defends at its barracks, and the bot defends its regions)
+  if (n.gold<60 && n.income<0){
+    n.soldierShare=Math.max(0,n.soldierShare-0.08);
+    for (const x of W.armies){
+      if (x.o!==id || x.garrison || x.host>=0 || x.mode===A_HOME || x.mode===A_BATTLE) continue;
+      const r=region[tileOf(x.x,x.y)];
+      if (x.order===O_DEFEND && x.enemy && r && W.rOwner[r]===id) continue;   // (holding its own ground against an enemy: it stays)
+      armyOrder(id,x.id,'return');
+    }
+  }
   // peace offered: the war goals (each side keeps what it occupies) are taken by one losing badly, or one that keeps at least as much as it
   // gives; white peace (all back) by one that has lost more than it took, or anyone who wants the war over
   for (let o=1;o<M;o++){
