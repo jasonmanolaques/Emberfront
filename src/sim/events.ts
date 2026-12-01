@@ -67,6 +67,8 @@ export interface SimEvents {
   independenceEnded(p: number, l: number, free: boolean): void; // ...over: p is free, or a protectorate again
   embassyMoved(o: number, p: number): void;                    // o lost its embassy for p, and another of its embassies serves p now
   tiesLapsed(o: number, p: number): void;                      // o lost its embassy for p with none free: its treaties with p are over
+  boatSails(o: number, r: number): void;                       // o's settlers set out by boat for region r
+  boatLanded(o: number, r: number, ok: boolean): void;         // ...and land (or turn back: no free shore left)
   tiesCut(a: number, b: number): void;                         // a cut its diplomatic ties with b
   traitor(o: number, from: number, cut: boolean): void;        // o declined to defend its ally `from` (or, cut, acted against it within a minute of cutting their ties): a faction traitor
   independent(p: number, l: number): void;                     // protectorate p is free of its leader l (who let it down)
@@ -77,7 +79,7 @@ export interface SimEvents {
 
 const noop = () => {};
 export const on: SimEvents = {
-  treatyProposed: noop, treatyRefused: noop, treatyMade: noop, treatyEnded: noop, traded: noop, called: noop, callAnswered: noop, joined: noop, joinedWar: noop, traitor: noop, tiesCut: noop, independence: noop, independenceEnded: noop, embassyMoved: noop, tiesLapsed: noop, independent: noop, approvalAsked: noop, approvalAnswered: noop,
+  treatyProposed: noop, treatyRefused: noop, treatyMade: noop, treatyEnded: noop, traded: noop, called: noop, callAnswered: noop, joined: noop, joinedWar: noop, traitor: noop, tiesCut: noop, boatSails: noop, boatLanded: noop, independence: noop, independenceEnded: noop, embassyMoved: noop, tiesLapsed: noop, independent: noop, approvalAsked: noop, approvalAnswered: noop,
   regionChanged: noop, regionPicked: noop, battleRoll: noop, regionTaken: noop, armyOrdered: noop, armyLost: noop, battle: noop, warWon: noop,
   tileChanged: noop, plotChanged: noop, roadBuilt: noop, plotIgnited: noop,
   buildingPlaced: noop, capitalFell: noop, eliminated: noop, roleChanged: noop,

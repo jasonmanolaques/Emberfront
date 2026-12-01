@@ -6,7 +6,7 @@
    neighbours, and plots of the same kind and owner join up, so fields merge into one farmland,
    barracks into one long hall, minters into one workshop, and towers link with walls. */
 import { PW, PH, NP, PS, B_HOUSE, B_FARM, B_TOWER, B_MINE, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, B_WORKS, B_EMBASSY, TW } from '../core/constants';
-import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCenter } from '../sim/state';
+import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCenter, pElite } from '../sim/state';
 import { region, RG } from '../sim/regions';
 import { paintSmallFlag } from './flags';
 import { cultureOf, drawCapital, wearCapital } from './capitals';
@@ -15,6 +15,7 @@ import { towerTier, castleTier, wear } from '../sim/defense';
 import { dims } from '../sim/buildings';
 import { rows, outline, type Pal } from './pixel';
 import { CH, painters, tilesIn, objectsCtx, type Tile } from './tiles';
+import { ELITES } from '../sim/elite';
 import { ovPlot } from './terrain';
 
 let only: Tile | null = null;   // while a new tile is painted, the only one buildings are stamped on
@@ -306,6 +307,14 @@ function drawEmbassy(ox: number, oy: number, n: NationStyle){
   R(ox+10,oy+1,4,3,n.roof); R(ox+10,oy+1,4,1,n.roofL); R(ox+10,oy+3,4,1,n.roofD);   // the banner
   P(ox+1,oy+14,'#5f8f3e'); P(ox+13,oy+14,'#5f8f3e');   // box hedges
 }
+/** An elite barracks: the barracks, its roof ridge gilded, and before its door the elite's standard: a gilt pole with a banner in the elite's
+    colours and trim (sim/elite.ts). */
+function drawEliteMark(ox: number, oy: number, e: number){
+  const k=ELITES[e]?.skin; if (!k) return;
+  R(ox+2,oy+2,12,1,'#d9b24a');                                  // the gilded ridge
+  R(ox+12,oy+3,1,11,'#7a5a2a'); P(ox+12,oy+2,'#f2d87a');        // the standard's pole and finial
+  R(ox+8,oy+3,4,4,k.body); R(ox+8,oy+3,4,1,k.trim); R(ox+8,oy+6,4,1,k.trim); P(ox+9,oy+4,k.helmCol); P(ox+10,oy+5,k.helmCol);   // the banner
+}
 /** The embassy (2×1 plots, since v98): the white stone house of diplomats (above) on the left; on the right its walled court, a fountain
     playing in it under clipped trees, a gate in its wall, and at the corner a tall flagpole for the flag of the country the embassy serves
     (that flag is painted over it on the map, render.ts: it changes with the country). */
@@ -587,7 +596,7 @@ export function drawPlot(q: number){
   else if (ty===B_SITE) stamp(ox,oy,PS,PS,()=>drawSite(0,0,n));
   else if (ty===B_FARM){ const m=joins(q); stamp(ox,oy,PS,PS,()=>drawFarm(0,0,n,pOwner[q]%3,m)); }   // one crop per kingdom, so joined fields match
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
-  else if (ty===B_BARRACKS){ const m=joins(q), a=!!pArch[q]; stamp(ox,oy,PS,PS,()=>drawBarracks(0,0,n,m,a)); }
+  else if (ty===B_BARRACKS){ const m=joins(q), a=!!pArch[q], el=pElite[q]; stamp(ox,oy,PS,PS,()=>{ drawBarracks(0,0,n,m,a); if (el) drawEliteMark(0,0,el); }); }
   else if (ty===B_MINE) stamp(ox,oy,PS,PS,()=>drawMine(0,0,n));
   else if (ty===B_RUINS) stamp(ox,oy,PS,PS,()=>drawRuins(0,0,pVar[q]));
   else if (ty===B_CPART){ /* part of a burned castle still standing: leave */ }

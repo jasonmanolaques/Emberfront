@@ -17,7 +17,7 @@ import { drawIcon, drawWorking, drawWorksLive, BIG } from './sprites';
 import './nature';   // (it paints the trees into the picture's tiles)
 import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, type Tile } from './tiles';
 import { styleOf } from './style';
-import { personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y } from './people';
+import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y } from './people';
 import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
@@ -28,6 +28,7 @@ import { paintSmallFlag, flagImage } from './flags';
 import { humanById, allied, atWar, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
 import { isTraitor } from '../sim/goods';
 import { settleProblem } from '../sim/territory';
+import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
@@ -188,11 +189,12 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       let b=bleeding.get(p.id); if (!b){ b=[now,0]; bleeding.set(p.id,b); }
       if (moving && now-b[0]<TRAIL_MS && now-b[1]>DROP_MS){ b[1]=now; addDrip(p.x+(Math.random()-0.5)*0.8,p.y); }
     } else bleeding.delete(p.id);
-    const spr = personSprite(p.o,kind,look,frame,left,wound,p.militia ? 0 : p.arch ? 4 : p.tier || 1);
+    const spr = kind===1 && p.elite ? eliteSprite(p.o,p.elite,look,frame,left,wound) : personSprite(p.o,kind,look,frame,left,wound,p.militia ? 0 : p.arch ? 4 : p.tier || 1);
+    const coat = kind===1 && p.elite ? ELITES[p.elite].skin.horse : undefined;   // (a mounted elite rides always, on a horse of its own coat)
     const bx = Math.round(rx+px)-2;
     let fy = Math.floor(ry+py)+1;   // body's left column, and its feet row
-    if (riding.has(p.id) && isLand[((p.y/2)|0)*TW+((p.x/2)|0)]){   // on horseback: the horse beneath him, his feet on its back
-      const hs=horseSprite(p.o,reduceMotion ? 0 : ((now/120+p.id)|0)&1,left);
+    if ((riding.has(p.id) || coat) && isLand[((p.y/2)|0)*TW+((p.x/2)|0)]){   // on horseback: the horse beneath him, his feet on its back
+      const hs=horseSprite(p.o,reduceMotion || (coat && !moving) ? 0 : ((now/120+p.id)|0)&1,left,coat);
       ctx.drawImage(hs,bx+2-6,fy-hs.height+1);
       fy-=HORSE_BACK;
     }
@@ -377,6 +379,15 @@ function drawRegionFlags(vx0: number, vy0: number, vx1: number, vy1: number){
   for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && W.nations[o]){ const cut=!W.rLegal[r]; draw(r,W.nations[o].code,true,cut ? 0.6 : 0.5,cut); } }
   ctx.globalAlpha=1;
 }
+/** The settlers' boats on their way to an island (sim/territory.ts): a small boat, its kingdom's flag flying over it. */
+function drawSettlerBoats(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  for (const b of W.boats){
+    const x=b.x*K, y=b.y*K; if (x<vx0-20 || y<vy0-20 || x>vx1+20 || y>vy1+20) continue;
+    const face=b.path.length>=2 ? Math.sign(b.path[0]-b.x) || 1 : 1;
+    drawBoat(ctx,x,y,face,reduceMotion ? 0 : ((now/500)|0)&1);
+    const n=W.nations[b.o]; if (n){ ctx.fillStyle=INK; ctx.fillRect(x,y-14,1,9); ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),x+1,y-14,8,5); }
+  }
+}
 /** Over each embassy, on its pole, the flag of the country it serves (an embassy serving nobody yet: a bare pole). */
 function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/450)|0)&1;
@@ -511,6 +522,7 @@ export function render(now: number, dt: number){
   if (client.state==='play') drawStakes(now,vx0,vy0,vx1,vy1);
   drawFlags(now,vx0,vy0,vx1,vy1);
   drawEmbassyFlags(now,vx0,vy0,vx1,vy1);
+  if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
   drawInvasions();
 
   // people and armies, once close enough to tell them apart

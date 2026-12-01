@@ -1,8 +1,11 @@
 /* ---------- buildings panel: pick a building, then click your land to place it ---------- */
 import { region } from '../sim/regions';
-import { PLAYER, TW, PW, PS, B_FARM, B_BARRACKS, B_TOWER, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_PART, B_NAVAL, B_ARCHERY , NAVAL, B_EMBASSY } from '../core/constants';
+import { PLAYER, TW, PW, PS, B_FARM, B_BARRACKS, B_TOWER, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_PART, B_NAVAL, B_ARCHERY , NAVAL, B_EMBASSY, B_ELITE } from '../core/constants';
 import type { Nation } from '../sim/state';
-import { W, owner, pType, pTier, pOwner, pMain } from '../sim/state';
+import { W, owner, pType, pTier, pOwner, pMain, pElite } from '../sim/state';
+import { ELITES, ELITE_HP, ELITE_R_HP, ELITE_BLOW, TRAIT_NAMES, TRAIT_INFO, T_VOLLEY, regionsOf, unlocked } from '../sim/elite';
+import { RG } from '../sim/regions';
+import { eliteSprite } from '../render/people';
 import { R_HOUSING, R_INFANTRY, hasMedics } from '../sim/research';
 import { TASK_FORGE, TASK_HOME_GO, improvements } from '../sim/population';
 import { units, armorWanted } from '../sim/army';
@@ -10,7 +13,7 @@ import { openResearch } from './research';
 import { openArmy } from './army';
 import { openNaval, closeNaval } from './naval';
 import { queueCommand } from '../sim/sim';
-import { STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, fortProblem, fortSpot, type Structure } from '../sim/buildings';
+import { eliteStructure, STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, fortProblem, fortSpot, type Structure } from '../sim/buildings';
 import { GOOD_NAME } from '../sim/resources';
 import { client } from '../client';
 import { drawIcon } from '../render/sprites';
@@ -39,6 +42,7 @@ $('openResearch').addEventListener('click',()=>{ openResearch(); });
 export function setupBuildPanel(){
   list.textContent=''; rows.clear();
   for (const s of STRUCTURES) for (const four of BLOCKABLE.includes(s.type) ? [false,true] : [false]){
+    if (s.type===B_ELITE) continue;   // (the elite barracks: a row of their own each, below)
     const b=document.createElement('button'); b.className='bld'; b.dataset.type=String(s.type); if (four) b.dataset.block='1';
     b.dataset.cat=CATEGORIES.find(c => c.types.includes(s.type))?.id ?? 'urban';
     const [fw,fh]=SIZE[s.type] ?? [1,1], c=document.createElement('canvas'); c.width=fw*PS*(four ? 2 : 1); c.height=fh*PS*(four ? 2 : 1);
@@ -59,13 +63,56 @@ export function setupBuildPanel(){
     b.addEventListener('blur', ()=>{ tip.hidden=true; });
     list.append(b); rows.set(s.type+(four ? BLOCK : 0),b);
   }
+  // an elite barracks for each elite, its icon the elite himself: shown in the Military menu once its key provinces are all held
+  for (let e=1;e<ELITES.length;e++){
+    const s=eliteStructure(e), E=ELITES[e];
+    const b=document.createElement('button'); b.className='bld elite'; b.dataset.type=String(B_ELITE); b.dataset.elite=String(e); b.dataset.cat='military';
+    const c=document.createElement('canvas'); c.width=PS; c.height=PS; const cx=c.getContext('2d')!; cx.imageSmoothingEnabled=false;
+    cx.drawImage(eliteSprite(PLAYER,e,0,0,false),0,0,13,15,1,0,13,15);
+    const body=document.createElement('span'); body.style.display='grid'; body.style.gap='3px'; body.style.minWidth='0';
+    body.innerHTML=`<span class="bn"><span></span><i></i></span><span class="costs"></span>`;
+    (body.firstElementChild!.firstElementChild as HTMLElement).textContent=`${E.name}`;
+    const costs=body.lastElementChild as HTMLElement;
+    s.cost.forEach((n,g)=>{ if (!n) return; const sp=document.createElement('span'); sp.innerHTML=`<i class="ico ${ICO[g]}"></i>${n}`; sp.dataset.good=String(g); costs.append(sp); });
+    b.append(c, body);
+    b.addEventListener('click', ()=>pick(s,false,e));
+    b.addEventListener('pointerenter', ()=>showTip(s,b,false,e));
+    b.addEventListener('focus', ()=>showTip(s,b,false,e));
+    b.addEventListener('pointerleave', ()=>{ tip.hidden=true; });
+    b.addEventListener('blur', ()=>{ tip.hidden=true; });
+    list.append(b); rows.set(ELITE_KEY+e,b);
+  }
   refreshBuildPanel();
+}
+const ELITE_KEY=2000;   // (rows: an elite barracks by ELITE_KEY+elite)
+/** The elites the player holds some of the key provinces of (not all): what it still lacks. */
+function eliteHint(){
+  const el=$('eliteHint'), me=W.nations[PLAYER];
+  if (!me || category!=='military' || panel.hidden){ el.hidden=true; return; }
+  const near: string[]=[];
+  for (let e=1;e<ELITES.length;e++){
+    const regs=regionsOf(e); if (!regs.length || unlocked(PLAYER,e)) continue;
+    const held=regs.filter(r => W.rOwner[r]===PLAYER && !W.rOcc[r]); if (!held.length) continue;
+    near.push(`<b>${ELITES[e].name}</b>: hold ${regs.filter(r => !held.includes(r)).map(r => RG.names[r]).join(' and ')} too`);
+  }
+  const html=`Elite units train in their own barracks once you hold all of their key provinces.${near.length ? ' Within reach: '+near.join('; ')+'.' : ''}`;
+  if (el.innerHTML!==html) el.innerHTML=html;
+  el.hidden=false;
 }
 
 /** Colours the rows the player can afford, greys out the rest, and shows how many of each they own. */
 export function refreshBuildPanel(){
   const me=W.nations[PLAYER]; if (!me) return;
   for (const [key,b] of rows){
+    if (key>=ELITE_KEY){   // an elite barracks: shown while its provinces are held
+      const e=key-ELITE_KEY, s=eliteStructure(e), price=costFor(me,s), ok=me.alive && price.every((c,g) => me.stock[g]>=c), open=unlocked(PLAYER,e);
+      b.hidden=panel.hidden || category!=='military' || !open;
+      b.setAttribute('aria-disabled', String(!ok || !open)); b.classList.toggle('on', client.placing===B_ELITE && client.elite===e);
+      let k=0; for (const q of me.blds) if (pElite[q]===e && pOwner[q]===PLAYER) k++;
+      (b.querySelector('.bn i') as HTMLElement).textContent = k ? '×'+k : '';
+      for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){ const g=+sp.dataset.good!; (sp.lastChild as Text).textContent=String(price[g]); sp.classList.toggle('short', me.stock[g]<price[g]); }
+      continue;
+    }
     const four=key>=BLOCK, type=four ? key-BLOCK : key, s=structureOf(type)!;
     const price=four ? blockCost(me,type) : costFor(me,s), ok=me.alive && price.every((c,g) => me.stock[g]>=c);
     const locked=type===B_HOSPITAL && !hasMedics(me);   // (grayed out until field medics is learned)
@@ -82,10 +129,12 @@ export function refreshBuildPanel(){
       sp.classList.toggle('short', me.stock[g]<cost[g]);
     }
   }
-  if (client.placing && !(client.block ? blockCost(me,client.placing) : costFor(me,structureOf(client.placing)!)).every((c,g) => me.stock[g]>=c)) stopPlacing();
+  if (client.placing && !(client.block ? blockCost(me,client.placing) : costFor(me,client.placing===B_ELITE ? eliteStructure(client.elite) : structureOf(client.placing)!)).every((c,g) => me.stock[g]>=c)) stopPlacing();
+  if (client.placing===B_ELITE && !unlocked(PLAYER,client.elite)) stopPlacing();
+  eliteHint();
 }
 
-function showTip(s: Structure, b: HTMLElement, four=false){
+function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
   const me=W.nations[PLAYER];
   const price=me ? (four ? blockCost(me,s.type) : costFor(me,s)) : s.cost.map(c => c*(four ? 4 : 1));
   const cost=price.some(c => c) ? price.map((n,g)=>n ? `${n} ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : 'nothing: the first one is free';
@@ -93,6 +142,7 @@ function showTip(s: Structure, b: HTMLElement, four=false){
   tip.innerHTML=`<span class="t1"></span><span></span><span class="t3"></span>${short?'<span class="short"></span>':''}`;
   const [t1,t2,t3,t4]=tip.children as unknown as HTMLElement[];
   t1.textContent=four ? s.name+' ×4' : s.name; t2.textContent=four ? `Four in a 2×2 square, all or none. ${s.info}` : s.info; t3.textContent='Costs '+cost;
+  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${E.ranged ? 'Ranged' : 'Melee'} elite: ${E.ranged ? `${ELITE_R_HP} hit points, ${E.trait===T_VOLLEY ? 1.5 : 1} a shot` : `${ELITE_HP} hit points, ${ELITE_BLOW} a blow`}, no armour needed. ${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. 5 places, 30 s to train each; joins barracks beside it. Key provinces: ${E.regions.join(', ')}.`; }
   if (t4) t4.textContent='You need '+short;
   if (s.type===B_HOSPITAL && me && !hasMedics(me)){ t3.textContent='Needs field medics research'; }
   tip.hidden=false;
@@ -100,13 +150,14 @@ function showTip(s: Structure, b: HTMLElement, four=false){
   tip.style.top=Math.max(0,b.offsetTop+b.offsetHeight/2-tip.offsetHeight/2)+'px';
 }
 
-function pick(s: Structure, four=false){
+function pick(s: Structure, four=false, elite=0){
   const me=W.nations[PLAYER]; if (!me) return;
-  if (client.placing===s.type && client.block===four){ stopPlacing(); return; }
+  if (client.placing===s.type && client.block===four && client.elite===elite){ stopPlacing(); return; }
+  if (elite && !unlocked(PLAYER,elite)){ toast(`Hold every key province of the ${ELITES[elite].name} first`); return; }
   const price=four ? blockCost(me,s.type) : costFor(me,s);
   if (s.type===B_HOSPITAL && !hasMedics(me)){ toast('Research field medics first (the research station)'); return; }
   if (!price.every((c,g) => me.stock[g]>=c)){ toast(`Not enough resources for ${four ? 'four ' : 'a '}${s.name.toLowerCase()}${four ? 's' : ''}`); return; }
-  client.placing=s.type; client.block=four;
+  client.placing=s.type; client.block=four; client.elite=elite;
   ui.banner.textContent=`Placing ${four ? 'four '+s.name.toLowerCase()+'s (2 by 2)' : 'a '+s.name.toLowerCase()}: click your land (over a building, it replaces it) · Esc to stop`; ui.banner.hidden=false;
   refreshBuildPanel();
 }
@@ -123,7 +174,8 @@ export function toggleBuildPanel(open?: boolean, cat=category){
   panel.hidden=!show;
   const c=CATEGORIES.find(c => c.id===category)!;
   title.textContent=c.name;
-  for (const [key,b] of rows) b.hidden=!c.types.includes(key>=BLOCK ? key-BLOCK : key);
+  for (const [key,b] of rows) b.hidden=key>=ELITE_KEY ? c.id!=='military' || !unlocked(PLAYER,key-ELITE_KEY) : !c.types.includes(key>=BLOCK ? key-BLOCK : key);
+  eliteHint();
   $('openResearch').hidden=c.id!=='society';   // (the research panel is a button away, not only a click on a station)
   for (const b of document.querySelectorAll<HTMLElement>('.qbuild .cat')) b.setAttribute('aria-expanded',String(show && b.dataset.cat===category));
   if (show) refreshBuildPanel(); else { tip.hidden=true; stopPlacing(); }
@@ -147,8 +199,9 @@ export function placeAt(t: number){
   }
   const problem=placeProblem(me,q,s.type,'any');
   if (problem){ toast(problem); return; }
-  if (!canAfford(me,s)){ toast(`Not enough resources for a ${s.name.toLowerCase()}`); stopPlacing(); return; }
-  queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type });
+  const st=s.type===B_ELITE ? eliteStructure(client.elite) : s;
+  if (!canAfford(me,st)){ toast(`Not enough resources for a ${st.name.toLowerCase()}`); stopPlacing(); return; }
+  queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type, ...(s.type===B_ELITE ? { elite:client.elite } : {}) });
 }
 
 /** A click on your own land outside placing: a research

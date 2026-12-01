@@ -25,6 +25,7 @@ export interface Nation {
   tiles: number; alive: boolean; capTile: number; capPlot: number;
   plots: number[]; blds: number[]; bCount: number;
   houses: number; farms: number; towers: number; mines: number; barracks: number; minters: number;
+  elites: number;                    // of its barracks plots, the elite barracks (pElite)
   archeries: number;                 // of its barracks plots, those that are archer barracks (pArch)
   plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
   fleet: number;                     // ships docked and ready (any naval base's: they are the kingdom's)
@@ -92,6 +93,7 @@ export interface Human {
   make: number;                      // blacksmiths: tier of the armour the current job is for (0 = no job)
   dest: number;                      // blacksmiths: plot of the barracks the armour is for, or -1
   gar: boolean;                      // soldiers: one of a castle's garrison (out of the castle in a siege; not counted with the kingdom's people)
+  elite: number;                     // soldiers: the elite he is (sim/elite.ts; 0: none)
   arch: boolean;                     // soldiers: an archer (half the hit points and blows of a spearman, shoots from the ranks behind in a battle)
   lead: number;                      // soldiers leading an army: their rank (RANKS in war.ts), doubling their hit points each rank; 0 otherwise
   fk: number;                        // soldiers on a front (sim/front.ts): the offensive it belongs to (attacker*M+defender), or -1
@@ -141,6 +143,9 @@ export interface Army {
   guests: number[];                  // the armies that have joined its battle
   lent: number[];                    // its men lent to its host's ranks
 }
+/** A boat carrying settlers (and their gold) over the sea to an island region beside a province of its kingdom's: it lands on the region's
+    shore at `seed` and the border spreads from there (sim/territory.ts). x, y: pixels; path: the way still to go, pixel pairs. */
+export interface Boat { o: number; r: number; gold: number; seed: number; x: number; y: number; path: number[] }
 export interface Attack { id: number; att: number; def: number; gold: number; front: number[]; done: boolean; isle?: number; seed?: number; reg?: number; }   // (reg: settling that region only)   // gold still to spend on this front (isle: a colony's, spent on that island's land only)
 /** A ship at sea (sim/naval.ts): sailing out, waiting off a coast, or sailing home to its naval base. */
 export interface Ship {
@@ -179,7 +184,7 @@ export type Command =
   | { type: 'attack'; nation: number; tile: number; ratio: number }   // settle the region of this tile with this share of the treasury
   | { type: 'soldiers'; nation: number; share: number }
   | { type: 'draftAll'; nation: number; on: boolean }               // the lock on the soldier slider: also call up the professionals
-  | { type: 'build'; nation: number; plot: number; kind: number; block?: boolean }     // kind: B_FARM, B_BARRACKS, B_TOWER or B_MINTER; block: four farms or towers on the 2 by 2 plots from `plot`
+  | { type: 'build'; nation: number; plot: number; kind: number; block?: boolean; elite?: number }     // kind: B_FARM, B_BARRACKS, B_TOWER or B_MINTER; block: four farms or towers on the 2 by 2 plots from `plot`
   | { type: 'colonize'; nation: number; tile: number; ratio: number }   // send a ship to colonize the landmass of this unclaimed tile, with this share of the treasury
   | { type: 'ship'; nation: number; plot: number }                   // build a ship at this naval base
   | { type: 'ally'; nation: number; target: number }                  // propose an alliance
@@ -219,6 +224,7 @@ export let pHp = new Float32Array(NP);     // damage a building has taken (multi
 export let pArmor = [new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];   // barracks: armour of tier 2 and 3 stored there
 export let pTier = new Uint8Array(NP);   // houses: 1 hovel, 2 stone house, 3 manor; watchtowers 1-3 (0 for anything else)
 export let pArch = new Uint8Array(NP);   // barracks plots that are archer barracks (1)
+export let pElite = new Uint8Array(NP);  // a barracks plot that is an elite barracks: the elite it trains (sim/elite.ts; 0: none)
 export let pEmb = new Uint8Array(NP);    // an embassy's main plot: the country it serves (0: none yet; sim/pacts.ts)
 export let pSpan = new Uint8Array(NP);   // plantations, quarries, copper mines (main plot): 0 one plot, 1 two side by side, 2 a 2×2 block
 function placeCentres(){ for (let q=0;q<NP;q++){ const px=q%PW, py=(q/PW)|0; pCenter[q]=(py*4+2)*TW+px*4+2; } }
@@ -233,14 +239,14 @@ export function resizeGrid(w: number, h: number){
   pType=new Uint8Array(NP); pOwner=new Uint8Array(NP); pVar=new Uint8Array(NP); pBuild=new Uint8Array(NP);
   pMain=new Int32Array(NP); pCenter=new Int32Array(NP); pBurn=new Float32Array(NP); pTimer=new Float32Array(NP);
   pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];
-  pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP);
+  pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP); pElite=new Uint8Array(NP);
   placeCentres();
 }
 
 export const W = {
   map: 'gen',   // 'gen' for a generated map, else a real-world one (sim/realmap.ts)
   mapSeed: 1, srand: Math.random as Rng, seaLevel: 0, heightRange: 1, landCount: 1, landTiles: new Int32Array(0),
-  nations: [] as Nation[], M: 1, contact: new Int32Array(1), attacks: [] as Attack[], burning: [] as number[], attackSeq: 0,
+  nations: [] as Nation[], M: 1, contact: new Int32Array(1), attacks: [] as Attack[], boats: [] as Boat[], burning: [] as number[], attackSeq: 0,
   commands: [] as Command[], simTime: 0, tickN: 0,
   prand: Math.random as Rng,         // separate stream for people, so they never shift the territory game's randomness
   humans: [] as Human[], humanSeq: 0,

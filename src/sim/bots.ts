@@ -1,11 +1,11 @@
 /* ---------- bots ---------- */
-import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, PW, PH, NP, TW, WAGE, NAVAL, GAME_SPEED } from '../core/constants';
-import { W, isle, pType, pOwner, pAband, pMain, type Nation } from './state';
-import { settleRegion, freeIn, touchesFree } from './territory';
+import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, B_ELITE, PW, PH, NP, TW, WAGE, NAVAL, GAME_SPEED } from '../core/constants';
+import { W, isle, pType, pOwner, pAband, pMain, type Nation, pElite } from './state';
+import { settleRegion, freeIn, settleProblem, touchesFree } from './territory';
 import { grossIncome } from './sim';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS, TOPICS, MAX_TIER, setStudy, maxed, hasMedics } from './research';
 import { UNIT_SIZE, units } from './army';
-import { STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
+import { eliteStructure, STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
 import { waiting, FORT_UPKEEP } from './war';
 import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
@@ -262,6 +262,14 @@ function botStudy(n: Nation, exposed: boolean){
 
 function botBuild(n: Nation, exposed: boolean){
   botStudy(n,exposed);
+  // an elite unlocked (its key provinces all held) and no barracks for it yet: one, beside the others, before anything else
+  if (n.barracks && W.tickN%40===(n.id*3)%40) for (const e of unlockedOf(n.id)){
+    let has=false; for (const q of n.blds) if (pElite[q]===e && pOwner[q]===n.id) has=true;
+    if (has) continue;
+    if (!canAfford(n,eliteStructure(e))) break;
+    const q=barracksPlot(n); if (q>=0 && build(n,q,B_ELITE,over(n,B_BARRACKS),e)) return;
+    break;
+  }
   let saving=false;   // threatened and short of a wall tower: lesser works don't get its stone
   const first=foundations(n), hold=[false,false,false];   // (short of a gathering building: lesser works don't get the goods it needs)
   for (const type of wishlist(n,exposed)){
@@ -379,6 +387,18 @@ function husband(id: number){
     if (x.mode===A_HOLD && x.order===O_NONE && x.enemy===0 && !W.armies.some(y => y.o===id && y.enemy) ) armyOrder(id,x.id,'return');
   }
 }
+/** How much more a kingdom a wants war on o for the elites' key provinces: o holds the last of a set a holds the rest of (half as much again),
+    or some key province at all (a little). */
+function keyPull(a: number, o: number){
+  let k=1;
+  for (let e=1;e<ELITES.length;e++){
+    const regs=regionsOf(e); if (!regs.length) continue;
+    const theirs=regs.filter(r => W.rOwner[r]===o).length; if (!theirs) continue;
+    const mine=regs.filter(r => W.rOwner[r]===a).length;
+    k=Math.max(k, mine+theirs===regs.length && mine ? 1.5 : 1.1);
+  }
+  return k;
+}
 /** How many regions of d's a occupies that it could keep in a peace (not cut off from it). */
 const kept = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d && W.rLegal[r]) k++; return k; };
 /** How many regions of d's a occupies. */
@@ -408,7 +428,7 @@ function attackOrders(n: Nation, d: number, counter=false){
     for (const r of regs){
       if (armyProblem(id,x.id,'attack',r)) continue;
       if (W.armies.some(y => y!==x && y.o===id && y.goal===r && y.order===O_ATTACK && y.men>0 && y.mode!==A_BATTLE)) continue;   // (one army a region, unless the one there is fighting: then it goes to help)
-      const dd=distTo(x,r)*(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1); if (dd<bd){ bd=dd; best=r; }
+      const dd=distTo(x,r)*(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.6 : 1); if (dd<bd){ bd=dd; best=r; }   // (an elite's key province first)
     }
     if (best) armyOrder(id,x.id,'attack',best);
   }
@@ -502,7 +522,7 @@ function botWar(n: Nation){
     let them=defence(D), us=pool;
     for (const j of joinersFor(o,id)) them+=defence(W.nations[j.who])*(j.forced ? 1 : 0.7);
     for (const j of joinersFor(id,o)) us+=0.7*W.nations[j.who].soldiers*(j.forced ? 1 : 0.6);
-    const s=us/them*(0.8+srand()*0.4);
+    const s=us/them*(0.8+srand()*0.4)*keyPull(id,o);
     if (s>bs){ bs=s; best=o; }
   }
   if (!best){ n.nextWar=W.simTime+60+srand()*60; return; }
@@ -551,6 +571,7 @@ function deploy(n: Nation){
 }
 
 import { botSea } from './botsea';
+import { ELITES, regionsOf, unlockedOf, eliteOfRegion } from './elite';
 import { freeEmbassy, joinersFor } from './pacts';
 /** The region a bot settles next: one with free land beside its own, the more free land the better (a region whose works make the good it is
     shortest of counting extra), nearer its castle better, a little at random; 0 if there is none. */
@@ -562,10 +583,10 @@ function settleChoice(n: Nation){
     if (seen[r]) return; seen[r]=1;
     const free=freeIn(r); if (free<=0) return;
     const f=RG.flag[r], d=f>=0 ? Math.hypot(f%TW-cx,((f/TW)|0)-cy) : 999;
-    const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)-d*6+W.srand()*200;
-    if (s2>bs && touchesFree(id,r)){ bs=s2; best=r; }
+    const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*(eliteOfRegion(r) ? 1.4 : 1)-d*6+W.srand()*200;   // (an elite's key province is worth more)
+    if (s2>bs && !settleProblem(id,r)){ const s3=touchesFree(id,r) ? s2 : s2*0.6-150; if (s3>bs){ bs=s3; best=r; } }   // (beside its land, or over the water by boat: that one counts for less, it is slower)
   };
-  for (let r=1;r<RG.n;r++){ if (!W.rCount[r*M+id]) continue; look(r); for (const q of RG.adj[r]) look(q); }
+  for (let r=1;r<RG.n;r++){ if (!W.rCount[r*M+id]) continue; look(r); for (const q of RG.near[r]) look(q); }   // (RG.near: over the sea too)
   return best;
 }
 export function botThink(n: Nation){
@@ -583,5 +604,5 @@ export function botThink(n: Nation){
   // personality: how much gold it lets pile up before settling more land (little, with beggars to find room for)
   // (saving for a war: only what is beyond the war chest)
   const g=n.gold-(saving(n) ? warChest(n) : 0), expandAt=hungry ? 20 : 20+n.expandAt*200;
-  if (contact[b]>0 && g>expandAt){ const r=settleChoice(n); if (r) settleRegion(n.id,r,g*(hungry ? Math.max(n.ratio,0.6) : n.ratio)); }
+  if (g>expandAt && (contact[b]>0 || W.tickN%100===(n.id*13)%100)){ const r=settleChoice(n); if (r) settleRegion(n.id,r,g*(hungry ? Math.max(n.ratio,0.6) : n.ratio)); }   // (with no free land at its border, it looks over the water now and then)
 }

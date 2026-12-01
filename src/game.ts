@@ -37,6 +37,7 @@ import { TIER_NAME } from './sim/army';
 import { R_CASTLE } from './sim/research';
 import { TOPIC_NAME } from './sim/research';
 import { TREATY_NAMES, T_TRADE, T_NAP, T_FED } from './sim/pacts';
+import { settleProblem } from './sim/territory';
 import { $ } from './ui/dom';
 
 // what the simulation does, shown on screen
@@ -162,6 +163,8 @@ listen({
   },
   independence: (p,l) => { if (p===PLAYER){ log(`You rise against ${nm(l)}: an independence war (40 s to make ready). Demand independence to be free; white peace makes you their protectorate again`,'bad'); toast('Independence war'); } else if (l===PLAYER){ log(`Your protectorate ${nm(p)} rises against you! Subjugate it to keep it (and what you occupy of it), or white peace: it is your protectorate again`,'bad'); toast(`${nm(p)} rises against you`); } else log(`${nm(p)} rises against its overlord ${nm(l)}`); },
   independenceEnded: (p,l,free) => { if (p===PLAYER) log(free ? `You are free of ${nm(l)}: the independence war is won` : `The rising is over: you are ${nm(l)}'s protectorate again`, free ? 'good' : 'bad'); else if (l===PLAYER) log(free ? `${nm(p)} is free of you: it has won its independence` : `${nm(p)} is your protectorate again`, free ? 'bad' : 'good'); else log(free ? `${nm(p)} wins its independence from ${nm(l)}` : `${nm(p)}'s rising against ${nm(l)} fails`); },
+  boatSails: (o,r) => { if (o===PLAYER) log(`Your settlers set out by boat for ${RG.names[r] ?? 'the island'}: they settle it once they land`); },
+  boatLanded: (o,r,ok) => { if (o===PLAYER) log(ok ? `Your settlers land on ${RG.names[r] ?? 'the island'}: the border spreads from the shore` : `Your settlers' boat turns back: ${RG.names[r] ?? 'the island'} has no free shore left (the gold comes back)`, ok ? 'good' : undefined); },
   embassyMoved: (o,p) => { if (o===PLAYER) log(`Your embassy for ${nm(p)} was taken: another of your embassies serves ${nm(p)} now`); },
   tiesLapsed: (o,p) => { if (o===PLAYER){ log(`Your embassy for ${nm(p)} was taken and you have none free: your treaties with ${nm(p)} are over`,'bad'); toast(`Ties with ${nm(p)} lost`); } else if (p===PLAYER) log(`${nm(o)} lost its embassy for you: your treaties with it are over`,'bad'); },
   tiesCut: (a,b) => { if (a===PLAYER) log(`You cut your diplomatic ties with ${nm(b)}: every treaty with them is over (act against them within a minute and you are a faction traitor)`); else if (b===PLAYER){ log(`${nm(a)} cuts its diplomatic ties with you: every treaty between you is over`,'bad'); toast(`${nm(a)} cuts ties`); } },
@@ -302,7 +305,7 @@ export function playerAttack(t: number, ratio=0.4){
   const me=W.nations[PLAYER]; if (!me || !me.alive || t<0 || !isLand[t] || owner[t]) return;
   // the order always goes to the simulation, which has the final say; the checks here are only for feedback
   queueCommand({ type:'attack', nation:PLAYER, tile:t, ratio });
-  if (!bordersOn(PLAYER,0)){ toast('Your border no longer touches unclaimed land'); return; }
+  { const r=region[t], why=r ? settleProblem(PLAYER,r) : bordersOn(PLAYER,0) ? null : 'Your border no longer touches unclaimed land'; if (why){ toast(why); return; } }
   const send=me.gold*ratio;
   if (send<2){ toast('Not enough gold yet'); return; }
   floats.push({x:(t%TW)*2+1, y:((t/TW)|0)*2, text:'−'+fmt(send)+' gold', t0:performance.now(), c:'#ffe27a'});

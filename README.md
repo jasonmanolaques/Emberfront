@@ -109,6 +109,12 @@ Each kingdom starts with 250 gold, **10 wood, 10 stone and 10 copper**, and the 
 - Bots choose the same way (`settleChoice` in `sim/bots.ts`): a region beside theirs with free land, the more free land the better. A region whose works make the good they are shortest of counts extra, and nearer the castle is better.
 - Land in no region (islands too small for one) still spreads as before.
 
+**Islands are settled by boat** (since v101; `seaReach`, `launchBoat`, `stepBoats` in `sim/territory.ts`). A region across the water from one of your provinces (on the same sea zone, `RG.near`: Crete from the Peloponnese) can be settled like any other: click it and choose the gold.
+- A small **boat**, your flag over it, sets out from your shore nearest the region and sails round the land to its free shore nearest you.
+- **Only when it lands does the border spread**, from the landing, over that region alone. It carries the gold, and what is not spent comes back.
+- The settle menu and the tooltip say *by boat*, and the kingdom card lists the boats sailing.
+- Bots settle over the water the same way, looking now and then even with no free land at their border.
+
 **Auto-settle** (`ui/autosettle.ts`). A button on the kingdom card (top left): while it is on, every 5 seconds the kingdom settles land with **25% of its gold**, as if you had clicked and chosen 25%, so the early game needs no clicking. It picks the unclaimed tile beside your land nearest your castle (and so settles that tile's region), skips a round if 25% is under 2 gold, and **switches itself off** when no unclaimed land touches yours any more (and when a new match starts).
 
 **The title screen** (`ui/title.ts`) is just the logo and the start controls (country, map, start) over a slideshow of **ten scenes from the game** (`src/assets/wall/`, captured from real matches: capitals, towns, a harbour, barracks, wars, wizards, Europe), one every 5 seconds with a slow cross-fade and drift. It runs only before a match. **Building texts** are one short line each (`info` in `sim/buildings.ts`).
@@ -268,6 +274,68 @@ Each side shows its sure total and the most it could reach, so you see before de
 Any region of the enemy's can be attacked, however deep. Two or more regions can be attacked at once, by different armies, and **several armies may go to the same region** (below: they fight a battle there as one). **To retreat, send the army somewhere else**: an army in a battle given an order for another region breaks off the fight and goes there at once (no retreat button, no waiting: since v95), and is left alone a while so it gets away; bots fall back the same way, to the nearest region they hold. Under an army's row: a big green **⇪ Send n reinforcements** button (how many wait at its barracks; *n on the way* while they ride) and **🏠 Home** (back to the barracks, where its men heal fully in 30 seconds and are paid the idle wage, 0.22 instead of 0.3, or 0.4 attacking or fighting). An army retreating or going home is let alone for 40 seconds.
 
 **The march** (`sim/roads.ts`). No roads are laid or drawn any more. An army's way is found in two steps: first the **chain of regions** it passes through, flag to flag (a search over the region map, a third kingdom's regions dearer), then **one search over the tiles** of those regions and the regions touching them (hills and woods dearer, mountains much dearer), from where it stands to where it is going. The way is then **pulled straight**: every bend that a straight line can skip, over ground no rougher and never onto water, is cut out (looking up to 160 tiles ahead), so a column walks smooth lines and no longer zigzags back and forth on the way between regions. **Water is never a wall**: it is dear to cross (7 times open ground), so armies go round a bay where that is not much longer and **row across** a strait or a sea where it must be, each man in a small boat; a way the regions' search can't find is looked for in a box round both ends, and then on a coarse grid of 4×4 tiles over the whole map, which always finds one. On the march an army is a **column at most 10 men across** (`MARCH_FILES`), the rest in ranks behind, each rank following the trail its head has left, so the column bends along its way instead of cutting corners over the water. It marches at 6 pixels a second on open ground (slower in rough country and on the water), waits a little for stragglers but never stops for them, and **a column that gets no nearer its next waypoint for 12 seconds looks for its way again** from where it stands. Its men go round a castle's walls by the nearer corner. Standing or fighting, it forms up in **rows of at most 10 men** (the combat width, `WIDTH`; below).
+
+**Elite units** (since v101; `sim/elite.ts`). **33 elites**, 20 melee and 13 ranged, each tied to its key provinces on the Europe map (two, or one for an island; no province serves two).
+- **Unlocking:** a kingdom that **controls every key province** of an elite (owns it, nobody occupying it) may build that elite's barracks. It may have as many kinds as it holds the provinces for.
+- **The elite barracks:** one module with **5 places**, in the Military menu while the elite is unlocked, its icon the elite himself. It costs **twice a barracks** (10 wood, 10 stone) for a melee elite, **twice an archer barracks** (16 wood, 10 stone) for a ranged one, each one 5% dearer.
+  - Its places are its own: only villagers trained there fill them, **30 s each** on the clock, and only while the provinces are held. Elites already trained serve on if the provinces are lost.
+  - **It joins any barracks beside it into one army**: melee elites stand in the spearmen's rows, ranged ones with the archers.
+  - On the map it is a barracks with a gilded ridge and the elite's standard before its door. The Military menu says which elites are within reach (*hold X too*).
+- **Stats:**
+  - A melee elite has **24 hit points and 3 a blow**; a tier III spearman has 18 and 2.
+  - A ranged elite has **12 hit points, 1 an arrow (1.5 a volley shot) and 1.2 a blow**; an archer has 8, 0.5 and 0.8.
+  - Strength 700, **wage twice** a spearman's or archer's.
+  - **Elites take no armour from the blacksmith**: they are stronger than heavy armour as they are.
+- **Traits** (`meleeMul`, `arrowMul` and the archers' volley in `sim/war.ts`):
+  - **Shield wall:** takes 40% less from arrows.
+  - **Pike:** the second row strikes too, over the front row's shoulders. Takes half from charging or fast troops, and deals a quarter more against them.
+  - **Charge:** double damage in the battle's first melee phase.
+  - **Heavy:** takes 25% less in melee.
+  - **Armour-piercing:** +50% against armoured troops (tier II and III) and elites.
+  - **Fast:** a fast elite walks 40% quicker, and an army of them alone marches 40% quicker.
+  - **Fury:** blows +50% below half health.
+  - **Volley:** a 1.5 shot every other volley.
+  - **Accurate:** hits 7 times in 10 and shoots from the third row too.
+  - **Skirmish:** keeps shooting in the melee phases while not in the front row.
+- **A look of its own:** each elite is drawn from its own parts (`eliteSprite` in `render/people.ts`): its helmet, uniform and trim, shield, weapon, hussar wings or a knight's cape. Mounted elites always ride, on a horse of their own coat. A pixel of the kingdom's colour at the shoulder says whose they are.
+- **Tested:** ten melee elites (Hoplites, Legionaries, Phalangites, Hussars, Berserkers) each beat twenty tier I spearmen without a loss. Ten ranged elites alone, with no spearmen before them, kill half of twenty spearmen before they fall: they want a front line.
+- **Bots** build a barracks for each elite they unlock. They want war more on a kingdom holding the last of a set they hold the rest of (×1.5, or ×1.1 for any key province), attack key provinces first, and value them more when settling.
+
+| # | Elite | Key provinces | Type | Trait |
+|---|---|---|---|---|
+| 1 | Hoplites | Peloponnisos, Central Greece | melee | Heavy |
+| 2 | Phalangites | Centre Macedonia, Thessalia | melee | Pike |
+| 3 | Roman Legionaries | Perugia (Rome), L'Aquila | melee | Shield wall |
+| 4 | Winged Hussars | Masovian, Lesser Poland | melee, mounted | Charge |
+| 5 | Teutonic Knights | Warmian-Masurian, Pomeranian | melee | Heavy |
+| 6 | Swiss Pikemen | Bern, Grisons | melee | Pike |
+| 7 | Landsknechts | Southern Bavaria, Baden-Württemberg | melee | Armour-piercing |
+| 8 | Tercios | Castilla y León, Community of Madrid | melee | Pike |
+| 9 | Almogavars | Cataluña, Zaragoza | melee | Fast |
+| 10 | Highlanders | Highland, Aberdeenshire | melee | Charge |
+| 11 | Gallowglass | Meath, Clare | melee | Armour-piercing |
+| 12 | Huscarls | Zealand, Central Denmark | melee | Shield wall |
+| 13 | Berserkers | Hordaland, Sogn og Fjordane | melee | Fury |
+| 14 | Caroleans | Uppsala, Östergötland | melee | Charge |
+| 15 | Hakkapeliitta | Finland Proper, Pirkanmaa | melee, mounted | Fast |
+| 16 | Zaporozhian Cossacks | Zaporizhzhia, Dnipropetrovsk | melee, mounted | Fast |
+| 17 | Norman Knights | Normandie, Bretagne | melee, mounted | Charge |
+| 18 | Condottieri | Toscana, Bologna | melee, mounted | Heavy |
+| 19 | Sipahi | Ankara, Konya | melee, mounted | Charge |
+| 20 | Mamluks | Beheira, Suez | melee, mounted | Heavy |
+| 21 | English Longbowmen | Powys, Shropshire | ranged | Accurate |
+| 22 | Cretan Archers | Crete | ranged | Accurate |
+| 23 | Balearic Slingers | Balearic Islands, Valenciana | ranged | Armour-piercing |
+| 24 | Genoese Crossbowmen | Turin, Cuneo | ranged | Armour-piercing |
+| 25 | Hussite Handgunners | Central Bohemian, South Bohemian | ranged | Volley |
+| 26 | Janissaries | Kırklareli, Bursa | ranged | Volley |
+| 27 | Streltsy | North-western Moscow, South-eastern Moscow | ranged | Volley |
+| 28 | Moroccan Black Guard | Fès-méknas-boulmane, Marrakesh-Tensift-El Haouz | ranged | Volley |
+| 29 | Magyar Horse Archers | Bács-Kiskun, Southern Transdanubia | ranged, mounted | Skirmish |
+| 30 | Crimean Tatars | Crimea, Kherson | ranged, mounted | Skirmish |
+| 31 | Numidian Riders | Kef, Kasserine | ranged, mounted | Skirmish |
+| 32 | Jinetes | Andalucía, Granada | ranged, mounted | Skirmish |
+| 33 | Immortals | Isfahan, Hamadan | ranged | Accurate |
 
 **Archers** (`sim/army.ts`, `volley` in `sim/war.ts`). A soldier takes a spearman's or an archer's place in his army as he joins it, whichever it is shorter of. An archer has **8 hit points**, does **0.8 a blow** hand to hand and **0.5 an arrow**, **wears no armour** (tier I only) (the racks of an army arm its spearmen only), and is paid **a tenth more** (0.33 a second in the field, `ARCHER_WAGE`). **They stand in the last line** of the formation, an empty row behind the spearmen (the battle line, below), **shoot in the fire phases of a battle** (an arrow a tick each, 1 damage; a small arrow: a thin dark shaft with a pale head on a low arc, much smaller than a watchtower's bolt), and fight hand to hand, badly, only when the enemy reaches their row. Archers shoot only in a battle (and at a castle they storm). When the spearmen are nearly gone, sending the army to another region saves the archers.
 

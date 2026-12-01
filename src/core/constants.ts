@@ -31,6 +31,7 @@ export const B_HOSPITAL=19;   // hospital: 2 plots; two doctors fetch the wounde
 // (20 was the carpenters, gone since v98: every newcomer builds his own hovel)
 export const B_WORKS=22;   // a region's works (sawmill, quarry or copper mine) round its flag: 2×2 plots, the main one top-left (pMain), nobody's; it works for whoever holds the region (sim/war.ts)
 export const B_EMBASSY=23;   // embassy: an alliance can be proposed only between two kingdoms that both have one
+export const B_ELITE=24;   // an elite barracks: what the build menu places; on the map a barracks plot marked in pElite with the elite it trains (sim/elite.ts)
 export const B_ARCHERY=21;   // archer barracks: what the build menu places; on the map it is a barracks plot marked in pArch (it joins the others into one army)
 /** Ports (naval bases, ships, settling and invading by sea) are switched off: armies cross the water on their own (they row), and claims
     reach across the sea (RG.near in sim/regions.ts). The code stays, for a later return. */

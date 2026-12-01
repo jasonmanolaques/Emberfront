@@ -63,8 +63,9 @@ export function setOwner(t: number, o: number, keep=false){
 function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1, reg=0){
   for (const A of W.attacks) if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed && (A.reg ?? 0)===reg){ A.gold+=gold; return A; }
   const id=++W.attackSeq, F: number[]=[], A0=W.nations[a];
-  if (reg){   // (settling one region: its free land touching a's, and from there through that region only)
-    for (let i=RG.start[reg];i<RG.start[reg+1];i++){ const t=RG.tiles[i]; if (owner[t]===d && isLand[t] && touches(t,a)){ F.push(t); frontMark[t]=id; } }
+  if (reg){   // (settling one region: its free land touching a's, or round the tile a boat landed on, and from there through that region only)
+    if (seed>=0){ const x=seed%TW; for (const t of [x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]) if (t>=0 && owner[t]===d && isLand[t] && region[t]===reg){ F.push(t); frontMark[t]=id; } }
+    else for (let i=RG.start[reg];i<RG.start[reg+1];i++){ const t=RG.tiles[i]; if (owner[t]===d && isLand[t] && touches(t,a)){ F.push(t); frontMark[t]=id; } }
     const A: Attack={ id, att:a, def:d, gold, front:F, done:false, reg };
     W.attacks.push(A); return A;
   }
@@ -114,19 +115,104 @@ export function touchesFree(a: number, r: number){
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (!owner[t] && isLand[t] && touches(t,a)) return true; }
   return false;
 }
-/** Why kingdom a can't settle region r now, or null: the region must have free land, beside a's own. */
+/** A free tile of region r on its shore (land beside the water, on the landmass its flag stands on), the one nearest pixel (px,py); -1 if it has none. */
+function freeShore(r: number, px: number, py: number){
+  let best=-1, bd=Infinity;
+  for (let i=RG.start[r];i<RG.start[r+1];i++){
+    const t=RG.tiles[i]; if (owner[t] || !isLand[t] || (RG.isle[r] && isle[t]!==RG.isle[r])) continue;   // (on the region's own landmass, not an islet off it)
+    const x=t%TW; if (!((x>0 && !isLand[t-1]) || (x<TW-1 && !isLand[t+1]) || (t>=TW && !isLand[t-TW]) || (t<NT-TW && !isLand[t+TW]))) continue;
+    const d=(x*2+1-px)**2+(((t/TW)|0)*2+1-py)**2; if (d<bd){ bd=d; best=t; }
+  }
+  return best;
+}
+/** Can kingdom a reach region r by boat: r lies across the water from a province of a's (RG.near: on the same sea zone), with free shore? */
+export function seaReach(a: number, r: number){
+  if (!RG.near[r]?.some(q => W.rOwner[q]===a)) return false;
+  const n=W.nations[a]; return freeShore(r,n.ltx*2,n.lty*2)>=0;
+}
+/** Why kingdom a can't settle region r now, or null: the region must have free land beside a's own, or across the water from a province of
+    a's (an island: a boat takes the settlers over). */
 export function settleProblem(a: number, r: number): string | null {
   if (!r || r>=RG.n || !RG.land[r]) return 'That land is in no region';
   if (freeIn(r)<=0) return `${RG.names[r]} is full: no free land is left in it`;
-  if (!touchesFree(a,r)) return `${RG.names[r]} doesn't border your land: settle a region beside one of yours`;
+  if (!touchesFree(a,r) && !seaReach(a,r)) return `${RG.names[r]} doesn't border your land: settle a region beside one of yours (or across the water from one)`;
   return null;
 }
 /** Kingdom a spends `gold` settling region r: its border spreads over the free land of that region only, from where it touches a's land;
-    what is not spent when the region is full comes back to the treasury. */
+    what is not spent when the region is full comes back to the treasury. A region over the water is reached by boat first (launchBoat). */
 export function settleRegion(a: number, r: number, gold: number){
   const n=W.nations[a]; gold=Math.min(gold,n.gold);
   if (gold<GOLD_PER_TILE*2 || settleProblem(a,r)) return false;
-  n.gold-=gold; startAttack(a,0,gold,0,-1,r); return true;
+  n.gold-=gold;
+  if (touchesFree(a,r)) startAttack(a,0,gold,0,-1,r); else launchBoat(a,r,gold);
+  return true;
+}
+
+/* ---------- settlers by boat ----------
+   An island region (or one across a strait) beside a province of the kingdom's over the water is settled by boat: a small boat sets out from
+   the kingdom's shore nearest it, sails round the land to the region's free shore nearest, and lands there; only then does the border
+   spread, from the landing, over that region (its gold is what the boat carries). Nothing is settled before it lands. */
+export const BOAT_SP = 0.4;   // pixels a tick a settlers' boat sails (8 a second on the clock)
+function launchBoat(a: number, r: number, gold: number){
+  const n=W.nations[a];
+  // the landing: the region's free shore nearest the kingdom; the start: the kingdom's own shore nearest that, in its provinces near r
+  const seed=freeShore(r,n.ltx*2,n.lty*2); if (seed<0){ n.gold+=gold; return; }
+  const sx=(seed%TW), sy=(seed/TW)|0;
+  let start=-1, bd=Infinity;
+  for (const q of RG.near[r]){
+    if (W.rOwner[q]!==a) continue;
+    for (let i=RG.start[q];i<RG.start[q+1];i++){
+      const t=RG.tiles[i]; if (owner[t]!==a) continue;
+      const x=t%TW; if (!((x>0 && !isLand[t-1]) || (x<TW-1 && !isLand[t+1]) || (t>=TW && !isLand[t-TW]) || (t<NT-TW && !isLand[t+TW]))) continue;
+      const d=(x-sx)**2+(((t/TW)|0)-sy)**2; if (d<bd){ bd=d; start=t; }
+    }
+  }
+  if (start<0){ n.gold+=gold; return; }
+  W.boats.push({ o:a, r, gold, seed, x:(start%TW)*2+1, y:((start/TW)|0)*2+1, path:seaPath(start,seed) });
+  on.boatSails(a,r);
+}
+/** The way over the water from land tile `from` to land tile `to`: a search over the water tiles in a box round both (4-neighbours), every
+    third tile kept, as pixel pairs ending on `to`; a straight line if the water doesn't join them there. */
+function seaPath(from: number, to: number): number[] {
+  const fx=from%TW, fy=(from/TW)|0, tx=to%TW, ty=(to/TW)|0, m=60;
+  const x0=Math.max(0,Math.min(fx,tx)-m), x1=Math.min(TW-1,Math.max(fx,tx)+m), y0=Math.max(0,Math.min(fy,ty)-m), y1=Math.min(TH-1,Math.max(fy,ty)+m);
+  const w=x1-x0+1, h=y1-y0+1, prev=new Int32Array(w*h).fill(-2), q: number[]=[];
+  const idx=(t: number) => ((t/TW|0)-y0)*w+(t%TW-x0);
+  const nb=(t: number) => { const x=t%TW, y=(t/TW)|0, out: number[]=[]; if (x>x0) out.push(t-1); if (x<x1) out.push(t+1); if (y>y0) out.push(t-TW); if (y<y1) out.push(t+TW); return out; };
+  for (const t of nb(from)) if (!isLand[t]){ prev[idx(t)]=-1; q.push(t); }
+  const goal=new Set(nb(to).filter(t => !isLand[t]));
+  let end=-1;
+  for (let i=0;i<q.length && end<0;i++){ const t=q[i]; if (goal.has(t)){ end=t; break; } for (const k of nb(t)) if (!isLand[k] && prev[idx(k)]===-2){ prev[idx(k)]=t; q.push(k); } }
+  const px=(t: number) => [(t%TW)*2+1, ((t/TW)|0)*2+1];
+  if (end<0) return [...px(to)];
+  const way: number[]=[]; for (let t=end;t>=0;t=prev[idx(t)]) way.push(t);
+  way.reverse();
+  const out: number[]=[]; for (let i=0;i<way.length;i+=3) out.push(...px(way[i]));
+  out.push(...px(way[way.length-1]), ...px(to));
+  return out;
+}
+/** Every tick: the boats sail on; one that has come to its landing puts its settlers ashore (the landing tile is the kingdom's, and the border
+    spreads from it over the region with the gold it carries), or, the shore taken meanwhile, lands at the next free shore, or turns back
+    (its gold returns) if the region is full. */
+export function stepBoats(){
+  const keep: typeof W.boats=[];
+  for (const b of W.boats){
+    const n=W.nations[b.o]; if (!n?.alive) continue;
+    let left=BOAT_SP;
+    while (left>0 && b.path.length){
+      const gx=b.path[0], gy=b.path[1], d=Math.hypot(gx-b.x,gy-b.y);
+      if (d<=left){ b.x=gx; b.y=gy; b.path.splice(0,2); left-=d; } else { b.x+=(gx-b.x)/d*left; b.y+=(gy-b.y)/d*left; left=0; }
+    }
+    if (b.path.length){ keep.push(b); continue; }
+    let seed=b.seed;
+    if (owner[seed] || !isLand[seed]) seed=freeShore(b.r,b.x,b.y);
+    if (seed<0){ n.gold+=b.gold; on.boatLanded(b.o,b.r,false); continue; }
+    if (b.gold<GOLD_PER_TILE){ n.gold+=b.gold; continue; }
+    b.gold-=GOLD_PER_TILE; setOwner(seed,b.o);
+    startAttack(b.o,0,b.gold,0,seed,b.r);
+    on.boatLanded(b.o,b.r,true);
+  }
+  W.boats=keep;
 }
 /** Sends `gold` from nation a's treasury to push its border into d's land (0 = unclaimed). */
 export function launch(a: number, d: number, gold: number){ const n=W.nations[a]; gold=Math.min(gold,n.gold); if (gold<GOLD_PER_TILE*2) return false; n.gold-=gold; startAttack(a,d,gold); return true; }

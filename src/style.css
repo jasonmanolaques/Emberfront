@@ -539,3 +539,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .wfl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px}
 .wfl i.flag{width:15px;height:10px;border:1px solid var(--ink)}
 .wfl .wn{color:var(--gold);font-weight:700}
+
+#eliteHint{margin:6px 2px 0;font-size:11.5px;line-height:1.35}
+#eliteHint b{color:var(--gold)}
+.bld.elite .bn span{color:var(--gold)}

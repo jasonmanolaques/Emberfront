@@ -2,13 +2,13 @@
    No DOM, no canvas: this runs the same in a browser, a server or a test. */
 import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, TAX_PER_VILLAGER, TAX_PER_TIER, LAND_TAX, MINTER_BONUS, WAGE, NAVAL } from '../core/constants';
 import { mulberry32 } from '../core/rng';
-import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pAband, pHp, pTier, pSpan, pArmor, type Nation, type Command } from './state';
+import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pElite, type Nation, type Command } from './state';
 import { on } from './events';
 import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
 import { VIEWS } from './mapview';
 import { COUNTRIES, MAJOR, countryByCode, colourGap, type Country } from '../core/countries';
-import { setOwner, stepAttack, launch, touches, settleRegion } from './territory';
+import { setOwner, stepAttack, stepBoats, launch, touches, settleRegion } from './territory';
 import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildFort, produce, resetHomes } from './buildings';
 import { scanContacts, census, censusStep } from './census';
@@ -28,7 +28,7 @@ import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } 
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
   return { id, name, hex, isPlayer, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
-    plots:[], blds:[], bCount:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
+    plots:[], blds:[], bCount:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
     soldierShare:0, humanProg:0, villagers:0, soldiers:0, militia:0, called:0, wageS:0, wageM:0, training:0, beggars:0, homeless:0, taxpayers:0, stock:[0,0,0], abandoned:0, surplusTicks:0,
     study:R_HOUSING, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
@@ -92,8 +92,8 @@ export function newWorld(seed: number, map='gen'){
   if (W.map==='gen'){ resizeGrid(GEN_W,GEN_H); genMap(seed); }
   else { resizeGrid(VIEWS[W.map].w,VIEWS[W.map].h); genRealMap(W.map,7); }   // a real map's ground is the same every match
   owner.fill(0); occ.fill(0); road.fill(0); frontMark.fill(0);
-  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[2].fill(0); pArmor[3].fill(0);
-  W.burning=[]; W.attacks=[]; W.attackSeq=0; W.commands.length=0;
+  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
+  W.burning=[]; W.attacks=[]; W.boats=[]; W.attackSeq=0; W.commands.length=0;
   W.nations=[blankNation(0,'Unclaimed land','#cfc6a8',false)];
   W.M=1; W.contact=new Int32Array(1);
   W.simTime=0; W.tickN=0;
@@ -261,7 +261,7 @@ function applyCommand(c: Command){
     const n=W.nations[c.nation]; if (!n || !n.alive) return;
     n.draftAll=c.on; if (!c.on) n.soldierShare=Math.min(n.soldierShare,soldierMax(n));   // (locked again: the limit slides back to the free villagers)
   } else if (c.type==='build'){
-    const n=W.nations[c.nation]; if (n){ if (c.kind===B_TOWER) buildFort(n,region[pCenter[c.plot]] ?? 0); else if (c.block) buildBlock(n,c.plot,c.kind,'any'); else build(n,c.plot,c.kind,'any'); }   // (a watchtower: the fort of the region clicked)   // the player may build over his own buildings
+    const n=W.nations[c.nation]; if (n){ if (c.kind===B_TOWER) buildFort(n,region[pCenter[c.plot]] ?? 0); else if (c.block) buildBlock(n,c.plot,c.kind,'any'); else build(n,c.plot,c.kind,'any',c.elite ?? 0); }   // (a watchtower: the fort of the region clicked)   // the player may build over his own buildings
   } else if (c.type==='ally'){
     proposeTreaty(c.nation,c.target,T_ALLY);
   } else if (c.type==='treaty'){
@@ -326,6 +326,7 @@ export function tick(){
     const l=W.leader[n.id]; if (l && N[l]?.alive && n.income>0){ const cut=n.income*PROTECT_GOLD; n.income-=cut; N[l].gold+=cut*TICK; }   // (a protectorate pays its federation leader a tenth of its income)
     n.gold+=n.income*TICK;
   }
+  if (W.boats.length) stepBoats();
   for (const A of W.attacks) if (!A.done) stepAttack(A);
   if (W.tickN%2===0) W.attacks=W.attacks.filter(A=>!A.done);
   const burning=W.burning;

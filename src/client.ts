@@ -9,6 +9,7 @@ export const client = {
   overShown: false,
   lastVillageLog: -99,
   block: false,          // the building being placed goes four at a time (a 2 by 2 block of plots)
+  elite: 0,              // the elite whose barracks is being placed (with placing B_ELITE)
   placing: 0,            // building type being placed from the buildings panel, 0 when not placing
   selected: -1,          // the army (its id) the player has in hand
   settling: 0,           // a naval settlement is chosen (1; 0 when not choosing): the next click on land picks where the ship lands

@@ -15,7 +15,8 @@
    archers' places. A soldier takes a spearman's or an archer's place as he joins his army, whichever it is shorter of; archers have half a
    spearman's hit points and blows, wear no armour, and stand at the back of the phalanx, shooting (sim/war.ts). */
 import { PW, PH, B_BARRACKS } from '../core/constants';
-import { W, occ, pType, pOwner, pBurn, pCenter, pArmor, pArch, type Human, type Nation } from './state';
+import { W, occ, pType, pOwner, pBurn, pCenter, pArmor, pArch, pElite, type Human, type Nation } from './state';
+import { ELITES, ELITE_HP, ELITE_R_HP } from './elite';
 import { on } from './events';
 import { R_INFANTRY } from './research';
 
@@ -42,14 +43,16 @@ export interface Unit {
   home: number;          // of them, at the barracks (not out on campaign)
   tiers: number[];       // members by tier [_, I, II, III] (archers are tier I and counted there too)
   archCap: number;       // of its room, the archers' places (5 for each archer barracks module)
-  archers: number;       // of its members, archers
+  archers: number;       // of its members, archers (not elites)
+  eliteCap: number;      // of its room, the elites' places (5 for each elite barracks module; sim/elite.ts)
+  elites: number;        // of its members, elites
   stored: number[];      // armour on the racks by tier [_, _, II, III]
 }
 export let units: Unit[][] = [];                    // per kingdom, rebuilt every tick
 const unitOf = new Map<number, Unit>();             // barracks plot -> its unit
 export const unitAt = (q: number) => unitOf.get(q);
 export const ARCHER_HP = 8, ARCHER_HIT = 0.8;          // an archer's hit points (he wears no armour), and his blow hand to hand (his arrows: ARROW_DMG in sim/war.ts)
-export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.arch ? ARCHER_HP : SOLDIER_HP[h.tier];   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
+export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.ranged ? ELITE_R_HP : ELITE_HP) : h.arch ? ARCHER_HP : SOLDIER_HP[h.tier];   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
 const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** Does o's barracks q stand and work: not burning, and not on ground the enemy occupies (it raises no soldiers and trains none there). */
 const standing = (q: number, o: number) => pType[q]===B_BARRACKS && pOwner[q]===o && pBurn[q]<=0 && !occ[pCenter[q]];
@@ -57,7 +60,8 @@ const standing = (q: number, o: number) => pType[q]===B_BARRACKS && pOwner[q]===
 /** "4/5 · 3 I · 1 II · 1 III": the army's living soldiers (at home or away) over its room, then the army by tier. */
 export function unitLabel(u: Unit){
   const t=[1,2,3].map(k => k===1 ? u.tiers[1]-u.archers : u.tiers[k]).map((c,i) => c>0 ? `${c} ${TIER_NAME[i+1]}` : '').filter(Boolean);
-  return [`${u.members.length}/${u.cap}`, ...t, ...(u.archCap ? [`${u.archers}/${u.archCap} archers`] : [])].join(' · ');
+  const el: string[]=[]; for (const q of u.plots) if (pElite[q]){ const k=u.members.filter(h => h.elite && h.base===q).length; el.push(`${k}/${UNIT_SIZE} ${ELITES[pElite[q]].name}`); }
+  return [`${u.members.length}/${u.cap}`, ...t, ...(u.archCap ? [`${u.archers}/${u.archCap} archers`] : []), ...el].join(' · ');
 }
 
 /** Joins every kingdom's standing barracks plots into barracks (4-neighbours). */
@@ -68,7 +72,7 @@ export function buildUnits(){
     const plots=n.blds.filter(q => standing(q,n.id)).sort((a,b) => a-b);
     for (const q0 of plots){
       if (unitOf.has(q0)) continue;
-      const u: Unit={ key:q0, o:n.id, plots:[], cap:0, x:0, y:0, members:[], home:0, tiers:[0,0,0,0], stored:[0,0,0,0], archCap:0, archers:0 };
+      const u: Unit={ key:q0, o:n.id, plots:[], cap:0, x:0, y:0, members:[], home:0, tiers:[0,0,0,0], stored:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0 };
       const todo=[q0]; unitOf.set(q0,u);
       // (an army is at most MAX_ARMY men: the modules beyond that, side by side or not, make a new army)
       while (todo.length){
@@ -76,7 +80,7 @@ export function buildUnits(){
         const x=q%PW, y=(q/PW)|0;
         for (const k of [y>0?q-PW:-1, x<PW-1?q+1:-1, y<PH-1?q+PW:-1, x>0?q-1:-1]) if (k>=0 && !unitOf.has(k) && standing(k,n.id) && u.plots.length+todo.length<MAX_ARMY/UNIT_SIZE){ unitOf.set(k,u); todo.push(k); }
       }
-      u.plots.sort((a,b) => a-b); u.key=u.plots[0]; u.cap=UNIT_SIZE*u.plots.length; u.archCap=UNIT_SIZE*u.plots.filter(k => pArch[k]).length;
+      u.plots.sort((a,b) => a-b); u.key=u.plots[0]; u.cap=UNIT_SIZE*u.plots.length; u.archCap=UNIT_SIZE*u.plots.filter(k => pArch[k] && !pElite[k]).length; u.eliteCap=UNIT_SIZE*u.plots.filter(k => pElite[k]).length;
       [u.x,u.y]=frontOf(u.plots[(u.plots.length/2)|0]);
       for (const k of u.plots){ u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; }
       units[n.id].push(u);
@@ -130,24 +134,37 @@ function tidyGroups(){
     Returns the soldiers who just joined an army, so they can walk over. */
 export function station(n: Nation, mine: Human[], switching: (h: Human) => boolean){
   const U=units[n.id] ?? [], joined: Human[]=[];
+  const onPlot=new Map<number, number>();   // elites at each elite barracks plot
   for (const h of mine){
     if (h.kind!==H_SOLDIER || h.base<0) continue;
     const u=unitOf.get(h.base);
     if (!u || u.o!==n.id || u.members.length>=u.cap){ h.base=-1; continue; }   // his barracks is gone or has shrunk
-    if (h.arch ? u.archers>=u.archCap : u.members.length-u.archers>=u.cap-u.archCap){ if (h.war<0){ h.base=-1; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
+    if (h.elite){   // an elite keeps a place at an elite barracks of his kind, 5 a module
+      if (pElite[h.base]!==h.elite || (onPlot.get(h.base) ?? 0)>=UNIT_SIZE){ h.base=-1; continue; }
+      onPlot.set(h.base,(onPlot.get(h.base) ?? 0)+1); u.members.push(h); u.elites++; continue;
+    }
+    if (pElite[h.base]){ if (h.war<0){ h.base=-1; continue; } }   // (an elite's place is no ordinary soldier's)
+    const reg=u.members.length-u.elites;
+    if (h.arch ? u.archers>=u.archCap : reg-u.archers>=u.cap-u.archCap-u.eliteCap){ if (h.war<0){ h.base=-1; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
     u.members.push(h); if (h.arch) u.archers++;
+  }
+  // elites without a place: one at an elite barracks of their kind with room
+  for (const h of mine){
+    if (h.kind!==H_SOLDIER || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
+    for (const u of U){ const q=u.plots.find(k => pElite[k]===h.elite && (onPlot.get(k) ?? 0)<UNIT_SIZE); if (q===undefined) continue; h.base=q; onPlot.set(q,(onPlot.get(q) ?? 0)+1); u.members.push(h); u.elites++; joined.push(h); break; }
   }
   // new recruits go to the army that has lost the most compared to its size (its free places over its room), one at a time,
   // so the armies are made up evenly and the one bled hardest first
-  const free=mine.filter(h => h.kind===H_SOLDIER && !h.militia && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h));
+  const free=mine.filter(h => h.kind===H_SOLDIER && !h.militia && !h.elite && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h));
   free.sort((a,b) => b.id-a.id);   // the newest recruits first
   for (const h of free){
     let best: Unit | undefined, bs=0;
-    for (const u of U){ const s=(u.cap-u.members.length)/u.cap; if (s>bs+1e-9){ bs=s; best=u; } }
+    for (const u of U){ const reg=u.cap-u.eliteCap; if (!reg) continue; const s=(reg-(u.members.length-u.elites))/reg; if (s>bs+1e-9){ bs=s; best=u; } }
     if (!best) break;
-    h.base=best.plots[best.members.length%best.plots.length];   // spread along the modules
+    const plain=best.plots.filter(k => !pElite[k]);
+    h.base=plain[(best.members.length-best.elites)%plain.length];   // spread along the modules (an elite barracks' places are its own)
     // a spearman's place or an archer's, whichever the army is shorter of (for its size)
-    const archGap=best.archCap ? (best.archCap-best.archers)/best.archCap : 0, infCap=best.cap-best.archCap, infGap=infCap ? (infCap-(best.members.length-best.archers))/infCap : 0;
+    const archGap=best.archCap ? (best.archCap-best.archers)/best.archCap : 0, infCap=best.cap-best.archCap-best.eliteCap, infGap=infCap ? (infCap-(best.members.length-best.elites-best.archers))/infCap : 0;
     const arch=archGap>infGap;
     if (arch!==h.arch){ const was=maxHp(h); h.arch=arch; if (arch) h.tier=1; h.hp=Math.max(1,Math.min(maxHp(h),h.hp*maxHp(h)/Math.max(1,was))); }   // (an archer wears no armour)
     best.members.push(h); if (h.arch) best.archers++; joined.push(h);
@@ -167,7 +184,7 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
       while (u.stored[t]>0){
         let best: Human | undefined;
         for (const h of u.members){
-          if (h.arch || h.tier>=t || h.war>=0 || h.hp<=0 || switching(h)) continue;   // (archers wear no armour)
+          if (h.arch || h.elite || h.tier>=t || h.war>=0 || h.hp<=0 || switching(h)) continue;   // (archers wear no armour; elites none of the smith's: they are stronger as they are)
           if (!u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; })) continue;   // (at home: his army stands in front of its barracks)
           if (!best || h.tier<best.tier || (h.tier===best.tier && h.id<best.id)) best=h;
         }
@@ -185,7 +202,7 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
     as research allows); `pending` counts pieces already being made for it. Returns 0, 2 or 3. */
 export function armorWanted(n: Nation, u: Unit, pending: number[]){
   const top=n.tier[R_INFANTRY]; if (top<2) return 0;
-  const racks=u.cap-u.archCap;   // (the archers' places want no armour)
+  const racks=u.cap-u.archCap-u.eliteCap;   // (the archers' and elites' places want no armour)
   const has2=u.tiers[2]+u.tiers[3]+u.stored[2]+u.stored[3]+pending[2]+pending[3];
   if (has2<racks) return 2;
   if (top>=3 && u.tiers[3]+u.stored[3]+pending[3]<racks) return 3;

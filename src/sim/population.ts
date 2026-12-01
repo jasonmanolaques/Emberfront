@@ -33,7 +33,7 @@
    Soldiers never gather. They wait at their barracks, or guard a watchtower that calls for
    them, until the kingdom sends them to war (sim/war.ts). */
 import { STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
-import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation } from './state';
+import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation, pElite } from './state';
 import { homeScore, startSite, cancelSite, finishHouse, plotProblem } from './buildings';
 import { on } from './events';
 import { Field } from './field';
@@ -41,7 +41,8 @@ import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_
 import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, MAX_TIER } from './research';
-import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, units, unitAt, type Unit } from './army';
+import { ELITES, ELITE_TRAIN_TICKS, ELITE_STR, T_FAST, unlocked } from './elite';
+import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, units, unitAt, UNIT_SIZE, type Unit } from './army';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
 
 export const H_VILLAGER = 0, H_SOLDIER = 1;
@@ -116,7 +117,7 @@ const ownFree = (o: number, x: number, y: number) => { const t=tileOf(x,y); retu
 /** Pixel position at the front of building plot q (barracks door, foot of a watchtower). */
 export const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** How fast h walks, pixels a second: soldiers are quicker at home, so defenders can catch invaders. */
-export const pace = (h: Human) => { const t=tileOf(h.x,h.y); return !isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp; };   // (a villager on a sea lane is in a boat: quicker)
+export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite && ELITES[h.elite].trait===T_FAST ? 1.4 : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f; };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
 const standing = (q: number, type: number, id: number) => pType[q]===type && pOwner[q]===id && pBurn[q]<=0;
 /** Does the barracks (or castle) h is training at still stand? */
 const siteStands = (h: Human) => { const n=W.nations[h.o]; return h.site>=0 && ((standing(h.site,B_BARRACKS,h.o) && !occ[pCenter[h.site]]) || (h.site===n.capPlot && n.capTile>=0)); };
@@ -431,7 +432,7 @@ export function makeHuman(n: Nation, kind: number, x: number, y: number): Human 
   return { id:++W.humanSeq, o:n.id, kind, militia:false, to:0, task:TASK_ROAM, x, y, tx:x, ty:y, path:[], wait:0, sp:(kind===H_SOLDIER?4:3)+W.prand()*2,
     hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, post:-1, site:-1, home:-1, rest:-1, duel:-1, housed:false, homeless:0, beggar:false,
     by:0, war:-1, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, dug:false, calm:0, work:-1, fix:-1, lead:0, fk:-1, line:-1, fx:x, fy:y,
-    tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false };
+    tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false, elite:0 };
 }
 /** Where kingdom n's newcomer comes out: a new villager is the offspring of a village house, out of the door of one of its houses picked at random
     (a lived-in one: not run down, not burning, not on ground the enemy holds); with none, out of the castle's gate. A militiaman raised in a
@@ -464,7 +465,8 @@ function spawnHuman(n: Nation, kind: number, militia=false, mine?: Human[]){
 function recruitNow(n: Nation, h: Human, mine: Human[]){
   if (n.gold<0 || Math.round(n.soldierShare*(mine.length+1))-armed(mine)<=0) return false;
   let best: number[] | null=null, bd=Infinity;
-  for (const [u,k] of roomIn(n,mine)){ if (k<=0) continue; const d=(u.x-h.x)**2+(u.y-h.y)**2; if (d<bd){ bd=d; best=u.plots; } }
+  for (const [q,k] of eliteRoom(n,mine)){ if (k<=0) continue; const [x,y]=frontOf(q), d=(x-h.x)**2+(y-h.y)**2; if (d<bd){ bd=d; best=[q]; } }   // (an elite place first)
+  if (!best) for (const [u,k] of roomIn(n,mine)){ if (k<=0) continue; const d=(u.x-h.x)**2+(u.y-h.y)**2; if (d<bd){ bd=d; best=plainPlots(u); } }
   return !!best && sendToTrain(h,nearestPlot(best,h.x,h.y),T_SOLDIER);
 }
 
@@ -500,10 +502,24 @@ const armed = (mine: Human[]) => { let k=0; for (const h of mine) k += switching
     (Counted from the soldiers themselves: the barracks are only told who is theirs later in the tick.) */
 function roomIn(n: Nation, mine: Human[]){
   const room=new Map<Unit, number>();
-  for (const u of units[n.id] ?? []) room.set(u,u.cap);
+  for (const u of units[n.id] ?? []) room.set(u,u.cap-u.eliteCap);   // (the ordinary places: an elite barracks' are its own, eliteRoom)
   for (const h of mine){
     const q = h.kind===H_SOLDIER && !h.militia && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
-    const u=q>=0 ? unitAt(q) : undefined; if (u && room.has(u)) room.set(u,room.get(u)!-1);
+    if (q<0 || pElite[q]) continue;
+    const u=unitAt(q); if (u && room.has(u)) room.set(u,room.get(u)!-1);
+  }
+  return room;
+}
+/** The ordinary barracks plots of unit u (where its spearmen and archers train). */
+const plainPlots = (u: Unit) => u.plots.filter(k => !pElite[k]);
+/** Free places at each of n's elite barracks whose key provinces it holds (elites train only then): by plot. */
+function eliteRoom(n: Nation, mine: Human[]){
+  const room=new Map<number, number>();
+  for (const u of units[n.id] ?? []) for (const q of u.plots) if (pElite[q] && unlocked(n.id,pElite[q])) room.set(q,UNIT_SIZE);
+  if (!room.size) return room;
+  for (const h of mine){
+    const q = h.kind===H_SOLDIER && h.elite && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
+    if (q>=0 && room.has(q)) room.set(q,room.get(q)!-1);
   }
   return room;
 }
@@ -532,7 +548,7 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
       for (let i=0;i<k && free.length;i++){
         const pick=nearest(free,u.x,u.y)[0];
         free.splice(free.indexOf(pick),1);
-        if (sendToTrain(pick,nearestPlot(u.plots,pick.x,pick.y),T_SOLDIER)) room.set(u,room.get(u)!-1);
+        if (sendToTrain(pick,nearestPlot(plainPlots(u),pick.x,pick.y),T_SOLDIER)) room.set(u,room.get(u)!-1);
       }
     }
   }
@@ -553,13 +569,23 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
   const away=(h: Human)=>{ let d=awayOf.get(h.id); if (d===undefined){ const [x,y]=barracks.length ? frontOf(nearestPlot(barracks,h.x,h.y)) : [gx,gy]; d=(h.x-x)**2+(h.y-y)**2; awayOf.set(h.id,d); } return d; };   // (worked out once a man, not at every comparison of a sort)
   const free=(h: Human) => !switching(h) && !h.beggar && h.home<0 && h.war<0 && h.work<0;
   if (diff>0){
-    if (spare<=0) return;   // (no room in any barracks: nobody is trained, so nobody need be sorted)
+    // the elite barracks first: a villager each, the nearest, for 30 s of training (they are the army's best)
+    const er=eliteRoom(n,mine);
+    if (er.size) for (const [q,k] of er){
+      for (let i=0;i<k && diff>0;i++){
+        let best: Human | undefined, bd=Infinity; const [x,y]=frontOf(q);
+        for (const h of mine){ if (h.kind!==H_VILLAGER || !free(h)) continue; const e=(h.x-x)**2+(h.y-y)**2; if (e<bd || (e===bd && best && h.id<best.id)){ bd=e; best=h; } }
+        if (!best || !sendToTrain(best,q,T_SOLDIER)) break;
+        diff--;
+      }
+    }
+    if (diff<=0 || spare<=0) return;   // (no room in any barracks: nobody is trained, so nobody need be sorted)
     // villagers nearest a barracks: into its free places while there are any
     const cands=mine.filter(h => free(h) && h.kind===H_VILLAGER).sort((a,b) => away(a)-away(b) || a.id-b.id);
     for (const h of cands){
       if (!diff) return;
       let plot=-1;
-      if (spare>0){ let bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(u.plots,h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } } }
+      if (spare>0){ let bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } } }
       if (plot<0) break;   // (no room left in any barracks: soldiers are trained only there)
       if (sendToTrain(h,plot,T_SOLDIER)){ const u=unitAt(plot)!; room.set(u,room.get(u)!-1); spare--; diff--; }
     }
@@ -568,7 +594,7 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
       const pros=mine.filter(h => h.kind===H_VILLAGER && !h.beggar && h.work>=0 && !switching(h) && h.war<0).sort((a,b) => away(a)-away(b) || a.id-b.id);
       for (const h of pros){
         if (diff<=0 || spare<=0) break;
-        let plot=-1, bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(u.plots,h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } }
+        let plot=-1, bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } }
         if (plot<0) break;
         h.work=-1; h.load=0; h.make=0; h.dest=-1; h.fix=-1;
         if (sendToTrain(h,plot,T_SOLDIER)){ const u=unitAt(plot)!; room.set(u,room.get(u)!-1); spare--; diff--; }
@@ -585,7 +611,7 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
 function demote(mine: Human[]){
   for (const h of mine){
     if (h.kind!==H_SOLDIER || h.militia || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
-    h.militia=true; h.tier=1; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; h.hp=Math.min(h.hp,maxHp(h));   // (his armour is lost with his barracks)
+    h.militia=true; h.tier=1; h.elite=0; h.arch=false; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; h.hp=Math.min(h.hp,maxHp(h));   // (his armour is lost with his barracks; an elite with no elite barracks left is a militiaman)
   }
 }
 
@@ -792,8 +818,8 @@ function step(h: Human){
     if (--h.wait<=0){
       const to=h.to, was=h.kind!==H_SOLDIER ? T_VILLAGER : h.militia ? T_MILITIA : T_SOLDIER;
       h.sp+=SPEED_UP[to]-SPEED_UP[was];
-      if (to===T_VILLAGER){ if (was===T_SOLDIER && h.tier>=2) pArmor[h.tier][h.site]++; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; }   // his armour goes back on the racks
-      else { h.kind=H_SOLDIER; h.militia=to===T_MILITIA; h.tier=1; h.base=to===T_SOLDIER ? h.site : -1; }   // a new soldier takes the place he trained for
+      if (to===T_VILLAGER){ if (was===T_SOLDIER && h.tier>=2) pArmor[h.tier][h.site]++; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; h.elite=0; h.arch=false; }   // his armour goes back on the racks
+      else { h.kind=H_SOLDIER; h.militia=to===T_MILITIA; h.tier=1; h.base=to===T_SOLDIER ? h.site : -1; const e=to===T_SOLDIER ? pElite[h.site] : 0; h.elite=e; if (e) h.arch=ELITES[e].ranged; }   // a new soldier takes the place he trained for (an elite barracks: he is that elite)
       h.to=T_VILLAGER; h.hp=maxHp(h); backToRoam(h); on.roleChanged(h.x,h.y,h.kind);
     }
     return;
@@ -827,7 +853,7 @@ function step(h: Human){
   if (d<0.6 && way){ h.x=gx; h.y=gy; h.path.splice(0,2); return; }
   if (d<0.6){
     h.x=gx; h.y=gy;
-    if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=TRAIN_TICKS; return; }
+    if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=h.to===T_SOLDIER && pElite[h.site] ? ELITE_TRAIN_TICKS : TRAIN_TICKS; return; }   // (an elite takes 30 s to train)
     if (h.task===TASK_HOME_GO){ h.task=TASK_HOME_BUILD; h.wait=BUILD_TICKS; return; }
     if (h.task===TASK_FIX_GO){ h.task=TASK_FIX; h.wait=FIX_TICKS(pTier[h.fix]); return; }
     if (h.task===TASK_SMITH_FETCH){
@@ -929,7 +955,7 @@ export function updatePopulation(){
   for (const n of N){ n.villagers=0; n.soldiers=0; n.militia=0; n.called=0; n.wageS=0; n.wageM=0; n.training=0; n.beggars=0; n.homeless=0; n.unhoused=0; n.taxpayers=0; n.might=0; n.jobs[0]=n.jobs[1]=n.jobs[2]=n.jobs[3]=n.jobs[4]=0; n.studying=0; }
   for (const h of H){
     const n=N[h.o]; if (h.gar) continue;
-    if (h.kind===H_SOLDIER){ n.soldiers++; if (h.militia){ n.militia++; n.might+=STR_MILITIA; if (h.war>=0) n.called++; n.wageM+=wageOf(h); } else { n.wageS+=wageOf(h); n.might+=STR_SOLDIER[h.tier] ?? STR_SOLDIER[1]; } } else if (h.beggar) n.beggars++; else { n.villagers++; n.might+=STR_VILLAGER; if (h.housed) n.taxpayers++; }
+    if (h.kind===H_SOLDIER){ n.soldiers++; if (h.militia){ n.militia++; n.might+=STR_MILITIA; if (h.war>=0) n.called++; n.wageM+=wageOf(h); } else { n.wageS+=wageOf(h); n.might+=h.elite ? ELITE_STR : STR_SOLDIER[h.tier] ?? STR_SOLDIER[1]; } } else if (h.beggar) n.beggars++; else { n.villagers++; n.might+=STR_VILLAGER; if (h.housed) n.taxpayers++; }
     if (!h.housed && !(h.home>=0 && h.kind===H_VILLAGER && !h.beggar)){ n.homeless++; if (h.homeless>=100) n.unhoused++; }   // (one on his way to build himself a home is not homeless yet; the screen counts only those without one for 10 seconds)
     if (h.kind===H_VILLAGER && !h.beggar && h.work>=0){ const t=pType[h.work]; n.jobs[t===B_GUILD ? 0 : t===B_SMITHY ? 1 : t===B_HOSPITAL ? 2 : t===B_RESEARCH ? 4 : 3]++; }
     if (studying(h)) n.studying++;
