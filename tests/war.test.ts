@@ -9,7 +9,7 @@ import { setOwner } from '../src/sim/territory';
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
-import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK } from '../src/sim/population';
+import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP } from '../src/sim/population';
 import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
 import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
@@ -806,6 +806,17 @@ describe('sieges', () => {
     war(1,2,[bh]);
     return { a, bh, q:N(2).capPlot };
   };
+  it('the militia wait inside the castle, out of sight, and come out only for the siege battle (since v104)', () => {
+    const { a, bh }=siege(30);
+    const n=N(2); n.humanProg=-1e9; n.soldierShare=1;
+    const [dx,dy]=doorOf(n);
+    for (let i=0;i<3;i++){ const h=makeHuman(n,H_SOLDIER,dx+3+i,dy+3); h.militia=true; h.hp=MILITIA_HP; W.humans.push(h); }
+    const mil=() => W.humans.filter(h => h.o===2 && h.kind===H_SOLDIER && h.militia);
+    until(() => mil().length===3 && mil().every(h => h.task===TASK_KEEP), 400);
+    armyOrder(1,a.id,'attack',bh);
+    until(() => !!W.siege[2], 4000);
+    until(() => mil().every(h => h.task!==TASK_KEEP), 2*BOOK+2);   // (the siege battle: out of the gate)
+  });
   it('a capital\'s region has no flag: an army attacking it marches to the castle; the garrison comes out and forms its line, and only once it is beaten is the castle stormed, ten men at the walls, by fire and melee phases; the castle falls with its kingdom', () => {
     const { a, bh, q }=siege(40);
     const [gx,gy]=siteOf(bh), [fx,fy]=[(RG.flag[bh]%TW)*2, ((RG.flag[bh]/TW)|0)*2];

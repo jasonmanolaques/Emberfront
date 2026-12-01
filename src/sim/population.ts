@@ -38,7 +38,7 @@ import { homeScore, startSite, cancelSite, finishHouse, plotProblem } from './bu
 import { on } from './events';
 import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
-import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx } from './war';
+import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, MAX_TIER } from './research';
 import { ELITES, ELITE_TRAIN_TICKS, ELITE_STR, T_FAST, unlocked } from './elite';
@@ -64,7 +64,9 @@ export const TASK_ROAM = 0,      // between jobs: villagers think or stroll betw
              TASK_REST = 16,         // resting inside a house, out of sight
              TASK_BOAT = 17,         // a soldier of a naval invasion aboard a ship (out of sight), or on his way home by sea
              TASK_SUPPLY = 22,       // a builder walking back to his workshop for materials after a job
-             TASK_STUDY = 23;        // a scholar at his research station's door (while he is there, the station earns its points)
+             TASK_STUDY = 23,        // a scholar at his research station's door (while he is there, the station earns its points)
+             TASK_KEEP_GO = 24,      // militia walking back to the castle's gate (since v104)
+             TASK_KEEP = 25;         // militia inside the castle, out of sight: the capital's defenders, counted but not on the map
 export const HUMAN_EVERY = 170;  // progress per new human: 170 ticks (17 s, 8.5 s on the clock; since v103), each farm adds 3% speed
 export const FARM_BONUS = 0.03;
 /** Beds in n's houses that nobody needs: its capacity less its people (none when everyone is housed or more). */
@@ -107,7 +109,7 @@ export const ARMOR_COPPER = 5;   // copper each piece takes
 /** Switching role: walking to a barracks (or the castle) for it, or inside training. */
 export const switching = (h: Human) => h.task===TASK_TO_TRAIN || h.task===TASK_INSIDE;
 /** Out of sight inside the capital or a barracks. */
-export const indoors = (h: Human) => h.task===TASK_INSIDE || h.task===TASK_REST || h.task===TASK_BOAT || h.task===TASK_DOC_WAIT || h.task===TASK_DOC_HEAL;
+export const indoors = (h: Human) => h.task===TASK_INSIDE || h.task===TASK_REST || h.task===TASK_KEEP || h.task===TASK_BOAT || h.task===TASK_DOC_WAIT || h.task===TASK_DOC_HEAL;
 
 /** Pixel position just outside the capital's door. */
 export function doorOf(n: Nation): [number, number] { const q=n.capPlot; return [(q%PW)*8+8, ((q/PW)|0)*8+15]; }
@@ -201,9 +203,9 @@ function route(h: Human, picky=false){
 function roamTarget(h: Human){
   const n=W.nations[h.o], r=W.prand;
   if (h.kind===H_SOLDIER){
-    // militia (and soldiers with no barracks) with no post stay in their houses, war or peace (since v103: wars are fought by
-    // the armies, and a city full of patrols is clutter); they come out only when their capital is besieged
-    if (h.base<0 && h.post<0 && h.housed && !W.siege[h.o] && goRest(h)) return;
+    // militia (and soldiers with no barracks) with no post are the capital's defenders: they wait inside the castle, out of sight
+    // (since v104), and come out only for the siege battle (their capital besieged with no army of theirs left to defend it)
+    if (h.base<0 && h.post<0 && h.war<0 && !siegeBattle(h.o)){ if (goKeep(h)) return; if (h.housed && goRest(h)) return; }
     // on guard round a watchtower, waiting in front of his army's barracks, or (with neither) patrolling the city
     const b = h.post>=0 ? -1 : h.base>=0 && standing(h.base,B_BARRACKS,h.o) ? h.base : -1;
     const [cx,cy] = h.post>=0 ? frontOf(h.post) : b>=0 ? frontOf(b) : n.capTile>=0 ? doorOf(n) : [h.x,h.y];
@@ -405,6 +407,17 @@ function homesOf(n: Nation){
     list.push(q,x,y);
   }
   return list;
+}
+/** Is kingdom o's siege battle on: its capital besieged and no field army of its own left by it? Then its militia come out. */
+export const siegeBattle = (o: number) => !!W.siege[o] && !defendersNear(o);
+/** Militiaman h goes into the castle: at its gate already, in he goes (out of sight); else he walks there. False with no castle. */
+function goKeep(h: Human){
+  const n=W.nations[h.o]; if (n.capTile<0) return false;
+  const [x,y]=doorOf(n);
+  if ((x-h.x)**2+(y-h.y)**2<2){ release(h); h.x=x; h.y=y; h.tx=x; h.ty=y; h.path=[]; h.task=TASK_KEEP; h.wait=lookAgain(); return true; }
+  release(h); h.tx=x; h.ty=y; h.task=TASK_KEEP_GO; h.wait=0;
+  if (route(h,true) || routeField(h,x,y)) return true;
+  h.task=TASK_ROAM; h.path=[]; return false;
 }
 /** Villager h goes home to rest: into house `at` if he stands at its door and there is room,
     else the nearest house with room. False if there is none (or no way there). */
@@ -825,7 +838,11 @@ function step(h: Human){
     }
     return;
   }
-  if ((h.task===TASK_REST || h.task===TASK_REST_GO) && h.kind===H_SOLDIER && (W.siege[h.o] || h.post>=0 || h.base>=0 || !h.housed || !restsIn(h.rest,h.o))){ backToRoam(h); return; }   // militia: out, to a siege of their capital or to a post
+  if (h.task===TASK_KEEP || h.task===TASK_KEEP_GO){
+    if (h.kind!==H_SOLDIER || h.post>=0 || h.base>=0 || h.war>=0 || siegeBattle(h.o) || W.nations[h.o].capTile<0){ backToRoam(h); return; }   // out of the gate: to the siege battle, to a post or a barracks
+    if (h.task===TASK_KEEP) return;   // (inside, waiting)
+  }
+  if ((h.task===TASK_REST || h.task===TASK_REST_GO) && h.kind===H_SOLDIER && ((h.base<0 && W.nations[h.o].capTile>=0) || W.siege[h.o] || h.post>=0 || h.base>=0 || !h.housed || !restsIn(h.rest,h.o))){ backToRoam(h); return; }   // militia: out, to a siege of their capital or to a post
   if (h.task===TASK_REST){
     if (!restsIn(h.rest,h.o) || !h.housed){ think(h); return; }   // the house is gone or lost, or he has lost his home: out he comes
     if ((h.wait-=h.kind===H_VILLAGER ? BOOK : 1)<=0){ h.wait=lookAgain(); if (needsHome(n) && roomForHome(n)) think(h); }   // houses to build, and room for one? (else he rests on)
@@ -867,6 +884,7 @@ function step(h: Human){
       think(h); return;
     }
     if (h.task===TASK_REST_GO){ h.task=TASK_REST; h.wait=lookAgain(); return; }   // home: in he goes
+    if (h.task===TASK_KEEP_GO){ h.task=TASK_KEEP; h.path=[]; h.wait=lookAgain(); return; }   // at the castle's gate: in he goes
     think(h); return;
   }
   const sp=pace(h);
@@ -910,7 +928,7 @@ export function updatePopulation(){
   // people die when their kingdom falls, the ground under them is taken, or they fall in battle
   for (let i=H.length-1;i>=0;i--){
     const h=H[i];
-    if (h.task===TASK_REST && h.kind===H_VILLAGER && h.hp>0 && (W.tickN+h.id)%BOOK!==0 && N[h.o].alive) continue;   // (one resting at home is looked at every BOOK ticks)
+    if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && h.hp>0 && (W.tickN+h.id)%BOOK!==0 && N[h.o].alive) continue;   // (one resting at home is looked at every BOOK ticks)
     const doc=isDoctorTask(h.task);   // (a doctor out for a wounded man goes where the fighting is)
     if (!doc && h.hp>0 && N[h.o].alive && shelter(h)) continue;   // (a man on ground that is another's, not at war: set back on his own, not lost)
     if (!N[h.o].alive || (!doc && !mayStand(h,owner[tileOf(h.x,h.y)])) || h.hp<=0){
@@ -949,7 +967,7 @@ export function updatePopulation(){
     if (turn) staffGuilds(n, mine);
   }
   updateWar();   // the armies: crises, orders, marches, battles, flags (after the soldiers are stationed in their barracks' armies)
-  for (const h of H){ if (h.task===TASK_REST && h.kind===H_VILLAGER && (W.tickN+h.id)%BOOK!==0) continue; if (!inPhalanx(h)) step(h); }   // (resting at home: looked at every BOOK ticks)   // (the soldiers of an army stand in its phalanx: sim/war.ts moves them)
+  for (const h of H){ if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && (W.tickN+h.id)%BOOK!==0) continue; if (!inPhalanx(h)) step(h); }   // (resting at home: looked at every BOOK ticks)   // (the soldiers of an army stand in its phalanx: sim/war.ts moves them)
   // headcount after everyone has moved, so it matches what is on the map (every BOOK ticks: the counts move slowly; and at once after a full count of the map)
   if (W.tickN%BOOK!==0 && !countNow) return;
   countNow=false;

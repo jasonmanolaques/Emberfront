@@ -7,7 +7,7 @@ import { W, owner, isLand, pType } from '../src/sim/state';
 import { build, plotProblem } from '../src/sim/buildings';
 import { newWorld, startMatch, queueCommand, tick, grossIncome } from '../src/sim/sim';
 import { setOwner } from '../src/sim/territory';
-import { BOOK, HUMAN_EVERY as E, H_SOLDIER, H_VILLAGER, T_SOLDIER, T_MILITIA, MILITIA_HP, TASK_ROAM, TASK_TO_TRAIN, TASK_INSIDE, doorOf, frontOf, switching as isSwitching, indoors } from '../src/sim/population';
+import { BOOK, HUMAN_EVERY as E, H_SOLDIER, H_VILLAGER, T_SOLDIER, T_MILITIA, MILITIA_HP, TASK_ROAM, TASK_TO_TRAIN, TASK_INSIDE, TASK_KEEP, doorOf, frontOf, makeHuman, switching as isSwitching, indoors } from '../src/sim/population';
 
 const me = () => W.nations[1];
 const mine = () => W.humans.filter(h => h.o === 1);
@@ -231,4 +231,17 @@ describe('population with bots', () => {
     start(987654321, 9); setShare(0.3); run(1500);
     expect(snapshot()).toBe(a);
   });
+
+  it('keeps its militia inside the castle, out of sight and still counted, until its siege battle (since v104)', () => {
+    start(12345,0,false); const n=me(); n.humanProg=-1e9; n.soldierShare=1;
+    const [dx,dy]=doorOf(n);
+    for (let i=0;i<3;i++){ const h=makeHuman(n,H_SOLDIER,dx+4+i,dy+3); h.militia=true; h.hp=MILITIA_HP; W.humans.push(h); }
+    const mil=() => mine().filter(h => h.kind===H_SOLDIER && h.militia);
+    soon(() => mil().length===3 && mil().every(h => h.task===TASK_KEEP), 300);
+    expect(mil().every(indoors)).toBe(true);   // (not drawn)
+    for (const h of mil()) expect(Math.hypot(h.x-dx,h.y-dy)).toBeLessThan(2);   // (at the gate)
+    run(BOOK); expect(n.militia).toBe(3);   // (counted all the same)
+    // (out they come for the siege battle: tests/war.test.ts, sieges)
+  });
 });
+
