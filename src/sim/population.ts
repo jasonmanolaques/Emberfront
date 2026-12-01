@@ -900,6 +900,15 @@ function step(h: Human){
     Returns true if he was moved. (People should never get there: their walks are checked tile by tile; but ground changes hands under a walker.) */
 function shelter(h: Human){
   const t=tileOf(h.x,h.y), o=owner[t];
+  // a soldier with no army about him, out on the water or on another's ground (the tail of a column home, left behind): he can't walk his
+  // kingdom's ways from there, so he is brought in to his barracks, or the castle (since v106: such men were stranded at sea for good)
+  if (h.kind===H_SOLDIER && h.war<0 && h.boat<0 && !h.gar && o!==h.o && ferry[t]!==h.o && (!isLand[t] || (o!==0 && !W.atWar[o*W.M+h.o]))){
+    const n=W.nations[h.o], b=h.base>=0 && standing(h.base,B_BARRACKS,h.o) ? h.base : -1;
+    if (b>=0 || n.capTile>=0){
+      const [x,y]=b>=0 ? frontOf(b) : doorOf(n);
+      h.x=x; h.y=y; h.tx=x; h.ty=y; h.path=[]; h.foe=-1; h.aim=-1; backToRoam(h); return true;
+    }
+  }
   if (o===0 || o===h.o || ferry[t]===h.o || W.atWar[o*W.M+h.o] || mayStand(h,o)) return false;
   const cx=t%TW, cy=(t/TW)|0;
   for (let r=1;r<=24;r++){

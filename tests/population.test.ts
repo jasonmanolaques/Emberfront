@@ -243,5 +243,15 @@ describe('population with bots', () => {
     run(BOOK); expect(n.militia).toBe(3);   // (counted all the same)
     // (out they come for the siege battle: tests/war.test.ts, sieges)
   });
+
+  it('brings home a soldier left out at sea with no army about him (since v106)', () => {
+    start(12345,0); const n=me(); n.humanProg=-1e9;
+    let sea=-1; const c=n.capTile; for (let r=1;r<200 && sea<0;r++) for (const t of [c+r, c-r, c+r*TW, c-r*TW]) if (t>=0 && t<TW*TH && !isLand[t]){ sea=t; break; }
+    expect(sea).toBeGreaterThanOrEqual(0);
+    const h=makeHuman(n,H_SOLDIER,(sea%TW)*2+1,((sea/TW)|0)*2+1); W.humans.push(h);
+    run(3);
+    expect(W.humans.includes(h)).toBe(true);   // (not lost)
+    expect(owner[((h.y/2)|0)*TW+((h.x/2)|0)]).toBe(1);   // (on his own ground)
+  });
 });
 

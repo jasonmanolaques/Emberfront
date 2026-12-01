@@ -509,27 +509,6 @@ function slotOf(x: Army, r: number, i: number): [number, number] {
   const rx=-x.fy, ry=x.fx, s=(i-(L-1)/2)*FILE_GAP, b=j*RANK_GAP;
   return [x.x+rx*s-x.fx*b, x.y+ry*s-x.fy*b];
 }
-/** Keeps army x's formation off the castle of the region it stands in: if any of its places (the front rank, and the ranks behind it) falls on
-    the castle's walls, the whole formation steps away from the castle's middle till it is clear. So an army holding or fighting before a castle
-    stands with the castle at its back, the last line, and its men no longer jam against the walls. */
-function keepOffCastle(x: Army){
-  const c=capitalIn(region[tileOf(x.x,x.y)]); if (!c || !x.rows.length) return;
-  const C=W.nations[c]; if (!C?.alive || C.capTile<0) return;
-  const [cx,cy]=castleXY(C), H=10, F=Math.max(1,...x.rows.map(r => r.length)), half=(F-1)/2*FILE_GAP+1, deep=Math.max(0,depthAll(x)-1)*RANK_GAP;
-  const rx=-x.fy, ry=x.fx;
-  const hits=() => { for (let b=0;b<=deep;b+=2) for (let s2=-half;s2<=half;s2+=FILE_GAP){ const px=x.x+rx*s2-x.fx*b, py=x.y+ry*s2-x.fy*b; if (Math.abs(px-cx)<H && Math.abs(py-cy)<H) return true; } return false; };
-  if (!hits()) return;
-  let ux=x.x-cx, uy=x.y-cy; const L=Math.hypot(ux,uy); if (L<0.01){ ux=x.fx; uy=x.fy; } else { ux/=L; uy/=L; }
-  // away from the castle's middle (the castle at its back), never onto the water: failing that, to either side, or back past it (since v105:
-  // an army at a castle by the sea was pushed off the shore and stranded there)
-  const x0=x.x, y0=x.y;
-  for (const [vx,vy] of [[ux,uy],[-uy,ux],[uy,-ux],[-ux,-uy]]){
-    x.x=x0; x.y=y0; let dry=true;
-    for (let k=0;k<60 && hits();k++){ x.x+=vx; x.y+=vy; if (!isLand[tileOf(x.x,x.y)]){ dry=false; break; } }
-    if (dry && !hits()) return;
-  }
-  x.x=x0; x.y=y0;   // (nowhere dry to go: it stays where it is)
-}
 /** Where each rank of a marching column stands, and the way it faces: along the trail its head has left, a rank every RANK_GAP behind. (Worked out once a tick for the army being moved.) */
 let ranksAt: [number, number, number, number][]=[];
 function columnRanks(x: Army, ranks: number){
@@ -572,7 +551,7 @@ function walk(h: Human, gx: number, gy: number, quick=1, landPace=false){
   let dx=gx-h.x, dy=gy-h.y, d=Math.hypot(dx,dy); if (d<0.05) return;
   const sp=(landPace ? riderPace(h) : pace(h))*(d>6 ? 1.6 : 1.1)*quick, st=Math.min(d,sp*0.1);
   let nx=h.x+dx/d*st, ny=h.y+dy/d*st;
-  if (onCastle(nx,ny) && !onCastle(h.x,h.y)){
+  if (h.war<0 && onCastle(nx,ny) && !onCastle(h.x,h.y)){   // (men with an army go through a castle where they must, since v106: a battle by it is no siege, and nobody sticks at its walls)
     // round the walls: to the corner he can see that makes the shortest way on (from a corner whose way to the goal still crosses the
     // castle, on round by the next corner)
     const q=((ny/8)|0)*PW+((nx/8)|0), main=pType[q]===B_CASTLE ? q : pMain[q], e=1.2;
@@ -763,7 +742,6 @@ function stepArmy(x: Army){
   }
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
   if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
-  if (x.mode===A_HOLD && capitalIn(region[tileOf(x.x,x.y)])!==x.o) keepOffCastle(x);   // (an enemy standing before a castle: its ranks clear of the walls; one at its own castle is left be)
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
   const busy=x.mode===A_BATTLE;
   for (let r=0;r<x.rows.length;r++){
@@ -845,6 +823,11 @@ function trail(x: Army){
 /** x has reached the end of its way. */
 function arrive(x: Army){
   if (x.order===O_RETURN){
+    // home only once its men are in: a long column's tail may still be over the water or on foreign ground, where a man without an army
+    // can't walk (since v106: they were left stranded there). It waits for them, a minute at most; any still out then are brought in.
+    const out=membersOf(x).filter(h => h.war===x.id && h.hp>0 && Math.hypot(h.x-x.x,h.y-x.y)>12);
+    if (out.length && ++x.stuck<600) return;
+    for (const h of out){ h.x=x.x; h.y=x.y; h.path=[]; }
     x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0;
     for (const h of membersOf(x)) if (h.war===x.id){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; }
     x.coming=[];
@@ -1037,7 +1020,7 @@ function engage(){
     const y=best;
     x.stand=x.mode===A_HOLD; y.stand=y.mode===A_HOLD;
     x.mode=y.mode=A_BATTLE; x.foe=y.id; y.foe=x.id; x.roll=y.roll=0; x.phase=y.phase=0; x.since=y.since=now;   // (the battle begins with a fire phase; each line rolls its die as each phase begins)
-    const c=capitalIn(region[tileOf((x.x+y.x)/2,(x.y+y.y)/2)]); if (c && (x.o===c || y.o===c)) W.siegeFrom[c]=now;   // (a battle before a castle: the castle's archers shoot in its fire phases)
+    const c=capitalIn(region[tileOf((x.x+y.x)/2,(x.y+y.y)/2)]); if (c && (x.o===c || y.o===c)) W.siegeFrom[c]=now;   // (a battle before a castle: its phases count from now; the castle's archers shoot only in the siege battle, its garrison against the besiegers)
     on.battle(x.o,y.o,(x.x+y.x)/2,(x.y+y.y)/2);
   }
 }
@@ -1065,7 +1048,6 @@ function fight(x: Army, y: Army){
     else if (hy && !hx) close(x,y.x-dx*GAP,y.y-dy*GAP);
     else { const mx=(x.x+y.x)/2, my=(x.y+y.y)/2; close(x,mx-dx*GAP/2,my-dy*GAP/2); close(y,mx+dx*GAP/2,my+dy*GAP/2); }
   }
-  keepOffCastle(x); keepOffCastle(y);   // (a battle before a castle: the defenders' ranks end at its walls, the castle behind them)
   const contact=!(ax && ay) && Math.hypot(y.x-x.x,y.y-x.y)<=GAP+0.9;
   // the phase, and each side's die for it
   const t=W.tickN-x.since, ph=((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, beat=t%BATTLE_TICK;
@@ -1339,6 +1321,7 @@ function castleFire(){
   const M=W.M;
   for (let c=1;c<W.nations.length;c++){
     const a=W.siege[c], C=W.nations[c]; if (!a || !C.alive || C.capTile<0) continue;
+    if (defendersNear(c)) continue;   // (a field battle before the castle is not the siege: its archers shoot once the defending armies are gone; since v106)
     const [ph,beat]=siegePhase(c); if (ph!==PH_FIRE) continue;
     const [cx,cy]=castleXY(C), dmg=CASTLE_ARROW[castleTier(c)] ?? CASTLE_ARROW[1];
     let pool: Human[] | null=null;

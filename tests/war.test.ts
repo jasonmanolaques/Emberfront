@@ -814,6 +814,18 @@ describe('occupations shared (since v105)', () => {
     until(() => W.rOcc[r]===3, CAPTURE_TICKS*2);   // (at war with its occupier: taken)
     expect(W.rTake[r]).toBe(0);
   });
+  it('a big army sent home after the peace brings every man home, the tail of its column too, over foreign ground (since v106)', () => {
+    world(); const { home, theirs }=lands(3);
+    const a=army(1,30,home); war(1,2);
+    const far=theirs[2]; expect(armyOrder(1,a.id,'attack',far)).toBe(true);
+    until(() => a.mode===A_HOLD, 6000);
+    makePeace(1,2);
+    until(() => a.mode===A_HOME, 4000);
+    const men=W.humans.filter(h => h.o===1 && h.kind===H_SOLDIER && h.hp>0);
+    expect(men.length).toBe(30);
+    run(400);
+    for (const h of men){ expect(h.war).toBe(-1); expect(owner[((h.y/2)|0)*TW+((h.x/2)|0)]).toBe(1); }   // (all of them home, on their own ground)
+  });
   it('a capital on the shore is held from dry ground of its region, never from the sea', () => {
     newWorld(5,'europe-s'); 
     for (const n of W.nations.slice(1)){ if (n.capTile<0) continue; const r=region[n.capTile], [x,y]=siteOf(r), t=((y/2)|0)*TW+((x/2)|0); expect(isLand[t]).toBe(1); expect(region[t]).toBe(r); }
