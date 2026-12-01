@@ -10,7 +10,7 @@ import { playerAttack, startNavalSettle, settleBySea } from '../game';
 import { hasLandOn, basesOf } from '../sim/naval';
 import { $ } from './dom';
 import { region, RG } from '../sim/regions';
-import { settleProblem, touchesFree } from '../sim/territory';
+import { settleProblem, touchesOpen } from '../sim/territory';
 
 const menu=$('expand'), land=$('exLand'), seaBtn=$('exSeaBtn') as HTMLButtonElement;
 let tile=-1, sea=false;   // the tile clicked, and whether the menu is the naval settlement's (the coast chosen) or the land's
@@ -26,7 +26,7 @@ export function openExpand(t: number, x: number, y: number){
   const me=W.nations[PLAYER]; if (!me) return;
   tile=t; sea=false; menu.hidden=false; seaBtn.hidden=!NAVAL;
   // the border settles land it touches: land on a landmass where the kingdom has none can only be settled by sea
-  const r=region[t], here=hasLandOn(PLAYER,t), why=r ? settleProblem(PLAYER,r) : !here ? 'No land of yours on that island, and it is in no region' : null, byBoat=!!r && !why && !touchesFree(PLAYER,r);
+  const r=region[t], here=hasLandOn(PLAYER,t), why=r ? settleProblem(PLAYER,r) : !here ? 'No land of yours on that island, and it is in no region' : null, byBoat=!!r && !why && !touchesOpen(PLAYER,r);
   for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; b.title=why ?? `Spend ${fmt(g)} gold settling ${r ? RG.names[r] : 'this land'} (what is left comes back once it is full)`; b.disabled=g<2 || !!why; }
   // by sea: a naval base, and a ship of the fleet; the one button asks for the coast to land on, and the gold after it
   const noSea = !basesOf(me).length ? 'Build a naval base to settle by sea' : me.fleet<1 ? 'You need a ship: build one at a naval base' : null;

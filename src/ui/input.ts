@@ -23,12 +23,14 @@ import { nationsOpen, closeNations } from './nations';
 import { region, regionName, RG } from '../sim/regions';
 const regionLand = (r: number) => RG.land[r];
 import { transferable } from '../sim/war';
-import { settleProblem, touchesFree } from '../sim/territory';
+import { settleProblem, touchesOpen } from '../sim/territory';
 import { fortTier, capitalIn, PRODUCE_TICKS } from '../sim/buildings';
 import { garrisonOf, WORKS_YIELD } from '../sim/war';
 import { GAME_SPEED } from '../core/constants';
 import { isTraitor } from '../sim/goods';
 import { embassyAt, openEmbassy } from './embassy';
+/** Is tile t the player's, in a region nobody controls yet that the player may settle on (its free land, or outbidding another kingdom there)? */
+const openOwn = (t: number) => { const r=region[t]; return owner[t]===PLAYER && !!r && !W.rOwner[r] && !W.rOcc[r] && !settleProblem(PLAYER,r); };
 import { picking, pickProblem } from '../sim/pick';
 
 interface Drag { sx: number; sy: number; lx: number; ly: number; moved: boolean; button: number; }
@@ -54,7 +56,8 @@ function updateTip(e: PointerEvent){
   if (o){ const n=W.nations[o]; l1=n.name+(n.isPlayer?' (you)':''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
   else { l1='Unclaimed land'; l2=''; }
   let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
-  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesFree(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; }
+  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesOpen(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; }
+  else if (openOwn(t)){ const rr=region[t], rival=W.nations.some((n,k) => k && k!==PLAYER && W.rCount[rr*W.M+k]>0); l3=(rival ? 'Contested: click to settle on and outbid them' : 'Click to settle the rest of it')+' · '+l3; }
   if (o && o!==PLAYER) l3+=allied(PLAYER,o) ? ' · your ally' : atWar(PLAYER,o) ? ' · at war with you' : ' · click for diplomacy';
   if (o && isTraitor(o)) l3+=' · faction traitor';
   if (occ[t]) l3+=` · occupied by ${occ[t]===PLAYER ? 'you' : W.nations[occ[t]].name}`;
@@ -97,7 +100,7 @@ function endPointer(e: PointerEvent){
         else if (o && o!==PLAYER){ closeResearch(); closeArmy(); closeNaval(); openDiplomacy(o); }   // another kingdom: talk first
         else if (!clickOwnBuilding(t)){
           if (armyOpen()) closeArmy(); else if (navalOpen()) closeNaval(); else if (researchOpen()) closeResearch(); else if (diplomacyOpen()) closeDiplomacy();
-          else if (t>=0 && !o && isLand[t] && !wasOpen) openExpand(t,e.clientX,e.clientY);   // unclaimed land: how much to spend settling it
+          else if (t>=0 && (!o || openOwn(t)) && isLand[t] && !wasOpen) openExpand(t,e.clientX,e.clientY);   // unclaimed land (or your side of a region nobody controls yet, since v108): how much to spend settling it
         }
       }
     }

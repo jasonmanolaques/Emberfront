@@ -39,7 +39,7 @@ function until(ok: () => boolean, max = 6000){ for (let i=0;i<max;i++){ if (ok()
 const fromCapital = (q: number) => { const c=me().capTile; return Math.hypot((pCenter[q]%TW)-(c%TW), ((pCenter[q]/TW)|0)-((c/TW)|0)); };
 /** Places a building of `type` on the first free spot, paying for it. Returns its plot. */
 function place(type: number, near=false){
-  me().stock=[100,100,100];
+  me().stock=[300,300,300];
   for (let pass=0;pass<2;pass++){
     for (const q of near ? me().plots.slice().sort((a,b) => fromCapital(a)-fromCapital(b)) : me().plots) if (!placeProblem(me(),q,type) && build(me(),q,type)) return q;
     if (W.rOwner[region[me().capTile]]!==1){ cedeRegion(region[me().capTile],1); census(); }   // (room for a bigger building: the home region)
@@ -122,11 +122,11 @@ describe('research', () => {
     expect(me().tier).toEqual([3,1,1,1,1,1]);
   });
 
-  it('raises each villager\'s tax by 0.1 a tier', () => {
+  it('raises each villager\'s tax by 15% a tier (since v108)', () => {
     start(12345); run(1500);
     const n=me(); expect(n.taxpayers).toBeGreaterThan(0);
     n.tier[R_TAXES]=3; run(1);
-    expect(n.income).toBeCloseTo((TAX_PER_VILLAGER+2*TAX_PER_TIER)*n.taxpayers+LAND_TAX*n.tiles);
+    expect(n.income).toBeCloseTo(TAX_PER_VILLAGER*1.3*n.taxpayers+LAND_TAX*n.tiles);
   });
 });
 

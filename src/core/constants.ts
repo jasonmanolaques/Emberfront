@@ -54,7 +54,8 @@ export const UNPAID_TICKS = 100;          // ticks below zero gold before unpaid
 export const DESERT_TICKS = 30;           // then one deserts every 3 s, the least armoured first
 export const SCRAP_GOLD = 30;             // gold back per tier of a deserter's armour, scrapped
 export const TAX_PER_VILLAGER = 0.1;      // gold a second each villager pays at taxation tier 1 (soldiers pay none); each coin minter adds 10% to the taxes
-export const TAX_PER_TIER = 0.5;          // and what each taxation tier above the first adds to that
+export const TAX_PER_TIER = 0.15;         // and what each taxation tier above the first adds to that: 15% of it (since v108; was a flat 0.5)
+export const DRAFT_LOSS = 0.5;            // the share of its income a kingdom loses at 100% conscription, rising evenly from nothing at 0% (since v108)
 export const LAND_TAX = 0.0004;           // gold a second a kingdom earns for each tile of land it holds (a flat boost for its size: 4 a second for 10,000 tiles)
 export const GOLD_PER_TILE = 0.36;        // cost of settling one unclaimed tile
 // kingdom strength: what the leaderboard and labels show, and what makes land costly to take

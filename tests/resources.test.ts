@@ -49,7 +49,7 @@ describe('goods with nothing on the map to gather', () => {
     start(12345, 0); RG.site.fill(-1);   // (no region's works either)
     place(B_PLANTATION); const w0=me().stock[0];
     run(305);
-    expect(me().stock[0]).toBe(w0+2);   // 2 wood every 30 seconds
+    expect(me().stock[0]).toBe(w0+1);   // 1 wood every 30 seconds (since v108)
   });
   it('make each farm 5% dearer to the next one, and others 10%, rounded up', () => {
     start(12345, 0);

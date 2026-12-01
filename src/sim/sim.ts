@@ -1,6 +1,6 @@
 /* ---------- simulation entry points: worlds, matches, commands, ticks ----------
    No DOM, no canvas: this runs the same in a browser, a server or a test. */
-import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, TAX_PER_VILLAGER, TAX_PER_TIER, LAND_TAX, MINTER_BONUS, WAGE, NAVAL } from '../core/constants';
+import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, TAX_PER_VILLAGER, TAX_PER_TIER, DRAFT_LOSS, LAND_TAX, MINTER_BONUS, WAGE, NAVAL } from '../core/constants';
 import { mulberry32 } from '../core/rng';
 import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pElite, type Nation, type Command } from './state';
 import { on } from './events';
@@ -243,10 +243,10 @@ function applyCommand(c: Command){
   if (c.type==='attack'){
     // gold settles unclaimed land, a region at a time; another kingdom's land is taken only by war (sim/war.ts)
     const n=W.nations[c.nation]; if (!n || !n.alive || c.tile<0 || !isLand[c.tile]) return;
-    const o=owner[c.tile]; if (o!==0) return;
+    const o=owner[c.tile], r=region[c.tile];
+    if (o!==0 && !(r && !W.rOwner[r] && !W.rOcc[r])) return;   // (land of a kingdom's: only in a region nobody controls yet, where it is outbid; since v108)
     const send=n.gold*c.ratio;
     if (send<2) return;
-    const r=region[c.tile];
     if (r) settleRegion(c.nation,r,send);   // (a region, settled from where it touches the kingdom's land, and only that region)
     else if (W.contact[c.nation*W.M+o]) launch(c.nation,o,send);   // (land in no region: a tiny island)
   } else if (c.type==='colonize'){
@@ -307,13 +307,14 @@ export const paid = (n: Nation) => n.soldiers-n.militia+n.called;
 /** What a kingdom's income is made of, in gold a second: its villagers' tax, its land tax, what its
     coin minters add to both, and what it pays its soldiers and its militia called up (a wage each). */
 /** What each of n's taxpaying villagers pays a second: 0.1, and 0.5 more for each taxation tier above the first. */
-export const taxRate = (n: Nation) => TAX_PER_VILLAGER+TAX_PER_TIER*Math.max(0,n.tier[R_TAXES]-1);
+export const taxRate = (n: Nation) => TAX_PER_VILLAGER*(1+TAX_PER_TIER*Math.max(0,n.tier[R_TAXES]-1));   // (+15% a tier: +30% at tier 3)
 export function incomeParts(n: Nation){
   let lost=0; for (let b=1;b<W.M;b++) lost+=W.occCount[n.id*W.M+b];   // (land the enemy occupies pays no tax)
   const tax=taxRate(n)*n.taxpayers, land=LAND_TAX*Math.max(0,n.tiles-lost), boost=(tax+land)*MINTER_BONUS*n.minters;
-  return { tax, land, boost, soldiers:n.wageS, militia:n.wageM, towers:fortUpkeep(n.id) };
+  const draft=(tax+land+boost)*DRAFT_LOSS*Math.max(0,Math.min(1,n.soldierShare));   // (conscription: the hands under arms are lost to the economy)
+  return { tax, land, boost, draft, soldiers:n.wageS, militia:n.wageM, towers:fortUpkeep(n.id) };
 }
-export const grossIncome = (n: Nation) => { const p=incomeParts(n); return p.tax+p.land+p.boost; };
+export const grossIncome = (n: Nation) => { const p=incomeParts(n); return p.tax+p.land+p.boost-p.draft; };
 export function tick(){
   if (W.commands.length){ for (const c of W.commands) applyCommand(c); W.commands.length=0; }
   W.simTime+=TICK; W.tickN++;

@@ -42,7 +42,8 @@ describe('the border spreading', () => {
       for (let i=0;i<8;i++){ me.gold=300; launch(1,0,300); for (let k=0;k<400;k++) tick(); }
       expect(me.tiles).toBeGreaterThan(before+500);   // (it did spread)
       expect(pockets(1).reduce((a,b) => a+b,0)).toBeLessThanOrEqual(3);   // (the kingdom whose border we spread)
-      expect(pockets().reduce((a,b) => a+b,0)).toBeLessThanOrEqual(30);   // (and the bots', which spread by their own moods and gold: a few holes now and then, never a lot)
+      expect(pockets().reduce((a,b) => a+b,0)).toBeLessThanOrEqual(40);   // (and the bots', which spread by their own moods and gold: a few holes now and then, never a lot; since v107 a region is
+      //  no longer filled in at half, so a bot's half-settled region keeps its holes until it settles there again)
       //   (the front prefers ground the border has wound round, so holes fill as it goes; the odd tile may be left where the gold ran out)
     }
   });

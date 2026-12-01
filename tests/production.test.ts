@@ -67,12 +67,12 @@ describe('production buildings', () => {
     }
   });
 
-  it('make 2 wood, 2 stone and 1 copper every 30 seconds at tier 1', () => {
+  it('make 1 wood, 1 stone and 1 copper every 30 seconds at tier 1 (since v108)', () => {
     emptyKingdom();
     for (const type of [B_PLANTATION, B_QUARRY, B_COPPERMINE]) put(type,spot(type));
     me().stock=[0,0,0]; run(PRODUCE_TICKS+1);
-    expect(me().stock).toEqual([2,2,1]);
-    expect(Object.values(PRODUCES).map(p => p[1].slice(1))).toEqual([[2,5,15],[2,5,15],[1,3,10]]);
+    expect(me().stock).toEqual([1,1,1]);
+    expect(Object.values(PRODUCES).map(p => p[1].slice(1))).toEqual([[1,3,8],[1,3,8],[1,3,8]]);   // (alone, two joined, four joined)
   });
 
   it('stand apart side by side until resource gathering reaches tier 2; then join in pairs, making more than the two did', () => {
@@ -86,7 +86,7 @@ describe('production buildings', () => {
     for (const k of rect(q,4,2).slice(1)) expect(pMain[k]).toBe(q);
     expect(gatherTier(q)).toBe(2);
     const made=yields(B_PLANTATION); me().stock=[0,0,0]; run(PRODUCE_TICKS+2);
-    expect(made).toEqual([5]);
+    expect(made).toEqual([3]);
     listen({ produced: () => {} });
   });
 
@@ -102,7 +102,7 @@ describe('production buildings', () => {
     for (const k of rect(q,4,4).slice(1)) expect([pType[k], pMain[k]]).toEqual([B_PART, q]);
     expect(gatherTier(q)).toBe(3);
     const made=yields(B_QUARRY); run(PRODUCE_TICKS+2);
-    expect(made).toEqual([15]);
+    expect(made).toEqual([8]);
     listen({ produced: () => {} });
   });
 
@@ -115,7 +115,7 @@ describe('production buildings', () => {
 
   it('cost what the design says', () => {
     emptyKingdom();
-    for (const [type, cost] of [[B_PLANTATION,[10,0,0]],[B_QUARRY,[5,10,0]],[B_COPPERMINE,[10,10,0]]] as [number, number[]][]){
+    for (const [type, cost] of [[B_PLANTATION,[20,0,0]],[B_QUARRY,[10,20,0]],[B_COPPERMINE,[20,20,0]]] as [number, number[]][]){
       me().stock=[0,0,0];
       expect(build(me(), spot(type), type)).toBe(true);   // the first of each is free (the copper mine too since v107)
       expect(me().stock).toEqual([0,0,0]);

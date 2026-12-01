@@ -21,7 +21,7 @@ import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE
 import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
-import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, maxHp } from '../sim/population';
+import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, inBarracks, maxHp } from '../sim/population';
 import { units, unitLabel, occupiedUnit } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
@@ -107,7 +107,7 @@ function drawSelection(now: number){
   const x=client.selected>=0 ? armyOf(client.selected) : undefined; if (!x) return;
   const pulse=reduceMotion ? 0 : ((now/300)|0)&1, ids=new Set(x.rows.flat());
   for (const p of W.humans){
-    if (!ids.has(p.id) || indoors(p)) continue;
+    if (!ids.has(p.id) || indoors(p) || inBarracks(p)) continue;
     const px=Math.round(p.x*K), py=Math.floor(p.y*K)+1, w=4;
     ctx.fillStyle=INK; ctx.fillRect(px-w-1,py-1,w*2+3,3); ctx.fillRect(px-w,py-2,w*2+1,5);
     ctx.fillStyle=pulse ? '#ffe27a' : '#ffd23f'; ctx.fillRect(px-w,py-1,w*2+1,1); ctx.fillRect(px-w,py+1,w*2+1,1); ctx.fillRect(px-w,py,1,1); ctx.fillRect(px+w,py,1,1);
@@ -155,7 +155,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
   const step = reduceMotion ? 0 : ((now/170)|0)&1;
   // draw from the back row forward, so people nearer the bottom of the screen stand in front
   const riding = new Set<number>(); for (const x of W.armies) for (const id of x.coming) riding.add(id);   // (reinforcements ride up to their army)
-  const list = W.humans.filter(p => !indoors(p) && p.x*K>=vx0-8 && p.y*K>=vy0-4 && p.x*K<=vx1+8 && p.y*K<=vy1+16).sort((a,b) => a.y-b.y || a.id-b.id);
+  const list = W.humans.filter(p => !indoors(p) && !inBarracks(p) && p.x*K>=vx0-8 && p.y*K>=vy0-4 && p.x*K<=vx1+8 && p.y*K<=vy1+16).sort((a,b) => a.y-b.y || a.id-b.id);
   for (const p of list){
     const rx=p.x*K, ry=p.y*K, ox=lastX.get(p.id), oy=lastY.get(p.id);
     nextX.set(p.id,rx); nextY.set(p.id,ry);
@@ -715,7 +715,7 @@ export function render(now: number, dt: number){
   if (zs>=2.5){
     const fs=Math.round(11*dpr); ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
     for (const [id,rank] of leaders()){
-      const p=W.humans.find(h => h.id===id); if (!p || p.hp<=0 || indoors(p)) continue;
+      const p=W.humans.find(h => h.id===id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
       const x=W.armies.find(a => a.rows.some(f => f.includes(id))); if (!x) continue;
       const sx=(p.x*K-camX)*zoom, sy=(p.y*K-camY)*zoom+3*zoom+fs*0.6;
       if (sx<-60||sy<-20||sx>w+60||sy>h+20) continue;

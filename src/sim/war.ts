@@ -90,6 +90,7 @@ const GAP = 2.2;                                  // pixels between the two fron
 export const ARMY_SP = 6;                         // pixels a second an army marches (on open ground)
 const SAFE_TICKS = 40*GAME_SPEED*10;              // an army retreating or going home is let go for 40 s
 const HEAL_TICKS = 30*GAME_SPEED*10;              // a wounded soldier at his barracks is whole again in 30 s
+const FIELD_HEAL_TICKS = 180*GAME_SPEED*10;       // on the march or holding a region, in 3 minutes; in a battle he doesn't heal (since v108)
 export const ARROW_HIT = 0.5;                     // an arrow lands one time in two (a blow hand to hand: HIT_CHANCE)
 export const ARCHER_ROWS = 2;                     // the archer rows that can shoot: the two nearest the front (20 archers; those behind can't see the enemy)
 export const STRIKE_BEAT = 0;                     // the beat of each battle tick on which the fighting rows strike, all at once, and the archers loose their volley
@@ -468,7 +469,9 @@ function archerRow(row: number[]){ for (const id of row) if (id) return isArcher
     spearmen's row falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
 function tidyRows(x: Army, men: Human[]){
   const alive=new Set<number>(); for (const h of men) alive.add(h.id);
-  const placed=new Set<number>(), frozen=x.mode===A_BATTLE, hadSpears=x.spearRows;
+  // the fighting row holds its men through a melee phase (gaps stay gaps); between the melee phases every row closes up and the front row is
+  // filled to the combat width from the rows behind (since v108: no melee of one or two men with whole rows idle behind them)
+  const placed=new Set<number>(), frozen=x.mode===A_BATTLE && x.phase===PH_MELEE, hadSpears=x.spearRows;
   for (const row of x.rows) for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; if (!alive.has(id) || placed.has(id)) row[i]=0; else placed.add(id); }
   const front=frozen && x.rows.length && x.rows[0].some(id => id) ? x.rows[0] : null;   // the fighting row, while a man of it stands
   const kinds: number[][][]=[[],[]];   // the rows behind it: spearmen's, archers'
@@ -596,6 +599,8 @@ export function siteOf(r: number): [number, number] {
 /** Why army `id` of kingdom o can't take this order, or null. */
 export function armyProblem(o: number, id: number, order: string, r=0): string | null {
   const x=armyById.get(id); if (!x || x.o!==o || x.garrison) return 'That army is gone';
+  { const H=x.host>=0 ? armyById.get(x.host) : undefined;   // (in a battle, or merged into an army in one: it fights to the end, since v108)
+    if ((x.mode===A_BATTLE || H?.mode===A_BATTLE) && order!=='reinforce') return 'In battle: there is no retreat. It fights to the end; send reinforcements, or none'; }
   if (order==='return'){ if (x.mode===A_HOME && !x.men) return 'It is at home'; return null; }
   if (order==='reinforce'){ if (x.mode===A_HOME) return 'It is at home: its men are all with it'; if (!waiting(x)) return 'Nobody of it waits at its barracks'; if (x.coming.length) return 'Its reinforcements are on their way'; return null; }
   if (x.mode===A_HOME && !membersOf(x).some(fit)) return 'Nobody of it is at home';
@@ -685,8 +690,8 @@ export function updateWar(){
   warring.fill(0); for (let a=1;a<M;a++) for (let b=1;b<M;b++) if (W.wars[a*M+b]){ warring[a]=1; break; }
   // crises: when the time is up, it is war
   for (let a=1;a<M;a++) for (let d=1;d<M;d++){ const k=a*M+d; if (W.aggr[k] && !W.wars[k] && W.tickN-W.crisisAt[k]>=CRISIS_TICKS){ if (N[a].alive && N[d].alive) startWar(a,d); else W.aggr[k]=0; } }
-  // each castle mends itself, 1 a second on the clock, but never while it is besieged
-  for (let i=1;i<N.length;i++){ const n=N[i], q=n.capPlot; if (!n.alive || n.capTile<0 || pHp[q]<=0 || W.siege[i]) continue; const was=wear(q); pHp[q]=Math.max(0,pHp[q]-CASTLE_MEND); if (wear(q)!==was) on.plotChanged(q); }
+  // each castle mends itself, 1 a second on the clock, but never while it is besieged, nor while an enemy army stands in its region (since v108)
+  for (let i=1;i<N.length;i++){ const n=N[i], q=n.capPlot; if (!n.alive || n.capTile<0 || pHp[q]<=0 || W.siege[i] || enemyAtCastle(i)) continue; const was=wear(q); pHp[q]=Math.max(0,pHp[q]-CASTLE_MEND); if (wear(q)!==was) on.plotChanged(q); }
   if (W.tickN%10===1) countForts();
   syncArmies();
   findSieges();
@@ -746,6 +751,7 @@ function stepArmy(x: Army){
     columnRanks(x,depthAll(x));
     march(x,men);
   }
+  if (x.mode===A_MARCH || x.mode===A_HOLD){ const heal=1/FIELD_HEAL_TICKS; for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+maxHp(h)*heal); } }   // (out of battle in the field: slowly; in a battle, not at all)
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
   if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
@@ -860,7 +866,7 @@ function lost(x: Army){
 function joinBattles(){
   const now=W.tickN;
   for (const g of W.armies){
-    if (g.mode===A_HOME || g.mode===A_BATTLE || g.host>=0 || !g.men || g.safe>now || g.order===O_RETURN || g.order===O_RETREAT) continue;
+    if (g.mode===A_HOME || g.mode===A_BATTLE || g.host>=0 || !g.men || g.safe>now || g.order===O_RETURN || g.order===O_RETREAT || g.garrison) continue;   // (a garrison joins nobody's battle)
     const rg=region[tileOf(g.x,g.y)];
     let best: Army | undefined, bd=(ENGAGE_R*1.6)**2;
     if (g.mode===A_HOLD && !g.garrison && !g.guests.length && rg){   // (holding a region another of its kingdom's holds: the two stand as one)
@@ -871,7 +877,7 @@ function joinBattles(){
       if (best){ joinBattle(g,best); continue; }
     }
     for (const h of W.armies){
-      if (h===g || h.mode!==A_BATTLE || h.host>=0) continue;
+      if (h===g || h.mode!==A_BATTLE || h.host>=0 || h.garrison) continue;   // (and nobody joins the garrison's: the siege battle is the castle's alone, since v108)
       if (h.o!==g.o){ const f=armyById.get(h.foe); if (!allied(g.o,h.o) || !f || !W.atWar[g.o*W.M+f.o]) continue; }   // (an ally's battle with an enemy of both: its ranks take them in for the battle)
       const rh=region[tileOf(h.x,h.y)]; if (!(g.garrison || g.goal===rh || rg===rh)) continue;
       const d=(g.x-h.x)**2+(g.y-h.y)**2; if (d<bd){ bd=d; best=h; }
@@ -959,6 +965,12 @@ function recruitFor(c: number, gone: Set<number>){
   }
   return any;
 }
+/** Is an army at war with kingdom c in the field in c's capital region? */
+function enemyAtCastle(c: number){
+  const r=region[W.nations[c].capTile];
+  for (const x of W.armies) if (x.o!==c && x.mode!==A_HOME && x.men>0 && W.atWar[x.o*W.M+c] && region[tileOf(x.x,x.y)]===r) return true;
+  return false;
+}
 /** Is an army of kingdom c's (not its garrison) in the field before its castle: in the castle's region, or within reach of it? */
 export function defendersNear(c: number){
   const C=W.nations[c]; if (!C?.alive || C.capTile<0) return false;
@@ -1012,13 +1024,16 @@ function homeDefence(){
   }
 }
 /** Hostile armies close enough take each other on (one fight each: an army already fighting is left to it). */
+/** A garrison that takes no part in a fight: on its way back in, or with an army of its kingdom's before the castle (a field battle is the
+    armies' own; the siege battle comes after it, since v108). */
+const keptIn = (x: Army) => x.garrison && (x.order===O_RETURN || defendersNear(x.o));
 function engage(){
   const A=W.armies, M=W.M, now=W.tickN;
   for (let i=0;i<A.length;i++){
-    const x=A[i]; if (x.mode===A_HOME || x.mode===A_BATTLE || !x.men) continue;
+    const x=A[i]; if (x.mode===A_HOME || x.mode===A_BATTLE || !x.men || keptIn(x)) continue;
     let best: Army | undefined, bd=ENGAGE_R*ENGAGE_R;
     for (let j=0;j<A.length;j++){
-      const y=A[j]; if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || !W.atWar[x.o*M+y.o]) continue;
+      const y=A[j]; if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || !W.atWar[x.o*M+y.o] || keptIn(y)) continue;
       if ((x.safe>now && x.lastFoe===y.id) || (y.safe>now && y.lastFoe===x.id)) continue;   // (an army that broke off is let go by that enemy a while; any other takes it on)
       const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
     }

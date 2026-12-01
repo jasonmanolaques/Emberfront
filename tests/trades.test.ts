@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { B_BARRACKS, TW, TH, NP, PW, B_FARM, B_TOWER, B_RESEARCH, GAME_SPEED, GOLD_PER_TILE } from '../src/core/constants';
 import { plotProblem, build } from '../src/sim/buildings';
-import { taxRate, incomeParts } from '../src/sim/sim';
+import { taxRate, incomeParts, grossIncome } from '../src/sim/sim';
 import { TIER_XP, TOPICS, R_TAXES, R_HOUSING } from '../src/sim/research';
 import { LAND_TAX } from '../src/core/constants';
 import { occ, pCenter } from '../src/sim/state';
@@ -39,9 +39,9 @@ describe('prices', () => {
     n.farms=0;
     for (const s of STRUCTURES) if (RISE[s.type]) expect(costFor(n,s).every(c => Number.isInteger(c))).toBe(true);
   });
-  it('round to the nearest whole good: a 10 wood fort is 12 wood after one', () => {
+  it('round to the nearest whole good: a 20 wood fort is 23 wood after one', () => {
     const n=me(), t=structureOf(B_TOWER)!;
-    n.towers=4; expect(costFor(n,t)).toEqual(t.cost.map(c => Math.round(c*1.15))); expect(costFor(n,t)[0]).toBe(12);   // (a fort is four towers)
+    n.towers=4; expect(costFor(n,t)).toEqual(t.cost.map(c => Math.round(c*1.15))); expect(costFor(n,t)[0]).toBe(23);   // (a fort is four towers)
     n.towers=0;
   });
 });
@@ -103,10 +103,18 @@ describe('numbers', () => {
     for (const t of TOPICS) expect(TIER_XP[t].slice(0,3)).toEqual([0,400,800]);
     expect(TIER_XP[6]).toEqual([0,400,800,1200]);
   });
-  it('taxation adds 0.5 gold a second a tier to what a villager pays', () => {
+  it('conscription costs income (since v108): nothing at 0%, rising evenly to half of it at 100%', () => {
+    const n=me(), was=n.soldierShare;
+    n.soldierShare=0; const p0=incomeParts(n); expect(p0.draft).toBe(0);
+    n.soldierShare=1; const p1=incomeParts(n); expect(p1.draft).toBeCloseTo((p1.tax+p1.land+p1.boost)*0.5,9);
+    n.soldierShare=0.4; const p2=incomeParts(n); expect(p2.draft).toBeCloseTo((p2.tax+p2.land+p2.boost)*0.2,9);
+    expect(grossIncome(n)).toBeCloseTo((p2.tax+p2.land+p2.boost)*0.8,9);
+    n.soldierShare=was;
+  });
+  it('taxation adds 15% a tier to what a villager pays (since v108): 30% at tier 3', () => {
     const n=me(); n.tier[R_TAXES]=1; expect(taxRate(n)).toBeCloseTo(0.1,9);
-    n.tier[R_TAXES]=2; expect(taxRate(n)).toBeCloseTo(0.6,9);
-    n.tier[R_TAXES]=3; expect(taxRate(n)).toBeCloseTo(1.1,9);
+    n.tier[R_TAXES]=2; expect(taxRate(n)).toBeCloseTo(0.115,9);
+    n.tier[R_TAXES]=3; expect(taxRate(n)).toBeCloseTo(0.13,9);
   });
   it('a spawned villager takes 15 seconds on the clock to build his home', () => {
     expect(BUILD_TICKS).toBe(15*GAME_SPEED*10);

@@ -21,7 +21,7 @@ export const TOWER_HP = [0, 40, 60, 80];        // blows a watchtower takes, by 
 export const CASTLE_HP = [0, 100, 200, 300];     // the castle's hit points, by its tier (castle research): 100 a tier
 export const CASTLE_MEND = 0.05;                // hit points the castle mends a tick (1 a second on the clock)
 export const CASTLE_ARROW = [0, 0.5, 0.75, 1];  // what an arrow of the castle's two archers does, by its tier
-export const TOWER_COST = [[], [4,10,0], [8,20,0]];   // [wood, stone, copper] to rebuild a watchtower from tier t to t+1
+export const TOWER_COST = [[], [8,20,0], [16,40,0]];     // [wood, stone, copper] to rebuild a watchtower from tier t to t+1
 export const HOUSE_HP = 20, GATHER_HP = 30;     // blows a hovel takes (a stone house 3 times, a manor 6); a plantation, quarry or mine per tier
 
 /** Blows a building takes before it burns (the castle: before the kingdom falls). */

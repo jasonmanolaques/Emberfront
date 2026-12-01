@@ -152,7 +152,7 @@ export const cover = (q: number) => rect(q, dims(q));
 export const gatherTier = (q: number) => pSpan[q]+1;
 // production buildings: what they make every PRODUCE_TICKS, by type: [good, amount by tier]
 export const PRODUCE_TICKS = 300;   // 30 s
-export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,2,5,15]], [B_QUARRY]: [1,[0,2,5,15]], [B_COPPERMINE]: [2,[0,1,3,10]] };
+export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,1,3,8]], [B_QUARRY]: [1,[0,1,3,8]], [B_COPPERMINE]: [2,[0,1,3,8]] };   // (one alone 1, two joined 3, four 8: since v108)
 export const STRUCTURES: Structure[] = [
   { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: 'Villagers arrive 3% sooner.' },
   { type: B_BARRACKS, name: 'Barracks',    cost: [3,2,5], info: '5 spearmen. Side by side: one army.' },
@@ -171,6 +171,9 @@ export const STRUCTURES: Structure[] = [
 ];
 export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [30,40,0], info: 'Doctors save the wounded (field medics).' };
 STRUCTURES.push(HOSPITAL_STRUCTURE);
+/** Every building costs twice the price in the table above (since v108: the map filled with buildings too fast, and they cost time). */
+export const COST_SCALE = 2;
+for (const s of STRUCTURES) s.cost=s.cost.map(c => c*COST_SCALE);
 export const structureOf = (type: number) => STRUCTURES.find(s => s.type===type);
 const countOf = (n: Nation, ty: number) => ty===B_PLANTATION ? n.plantations : ty===B_QUARRY ? n.quarries : ty===B_COPPERMINE ? n.copperMines : 0;   // (any other kind: counted by its buildings, ownedFor)
 /** How much dearer each building of a kind its kingdom already has makes the next one (a share of the base price). */
@@ -292,7 +295,7 @@ export function demolish(q: number){
 /** What an elite barracks for elite e is, cost and all: twice a barracks (a melee elite) or twice an archer barracks (a ranged one). */
 export function eliteStructure(e: number): Structure {
   const base=structureOf(B_ELITE)!, E=ELITES[e];
-  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: E?.ranged ? [10,5,10] : [5,5,10] };
+  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: (E?.ranged ? [10,5,10] : [5,5,10]).map(c => c*COST_SCALE) };
 }
 export function build(n: Nation, q: number, type: number, over: Over='none', elite=0){
   if (type===B_ELITE && (!elite || !unlocked(n.id,elite))) return false;   // (only while its key provinces are held)

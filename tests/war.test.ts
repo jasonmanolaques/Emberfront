@@ -5,7 +5,7 @@ import { TW, TH, NT, PW, T_GRASS, B_BARRACKS, GAME_SPEED } from '../src/core/con
 import { W, owner, occ, isLand, terr, pBuild, pType, pOwner, pBurn, pCenter, type Human, type Army } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
-import { setOwner, touches, settleRegion } from '../src/sim/territory';
+import { setOwner, touches, settleRegion, touchesFree } from '../src/sim/territory';
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
@@ -140,6 +140,26 @@ describe('regions', () => {
     expect(tiles.every(t => owner[t]===1)).toBe(true);
   });
 
+  it('outbidding goes free land first, the other\'s only once none is left beside the border, and leaves no pockets of theirs (since v108)', () => {
+    world();
+    const [bx,by]=blockOf(N(1).capTile), home=regionAt(bx,by), r=regionAt(bx+1,by); cedeRegion(home,1);
+    if (region[N(2).capTile]===r) return;
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    tiles.forEach((t,i) => { if (i%3) setOwner(t,2); });   // (the bot holds two thirds, in streaks; the rest is free)
+    for (const t of tiles) if (touches(t,1)) setOwner(t,0);
+    census(); updateRegions(); expect(W.rOwner[r]).toBe(0);
+    N(1).gold=1e5; expect(settleRegion(1,r,5e4)).toBe(true);
+    const theirs=() => tiles.filter(t => owner[t]===2).length;
+    let ate=0;
+    for (let i=0;i<30000 && W.attacks.some(A => !A.done && A.att===1);i++){
+      const was=theirs(), freeBeside=touchesFree(1,r);
+      tick();
+      if (theirs()<was){ expect(freeBeside).toBe(false); ate++; }   // (never while free land lay beside its border)
+      for (const t of tiles) if (owner[t]===2){ const x=t%TW; expect([x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t-TW, t+TW].some(u => u>=0 && owner[u]===2)).toBe(true); }   // (no lone tile of theirs left)
+    }
+    expect(ate).toBeGreaterThan(0); expect(W.rOwner[r]).toBe(1);
+  });
+
   it('with another kingdom\'s castle in it can\'t be taken from that kingdom', () => {
     world();
     const r=region[N(2).capTile], tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
@@ -251,46 +271,53 @@ describe('armies', () => {
     listen({ regionTaken: () => {} });
   });
 
-  it('fight row against row: the front rows fight until one is all down, and only then does the next row move up into the fighting zone', () => {
+  it('fight row against row (since v108): through a melee phase the fighting row takes nobody new; between melee phases it is filled to the combat width from the rows behind', () => {
     world(); const { home, theirs }=lands(1);
     const a=army(1,20,home), d=army(2,20,theirs[0]);
     war(1,2,theirs);
     armyOrder(2,d.id,'defend',theirs[0]); armyOrder(1,a.id,'attack',theirs[0]);
     until(() => a.mode===A_BATTLE, 4000);
     expect(d.mode).toBe(A_BATTLE);
-    const first=new Map<Army, Set<number>>([[a,new Set(a.rows[0])],[d,new Set(d.rows[0])]]);
-    const alive=(id: number) => { const h=W.humans.find(h => h.id===id); return !!h && h.hp>0; };
-    let movedUp=0, gaps=0;
+    const spears=(m: Army) => m.rows.slice(0,m.spearRows).reduce((k,r) => k+r.filter(id => id).length,0);
+    let full=0, held=0, gaps=0;
     for (let i=0;i<3000 && a.mode===A_BATTLE && d.mode===A_BATTLE;i++){
+      const was=new Map([a,d].map(m => [m,{ ph:m.phase, row:new Set((m.rows[0] ?? []).filter(id => id)) }]));
       tick();
+      if (a.mode!==A_BATTLE || d.mode!==A_BATTLE) break;
       for (const m of [a,d]){
-        const was=first.get(m)!, row=(m.rows[0] ?? []).filter(id => id);
-        if (!row.length) continue;
-        if ([...was].some(alive)){ expect(row.every(id => was.has(id))).toBe(true); if (m.rows[0].some(id => !id)) gaps++; }   // (while a man of the fighting row stands, nobody joins it: the fallen leave gaps)
-        else if (!row.some(id => was.has(id))){ movedUp++; first.set(m,new Set(m.rows[0])); }                                    // (all down: the next row is the fighting row)
+        const w=was.get(m)!, row=(m.rows[0] ?? []).filter(id => id); if (!m.spearRows) continue;
+        if (w.ph===PH_MELEE && m.phase===PH_MELEE){ expect(row.every(id => w.row.has(id))).toBe(true); held++; if (m.rows[0].some(id => !id)) gaps++; }   // (in the melee: its men, and gaps where they fall)
+        else if (w.ph===PH_FIRE){ expect(row.length).toBe(Math.min(WIDTH,spears(m))); full++; }   // (between the melees: a full front)
       }
       expect(W.rFlag[theirs[0]]).toBe(1);   // (no flag moves while they fight)
     }
-    expect(gaps).toBeGreaterThan(0);
-    expect(movedUp).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(0); expect(held).toBeGreaterThan(0); expect(gaps).toBeGreaterThan(0);
   });
 
-  it('retreat by being sent elsewhere: an army in a battle ordered to another region breaks off and goes, at once and with no wait, and is not caught again', () => {
+  it('heals slowly in the field, not at all in a battle, and fast at home (since v108)', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home), d=army(2,10,theirs[0]);
+    expect(armyOrder(1,a.id,'station',home)).toBe(true); until(() => a.mode===A_HOLD, 3000);
+    const h=W.humans.find(h => h.war===a.id)!, full=maxHp(h);
+    h.hp=full/2; run(200); const field=h.hp-full/2;
+    expect(field).toBeGreaterThan(0); expect(field).toBeLessThan(full*0.1);   // (a little: whole in 3 minutes)
+    war(1,2,theirs); armyOrder(2,d.id,'defend',theirs[0]); armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => a.mode===A_BATTLE, 4000);
+    const ws=W.humans.filter(h => h.war===a.id && h.hp>0), before=new Map(ws.map(h => [h.id,h.hp]));
+    tick(); for (const m of ws) expect(m.hp).toBeLessThanOrEqual(before.get(m.id)!);   // (nobody heals in a battle)
+  });
+
+  it('no retreat (since v108): an army in a battle takes no order but reinforcements, and fights until one side is down', () => {
     world(); const { home, theirs }=lands(1);
     const a=army(1,15,home), d=army(2,15,theirs[0]);
     war(1,2,theirs);
     armyOrder(2,d.id,'defend',theirs[0]); armyOrder(1,a.id,'attack',theirs[0]);
     until(() => a.mode===A_BATTLE, 4000);
-    expect(armyProblem(1,a.id,'retreat')).not.toBeNull(); expect(armyOrder(1,a.id,'retreat')).toBe(false);   // (no retreat order any more)
-    expect(armyOrder(1,a.id,'station',home)).toBe(true);
-    expect(a.mode).toBe(A_MARCH); expect(d.mode).not.toBe(A_BATTLE);
-    expect(armyProblem(1,a.id,'return')).toBeNull();   // (no rallying: it takes orders at once)
-    until(() => a.mode===A_HOLD, 3000);
-    expect(region[(((a.y/2)|0)*TW+((a.x/2)|0))]).toBe(home);
-    run(100); expect(a.mode).toBe(A_HOLD);   // (let go: not taken on again)
-    expect(armyOrder(1,a.id,'return')).toBe(true);
-    until(() => a.mode===A_HOME, 3000);
-    expect(W.humans.filter(h => h.o===1 && h.war===a.id)).toHaveLength(0);
+    for (const o of ['station','return','attack','defend']) expect(armyProblem(1,a.id,o,home)).toMatch(/no retreat/);
+    expect(armyOrder(1,a.id,'station',home)).toBe(false); expect(a.mode).toBe(A_BATTLE);
+    until(() => a.mode!==A_BATTLE || d.mode!==A_BATTLE, 6000);
+    expect(Math.min(a.men,d.men)).toBe(0);   // (it ended when one side was down)
+    if (a.men) expect(armyOrder(1,a.id,'return')).toBe(true);   // (after it, orders again)
   });
 
   it('defending a region beside one under attack with nobody there march in to defend it (the second wave)', () => {
@@ -585,7 +612,7 @@ describe('orders', () => {
     expect(armyOrder(1,b.id,'attack',theirs[0])).toBe(true);
     until(() => b.host===a.id, 6000);
     expect(a.guests).toContain(b.id); expect(b.men).toBe(0);
-    expect(armyProblem(1,b.id,'return')).toBeNull();   // (since v98 a merged army takes orders: it takes its men back and goes)
+    expect(armyProblem(1,b.id,'return')).toMatch(/no retreat/);   // (merged into a battle: it fights to the end with it, since v108)
     until(() => b.lent.length===10, 600);   // (the stragglers ride up and fall in too)
     const lent=new Set(b.lent);
     for (const id of lent) expect(W.humans.find(h => h.id===id)!.war).toBe(a.id);
@@ -674,9 +701,9 @@ describe('orders', () => {
 });
 
 describe('forts', () => {
-  it('stand round a region\'s flag, four watchtowers for 10 wood, 50 stone and 30 copper, one a region; 2 gold a second a tier (since v107)', () => {
+  it('stand round a region\'s flag, four watchtowers for 20 wood, 100 stone and 60 copper, one a region; 2 gold a second a tier (since v107, doubled in v108)', () => {
     world(); const { home: castle }=lands(1);
-    const n=N(1); n.stock=[10,50,30];
+    const n=N(1); n.stock=[20,100,60];
     expect(buildFort(n,castle)).toBe(false);   // (a capital's region defends itself as a tier 4 fort)
     const [bx,by]=blockOf(n.capTile), home=regionAt(bx,by+1); cedeRegion(home,1); census();
     expect(buildFort(n,home)).toBe(true);
@@ -852,6 +879,33 @@ describe('sieges', () => {
     war(1,2,[bh]);
     return { a, bh, q:N(2).capPlot };
   };
+  it('the two-way siege (since v108): an army before the castle fights first, alone, the garrison staying in; then the garrison sallies', () => {
+    const { a, bh, q }=siege(30);
+    N(2).humanProg=-1e9;
+    const d=army(2,10,bh); expect(armyOrder(2,d.id,'defend',bh)).toBe(true);
+    until(() => d.mode===A_HOLD, 3000);
+    armyOrder(1,a.id,'attack',bh);
+    until(() => a.mode===A_BATTLE, 3000); expect(a.foe).toBe(d.id);
+    while (d.men>0){ tick(); expect(W.armies.some(x => x.o===2 && x.garrison)).toBe(false); expect(d.host).toBe(-1); expect(pHp[q]).toBe(0); }   // (the garrison stays in; the walls untouched)
+    until(() => W.armies.some(x => x.o===2 && x.garrison && x.mode===A_BATTLE), 600);   // (the field army gone: the siege battle)
+  });
+
+  it('the two-way siege (since v108): an army coming to the castle\'s help pauses the siege battle: the garrison goes back in to heal, the newcomers fight alone, and the garrison sallies again once they are gone', () => {
+    const { a, bh, q }=siege(30);
+    N(2).humanProg=-1e9;
+    const other=RG.adj[bh].find(r => W.rOwner[r]!==1)!; cedeRegion(other,2); census();
+    const d=army(2,10,other);
+    armyOrder(1,a.id,'attack',bh);
+    const G=() => W.armies.find(x => x.o===2 && x.garrison);
+    until(() => G()?.mode===A_BATTLE, 3000);
+    run(40); expect(armyOrder(2,d.id,'defend',bh)).toBe(true);
+    until(() => !G() && (W.garHp[2]?.length ?? 0)>0, 2000);   // (back in through the gate)
+    until(() => d.mode===A_BATTLE, 2000); expect(d.foe).toBe(a.id); expect(d.host).toBe(-1);   // (the newcomers fight on their own)
+    while (d.men>0){ tick(); expect(G()).toBeUndefined(); expect(pHp[q]).toBe(0); }
+    until(() => G()?.mode===A_BATTLE, 600);   // (out again)
+    expect(G()!.men).toBeGreaterThan(0);
+  });
+
   it('the militia wait inside the castle, out of sight, and come out only for the siege battle (since v104)', () => {
     const { a, bh }=siege(30);
     const n=N(2); n.humanProg=-1e9; n.soldierShare=1;

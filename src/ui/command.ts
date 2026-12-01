@@ -9,7 +9,7 @@ import { W, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
 import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE } from '../sim/war';
 import { region, regionName } from '../sim/regions';
-import { tileOf } from '../sim/population';
+import { tileOf, inBarracks } from '../sim/population';
 import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGES } from '../sim/army';
 import { fmt } from '../core/util';
 import type { Human } from '../sim/state';
@@ -152,7 +152,7 @@ export function armyAt(sx: number, sy: number): Army | undefined {
   let best: Army | undefined, bd=r*r;
   const byId=new Map(W.humans.map(h => [h.id,h]));
   for (const x of mine()){
-    for (const f of x.rows) for (const id of f){ const h=id ? byId.get(id) : undefined; if (!h) continue; const d=(h.x-wx)**2+(h.y-2-wy)**2; if (d<bd){ bd=d; best=x; } }
+    for (const f of x.rows) for (const id of f){ const h=id ? byId.get(id) : undefined; if (!h || inBarracks(h)) continue; const d=(h.x-wx)**2+(h.y-2-wy)**2; if (d<bd){ bd=d; best=x; } }   // (one inside his barracks can't be clicked: the barracks can)
   }
   return best;
 }

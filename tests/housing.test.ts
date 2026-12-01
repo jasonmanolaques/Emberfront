@@ -2,7 +2,7 @@
 import { RG } from '../src/sim/regions';
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, B_HOUSE, B_SITE, B_EMPTY, B_MINTER, TAX_PER_VILLAGER, LAND_TAX } from '../src/core/constants';
-import { W, owner, isLand, pType, pOwner, pAband, pCenter, pBuild } from '../src/sim/state';
+import { W, owner, isLand, pType, pOwner, pAband, pCenter, pBuild, pTier } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { build, plotProblem, placeProblem, cancelSite } from '../src/sim/buildings';
 import { humanRate, houseBonus, BED_BONUS, FARM_BONUS, H_VILLAGER, H_SOLDIER, TASK_ROAM, TASK_HOME_GO, TASK_HOME_BUILD, BUILD_TICKS, ABANDON_TICKS, BEG_TICKS, STARVE_TICKS } from '../src/sim/population';
@@ -78,16 +78,31 @@ describe('building homes', () => {
     expect(new Set(mine().filter(h => h.home>=0).map(h => h.home)).size).toBe(b);   // no two build the same house
   });
 
-  it('has every newcomer build a home of his own, even with a house free (since v98)', () => {
+  it('has a newcomer move into an empty house, and build none while one stands empty (since v108)', () => {
     start(12345, 0); expand(6);
-    until(() => me().houses>=6); me().humanProg=-1e9; until(() => !building().length); me().humanProg=0;   // (builders take 15 s: stop the arrivals for a moment so all are done)
-    for (const h of mine().slice(0,2)) h.hp=0;   // (two die: their houses stay, with room in them)
-    tick();
+    until(() => me().houses>=6); me().humanProg=-1e9; until(() => !building().length);   // (builders take 15 s: stop the arrivals for a moment so all are done)
+    for (const h of mine().slice(0,2)) h.hp=0;   // (two die: two houses too many)
+    run(ABANDON_TICKS+40); expect(me().abandoned).toBe(2);
+    me().humanProg=0;
     const before=new Set(mine().map(h => h.id));
     until(() => mine().some(h => !before.has(h.id)));
     const newcomer=mine().find(h => !before.has(h.id))!;
     expect(newcomer.kind).toBe(H_VILLAGER);
-    expect([TASK_HOME_GO, TASK_HOME_BUILD]).toContain(newcomer.task);
+    expect([TASK_HOME_GO, TASK_HOME_BUILD]).not.toContain(newcomer.task);
+    expect(me().abandoned).toBe(1);   // (his house is lived in again)
+    expect(building()).toHaveLength(0);
+  });
+
+  it('builds houses by heads, not beds: with manors\' room to spare, a newcomer still builds a house of his own while there are fewer houses than people (since v108)', () => {
+    start(12345, 0); expand(6);
+    until(() => me().houses>=6); me().humanProg=-1e9; until(() => !building().length);
+    for (const q of houses()) pTier[q]=3; census(); run(BOOK);
+    expect(me().beds).toBeGreaterThan(mine().length);   // (room for all, and more)
+    expect(me().houses).toBeLessThanOrEqual(mine().length);
+    me().humanProg=0;
+    const before=new Set(mine().map(h => h.id));
+    until(() => mine().some(h => !before.has(h.id)));
+    expect([TASK_HOME_GO, TASK_HOME_BUILD]).toContain(mine().find(h => !before.has(h.id))!.task);
   });
 
   it('counts soldiers as people who need a home too', () => {
@@ -134,7 +149,8 @@ describe('empty houses', () => {
     me().humanProg=0; const target=mine().length+2;
     until(() => mine().length>=target);
     run(10);
-    expect(building().length).toBeGreaterThan(0);   // (since v98 newcomers build homes of their own, empty houses or not)
+    expect(me().abandoned).toBe(spare-2);   // (since v108 two newcomers move into two of them)
+    expect(building()).toHaveLength(0);     // (and nobody builds while houses stand empty)
     void innermost;
   });
 });
@@ -147,7 +163,7 @@ describe('tax', () => {
     tick();
     expect(n.income).toBeCloseTo((TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles)*(1+0.1*n.minters), 9);
     // two minters on top
-    for (let k=0;k<2;k++){ let q=-1; for (let p=0;p<NP && q<0;p++) if (!placeProblem(n,p,B_MINTER)) q=p; n.stock=[30,30,30]; expect(build(n,q,B_MINTER)).toBe(true); }   // (10 each since v98, the second a fifth more)
+    for (let k=0;k<2;k++){ let q=-1; for (let p=0;p<NP && q<0;p++) if (!placeProblem(n,p,B_MINTER)) q=p; n.stock=[100,100,100]; expect(build(n,q,B_MINTER)).toBe(true); }
     tick();
     expect(n.income).toBeCloseTo((TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles)*1.1, 9);
     void B_EMPTY;
@@ -196,7 +212,7 @@ describe('homeless people and beggars', () => {
   it('never recruits a beggar', () => {
     crowded();
     const plots=[]; for (let q=0;q<NP;q++) if (pType[q]===0 && owner[pCenter[q]]===1) plots.push(q);
-    pBuild.fill(1); me().stock=[3,2,5]; expect(build(me(), plots.find(q => !plotProblem(me(),q))!, B_BARRACKS)).toBe(true); pBuild.fill(0);
+    pBuild.fill(1); me().stock=[6,4,10]; expect(build(me(), plots.find(q => !plotProblem(me(),q))!, B_BARRACKS)).toBe(true); pBuild.fill(0);
     run(BEG_TICKS+10);
     const beggars=mine().filter(h => h.beggar);
     expect(beggars.length).toBeGreaterThan(0);

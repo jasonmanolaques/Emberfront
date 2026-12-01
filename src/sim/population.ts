@@ -109,6 +109,9 @@ export const ARMOR_COPPER = 5;   // copper each piece takes
 /** Switching role: walking to a barracks (or the castle) for it, or inside training. */
 export const switching = (h: Human) => h.task===TASK_TO_TRAIN || h.task===TASK_INSIDE;
 /** Out of sight inside the capital or a barracks. */
+/** A trained soldier at home: inside his barracks, out of sight (since v108). He comes out with his army when it is given an order, and goes
+    back in when it comes home. (Drawing only: his army still counts him, and keeps his place.) */
+export const inBarracks = (h: Human) => h.kind===H_SOLDIER && !h.militia && !h.gar && h.war<0 && h.base>=0 && h.post<0 && h.boat<0 && !switching(h);
 export const indoors = (h: Human) => h.task===TASK_INSIDE || h.task===TASK_REST || h.task===TASK_KEEP || h.task===TASK_BOAT || h.task===TASK_DOC_WAIT || h.task===TASK_DOC_HEAL;
 
 /** Pixel position just outside the capital's door. */
@@ -239,8 +242,18 @@ export function release(h: Human){
 }
 const housing: { people: number; builders: number }[]=[];   // per nation, updated each tick
 
-/** Short of homes: more people than houses, counting the ones already being built. */
-function needsHome(n: Nation){ const k=housing[n.id]; return !!k && k.people > n.beds + k.builders; }
+/** Short of homes: more people than houses (houses, not beds: since v108 a bigger house adds room, but everyone still wants a house of
+    his own), counting the ones being built; and no empty house to move into. */
+function needsHome(n: Nation){ const k=housing[n.id]; return !!k && n.abandoned<=0 && k.people > n.houses + k.builders; }
+/** Newcomer h moves into the empty house of n's nearest him, and it comes back to life (since v108: no new house while one stands empty). */
+function reviveHouse(n: Nation, h: Human){
+  if (n.abandoned<=0) return false;
+  let best=-1, bd=Infinity;
+  for (const q of n.blds){ if (!pAband[q] || pType[q]!==B_HOUSE || pBurn[q]>0 || pOwner[q]!==n.id) continue; const [x,y]=frontOf(q), d=(x-h.x)**2+(y-h.y)**2; if (d<bd){ bd=d; best=q; } }
+  if (best<0) return false;
+  pAband[best]=0; n.abandoned--; on.plotChanged(best);
+  return goRest(h,best) || goRest(h);
+}
 
 /** Picks a plot for a new house and sets off to build it. Returns false if there is nowhere suitable. */
 function goBuildHome(h: Human){
@@ -470,7 +483,8 @@ function spawnHuman(n: Nation, kind: number, militia=false, mine?: Human[]){
   if (housing[n.id]) housing[n.id].people++;   // counts himself before deciding whether he needs a home
   if (kind===H_VILLAGER && !militia && mine){
     if (recruitNow(n,h,mine)) return;
-    if (roomForHome(n) && goBuildHome(h)){ h.wait=0; return; }
+    if (reviveHouse(n,h)){ h.wait=0; return; }   // an empty house first
+    if (needsHome(n) && roomForHome(n) && goBuildHome(h)){ h.wait=0; return; }   // else a house of his own, while there are fewer houses than people
   }
   think(h); h.wait=0;
 }
@@ -670,8 +684,9 @@ function upkeepHouses(n: Nation, people: number){
   const c = n.capTile>=0 ? n.capTile : n.lty*TW+n.ltx, cx=c%TW, cy=(c/TW)|0;
   const away=(q: number)=>((pCenter[q]%TW)-cx)**2+(((pCenter[q]/TW)|0)-cy)**2;
   houses.sort((a,b)=>away(a)-away(b) || a-b);   // innermost first
-  // the innermost houses with room for everyone are lived in; the rest are spare
-  let lived=0; for (let room=0; lived<houses.length && room<people; lived++) room+=HOUSE_BEDS[pTier[houses[lived]]];
+  // the innermost houses, one for each person, are lived in; the rest are spare (since v108 by houses, not beds: a bigger house is more
+  // room, and the people still keep a house each)
+  const lived=Math.min(houses.length,people);
   const excess=houses.length-lived;
   let empty=houses.filter(q => pAband[q]).length;
   // someone moved in: the innermost empty houses come back to life

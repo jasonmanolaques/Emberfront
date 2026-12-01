@@ -41,7 +41,8 @@
       <div title="Land you hold pays 0.0004 gold a second a tile"><dt>Land tax</dt><dd id="meLandTax">+0</dd></div>
       <div id="meBoostRow" title="Coin minters add 5% each to the taxes" hidden><dt>Minters</dt><dd id="meBoost">+0</dd></div>
       <div title="Each soldier draws 0.3 gold a second"><dt>Soldiers</dt><dd id="meSoldCost">−0</dd></div>
-      <div id="meTowerCostRow" title="Each region's fort costs 1.5 gold a second a tier" hidden><dt>Forts</dt><dd id="meTowerCost">−0</dd></div>
+      <div id="meTowerCostRow" title="Each region's fort costs 2 gold a second a tier" hidden><dt>Forts</dt><dd id="meTowerCost">−0</dd></div>
+      <div id="meDraftRow" title="Conscription: the share of your people serving as soldiers costs up to half your income (50% at 100%)" hidden><dt>Conscription</dt><dd id="meDraft">−0</dd></div>
       <div id="meMilCostRow" title="Militia are paid 0.3 gold a second each only while called up to a front" hidden><dt>Militia</dt><dd id="meMilCost">−0</dd></div>
     </dl>
     <div class="tag homeless" id="meHomeless" hidden></div>
@@ -60,7 +61,7 @@
       <button class="cat q-resources" data-cat="resources" title="Resource buildings: plantation, quarry, copper mine" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
       <button class="cat q-society" data-cat="society" title="Society advancement: research station, embassy" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
     </div>
-    <label for="soldiers" class="split"><span>People serving as soldiers</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="The blue part of the bar is your professionals (builders, smiths, doctors): the slider stops short of it so recruiting never takes them from their work. Click to override in an emergency and call them up too: they become militia, the reserve unit. Click again to lock the limit back.">🔒</button><b id="soldiersVal">0%</b></label>
+    <label for="soldiers" class="split"><span title="Conscription: the share of your people serving as soldiers. It costs up to half your income (50% at 100%)">Conscription (−income)</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="The blue part of the bar is your professionals (builders, smiths, doctors): the slider stops short of it so recruiting never takes them from their work. Click to override in an emergency and call them up too: they become militia, the reserve unit. Click again to lock the limit back.">🔒</button><b id="soldiersVal">0%</b></label>
     <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="5" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>
     <span class="hint" id="soldiersHint">No barracks: build one to train soldiers</span>
     <div id="attacks"></div>
