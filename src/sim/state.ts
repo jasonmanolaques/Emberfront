@@ -116,6 +116,7 @@ export interface Army {
   mode: number;                      // A_HOME, A_MARCH, A_HOLD, A_BATTLE (sim/war.ts)
   order: number;                     // what it was told: O_NONE, O_ATTACK, O_DEFEND, O_RETURN, O_RETREAT (sim/war.ts)
   goal: number;                      // the region it was sent to (0 none)
+  lastFoe: number;                   // the army it last broke off a fight with (its `safe` time is from that one alone; -1 none)
   enemy: number;                     // the kingdom its order is against (0 none)
   path: number[];                    // its way, waypoints in pixels (x,y pairs)
   foe: number;                       // the army it is fighting (id), or -1

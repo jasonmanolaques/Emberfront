@@ -878,9 +878,10 @@ describe('sieges', () => {
     expect(pHp[q]).toBeGreaterThanOrEqual(40);   // (no mending under siege)
   });
 
-  it('the garrison\'s dead come back one at a time once the siege is over: 30 s each (25 and 20 s with castle research)', () => {
+  it('the garrison\'s dead come back one at a time once the siege is over: 30 s each (25 and 20 s with castle research), each one a villager of the kingdom\'s (since v103)', () => {
     const { a, bh }=siege(30);
     N(2).humanProg=-1e9;
+    { const [x,y]=doorOf(N(2)); for (let i=0;i<4;i++) W.humans.push(makeHuman(N(2),0,x+i,y+2)); }   // (villagers to raise them from)
     armyOrder(1,a.id,'attack',bh);
     until(() => W.siege[2]===1, 4000);
     const crew=W.humans.filter(h => h.o===2 && h.gar);
@@ -891,8 +892,10 @@ describe('sieges', () => {
     until(() => !W.siege[2], 400); const t0=W.tickN;
     until(() => !W.armies.some(x => x.o===2 && x.garrison), 3000);   // (the rest go back in)
     expect(garrisonOf(2).men).toBe(5);
+    const vill=() => W.humans.filter(h => h.o===2 && h.kind===0).length, v0=vill();
     until(() => garrisonOf(2).men===6, GARRISON_TICKS[1]+5);
     expect(W.tickN-t0).toBeGreaterThanOrEqual(GARRISON_TICKS[1]-1);
+    expect(vill()).toBe(v0-1);   // (a villager went into the castle)
     until(() => garrisonOf(2).men===7, GARRISON_TICKS[1]+5);
     void a;
   });

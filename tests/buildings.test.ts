@@ -154,7 +154,7 @@ describe('what the buildings do', () => {
     const g0=me().gold; run(100);
     expect(me().gold-g0).toBeCloseTo(LAND_TAX*me().tiles*10, 6);   // no income but the land's: 10 seconds of it
     start(12345, 0); expand(3); run(10*E);   // (room for the minters beside the houses)
-    const n=me(); n.humanProg=-1e9;
+    const n=me(); n.humanProg=-1e9; run(10);   // (the counts settle: nobody new)
     expect(n.taxpayers).toBeGreaterThan(0);
     expect(n.income).toBeCloseTo(TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles, 9);
     place(B_MINTER, freeFor(B_MINTER)); place(B_MINTER, freeFor(B_MINTER)); tick();   // (2×1 plots each)

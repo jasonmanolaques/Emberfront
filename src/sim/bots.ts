@@ -399,6 +399,20 @@ function keyPull(a: number, o: number){
   }
   return k;
 }
+/** How much bot `a` wants to fight o's land: o's regions beside ground a holds (an elite's key province counting double), more if o is
+    fighting another war too, less the more soldiers o has. */
+function warInterest(a: number, o: number){
+  let k=0; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===o && W.rOcc[r]!==a && besideHeld(a,r)) k+=eliteOfRegion(r) ? 2 : 1;
+  let busy=0; for (let x=1;x<W.M;x++) if (x!==a && W.wars[o*W.M+x]) busy++;
+  return k*(busy>1 ? 1.3 : 1)/Math.sqrt(W.nations[o].soldiers+5);
+}
+/** What share of o's regions beside ground `a` holds another kingdom occupies (in a war of its own with o): those would be the other's in a
+    peace, so a war for them is likely pointless. */
+function takenByOthers(a: number, o: number){
+  let all=0, taken=0;
+  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==o || !besideHeld(a,r)) continue; all++; if (W.rOcc[r] && W.rOcc[r]!==a) taken++; }
+  return all ? taken/all : 0;
+}
 /** How many regions of d's a occupies that it could keep in a peace (not cut off from it). */
 const kept = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d && W.rLegal[r]) k++; return k; };
 /** How many regions of d's a occupies. */
@@ -483,19 +497,26 @@ function botWar(n: Nation){
   deploy(n);
   fortify(n);
   let busy=false;
+  const foes: number[]=[];
   for (let o=1;o<M;o++){
     if (o===id || !W.nations[o].alive) continue;
     if (W.aggr[id*M+o] || W.aggr[o*M+id]) busy=true;
     if (!W.wars[id*M+o]) continue;
-    busy=true;
-    // (the side that began attacks first and holds what it took; a defender holds its threatened regions first and strikes back with what is left)
-    if (began(id,o)){ defendOrders(n,o,threatened(id,o).filter(r => W.rOcc[r]===o || W.armies.some(x => x.o===o && x.goal===r && x.men>0))); attackOrders(n,o); }
+    busy=true; foes.push(o);
+    // the defence first, against every enemy: (the side that began holds what it took; a defender its threatened regions, and its allies')
+    if (began(id,o)) defendOrders(n,o,threatened(id,o).filter(r => W.rOcc[r]===o || W.armies.some(x => x.o===o && x.goal===r && x.men>0)));
     else {
       defendOrders(n,o);
       const help: number[]=[]; for (let k=1;k<M;k++) if (k!==id && allied(id,k) && W.wars[o*M+k]) for (const r of threatened(k,o)) if (!help.includes(r)) help.push(r);
       if (help.length) defendOrders(n,o,help);   // (an ally that joined the defence holds its allies' threatened regions too)
-      if (outlook(n,o)>-0.1 || W.wars[id*M+o] && !threatened(id,o).length) attackOrders(n,o,true);
     }
+  }
+  // then the attacks, the enemy of most interest first (the main enemy or any of its allies alike): the regions of its beside ground the bot
+  // holds (an elite's key province counting double), the more for an enemy busy with another war, the less for one well armed
+  foes.sort((p,q) => warInterest(id,q)-warInterest(id,p) || p-q);
+  for (const o of foes){
+    if (began(id,o)) attackOrders(n,o);
+    else if (outlook(n,o)>-0.1 || !threatened(id,o).length) attackOrders(n,o,true);
   }
   // ending a war (at most every 30 s): a side that keeps enough of what it took demands the war goals; one losing badly gives them; a long
   // war going nowhere is offered white peace
@@ -522,7 +543,10 @@ function botWar(n: Nation){
     let them=defence(D), us=pool;
     for (const j of joinersFor(o,id)) them+=defence(W.nations[j.who])*(j.forced ? 1 : 0.7);
     for (const j of joinersFor(id,o)) us+=0.7*W.nations[j.who].soldiers*(j.forced ? 1 : 0.6);
-    const s=us/them*(0.8+srand()*0.4)*keyPull(id,o);
+    // much of the border already in another's hands (it would go to them in a peace): little point; but a kingdom bled by another war, with
+    // ground still free to take, is worth jumping on
+    const taken=takenByOthers(id,o), bled=warringNow(o) && taken<0.8 ? 1.35 : 1;
+    const s=us/them*(0.8+srand()*0.4)*keyPull(id,o)*(1-0.8*taken)*bled;
     if (s>bs){ bs=s; best=o; }
   }
   if (!best){ n.nextWar=W.simTime+60+srand()*60; return; }

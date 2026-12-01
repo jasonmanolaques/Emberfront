@@ -6,7 +6,7 @@
 import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, B_EMBASSY, GAME_SPEED } from '../core/constants';
 import { clamp, fmt, hexRGB } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
-import { W, owner, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
+import { W, owner, landVer, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
 import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, fortProblem, fortSpot, capitalIn, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
@@ -25,7 +25,7 @@ import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_F
 import { units, unitLabel, occupiedUnit } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
-import { humanById, allied, atWar, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
+import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
 import { isTraitor } from '../sim/goods';
 import { settleProblem } from '../sim/territory';
 import { ELITES } from '../sim/elite';
@@ -337,6 +337,59 @@ function drawStakes(now: number, vx0: number, vy0: number, vx1: number, vy1: num
   const r=region[t]; if (!r) return;
   lightRegion(r, settleProblem(PLAYER,r) ? '#ff8a7a' : '#ffffff', settleProblem(PLAYER,r) ? 0.35 : 0.75, vx0,vy0,vx1,vy1);
 }
+/* ---------- the kingdoms you have dealings with, outlined (since v103) ----------
+   Allies' borders are green at all times; a kingdom in a crisis with you (either side's declaration, its 40 s running) has its borders
+   flash red, and once the war is on they stay red. Each kingdom's border tiles are kept and worked out again only when its land changes. */
+const kEdge=new Map<number, { v: number; t: Int32Array }>();
+function kingdomEdge(o: number){
+  const c=kEdge.get(o); if (c && c.v===landVer[o]) return c.t;
+  const e: number[]=[];
+  for (let r=1;r<RG.n;r++){
+    if (W.rCount[r*W.M+o]<=0) continue;   // (every region it has land in, settled or still settling)
+    for (let i=RG.start[r];i<RG.start[r+1];i++){
+      const t=RG.tiles[i]; if (owner[t]!==o) continue; const x=t%TW;
+      if ((x>0 && owner[t-1]!==o) || (x<TW-1 && owner[t+1]!==o) || (t>=TW && owner[t-TW]!==o) || (t+TW<TW*TH && owner[t+TW]!==o)) e.push(t);
+    }
+  }
+  const t=Int32Array.from(e); kEdge.set(o,{ v:landVer[o], t }); return t;
+}
+/** How kingdom o stands with the player, for its border and its name: 'ally', 'war', 'crisis' or null. */
+export function standing0(o: number): 'ally' | 'war' | 'crisis' | null {
+  if (o===PLAYER || !W.nations[o]?.alive || !W.nations[PLAYER]) return null;
+  if (atWar(PLAYER,o)) return 'war';
+  if (inCrisis(PLAYER,o) || inCrisis(o,PLAYER)) return 'crisis';
+  if (allied(PLAYER,o)) return 'ally';
+  return null;
+}
+/** The sign by a kingdom's name: crossed swords on red for a war (flashing while it is a crisis), two linked rings on green for an ally. */
+function relationSign(st: 'ally' | 'war' | 'crisis', x: number, y: number, r: number, now: number){
+  ctx.save();
+  if (st==='crisis' && !reduceMotion && Math.sin(now/180)<=0) ctx.globalAlpha=0.35;
+  ctx.fillStyle=st==='ally' ? '#2f9e47' : '#c8281e'; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.lineWidth=Math.max(1.5,r*0.22);
+  ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle='#ffffff'; ctx.lineCap='round'; ctx.lineWidth=Math.max(1.2,r*0.2);
+  if (st==='ally'){ const k=r*0.34; ctx.beginPath(); ctx.arc(x-k*0.75,y,k,0,Math.PI*2); ctx.stroke(); ctx.beginPath(); ctx.arc(x+k*0.75,y,k,0,Math.PI*2); ctx.stroke(); }
+  else {
+    const k=r*0.55; ctx.beginPath(); ctx.moveTo(x-k,y-k); ctx.lineTo(x+k,y+k); ctx.moveTo(x+k,y-k); ctx.lineTo(x-k,y+k); ctx.stroke();   // the blades
+    const g=r*0.28; ctx.beginPath(); ctx.moveTo(x+k-g,y+k+g*0.2); ctx.lineTo(x+k+g*0.2,y+k-g); ctx.moveTo(x-k+g,y+k+g*0.2); ctx.lineTo(x-k-g*0.2,y+k-g); ctx.stroke();   // the guards
+  }
+  ctx.restore();
+}
+function drawRelations(now: number, zoom: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  if (kEdge.size>256) kEdge.clear();
+  const flash=reduceMotion ? 0.8 : Math.sin(now/180)>0 ? 0.95 : 0.25;
+  const w=Math.max(RS,2.2/zoom), pad=(w-RS)/2;   // (a line that stays a couple of screen pixels wide however far out)
+  for (let o=1;o<W.nations.length;o++){
+    const st=standing0(o); if (!st) continue;
+    const col=st==='ally' ? '#4fe06a' : '#ff3b2f', a=st==='crisis' ? flash : 0.9;
+    const e=kingdomEdge(o);
+    ctx.globalAlpha=a*0.7; ctx.fillStyle='rgba(10,8,6,1)';
+    for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x-pad-1/zoom,y-pad-1/zoom,w+2/zoom,w+2/zoom); }
+    ctx.globalAlpha=a; ctx.fillStyle=col;
+    for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x-pad,y-pad,w,w); }
+  }
+  ctx.globalAlpha=1;
+}
 /** Every region's flag on its pole, in its kingdom's colours, as high as it stands (a region being taken has it half down; an occupied one, none). */
 /* ---------- regions in a flag: occupations ----------
    A region occupied is crossed with diagonal bands of its occupier's flag (as in Victoria 3), over the hatching in its colour. One that is
@@ -519,6 +572,7 @@ export function render(now: number, dt: number){
   }
 
   if (client.state==='play') drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
+  if (client.state==='play') drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
   if (client.state==='play') drawStakes(now,vx0,vy0,vx1,vy1);
   drawFlags(now,vx0,vy0,vx1,vy1);
   drawEmbassyFlags(now,vx0,vy0,vx1,vy1);
@@ -632,12 +686,14 @@ export function render(now: number, dt: number){
     if (sx<-100||sy<-50||sx>w+100||sy>h+50) continue;
     ctx.font=`600 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
     // your name in gold, allies in green, kingdoms at war with you in red
-    const rel=allied(PLAYER,i) ? '#8fe39b' : atWar(PLAYER,i) ? '#ff9a8a' : null;
+    const st=client.state==='play' ? standing0(i) : null, rel=st==='ally' ? '#8fe39b' : st ? '#ff9a8a' : null;
+    const label=n.name;
     const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
     ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : n.isPlayer?'#ffe27a':rel ?? '#ffffff';
-    ctx.strokeText(n.name,sx,sy-fs*0.35); ctx.fillText(n.name,sx,sy-fs*0.35);
-    { const fh=Math.max(8,Math.round(fs*0.62)), fw=Math.round(fh*1.5), nw=ctx.measureText(n.name).width;   // the kingdom's flag, to the left of its name
-      ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh); }
+    ctx.strokeText(label,sx,sy-fs*0.35); ctx.fillText(label,sx,sy-fs*0.35);
+    { const fh=Math.max(8,Math.round(fs*0.62)), fw=Math.round(fh*1.5), nw=ctx.measureText(label).width;   // the kingdom's flag, to the left of its name
+      ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
+      if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
     const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
     ctx.fillStyle=n.isPlayer?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)

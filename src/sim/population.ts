@@ -65,15 +65,15 @@ export const TASK_ROAM = 0,      // between jobs: villagers think or stroll betw
              TASK_BOAT = 17,         // a soldier of a naval invasion aboard a ship (out of sight), or on his way home by sea
              TASK_SUPPLY = 22,       // a builder walking back to his workshop for materials after a job
              TASK_STUDY = 23;        // a scholar at his research station's door (while he is there, the station earns its points)
-export const HUMAN_EVERY = 140;  // progress per new human: 140 ticks (14 s, 7 s on the clock), each farm adds 3% speed
+export const HUMAN_EVERY = 170;  // progress per new human: 170 ticks (17 s, 8.5 s on the clock; since v103), each farm adds 3% speed
 export const FARM_BONUS = 0.03;
 /** Beds in n's houses that nobody needs: its capacity less its people (none when everyone is housed or more). */
 export const spareBeds = (n: Nation, people: number) => Math.max(0,n.beds-people);
 /** The bonus to raising humans that homes give: from 0 to 200% by twice the share of the kingdom's beds that stand empty (with 10 hovels and 1 person, 180%; with
-    everyone housed, nothing), plus 0.5% for every bed it has, empty or not. A kingdom that has lost many people recovers quickly, small ones and early game included. */
+    everyone housed, nothing), plus 0.2% for every bed it has, empty or not. A kingdom that has lost many people recovers quickly, small ones and early game included. */
 export const houseBonus = (n: Nation, people: number) => n.beds>0 ? HOUSE_MAX*spareBeds(n,people)/n.beds + BED_BONUS*n.beds : 0;
 export const HOUSE_MAX = 2;      // the bonus of a kingdom whose houses all stand empty: +200%
-export const BED_BONUS = 0.005; // and every bed it has, empty or full, adds 0.5% (100 beds: +50%)
+export const BED_BONUS = 0.002; // and every bed it has, empty or full, adds 0.2% (100 beds: +20%; since v103)
 /** How many of n's people work at a trade: builders, smiths, doctors and scholars. */
 export const professionals = (n: Nation) => n.jobs[0]+n.jobs[1]+n.jobs[2]+n.jobs[3]+n.jobs[4];
 /** The largest share of its people the soldier slider may ask for: all but the professionals, whom recruiting would take from their work (unless the lock is on). */
@@ -201,8 +201,9 @@ function route(h: Human, picky=false){
 function roamTarget(h: Human){
   const n=W.nations[h.o], r=W.prand;
   if (h.kind===H_SOLDIER){
-    // militia with no post stay in their houses while there is peace, and come out to the call-up
-    if (h.militia && h.post<0 && h.housed && !warringNow(h.o) && goRest(h)) return;
+    // militia (and soldiers with no barracks) with no post stay in their houses, war or peace (since v103: wars are fought by
+    // the armies, and a city full of patrols is clutter); they come out only when their capital is besieged
+    if (h.base<0 && h.post<0 && h.housed && !W.siege[h.o] && goRest(h)) return;
     // on guard round a watchtower, waiting in front of his army's barracks, or (with neither) patrolling the city
     const b = h.post>=0 ? -1 : h.base>=0 && standing(h.base,B_BARRACKS,h.o) ? h.base : -1;
     const [cx,cy] = h.post>=0 ? frontOf(h.post) : b>=0 ? frontOf(b) : n.capTile>=0 ? doorOf(n) : [h.x,h.y];
@@ -824,7 +825,7 @@ function step(h: Human){
     }
     return;
   }
-  if ((h.task===TASK_REST || h.task===TASK_REST_GO) && h.kind===H_SOLDIER && (warringNow(h.o) || h.post>=0 || h.base>=0 || !h.housed || !restsIn(h.rest,h.o))){ backToRoam(h); return; }   // militia: out, to war or to a post
+  if ((h.task===TASK_REST || h.task===TASK_REST_GO) && h.kind===H_SOLDIER && (W.siege[h.o] || h.post>=0 || h.base>=0 || !h.housed || !restsIn(h.rest,h.o))){ backToRoam(h); return; }   // militia: out, to a siege of their capital or to a post
   if (h.task===TASK_REST){
     if (!restsIn(h.rest,h.o) || !h.housed){ think(h); return; }   // the house is gone or lost, or he has lost his home: out he comes
     if ((h.wait-=h.kind===H_VILLAGER ? BOOK : 1)<=0){ h.wait=lookAgain(); if (needsHome(n) && roomForHome(n)) think(h); }   // houses to build, and room for one? (else he rests on)

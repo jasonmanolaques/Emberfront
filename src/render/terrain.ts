@@ -1,7 +1,7 @@
 /* ---------- terrain & territory: the ground of the map's tiles, and the overview ----------
    Each map tile is RS×RS (4×4) pixels. The look: a warm, slightly muted palette lit from the
-   top-left, sea with wave dashes and a foam line, and kingdoms outlined by a double border:
-   their colour on the edge and a softer line just inside. The ground is painted into the tiles of
+   top-left, sea with wave dashes and a foam line, and kingdoms outlined by a triple border:
+   a dark rim, their colour, and a softer line just inside. The ground is painted into the tiles of
    the picture that exist (render/tiles.ts), a map tile at a time as it changes; the overview, one
    pixel a map tile, shows the whole map when it is zoomed too far out for the detail: the ground's
    colours, the kingdoms and their borders, occupied land, roads and towns. */
@@ -222,7 +222,7 @@ function paintIn(c: Tile, t: number){
       for (let sx=0;sx<RS;sx++){
         const e=edgeDist(sx,sy,L,Rt,U,D,UL,UR,DL,DR); let c=tint(base[i+sx],n.ia,n.fr,n.fg,n.fb);
         if (oc){ c = ((x*RS+sx+Y)&3)===0 ? mixP(c,hatch,0.8) : mixP(c,0xff000000,0.12); }
-        wbuf[i+sx] = e===0 ? n.bp : e===1 ? mixP(c,n.bpIn,0.45) : c;
+        wbuf[i+sx] = e===0 ? n.bpD : e===1 ? n.bp : e===2 ? mixP(c,n.bpIn,0.45) : c;   // (a dark rim, the kingdom's colour, a paler line: a border that reads on any ground, since v103)
       }
     }
   }
