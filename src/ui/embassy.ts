@@ -57,7 +57,7 @@ export function refreshEmbassy(){
   const o=pOwner[q], O=W.nations[o], p=pEmb[q], P=p && W.nations[p]?.alive ? W.nations[p] : undefined, mine=o===PLAYER;
   $('emCrest').style.cssText=flagCSS(O.code);
   $('emName').textContent=mine ? 'Your embassy' : `${O.name}'s embassy`;
-  const serves=P ? `<i class="bigflag" style="${flagCSS(P.code)}"></i><span>Serves <b>${esc(P.name)}</b>${p===PLAYER ? ' (you)' : ''}</span>` : `<span>Serves no country yet: ${mine ? 'it will serve the next one you make a treaty with' : 'it will serve the next one they make a treaty with'}</span>`;
+  const serves=P ? `<i class="bigflag" style="${flagCSS(P.code)}"></i><span>Serves <b>${esc(P.name)}</b>${p===PLAYER ? ' (you)' : ''}</span>` : `<span>Serves no country yet</span>`;
   const rel=P ? relations(o,p).map(([t,m]) => `<li class="${m}">${esc(t)}</li>`).join('') : '';
   const html=serves+'|'+rel;
   if (html!==last){ last=html; $('emServes').innerHTML=serves; $('emRel').innerHTML=rel; $('emRel').hidden=!P; }
@@ -70,7 +70,7 @@ export function refreshEmbassy(){
     cut.title=why ?? (rise ? `You are ${P!.name}'s protectorate: cutting your ties is a rising, an independence war. White peace makes you their protectorate again; won, you are free` : `End every treaty with ${P!.name}, lawfully: no faction traitor. Act against them within a minute and you are one`);
     cut.textContent=rise ? (armed ? 'Sure? Rise: independence war' : 'Declare independence') : armed && !why ? 'Sure? Cut every tie' : 'Cut diplomatic ties';
   }
-  $('emNote').textContent = mine ? (P ? 'One embassy serves one country; every treaty with it goes through this one.' : '') : `The relations between ${O.name} and the country its embassy serves.`;
+  $('emNote').textContent = mine ? '' : `${O.name}'s relations with it.`;
 }
 
 export function setupEmbassy(talkTo: (o: number) => void){

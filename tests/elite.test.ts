@@ -62,9 +62,9 @@ describe('elite units', () => {
     expect(t).toBeGreaterThan(ELITE_TRAIN_TICKS);   // (the walk there, then 30 s inside)
     const h=W.humans.find(h => h.o===1 && h.elite===1)!;
     expect(h.kind).toBe(H_SOLDIER); expect(h.tier).toBe(1);
-    expect(maxHp(h)).toBe(ELITE_HP); expect(ELITE_HP).toBeGreaterThan(18);   // (tier III: 18)
+    expect(maxHp(h)).toBe(ELITE_HP); expect(ELITE_HP).toBe(18);   // (a tier III's, since v102: the trait is the edge)
     expect(blowOf(h)).toBe(ELITE_BLOW); expect(ELITES[1].trait).toBe(T_HEAVY);
-    expect(ELITE_R_HP).toBe(12); expect(arrowOf(h)).toBe(1);
+    expect(ELITE_R_HP).toBe(18); expect(arrowOf(h)).toBe(0.5);
     void T_SHIELD;
   });
 });

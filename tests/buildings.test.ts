@@ -206,18 +206,18 @@ describe('what the buildings do', () => {
 });
 
 describe('gold and strength', () => {
-  it('starts every kingdom with gold, and counts its strength as military might alone: villagers and militia 100, soldiers 200, 300 or 500 by tier', () => {
+  it('starts every kingdom with gold, and counts its strength as military might alone: villagers nothing (since v102), militia 100, soldiers 200, 300 or 500 by tier', () => {
     start(987654321, 9); run(1500);
     for (const n of W.nations.slice(1)){
       if (!n.alive) continue;
       const might=W.humans.filter(h => h.o===n.id && !h.beggar).reduce((k,h) => k+(h.kind===H_SOLDIER ? (h.militia ? STR_MILITIA : STR_SOLDIER[h.tier]) : STR_VILLAGER),0);
       expect(n.strength).toBe(might);
     }
-    expect(STR_VILLAGER).toBe(100); expect(STR_MILITIA).toBe(100); expect(STR_SOLDIER).toEqual([0,200,300,500]);
+    expect(STR_VILLAGER).toBe(0); expect(STR_MILITIA).toBe(100); expect(STR_SOLDIER).toEqual([0,200,300,500]);
     start(12345, 0);
     expect(me().gold).toBe(GOLD_START);
     me().tiles+=1000; me().gold+=5000; run(2);   // (land and gold are no strength)
-    expect(me().strength).toBe(W.humans.filter(h => h.o===1 && h.kind===0 && !h.beggar).length*100);
+    expect(me().strength).toBe(0);   // (no soldiers yet: no strength)
   });
 
   it('shows its income as villager tax, land tax, minters, and the soldiers\' and militia\'s pay', () => {
@@ -256,7 +256,7 @@ describe('gold and strength', () => {
     for (let t=0;t<NT;t++){
       const d=owner[t]; if (!d || d===a) continue;
       const c=tileCost(a,d,t);
-      expect(c).toBeGreaterThan(1);
+      expect(c).toBeGreaterThanOrEqual(1);
       const D=W.nations[d], g=D.gold;
       D.strength+=D.tiles*4;                       // as if it were far stronger
       expect(tileCost(a,d,t)).toBeGreaterThan(c);

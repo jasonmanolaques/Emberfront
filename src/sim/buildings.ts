@@ -155,21 +155,21 @@ export const PRODUCE_TICKS = 300;   // 30 s
 export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,2,5,15]], [B_QUARRY]: [1,[0,2,5,15]], [B_COPPERMINE]: [2,[0,1,3,10]] };
 export const STRUCTURES: Structure[] = [
   { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: 'Villagers arrive 3% sooner.' },
-  { type: B_BARRACKS, name: 'Barracks',    cost: [5,5,0], info: 'Trains 5 spearmen. Barracks side by side, of either kind, make one army.' },
-  { type: B_ELITE,    name: 'Elite barracks', cost: [10,10,0], info: 'Trains 5 elite soldiers, 30 s each, while you hold their key provinces. Joins any barracks beside it into one army.' },
-  { type: B_ARCHERY,  name: 'Archer barracks', cost: [8,5,0], info: 'Trains 5 archers: they shoot from behind the spearmen. Joins any barracks beside it into one army.' },
-  { type: B_TOWER,    name: 'Watchtower',  cost: [15,50,15], info: 'A fort of four towers round a region\'s flag: slows its capture, shoots its attackers.' },
-  { type: B_MINTER,   name: 'Coin minter', cost: [10,10,10], info: '2×1 plots. +5% gold income.' },
-  { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2 plots. +2 wood every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
-  { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2 plots. +2 stone every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
-  { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2 plots. +1 copper every 30 s. Two side by side, or four in a square, join into one that gives more (needs research).' },
-  { type: B_EMBASSY,    name: 'Embassy', cost: [5,30,5], info: '2×1 plots. Each embassy serves one country, its flag flying over it: treaties with a country need an embassy for it, on both sides. Click one for its relations.' },
-  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1 plots. A scholar earns 1 research point a second. Click to pick what to study.' },
-  { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'A builder upgrades your houses and towers for free.' },
+  { type: B_BARRACKS, name: 'Barracks',    cost: [5,5,0], info: '5 spearmen. Side by side: one army.' },
+  { type: B_ELITE,    name: 'Elite barracks', cost: [10,10,0], info: '5 elites, 30 s each, while you hold their provinces.' },
+  { type: B_ARCHERY,  name: 'Archer barracks', cost: [8,5,0], info: '5 archers, behind the spearmen.' },
+  { type: B_TOWER,    name: 'Watchtower',  cost: [15,50,15], info: 'Region fort: slows capture, shoots attackers.' },
+  { type: B_MINTER,   name: 'Coin minter', cost: [10,10,10], info: '2×1. +5% gold.' },
+  { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. +2 wood / 30 s. Join them for more.' },
+  { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. +2 stone / 30 s. Join them for more.' },
+  { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. +1 copper / 30 s. Join them for more.' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [5,30,5], info: '2×1. Serves one country: needed for treaties.' },
+  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1. +1 research point / s.' },
+  { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'Upgrades houses (more beds) and towers.' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
-  { type: B_SMITHY,     name: 'Blacksmith', cost: [10,15,5], info: 'A smith forges armour for barracks (5 copper each).' },
+  { type: B_SMITHY,     name: 'Blacksmith', cost: [10,15,5], info: 'Forges armour (5 copper each).' },
 ];
-export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [15,25,10], info: 'Two doctors heal wounded soldiers (needs field medics research).' };
+export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [15,25,10], info: 'Doctors save the wounded (field medics).' };
 STRUCTURES.push(HOSPITAL_STRUCTURE);
 export const structureOf = (type: number) => STRUCTURES.find(s => s.type===type);
 const countOf = (n: Nation, ty: number) => ty===B_PLANTATION ? n.plantations : ty===B_QUARRY ? n.quarries : n.copperMines;
@@ -367,8 +367,8 @@ export function produce(){
     const n=N[i]; if (!n.alive) continue;
     if (isTraitor(n.id) && W.tickN&1) continue;   // (a faction traitor works at half speed)
     for (const q of n.blds){
-      const out=PRODUCES[pType[q]]; if (!out || pOwner[q]!==n.id || pBurn[q]>0 || occ[pCenter[q]]) continue;
-      if (++pTimer[q]>=PRODUCE_TICKS){ const k=out[1][gatherTier(q)]; pTimer[q]=0; deliver(n,out[0],k); on.produced(q,n.id,out[0],k); }
+      const out=PRODUCES[pType[q]]; if (!out || pOwner[q]!==n.id || pBurn[q]>0) continue;
+      if (++pTimer[q]>=PRODUCE_TICKS){ const k=out[1][gatherTier(q)], oc=occ[pCenter[q]], to=oc && N[oc]?.alive ? N[oc] : n; pTimer[q]=0; deliver(to,out[0],k); on.produced(q,to.id,out[0],k); }   // (on occupied ground it works for the occupier)
     }
   }
 }

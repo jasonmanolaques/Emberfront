@@ -2,7 +2,7 @@
 // The map is all grass, cut into square regions 40 tiles a side (10 across, 7 down), so who holds what is easy to set up.
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, PW, T_GRASS, B_BARRACKS, GAME_SPEED } from '../src/core/constants';
-import { W, owner, occ, isLand, terr, pBuild, pType, pOwner, pBurn, type Human, type Army } from '../src/sim/state';
+import { W, owner, occ, isLand, terr, pBuild, pType, pOwner, pBurn, pCenter, type Human, type Army } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
 import { setOwner } from '../src/sim/territory';
@@ -10,7 +10,7 @@ import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK } from '../src/sim/population';
-import { maxHp } from '../src/sim/army';
+import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
 import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
@@ -25,7 +25,7 @@ import { NP, B_NAVAL, B_EMBASSY } from '../src/core/constants';
 import { allyProblem } from '../src/sim/war';
 import { treatyProblem, T_ALLY } from '../src/sim/pacts';
 import { waiting, fortUpkeep, FORT_DMG, began, outlook, ARROW_DMG, ARCHER_WAGE, siteOf, castleArchers, blowOf, garrisonOf, GARRISON, GARRISON_TICKS, WORKS_YIELD } from '../src/sim/war';
-import { B_WORKS } from '../src/core/constants';
+import { B_WORKS, B_PLANTATION } from '../src/core/constants';
 import { pMain } from '../src/sim/state';
 import { PRODUCE_TICKS } from '../src/sim/buildings';
 import { CASTLE_ARROW } from '../src/sim/defense';
@@ -733,15 +733,32 @@ describe('forts held by the occupier', () => {
 });
 
 describe('taking regions', () => {
-  it('a region occupied loses its barracks: they burn, and the occupier gains no army from them', () => {
+  it('a region occupied loses nothing (since v102): its barracks stand and keep their army for the owner, but no recruit trains there; what it makes goes to the occupier', () => {
     world(); const { home, theirs }=lands(1);
     const b=army(2,5,theirs[0]), bq=b.plots[0];
+    const D=N(2); D.stock=[100,100,100];
+    let pq=-1; for (let q=0;q<NP && pq<0;q++) if (region[pCenter[q]]===theirs[0] && !placeProblem(D,q,B_PLANTATION) && build(D,q,B_PLANTATION)) pq=q;
     const a=army(1,20,home);
     war(1,2,theirs);
-    armyOrder(1,a.id,'attack',theirs[0]);
-    until(() => W.rOcc[theirs[0]]===1 || !W.wars[1*M()+2], CAPTURE_TICKS*4);
-    expect(pType[bq]!==B_BARRACKS || pBurn[bq]>0).toBe(true);
-    expect(pOwner[bq]).not.toBe(1);
+    occupyRegion(theirs[0],1); run(5);
+    expect(pType[bq]).toBe(B_BARRACKS); expect(pBurn[bq]).toBeLessThanOrEqual(0); expect(pOwner[bq]).toBe(2);   // (nothing burns)
+    const u=unitAt(bq)!; expect(u).toBeDefined(); expect(occupiedUnit(u)).toBe(true);           // (its army still stands, for kingdom 2)
+    expect(armyOf(b.id)).toBeDefined();
+    D.soldierShare=1; D.gold=1e5; run(200);
+    expect(W.humans.some(h => h.o===2 && h.site===bq && h.task!==0 && h.kind===0)).toBe(false);   // (nobody walks there to train)
+    if (pq>=0){ const w1=N(1).stock[0], w2=D.stock[0]; run(PRODUCE_TICKS+5); expect(N(1).stock[0]).toBeGreaterThan(w1); expect(D.stock[0]).toBeLessThanOrEqual(w2+1e-9); }   // (its plantation works for the occupier)
+    void a;
+  });
+
+  it('an army\'s quality is the average tier of its men (an elite counts as tier 4); its strength their worth', () => {
+    const man=(tier: number, elite=0, arch=false) => ({ tier, elite, arch, hp:1 }) as unknown as Human;
+    expect(qualityOf(Array(5).fill(0).map(() => man(1,4))).level).toBe(3);   // (five elites: elite)
+    const mix=[...Array(5).fill(0).map(() => man(1,4)), ...Array(5).fill(0).map(() => man(1))];
+    expect(qualityOf(mix).avg).toBe(2.5); expect(qualityOf(mix).level).toBe(2);
+    expect(qualityOf([man(1),man(1),man(2),man(2)]).level).toBe(0);   // (1.5: low)
+    expect(qualityOf([man(2),man(2)]).level).toBe(1);                 // (2: medium)
+    expect(qualityOf([man(3),man(1),man(1,0,true)]).str).toBe(500+200+200);
+    expect(qualityOf([]).level).toBe(-1);
   });
 
   it('a region given up in a peace hands over its buildings, but not its barracks: they burn', () => {

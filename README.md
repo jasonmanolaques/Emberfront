@@ -91,7 +91,7 @@ The simulation works in 2 pixels per tile (where people stand). The renderer dra
 
 Each kingdom starts with 250 gold, **10 wood, 10 stone and 10 copper**, and the land within 8 tiles of its castle (`GOODS_START` in `core/constants.ts`, `START_R` in `sim/sim.ts`), and earns from two taxes: **0.1 gold a second from each housed villager** (0.6 and 1.1 with taxation research: +0.5 a tier, `TAX_PER_TIER`; soldiers, the homeless and beggars pay none) and a small **land tax of 0.0004 gold a second for every tile it holds** (`LAND_TAX` in `core/constants.ts`: 2 a second for 5,000 tiles, a flat boost for size that makes land worth having beyond the room to build); each coin minter adds 10% to both. **Soldiers are paid wages by what they are doing** (`wageOf` in `sim/war.ts`): **0.22** a second each idle in a barracks (a low-maintenance rate), **0.3** on a border (deployed in peace, massed in a crisis, or given the defend order at war) and **0.4** on the offensive. Militia (below) cost nothing at home, **0.1** called up to a border or defending and **0.2** on the offensive. **Land the enemy occupies pays no land tax.** The treasury can go below zero (the gold turns red); nobody signs up as a soldier while it is, and after 10 seconds unpaid, soldiers start laying down their arms where they stand, one every 3 seconds, the least armoured first (those at home before those away). A deserter's armour is scrapped for 30 gold per tier (60 for reinforced, 90 for heavy). The kingdom card breaks the income down: villager tax, land tax, what the coin minters add, what the soldiers cost and what the militia cost while they are called up (`incomeParts` in `sim/sim.ts`), and counts down when wages go unpaid. Bots keep only as many soldiers as their tax can pay, and at war also what their treasury can pay over a minute and a half (tax alone keeps only about a quarter of a kingdom under arms, since a soldier costs three times what a villager pays). **Settling spreads as a front, never all at once**: the push takes tiles from its edge at random, a little sooner those the border has wound round (up to four tried, the one with most of your land about it taken), so holes fill as it goes, at the usual price and pace. Capturing pockets instantly is for war occupation alone (`encircle` in `sim/war.ts`). Clicking unclaimed land opens a small menu right there: push the border toward it with 25%, 50%, 75% or 100% of the treasury (keys 1 to 4): 0.36 gold a tile. Rough ground settles a little slower, by `TMULT` in `core/constants.ts`, cut by 80% so settling anywhere pays: mountains ×1.4 (were ×3), snowfields ×1.28 (×2.4), hills ×1.16 (×1.8), forest ×1.08, desert ×1.04, beaches ×1.02. Hovering unclaimed land shows it. Unspent gold comes back when a push ends. Gold never buys another kingdom's land: that takes war (below).
 
-**Strength** is what the labels and leaderboard show, and it is **military might alone**: **100** for each villager and each militiaman, and for a soldier **200, 300 or 500** by his armour tier (I, II, III): land and gold count for nothing, and nor do beggars (`STR_*` in `core/constants.ts`, `might` in `sim/population.ts`).
+**Strength** is what the labels and leaderboard show, and it is **military might alone**: since v102 **villagers count for nothing** (a kingdom with no soldiers has strength 0); **100** for each militiaman, and for a soldier **200, 300 or 500** by his armour tier (I, II, III): land and gold count for nothing, and nor do beggars (`STR_*` in `core/constants.ts`, `might` in `sim/population.ts`).
 
 ## People
 
@@ -263,7 +263,7 @@ The war bar calls it an *independence war* and shows each side its own terms. Bo
 Each side shows its sure total and the most it could reach, so you see before declaring that you may be at war with several kingdoms. **Bots reckon the same way** before declaring war: the target's protectorates count fully, its other allies at 70%, and their own allies help a little.
 - It starts a **crisis of 40 seconds** (`CRISIS_TICKS`, 30 before). Nothing is asked of the other side: both make ready, station armies on the border, and call their allies. Then it is war.
 - The declarer may **take it back** before the time is up.
-- **The war bar shows a crisis as a plate of its own**: the enemy's flag big, its name, the seconds left in large figures, and a bar running down to the fighting. A war declared on you is rimmed in red and pulses, and sits first in the bar.
+- **The war bar** stands on the left, under the kingdom card (since v102), and scrolls when it is long. **It shows a crisis as a plate of its own**: the enemy's flag big, its name, the seconds left in large figures, and a bar running down to the fighting. A war declared on you is rimmed in red and pulses, and sits first in the bar.
 
 **Stationing.** In peace or war, an army can be sent to sit in **any region of its kingdom's** (or an ally's, or at war one it occupies): select it and right-click the region. It marches there and holds it (paid the field wage, 0.3); **🏠 Home** garrisons it at its barracks again, for less upkeep (0.22), where its men heal. Armies are meant to wait in the border regions, for a quick answer to a war: one stationed beside a region under attack marches in to defend it (the second wave, below). Bots station the armies they have beyond the first in their regions on the border with their strongest neighbour.
 
@@ -281,11 +281,11 @@ Any region of the enemy's can be attacked, however deep. Two or more regions can
   - Its places are its own: only villagers trained there fill them, **30 s each** on the clock, and only while the provinces are held. Elites already trained serve on if the provinces are lost.
   - **It joins any barracks beside it into one army**: melee elites stand in the spearmen's rows, ranged ones with the archers.
   - On the map it is a barracks with a gilded ridge and the elite's standard before its door. The Military menu says which elites are within reach (*hold X too*).
-- **Stats:**
-  - A melee elite has **24 hit points and 3 a blow**; a tier III spearman has 18 and 2.
-  - A ranged elite has **12 hit points, 1 an arrow (1.5 a volley shot) and 1.2 a blow**; an archer has 8, 0.5 and 0.8.
-  - Strength 700, **wage twice** a spearman's or archer's.
-  - **Elites take no armour from the blacksmith**: they are stronger than heavy armour as they are.
+- **Stats** (since v102): **a tier III soldier's**, so **the trait is the edge**.
+  - A melee elite has 18 hit points and 2 a blow.
+  - A ranged elite has 18 hit points, 0.5 an arrow (a triple shot every other volley for Volley) and 0.8 a blow.
+  - Strength 600, a soldier's wage. In an army's quality an elite counts as tier 4.
+  - **Elites take no armour from the blacksmith**: they are tier III already.
 - **Traits** (`meleeMul`, `arrowMul` and the archers' volley in `sim/war.ts`):
   - **Shield wall:** takes 40% less from arrows.
   - **Pike:** the second row strikes too, over the front row's shoulders. Takes half from charging or fast troops, and deals a quarter more against them.
@@ -298,7 +298,7 @@ Any region of the enemy's can be attacked, however deep. Two or more regions can
   - **Accurate:** hits 7 times in 10 and shoots from the third row too.
   - **Skirmish:** keeps shooting in the melee phases while not in the front row.
 - **A look of its own:** each elite is drawn from its own parts (`eliteSprite` in `render/people.ts`): its helmet, uniform and trim, shield, weapon, hussar wings or a knight's cape. Mounted elites always ride, on a horse of their own coat. A pixel of the kingdom's colour at the shoulder says whose they are.
-- **Tested:** ten melee elites (Hoplites, Legionaries, Phalangites, Hussars, Berserkers) each beat twenty tier I spearmen without a loss. Ten ranged elites alone, with no spearmen before them, kill half of twenty spearmen before they fall: they want a front line.
+- **Tested** (v101, at the stronger stats then): ten melee elites beat twenty tier I spearmen without a loss. At tier III stats they are a tier III army with a trait.
 - **Bots** build a barracks for each elite they unlock. They want war more on a kingdom holding the last of a set they hold the rest of (×1.5, or ×1.1 for any key province), attack key provinces first, and value them more when settling.
 
 | # | Elite | Key provinces | Type | Trait |
@@ -340,6 +340,16 @@ Any region of the enemy's can be attacked, however deep. Two or more regions can
 **Archers** (`sim/army.ts`, `volley` in `sim/war.ts`). A soldier takes a spearman's or an archer's place in his army as he joins it, whichever it is shorter of. An archer has **8 hit points**, does **0.8 a blow** hand to hand and **0.5 an arrow**, **wears no armour** (tier I only) (the racks of an army arm its spearmen only), and is paid **a tenth more** (0.33 a second in the field, `ARCHER_WAGE`). **They stand in the last line** of the formation, an empty row behind the spearmen (the battle line, below), **shoot in the fire phases of a battle** (an arrow a tick each, 1 damage; a small arrow: a thin dark shaft with a pale head on a low arc, much smaller than a watchtower's bolt), and fight hand to hand, badly, only when the enemy reaches their row. Archers shoot only in a battle (and at a castle they storm). When the spearmen are nearly gone, sending the army to another region saves the archers.
 
 **No morale penalty** (since v95): an army that breaks off a fight takes orders at once.
+
+**An army's quality and strength** (since v102; `qualityOf` in `sim/army.ts`). Next to each army's name in the Armies panel:
+- **Quality** is the average tier of its men, an archer counting as tier I and an elite as tier 4. It shows as rank stripes, one to four:
+  - **Low:** under 1.75, one bronze stripe;
+  - **Medium:** under 2.5, two silver;
+  - **High:** under 3.25, three gold;
+  - **Elite:** four purple.
+
+  Five elites alone make an elite army; five elites and five tier I men average 2.5, high.
+- **⚔ Strength** is what its men count for: 200, 300 or 500 by tier, 600 an elite.
 
 **Reinforce all** (since v98: the green button at the top of the Armies panel, `reinforceAll` in `sim/war.ts`). Every army of yours out in the field sends for the men waiting at its barracks (the newly trained, the healed): they ride up to each where it stands. **No army is moved or given another order.** The button says how many men ride to how many armies.
 - **Bots reinforce too**, as the way to keep a battle going (`husband` in `sim/bots.ts`). In a battle a bot sends for the waiting men whenever they would ride up before its line breaks. Their arrival time is reckoned from the nearest of them; the line is reckoned to hold some 15 s a row of ten, less against a bigger army. While help that will arrive in time is coming it holds on, where before it would have fallen back. At war, an army in the field sends for its men as soon as two wait.
@@ -404,6 +414,12 @@ A garrison costs the besiegers about a man for each of its men (its line is as g
 | 20 spearmen + 10 archers against 30 spearmen | the mixed army, 4 times in 6 | about 50 s |
 
 What they show: **the whole front row fights** (about 15 of the 20 men of the two fighting rows strike at each striking tick, the rest stepping round to a man with room); a row of ten takes about 15 seconds to break, so a battle lasts as long as its rows are deep. **Spearmen are the core of an army**: pure archers lose badly to as many spearmen, and an army mostly of archers loses to one of spearmen. **Archers support**: a quarter of archers is the strongest mix, and half archers beats pure spearmen only in big armies (40 men and more), where spearmen fight only ten at a time and wait under the arrows. A battle costs next to nothing to work out: 0.1 to 0.25 ms a tick for the whole game with 200 men fighting, and a 24-kingdom game on Europe averages about 4.4 ms a tick.
+
+**An occupation destroys nothing** (since v102). It is control for a time:
+- the region's buildings stand, and **what they make goes to the occupier**, as its works do;
+- **its barracks keep their armies, which fight on for their owner**, but no new recruit can train there. Recruits go to the barracks that need men and are not occupied.
+- An army whose barracks are occupied is marked **orange**: in the Armies panel (*⚠ Barracks occupied*) and in its label over the barracks.
+- When the owner takes the region back, its barracks take recruits again.
 
 **Occupations at war.** The war bar lists, for each war, how many regions **you occupy** and **they occupy**, each with how many are *cut off*, and the men each side has in the field.
 

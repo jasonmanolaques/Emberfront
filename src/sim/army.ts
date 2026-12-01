@@ -14,9 +14,9 @@
    Archer barracks (barracks plots marked in pArch) join the others like any barracks: each of their modules makes 5 of the army's places
    archers' places. A soldier takes a spearman's or an archer's place as he joins his army, whichever it is shorter of; archers have half a
    spearman's hit points and blows, wear no armour, and stand at the back of the phalanx, shooting (sim/war.ts). */
-import { PW, PH, B_BARRACKS } from '../core/constants';
+import { PW, PH, B_BARRACKS, STR_SOLDIER } from '../core/constants';
 import { W, occ, pType, pOwner, pBurn, pCenter, pArmor, pArch, pElite, type Human, type Nation } from './state';
-import { ELITES, ELITE_HP, ELITE_R_HP } from './elite';
+import { ELITES, ELITE_HP, ELITE_R_HP, ELITE_STR } from './elite';
 import { on } from './events';
 import { R_INFANTRY } from './research';
 
@@ -54,8 +54,11 @@ export const unitAt = (q: number) => unitOf.get(q);
 export const ARCHER_HP = 8, ARCHER_HIT = 0.8;          // an archer's hit points (he wears no armour), and his blow hand to hand (his arrows: ARROW_DMG in sim/war.ts)
 export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.ranged ? ELITE_R_HP : ELITE_HP) : h.arch ? ARCHER_HP : SOLDIER_HP[h.tier];   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
 const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
-/** Does o's barracks q stand and work: not burning, and not on ground the enemy occupies (it raises no soldiers and trains none there). */
-const standing = (q: number, o: number) => pType[q]===B_BARRACKS && pOwner[q]===o && pBurn[q]<=0 && !occ[pCenter[q]];
+/** Does o's barracks q stand: not burning. (On ground the enemy occupies it still keeps its army, which fights on for its kingdom; nobody new
+    trains there: sim/population.ts.) */
+const standing = (q: number, o: number) => pType[q]===B_BARRACKS && pOwner[q]===o && pBurn[q]<=0;
+/** Is all of barracks u on ground the enemy occupies? Its army fights on, but no recruit can reach it. */
+export const occupiedUnit = (u: Unit) => u.plots.every(q => occ[pCenter[q]]>0);
 
 /** "4/5 · 3 I · 1 II · 1 III": the army's living soldiers (at home or away) over its room, then the army by tier. */
 export function unitLabel(u: Unit){
@@ -159,7 +162,7 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
   free.sort((a,b) => b.id-a.id);   // the newest recruits first
   for (const h of free){
     let best: Unit | undefined, bs=0;
-    for (const u of U){ const reg=u.cap-u.eliteCap; if (!reg) continue; const s=(reg-(u.members.length-u.elites))/reg; if (s>bs+1e-9){ bs=s; best=u; } }
+    for (const u of U){ const reg=u.cap-u.eliteCap; if (!reg || occupiedUnit(u)) continue; /* (an occupied barracks takes nobody new) */ const s=(reg-(u.members.length-u.elites))/reg; if (s>bs+1e-9){ bs=s; best=u; } }
     if (!best) break;
     const plain=best.plots.filter(k => !pElite[k]);
     h.base=plain[(best.members.length-best.elites)%plain.length];   // spread along the modules (an elite barracks' places are its own)
@@ -207,4 +210,13 @@ export function armorWanted(n: Nation, u: Unit, pending: number[]){
   if (has2<racks) return 2;
   if (top>=3 && u.tiers[3]+u.stored[3]+pending[3]<racks) return 3;
   return 0;
+}
+
+/** An army's quality and strength (the armies panel): the average tier of its soldiers (an archer tier I, an elite tier 4), as a level, 0 low
+    (under 1.75), 1 medium (under 2.5), 2 high (under 3.25), 3 elite; and what they count for (STR_SOLDIER by tier, an elite ELITE_STR). -1 with
+    nobody. */
+export function qualityOf(men: Human[]){
+  if (!men.length) return { level:-1, avg:0, str:0 };
+  let t=0, str=0; for (const h of men){ t+=h.elite ? 4 : h.arch ? 1 : h.tier || 1; str+=h.elite ? ELITE_STR : STR_SOLDIER[h.tier] ?? STR_SOLDIER[1]; }
+  const avg=t/men.length; return { level: avg<1.75 ? 0 : avg<2.5 ? 1 : avg<3.25 ? 2 : 3, avg, str };
 }

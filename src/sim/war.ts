@@ -57,7 +57,7 @@ function meleeMul(h: Human, e: Human, line: Army | null){
 }
 /** What an arrow (bolt, shot, stone, javelin) of h's on e does: an elite's 1, a volley's 1.5, an archer's 0.5; armour-piercing half again on the
     armoured, and a shield wall takes 40% less. */
-export const arrowOf = (h: Human) => h.elite ? (hasTrait(h,T_VOLLEY) ? 1.5 : ELITE_ARROW) : ARROW_DMG;
+export const arrowOf = (h: Human) => h.elite ? (hasTrait(h,T_VOLLEY) ? ELITE_ARROW*3 : ELITE_ARROW) : ARROW_DMG;
 function arrowMul(h: Human, e: Human){ let k=1; if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.5; if (hasTrait(e,T_SHIELD)) k*=0.6; return k; }
 const hitOf = (h: Human) => hasTrait(h,T_ACCURATE) ? 0.7 : ARROW_HIT;
 export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
@@ -1114,7 +1114,7 @@ function flags(){
       const a=foes[0].o; if (W.rOcc[r]===a) continue;
       let men=0; for (const x of foes) men+=x.men;
       W.rFlag[r]-=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
-      if (W.rFlag[r]<=0){ W.rFlag[r]=0; razeBarracks(r,d); occupyRegion(r,a); on.regionTaken(r,a,d); }
+      if (W.rFlag[r]<=0){ W.rFlag[r]=0; occupyRegion(r,a); on.regionTaken(r,a,d); }   // (since v102 nothing is destroyed: an occupation is control, for a time)
     } else if (own.length){
       let men=0; for (const x of own) men+=x.men;
       W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d)); if (W.rFlag[r]<1) W.rFlagV[r]=rate(men,d)/5;

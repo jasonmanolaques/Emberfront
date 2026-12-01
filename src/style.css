@@ -42,13 +42,13 @@ body{height:100%;margin:0;background:var(--sea);color:var(--text);font-family:va
 .tag{font-family:var(--f-tag);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:400}
 
 /* Player kingdom card */
-#me{top:16px;left:max(16px,env(safe-area-inset-left,0px));width:min(250px,calc(52% - 24px));padding:10px 12px 12px;display:grid;gap:8px}
+#me{top:16px;left:max(16px,env(safe-area-inset-left,0px));width:min(290px,calc(52% - 24px));padding:12px 14px 14px;display:grid;gap:9px}
 .me-head{display:flex;align-items:center;gap:8px;min-width:0}
 .crest{width:21px;height:14px;flex:none;border:2px solid var(--ink);box-shadow:0 0 0 1px rgba(255,255,255,.25)}
-.me-name{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.me-name{font-weight:600;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 .clock{font-family:var(--f-tag);font-size:11px;color:var(--muted);flex:none}
 .troops{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
-.troops .big{font-size:24px;font-weight:700;color:var(--gold);line-height:1}
+.troops .big{font-size:27px;font-weight:700;color:var(--gold);line-height:1}
 .troops .cap{color:var(--muted);font-size:14px}
 .troops .rate{margin-left:auto;font-size:13px;color:var(--good)}
 .troops .rate.neg{color:var(--bad)}
@@ -58,11 +58,11 @@ body{height:100%;margin:0;background:var(--sea);color:var(--text);font-family:va
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0}
 .stats div{display:grid;gap:1px;min-width:0}
 .stats div[hidden]{display:none}
-.stats dt{white-space:nowrap;font-family:var(--f-tag);font-size:9px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
-.stats dd{margin:0;font-size:15px;font-weight:600}
+.stats dt{white-space:nowrap;font-family:var(--f-tag);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.stats dd{margin:0;font-size:17px;font-weight:600}
 .stats.people,.stats.goods,.stats.income{grid-template-columns:repeat(3,1fr)}
 .stats.income{padding-top:6px;border-top:2px solid var(--edge)}
-.stats.income dd{font-size:13px}
+.stats.income dd{font-size:15px}
 .stats.income dd.neg{color:var(--bad)}
 .stats.goods{padding:6px 0;border-block:2px solid var(--edge)}
 .stats dd small{display:block;font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap}
@@ -235,7 +235,7 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
 @media (prefers-reduced-motion:reduce){#banner{animation:none}#log .entry{animation:none}}
 
 /* War chips: one per enemy, top centre; click to recall a raid or offer peace */
-#wars{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;width:min(440px,calc(100% - 540px));min-width:220px;pointer-events:none;z-index:3}
+#wars{position:absolute;top:330px;left:max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;align-items:stretch;gap:6px;width:min(320px,calc(52% - 24px));pointer-events:auto;z-index:3;overflow-y:auto;scrollbar-width:thin}
 #wars:empty{display:none}
 #command{top:232px;right:max(16px,env(safe-area-inset-right,0px));width:min(250px,calc(48% - 24px));max-height:calc(100% - 232px - 220px);padding:8px 10px 10px;display:grid;gap:6px;grid-template-rows:auto minmax(0,1fr);z-index:3}
 #command .dhead{display:flex;align-items:center;gap:8px}
@@ -543,3 +543,14 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #eliteHint{margin:6px 2px 0;font-size:11.5px;line-height:1.35}
 #eliteHint b{color:var(--gold)}
 .bld.elite .bn span{color:var(--gold)}
+
+/* an army's quality and strength, and an army whose barracks the enemy occupies (v102) */
+#cmList .an{display:flex;align-items:center;gap:6px;min-width:0}
+#cmList .anm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cmList .aq{display:flex;align-items:center;gap:6px;flex:none}
+.qb{display:inline-flex;align-items:center;gap:3px;font-size:10px;color:var(--qc);font-family:var(--f-tag);letter-spacing:.04em;text-transform:uppercase}
+.qb b{font-weight:400}
+.qsv{width:11px;height:15px;flex:none}
+.qs{font-size:11px;color:var(--text,#e8eef3);font-variant-numeric:tabular-nums}
+#cmList .arow.occ .ahead{border-color:#e8862a;box-shadow:0 0 0 2px #7a3e0e,2px 2px 0 var(--ink)}
+#cmList .aocc{font-size:11px;color:#ffb46a;font-weight:600}

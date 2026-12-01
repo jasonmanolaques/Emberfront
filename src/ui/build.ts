@@ -3,7 +3,7 @@ import { region } from '../sim/regions';
 import { PLAYER, TW, PW, PS, B_FARM, B_BARRACKS, B_TOWER, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_PART, B_NAVAL, B_ARCHERY , NAVAL, B_EMBASSY, B_ELITE } from '../core/constants';
 import type { Nation } from '../sim/state';
 import { W, owner, pType, pTier, pOwner, pMain, pElite } from '../sim/state';
-import { ELITES, ELITE_HP, ELITE_R_HP, ELITE_BLOW, TRAIT_NAMES, TRAIT_INFO, T_VOLLEY, regionsOf, unlocked } from '../sim/elite';
+import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf, unlocked } from '../sim/elite';
 import { RG } from '../sim/regions';
 import { eliteSprite } from '../render/people';
 import { R_HOUSING, R_INFANTRY, hasMedics } from '../sim/research';
@@ -93,9 +93,9 @@ function eliteHint(){
   for (let e=1;e<ELITES.length;e++){
     const regs=regionsOf(e); if (!regs.length || unlocked(PLAYER,e)) continue;
     const held=regs.filter(r => W.rOwner[r]===PLAYER && !W.rOcc[r]); if (!held.length) continue;
-    near.push(`<b>${ELITES[e].name}</b>: hold ${regs.filter(r => !held.includes(r)).map(r => RG.names[r]).join(' and ')} too`);
+    near.push(`<b>${ELITES[e].name}</b> (+${regs.filter(r => !held.includes(r)).map(r => RG.names[r]).join(', ')})`);
   }
-  const html=`Elite units train in their own barracks once you hold all of their key provinces.${near.length ? ' Within reach: '+near.join('; ')+'.' : ''}`;
+  const html=near.length ? 'Elites within reach: '+near.join('; ') : 'Elites: hold all their key provinces.';
   if (el.innerHTML!==html) el.innerHTML=html;
   el.hidden=false;
 }
@@ -142,7 +142,7 @@ function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
   tip.innerHTML=`<span class="t1"></span><span></span><span class="t3"></span>${short?'<span class="short"></span>':''}`;
   const [t1,t2,t3,t4]=tip.children as unknown as HTMLElement[];
   t1.textContent=four ? s.name+' ×4' : s.name; t2.textContent=four ? `Four in a 2×2 square, all or none. ${s.info}` : s.info; t3.textContent='Costs '+cost;
-  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${E.ranged ? 'Ranged' : 'Melee'} elite: ${E.ranged ? `${ELITE_R_HP} hit points, ${E.trait===T_VOLLEY ? 1.5 : 1} a shot` : `${ELITE_HP} hit points, ${ELITE_BLOW} a blow`}, no armour needed. ${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. 5 places, 30 s to train each; joins barracks beside it. Key provinces: ${E.regions.join(', ')}.`; }
+  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${E.ranged ? 'Ranged' : 'Melee'}, tier III. ${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. Needs ${E.regions.join(' + ')}.`; }
   if (t4) t4.textContent='You need '+short;
   if (s.type===B_HOSPITAL && me && !hasMedics(me)){ t3.textContent='Needs field medics research'; }
   tip.hidden=false;

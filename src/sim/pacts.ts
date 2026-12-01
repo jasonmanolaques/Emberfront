@@ -197,8 +197,8 @@ export function treatyAnswer(a: number, b: number, kind: number): string | null 
   if (kind===T_FED){
     // b becomes a protectorate only facing very bad odds: a far stronger enemy beside it (or at war with it), and a leader strong enough to shield it
     let worst=0; for (let o=1;o<W.M;o++){ const O=W.nations[o]; if (o===b || o===a || !O.alive || allied(b,o)) continue; if (W.contact[b*W.M+o] || atWar(b,o) || inCrisis(o,b)) worst=Math.max(worst,O.strength); }
-    if (A.strength<B.strength*2) return `${B.name} won't bow to a kingdom no stronger than twice its own`;
-    if (B.strength>worst*0.35) return `${B.name} is not in danger enough to give up its freedom`;
+    if (!worst || B.strength>worst*0.35) return `${B.name} is not in danger`;   // (no army about it at all: no danger)
+    if (A.strength<Math.max(1,B.strength)*2) return `${B.name} won't bow to a kingdom no stronger than twice its own`;
     return null;
   }
   return 'Unknown treaty';
@@ -338,7 +338,7 @@ function botDiplomacy(n: Nation){
   const id=n.id, M=W.M;
   // a protectorate grown strong (seven tenths of its overlord's might) and at peace may rise for its independence
   const lord=leaderOf(id);
-  if (lord && !warringNow(id) && n.strength>=W.nations[lord].strength*0.7 && W.srand()<0.3){ cutTies(id,lord); return; }
+  if (lord && !warringNow(id) && n.strength>0 && n.strength>=W.nations[lord].strength*0.7 && W.srand()<0.3){ cutTies(id,lord); return; }
   if (!n.embassies) return;
   const pool: number[]=[];
   for (let o=1;o<M;o++){ const O=W.nations[o]; if (o!==id && O.alive && O.embassies && !atWar(id,o) && canHost(id,o) && canHost(o,id)) pool.push(o); }
@@ -349,7 +349,7 @@ function botDiplomacy(n: Nation){
   if (toPlayer && W.proposals.some(p => p.to===o)) return;   // (one question at a time for the player)
   // bots ask each other only what they'd say yes to (no noise); the player is asked anything but a federation it has no need of
   const ask=(kind: number, sure=!toPlayer) => !treatyProblem(id,o,kind) && (!sure || !treatyAnswer(id,o,kind)) && proposeTreaty(id,o,kind);
-  if (n.strength>O.strength*2 && ask(T_FED,true)) return;   // (a strong kingdom offers its shield to one facing ruin)
+  if (n.strength>0 && n.strength>O.strength*2 && ask(T_FED,true)) return;   // (a strong kingdom offers its shield to one facing ruin)
   if (!tradeOf(id,o) && tradesOf(id)<4 && ask(T_TRADE)) return;
   if (W.contact[id*M+o] && O.strength>n.strength*1.2 && ask(T_NAP)) return;
   if (W.contact[id*M+o] && alliesOf(id)<2 && W.srand()<0.4) ask(T_ALLY);

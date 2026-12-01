@@ -19,7 +19,7 @@ export const TRAIT_INFO = ['',
   '+50% against armoured troops and elites',
   'marches 40% faster (an army of them alone), rides up as reinforcements 40% faster',
   '+50% to its blows once below half its health',
-  'a shot of 1.5 that fires every other volley',
+  'a triple shot that fires every other volley',
   'hits 7 times in 10 (archers: 5) and shoots from the third row too',
   'keeps shooting in the melee phases while not in the front row'];
 
@@ -73,11 +73,11 @@ export const ELITES: Elite[] = [
 ];
 
 /* ---------- stats ---------- */
-export const ELITE_HP = 24, ELITE_BLOW = 3;                         // a melee elite: tier III spearmen have 18 and 2
-export const ELITE_R_HP = 12, ELITE_R_BLOW = 1.2, ELITE_ARROW = 1;  // a ranged elite: an archer has 8, 0.8 and 0.5 an arrow
+export const ELITE_HP = 18, ELITE_BLOW = 2;                         // a melee elite: a tier III spearman's (since v102: its trait is its edge)
+export const ELITE_R_HP = 18, ELITE_R_BLOW = 0.8, ELITE_ARROW = 0.5; // a ranged elite: an archer's blow and arrow, with a tier III's hit points
 export const ELITE_TRAIN_TICKS = 30*GAME_SPEED*10;                 // 30 s on the clock to train a villager into one
-export const ELITE_STR = 700;                                      // its strength (a tier III soldier: 500)
-export const ELITE_WAGE = 2;                                       // its wage: twice a spearman's
+export const ELITE_STR = 600;                                      // its strength: a little over a tier III soldier's 500 (its trait); in an army's quality it counts as tier 4
+export const ELITE_WAGE = 1;                                       // its wage: a soldier's (since v102)
 export const eliteOf = (h: Human) => h.elite ? ELITES[h.elite] : undefined;
 export const hasTrait = (h: Human, t: number) => !!h.elite && ELITES[h.elite]?.trait===t;
 export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;

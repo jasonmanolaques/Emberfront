@@ -22,7 +22,7 @@ import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, 
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
 import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, maxHp } from '../sim/population';
-import { units, unitLabel } from '../sim/army';
+import { units, unitLabel, occupiedUnit } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
 import { humanById, allied, atWar, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
@@ -652,7 +652,7 @@ export function render(now: number, dt: number){
       const text=unitLabel(u), tw=ctx.measureText(text).width, sq=Math.round(fs*0.55);
       ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-tw/2-sq-5*dpr,sy-sq/2-1*dpr,sq+2*dpr,sq+2*dpr);
       ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(N[i].code),sx-tw/2-sq*1.5-4*dpr,sy-sq/2,sq*1.5,sq);   // the kingdom's flag
-      ctx.fillStyle=i===PLAYER ? '#ffe27a' : '#f2f5f8'; ctx.strokeText(text,sx,sy); ctx.fillText(text,sx,sy);
+      ctx.fillStyle=occupiedUnit(u) ? '#ffa04a' : i===PLAYER ? '#ffe27a' : '#f2f5f8'; ctx.strokeText(text,sx,sy); ctx.fillText(text,sx,sy);   // (orange: its barracks occupied, no recruits reach it)
     }
   }
   // each army in the field, its men under its standard, once close enough

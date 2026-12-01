@@ -10,7 +10,9 @@ import { queueCommand } from '../sim/sim';
 import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE } from '../sim/war';
 import { region, regionName } from '../sim/regions';
 import { tileOf } from '../sim/population';
-import { units, unitAt, groupKeys, groupLead, MAX_MERGES } from '../sim/army';
+import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGES } from '../sim/army';
+import { fmt } from '../core/util';
+import type { Human } from '../sim/state';
 import { client } from '../client';
 import { cam, tileAt } from '../render/camera';
 import { armyName, renameArmy } from './armies';
@@ -47,25 +49,40 @@ function strength(x: Army){
   return x.mode===A_HOME ? `${home} men` : `${x.men} out · ${home} at home`;
 }
 function status(x: Army){ return `${armyStatus(x)} · ${strength(x)}`; }
+/* ---------- an army's quality and strength ----------
+   Quality: the average tier of its soldiers (an archer tier I, an elite tier 4): under 1.75 low, under 2.5 medium, under 3.25 high, else elite,
+   shown as rank stripes, one to four, in bronze, silver, gold and purple. Strength: what its soldiers count for (STR_SOLDIER, an elite ELITE_STR). */
+const QUALITY = [['Low','#b07a4a'],['Medium','#c9d0d6'],['High','#e8c24a'],['Elite','#c58bff']] as const;
+function armyMen(x: Army){ const out: Human[]=[]; for (const k of groupKeys(PLAYER,x.id)){ const u=unitAt(k); if (u) for (const h of u.members) if (h.hp>0) out.push(h); } return out; }
+/** The stripes (1 to 4, filled by the level) and the strength, as HTML. */
+export function qualityBadge(level: number, avg: number, str: number){
+  if (level<0) return '';
+  const [name,col]=QUALITY[level];
+  let svg=`<svg class="qsv" viewBox="0 0 10 14" aria-hidden="true">`;
+  for (let i=0;i<4;i++){ const y=11-i*3.2; svg+=`<path d="M1 ${y+2} L5 ${y} L9 ${y+2}" fill="none" stroke="${i<=level ? col : 'rgba(255,255,255,.14)'}" stroke-width="1.8" stroke-linecap="square"/>`; }
+  svg+='</svg>';
+  return `<span class="qb" style="--qc:${col}" title="Quality: ${name} (average tier ${avg.toFixed(1)}) · strength ${str}">${svg}<b>${name}</b></span><span class="qs" title="Strength">⚔ ${fmt(str)}</span>`;
+}
+const qualityHtml = (x: Army) => { const q=qualityOf(armyMen(x)); return qualityBadge(q.level,q.avg,q.str); };
 const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; title?: string; cls?: string }={}) =>
   `<button class="ao ${opts.cls ?? ''}" data-act="${act}" ${attrs} ${opts.off ? 'disabled' : ''} ${opts.title ? `title="${esc(opts.title)}"` : ''}>${label}</button>`;
 
 /** The orders under the open row. */
 function orders(x: Army){
-  const hint='Right-click a region on the map: one of yours (or an ally\'s), or one you occupy, to station the army there, in peace or war; any region of a kingdom you are at war with, to attack it and bring its flag down. Sent where another of your armies is fighting, or holding, it joins it (its men in that army\'s ranks) for as long as they share the region; given an order, it takes its men back and goes. To retreat, send a fighting army to another region: it breaks off the battle and goes. Home garrisons it at its barracks, for less upkeep.';
+  const hint='Right-click a region: yours to station, an enemy\'s to attack. Send a fighting army elsewhere to retreat.';
   const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce');
-  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Its men waiting at the barracks (new recruits, the healed) ride up to it on horses and join its ranks at the back, in a fight too' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to its barracks: its men heal, and are paid less' })}</div>`;
+  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to barracks: heal, lower pay' })}</div>`;
 }
 /** The reinforce button's face: how many wait at the barracks, and what pressing it does. */
 function reinLabel(x: Army){
   const w=waiting(x), coming=x.coming.length;
-  return w ? `<b>⇪ Send ${w} reinforcement${w===1 ? '' : 's'}</b><small>waiting at the barracks: they ride to the army</small>`
-    : coming ? `<b>⇪ ${coming} on the way</b><small>riding to the army</small>` : `<b>⇪ Reinforce</b><small>nobody waits at the barracks</small>`;
+  return w ? `<b>⇪ Send ${w} reinforcement${w===1 ? '' : 's'}</b>`
+    : coming ? `<b>⇪ ${coming} on the way</b>` : `<b>⇪ Reinforce</b>`;
 }
 function members(ms: number[]){
   const lines=ms.map((k,i) => { const u=unitAt(k), me=W.nations[PLAYER];
     return `<div class="gm"><span class="an">${u ? esc(armyName(me,u)) : 'Army'}${i===0 ? ' <i class="grp">lead</i>' : ''}</span><span class="as">${u?.members.length ?? 0} men</span></div>`; }).join('');
-  return `<div class="ato">Merged armies: one phalanx</div>${lines}${btn('unmerge','Unmerge armies',`data-k="${ms[0]}"`,{ title:'Take the armies apart (at home only): each is a phalanx of its own again' })}`;
+  return `<div class="ato">Merged</div>${lines}${btn('unmerge','Unmerge armies',`data-k="${ms[0]}"`,{ title:'At home only' })}`;
 }
 
 export function refreshCommand(){
@@ -79,7 +96,7 @@ export function refreshCommand(){
   let waitAll=0, armiesAll=0; for (const x of A){ if (!armyProblem(PLAYER,x.id,'reinforce')){ waitAll+=waiting(x); armiesAll++; } }
   const out=A.some(x => x.mode!==A_HOME);
   reinAll.hidden=folded || !out; reinAll.disabled=!armiesAll;
-  const sub=armiesAll ? `${waitAll} men ride up to ${armiesAll} arm${armiesAll===1 ? 'y' : 'ies'}, where they stand` : A.some(x => x.coming.length) ? 'Reinforcements are on their way' : 'Nobody waits at the barracks';
+  const sub=armiesAll ? `${waitAll} men → ${armiesAll} arm${armiesAll===1 ? 'y' : 'ies'}` : A.some(x => x.coming.length) ? 'On their way' : 'Nobody waiting';
   if (reinSub.textContent!==sub) reinSub.textContent=sub;
   fold.setAttribute('aria-expanded',String(!folded)); fold.textContent=folded ? '▸' : '▾';
   const U=(units[PLAYER] ?? []).slice().sort((a,b) => a.key-b.key);
@@ -91,14 +108,15 @@ export function refreshCommand(){
     } else if (mode==='pick') next=`<p class="dnote">Click the army to rename.</p>`+A.map(x => `<button class="ahead" data-act="pick" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else if (mode==='merge1') next=`<p class="dnote">Click the army that leads: the phalanx takes its name. Armies merge at home only.</p>`+A.filter(x => x.mode===A_HOME && groupKeys(PLAYER,x.id).length<=MAX_MERGES).map(x => `<button class="ahead" data-act="m1" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else if (mode==='merge2') next=`<p class="dnote">Click the army to merge into ${esc(rowName(armyOf(mergeFirst) ?? A[0]))}.</p>`+A.filter(x => x.id!==mergeFirst && x.mode===A_HOME && groupKeys(PLAYER,x.id).length===1).map(x => `<button class="ahead" data-act="m2" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
-    else next=A.map(x => { const ms=groupKeys(PLAYER,groupLead(PLAYER,x.id)), open=x.id===client.selected;
-      return `<div class="arow${open ? ' open' : ''}"><button class="ahead" data-act="sel" data-k="${x.id}" aria-expanded="${open}"><span class="an">${esc(rowName(x))}${ms.length>1 ? ` <i class="grp">+${ms.length-1}</i>` : ''}</span><span class="as" data-live="${x.id}"></span></button>${open ? orders(x)+(ms.length>1 ? members(ms) : '') : ''}</div>`; }).join('');
+    else next=A.map(x => { const ms=groupKeys(PLAYER,groupLead(PLAYER,x.id)), open=x.id===client.selected, occ=ms.some(k => { const u=unitAt(k); return !!u && occupiedUnit(u); });
+      return `<div class="arow${open ? ' open' : ''}${occ ? ' occ' : ''}"><button class="ahead" data-act="sel" data-k="${x.id}" aria-expanded="${open}"><span class="an"><span class="anm">${esc(rowName(x))}${ms.length>1 ? ` <i class="grp">+${ms.length-1}</i>` : ''}</span><span class="aq" data-q="${x.id}"></span></span>${occ ? '<span class="aocc">⚠ Barracks occupied: no recruits</span>' : ''}<span class="as" data-live="${x.id}"></span></button>${open ? orders(x)+(ms.length>1 ? members(ms) : '') : ''}</div>`; }).join('');
   }
   mergeBtn.setAttribute('aria-pressed',String(mode==='merge1' || mode==='merge2')); mergeBtn.hidden=U.length<2;
   renameBtn.setAttribute('aria-pressed',String(mode==='pick' || mode==='edit')); renameBtn.hidden=!U.length;
   if (next!==html){ html=next; list.innerHTML=next; }
   if (focusEdit && mode==='edit'){ focusEdit=false; const inp=$('cmNameIn') as HTMLInputElement | null; if (inp){ inp.focus(); inp.select(); } }
   for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) el.textContent=status(x); }
+  for (const el of list.querySelectorAll<HTMLElement>('[data-q]')){ const x=armyOf(+el.dataset.q!); if (!x) continue; const h=qualityHtml(x); if (el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; } }
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'return'); el.disabled=!!why; }
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="reinforce"]')){ const x=armyOf(+el.dataset.id!); const why=armyProblem(PLAYER,+el.dataset.id!,'reinforce'); el.disabled=!!why; if (x){ const t=reinLabel(x); if (el.dataset.t!==t){ el.dataset.t=t; el.innerHTML=t; } } }
 }

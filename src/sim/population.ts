@@ -498,11 +498,13 @@ function nearest(list: Human[], cx: number, cy: number){
 
 /** Under arms: soldiers and militia, counting those on their way to switch as what they will be. */
 const armed = (mine: Human[]) => { let k=0; for (const h of mine) k += switching(h) ? +(h.to!==T_VILLAGER) : +(h.kind===H_SOLDIER); return k; };
+/** The ordinary barracks plots of unit u (where its spearmen and archers train), on ground nobody occupies. */
+const plainPlots = (u: Unit) => u.plots.filter(k => !pElite[k] && !occ[pCenter[k]]);
 /** Free places in each of n's barracks: its room, less its soldiers and those on their way to train there.
     (Counted from the soldiers themselves: the barracks are only told who is theirs later in the tick.) */
 function roomIn(n: Nation, mine: Human[]){
   const room=new Map<Unit, number>();
-  for (const u of units[n.id] ?? []) room.set(u,u.cap-u.eliteCap);   // (the ordinary places: an elite barracks' are its own, eliteRoom)
+  for (const u of units[n.id] ?? []) if (plainPlots(u).length) room.set(u,u.cap-u.eliteCap);   // (the ordinary places: an elite barracks' are its own, eliteRoom; a barracks the enemy occupies takes nobody)
   for (const h of mine){
     const q = h.kind===H_SOLDIER && !h.militia && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
     if (q<0 || pElite[q]) continue;
@@ -510,12 +512,10 @@ function roomIn(n: Nation, mine: Human[]){
   }
   return room;
 }
-/** The ordinary barracks plots of unit u (where its spearmen and archers train). */
-const plainPlots = (u: Unit) => u.plots.filter(k => !pElite[k]);
 /** Free places at each of n's elite barracks whose key provinces it holds (elites train only then): by plot. */
 function eliteRoom(n: Nation, mine: Human[]){
   const room=new Map<number, number>();
-  for (const u of units[n.id] ?? []) for (const q of u.plots) if (pElite[q] && unlocked(n.id,pElite[q])) room.set(q,UNIT_SIZE);
+  for (const u of units[n.id] ?? []) for (const q of u.plots) if (pElite[q] && unlocked(n.id,pElite[q]) && !occ[pCenter[q]]) room.set(q,UNIT_SIZE);
   if (!room.size) return room;
   for (const h of mine){
     const q = h.kind===H_SOLDIER && h.elite && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;

@@ -7,7 +7,7 @@ import { TIER_XP, TOPICS, R_TAXES, R_HOUSING } from '../src/sim/research';
 import { LAND_TAX } from '../src/core/constants';
 import { occ, pCenter } from '../src/sim/state';
 import { barracksOf } from '../src/sim/population';
-import { units, buildUnits } from '../src/sim/army';
+import { units, buildUnits, occupiedUnit } from '../src/sim/army';
 import { strike } from '../src/sim/war';
 import { makeHuman, doorOf } from '../src/sim/population';
 import { tileCost } from '../src/sim/territory';
@@ -162,14 +162,14 @@ describe('v70', () => {
     expect(n.xp[R_HOUSING]-before).toBe(100);   // (10 points in 10 s)
   });
 
-  it('a barracks on ground the enemy occupies raises and trains no one: it is no barracks until the ground is free', () => {
+  it('a barracks on ground the enemy occupies keeps its army (since v102) but trains no one there till the ground is free', () => {
     roomy();
     const n=me(); n.stock=[50,50,50]; const [q]=near(); expect(build(n,q,B_BARRACKS)).toBe(true);
     buildUnits();
     expect(barracksOf(n)).toContain(q); expect(units[1].length).toBe(1);
     occ[pCenter[q]]=2;   // (as if occupied by kingdom 2)
     buildUnits();
-    expect(barracksOf(n)).not.toContain(q); expect(units[1].length).toBe(0);
+    expect(barracksOf(n)).not.toContain(q); expect(units[1].length).toBe(1); expect(occupiedUnit(units[1][0])).toBe(true);
     occ[pCenter[q]]=0;
     buildUnits(); expect(units[1].length).toBe(1);
   });
