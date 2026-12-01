@@ -351,7 +351,7 @@ const homeMen = (x: Army) => armyMembers(x).filter(h => h.war<0 && h.hp>0).lengt
 /** An army of n's free for an order: at home with enough men, or holding in the field with nothing to do. */
 function idle(x: Army){
   if (x.mode===A_HOME) return homeMen(x)>=MIN_ARMY;
-  return x.mode===A_HOLD && (x.order===O_NONE || (x.order===O_ATTACK && W.rOcc[x.goal]===x.o) || (x.order===O_DEFEND && !x.enemy));   // (stationed in a region of its own, with no war to defend it in)
+  return x.mode===A_HOLD && (x.order===O_NONE || (x.order===O_ATTACK && (W.rOcc[x.goal]===x.o || (!!W.rOcc[x.goal] && !atWar(x.o,W.rOcc[x.goal])))) || (x.order===O_DEFEND && !x.enemy));   // (stationed in a region of its own, with no war to defend it in)   // (its goal taken by a friend meanwhile: free for another)
 }
 const distTo = (x: Army, r: number) => { const [fx,fy]=flagXY(r); return Math.hypot(fx-x.x,fy-x.y); };
 /** Ticks for army x's men waiting at its barracks to ride up to it (from the nearest of them; riders go 1.8 times the march's pace), or
@@ -422,7 +422,7 @@ const taken = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (
 function targetsOf(n: Nation, d: number){
   const id=n.id, D=W.nations[d], cap=D.capTile>=0 ? region[D.capTile] : -1;
   const all: number[]=[]; let regs=0;
-  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d) continue; regs++; if (W.rOcc[r]!==id && RG.flag[r]>=0) all.push(r); }
+  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d) continue; regs++; const k=W.rOcc[r]; if (k!==id && (!k || atWar(id,k)) && RG.flag[r]>=0) all.push(r); }   // (what a co-belligerent holds is left to it: take what else there is)
   const rest=all.filter(r => r!==cap), near=rest.filter(r => besideHeld(id,r));
   if (near.length) return near;
   if (all.includes(cap) && (regs<=1 || outlook(n,d)>0.2)) return [cap];   // (its castle once there is nothing else near to take)

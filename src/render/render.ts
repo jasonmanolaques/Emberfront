@@ -469,7 +469,7 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     ctx.fillStyle='#e8c860'; ctx.fillRect(x,gy-19,1,1);
     const v=W.rFlagV[r];
     if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
-      const f=W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
+      const f=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
       ctx.fillStyle=INK; ctx.fillRect(bx-1,by-1,bw+2,5);
       ctx.fillStyle='#2a1d14'; ctx.fillRect(bx,by,bw,3);
       ctx.fillStyle=v<0 ? '#ff6a4a' : '#7fd06a'; ctx.fillRect(bx,by,Math.round(bw*(v<0 ? 1-f : f)),3);

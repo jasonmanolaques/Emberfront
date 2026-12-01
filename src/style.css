@@ -52,9 +52,6 @@ body{height:100%;margin:0;background:var(--sea);color:var(--text);font-family:va
 .troops .cap{color:var(--muted);font-size:14px}
 .troops .rate{margin-left:auto;font-size:13px;color:var(--good)}
 .troops .rate.neg{color:var(--bad)}
-.autobtn{font:inherit;font-size:13px;font-weight:600;padding:5px 8px;background:#0e1822;color:var(--muted);border:2px solid var(--edge);cursor:pointer;text-align:left}
-.autobtn:hover{color:var(--text,#e8eef3)}
-.autobtn[aria-pressed=true]{color:#10161d;background:var(--gold);border-color:var(--gold)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0}
 .stats div{display:grid;gap:1px;min-width:0}
 .stats div[hidden]{display:none}

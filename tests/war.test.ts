@@ -16,7 +16,9 @@ import { declareWar, declareProblem, deescalate, bordering, updateLegal, transfe
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
-import { annex, besideHeld, riderPace } from '../src/sim/war';
+import { annex, besideHeld, riderPace, moveArmy } from '../src/sim/war';
+import { capitalIn } from '../src/sim/buildings';
+import { flagXY } from '../src/sim/regions';
 import { settleProblem } from '../src/sim/territory';
 import { pace } from '../src/sim/population';
 import { capitalsOn } from '../src/sim/realmap';
@@ -793,6 +795,28 @@ describe('taking regions', () => {
     until(() => W.rOcc[theirs[0]]===1 || !W.wars[1*M()+2], CAPTURE_TICKS*6);
     run(1200);
     expect(W.rOwner[theirs[1]]).toBe(2); expect(W.rOwner[theirs[2]]).toBe(2);   // (whatever it offered: the rest are still its)
+  });
+});
+
+describe('occupations shared (since v105)', () => {
+  it('a region one attacker occupies is not taken by another, unless the two are at war: then it is taken as a flag is', () => {
+    world(2); const { theirs }=lands(2); const r=theirs[0];
+    const [bx,by]=blockOf(N(1).capTile), h3=regionAt(bx,by+1), h4=regionAt(bx+1,by+1); expect(capitalIn(h3)+capitalIn(h4)).toBe(0); cedeRegion(h3,3); cedeRegion(h4,3); census();   // (beside the player's home and the bot's region both)
+    const a3=army(3,10,h3);
+    war(1,2); war(3,2);
+    occupyRegion(r,1); expect(W.rOcc[r]).toBe(1);
+    expect(armyProblem(3,a3.id,'attack',r)).toMatch(/occupies it/);   // (no order for it)
+    const [fx,fy]=flagXY(r); expect(moveArmy(3,a3.id,fx,fy)).toBe(true);
+    until(() => a3.mode===A_HOLD && region[((a3.y/2)|0)*TW+((a3.x/2)|0)]===r, 4000);
+    run(CAPTURE_TICKS*3);
+    expect(W.rOcc[r]).toBe(1);   // (co-belligerents: it stays the first one's)
+    war(3,1);
+    until(() => W.rOcc[r]===3, CAPTURE_TICKS*2);   // (at war with its occupier: taken)
+    expect(W.rTake[r]).toBe(0);
+  });
+  it('a capital on the shore is held from dry ground of its region, never from the sea', () => {
+    newWorld(5,'europe-s'); 
+    for (const n of W.nations.slice(1)){ if (n.capTile<0) continue; const r=region[n.capTile], [x,y]=siteOf(r), t=((y/2)|0)*TW+((x/2)|0); expect(isLand[t]).toBe(1); expect(region[t]).toBe(r); }
   });
 });
 

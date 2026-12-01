@@ -283,6 +283,7 @@ export const W = {
   garCap: new Int32Array(1),         // [d] the size its garrison was last counted for (castle research raises it: the new places fill at once)
   rProd: new Float32Array(1),        // [region] ticks of work toward its works' next delivery
   rBusy: new Uint8Array(1),          // [region] its works stand idle: a battle there, an enemy army in it, or its castle besieged
+  rTake: new Float32Array(1),        // [region] how far a second attacker, at war with its occupier, has got taking it from them (0..1; since v105)
   rFlagV: new Float32Array(1),       // [region] how far its flag moved in a tick at the last count (down below 0, up above; 0 still)
   rLegal: new Uint8Array(1),           // [r] 1 if the region's occupier could have it in a peace (not cut off from it: war.ts updateLegal)
   offensive: new Uint8Array(1),      // [a*M+d] a's offensive against d: gathering at the border, ready, attacking or holding (F_* in war.ts)

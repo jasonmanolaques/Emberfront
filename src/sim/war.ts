@@ -518,8 +518,17 @@ function keepOffCastle(x: Army){
   const [cx,cy]=castleXY(C), H=10, F=Math.max(1,...x.rows.map(r => r.length)), half=(F-1)/2*FILE_GAP+1, deep=Math.max(0,depthAll(x)-1)*RANK_GAP;
   const rx=-x.fy, ry=x.fx;
   const hits=() => { for (let b=0;b<=deep;b+=2) for (let s2=-half;s2<=half;s2+=FILE_GAP){ const px=x.x+rx*s2-x.fx*b, py=x.y+ry*s2-x.fy*b; if (Math.abs(px-cx)<H && Math.abs(py-cy)<H) return true; } return false; };
+  if (!hits()) return;
   let ux=x.x-cx, uy=x.y-cy; const L=Math.hypot(ux,uy); if (L<0.01){ ux=x.fx; uy=x.fy; } else { ux/=L; uy/=L; }
-  for (let k=0;k<60 && hits();k++){ x.x+=ux; x.y+=uy; }   // (away from the castle's middle: the castle at its back)
+  // away from the castle's middle (the castle at its back), never onto the water: failing that, to either side, or back past it (since v105:
+  // an army at a castle by the sea was pushed off the shore and stranded there)
+  const x0=x.x, y0=x.y;
+  for (const [vx,vy] of [[ux,uy],[-uy,ux],[uy,-ux],[-ux,-uy]]){
+    x.x=x0; x.y=y0; let dry=true;
+    for (let k=0;k<60 && hits();k++){ x.x+=vx; x.y+=vy; if (!isLand[tileOf(x.x,x.y)]){ dry=false; break; } }
+    if (dry && !hits()) return;
+  }
+  x.x=x0; x.y=y0;   // (nowhere dry to go: it stays where it is)
 }
 /** Where each rank of a marching column stands, and the way it faces: along the trail its head has left, a rank every RANK_GAP behind. (Worked out once a tick for the army being moved.) */
 let ranksAt: [number, number, number, number][]=[];
@@ -587,7 +596,19 @@ function walk(h: Human, gx: number, gy: number, quick=1, landPace=false){
 /** Where an army sent to region r goes: its flag, or in a capital's region (which has none) before the castle's gate. */
 export function siteOf(r: number): [number, number] {
   const c=capitalIn(r); if (!c) return flagXY(r);
-  const [gx,gy]=doorOf(W.nations[c]); return [gx,gy+6];
+  const [gx,gy]=doorOf(W.nations[c]), px=gx, py=gy+6;
+  if (isLand[tileOf(px,py)] && region[tileOf(px,py)]===r) return [px,py];
+  // before the gate is the sea (a castle on the shore): the nearest dry ground of the region, clear of the castle (since v105: armies were
+  // sent into the water there and stranded)
+  const [cx,cy]=castleXY(W.nations[c]), tx=(px/2)|0, ty=(py/2)|0;
+  let bx=px, by=py, bd=Infinity;
+  for (let dy=-24;dy<=24;dy++) for (let dx=-24;dx<=24;dx++){
+    const X=tx+dx, Y=ty+dy; if (X<0 || Y<0 || X>=TW || Y>=TH) continue;
+    const t=Y*TW+X; if (!isLand[t] || region[t]!==r) continue;
+    const qx=X*2+1, qy=Y*2+1; if (Math.abs(qx-cx)<12 && Math.abs(qy-cy)<12) continue;
+    const d=(qx-px)**2+(qy-py)**2; if (d<bd){ bd=d; bx=qx; by=qy; }
+  }
+  return [bx,by];
 }
 /** Why army `id` of kingdom o can't take this order, or null. */
 export function armyProblem(o: number, id: number, order: string, r=0): string | null {
@@ -600,6 +621,7 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
   if (order==='attack'){
     if (!d || d===o || !W.wars[o*M+d]) return 'Only the regions of a kingdom you are at war with can be attacked';
     if (W.rOcc[r]===o) return 'You hold it already: station an army there to keep it';
+    { const k=W.rOcc[r]; if (k && !W.atWar[o*M+k]) return `${W.nations[k].name} occupies it: only at war with them can you take it`; }   // (since v105)
     return null;
   }
   if (order==='defend' || order==='station'){
@@ -741,7 +763,7 @@ function stepArmy(x: Army){
   }
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
   if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
-  if (x.mode===A_HOLD) keepOffCastle(x);   // (standing before a castle: its ranks clear of the walls)
+  if (x.mode===A_HOLD && capitalIn(region[tileOf(x.x,x.y)])!==x.o) keepOffCastle(x);   // (an enemy standing before a castle: its ranks clear of the walls; one at its own castle is left be)
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
   const busy=x.mode===A_BATTLE;
   for (let r=0;r<x.rows.length;r++){
@@ -1149,7 +1171,7 @@ function duelStep(h: Human, e: Human, both=true){
 /* ---------- the flags ---------- */
 /** Every 5 ticks: an army alone at a region's flag lowers it (an enemy's) or raises it (its own); a fight there stops it. */
 function flags(){
-  const at=new Map<number, Army[]>(), fighting=new Set<number>();
+  const at=new Map<number, Army[]>(), fighting=new Set<number>(), taking=new Set<number>();
   W.rFlagV.fill(0);   // (how fast each flag moves, a tick: up or down; the map shows it as a bar with the time left)
   for (const x of W.armies){
     if (x.mode===A_HOME || !x.men) continue;
@@ -1165,6 +1187,17 @@ function flags(){
     if (own.length && foes.length) continue;
     const tier=fortTier(r), holder=W.rOcc[r] || d;   // (a fort works for whoever holds the region: its occupier too)
     const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==holder ? 1+FORT_SLOW*tier : 1);
+    const held=W.rOcc[r];
+    if (foes.length && held){
+      // occupied already: nobody else takes it from its occupier unless at war with it (since v105: co-belligerents share the land, they
+      // don't swap it back and forth); one that is takes it as it would a flag, while no army of the occupier's stands there
+      if (foes.some(x => x.o===held)) continue;
+      const rivals=foes.filter(x => W.atWar[x.o*W.M+held]); if (!rivals.length) continue;
+      const a=rivals[0].o; let men=0; for (const x of rivals) if (x.o===a) men+=x.men;
+      taking.add(r); W.rTake[r]+=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
+      if (W.rTake[r]>=1){ W.rTake[r]=0; occupyRegion(r,a); on.regionTaken(r,a,held); }
+      continue;
+    }
     if (foes.length){
       const a=foes[0].o; if (W.rOcc[r]===a) continue;
       let men=0; for (const x of foes) men+=x.men;
@@ -1176,6 +1209,7 @@ function flags(){
       if (W.rFlag[r]>=1 && W.rOcc[r]){ const a=W.rOcc[r]; freeRegion(r); W.rFlag[r]=1; on.regionTaken(r,d,a); }
     }
   }
+  for (let r=1;r<RG.n;r++) if (W.rTake[r] && !taking.has(r)) W.rTake[r]=0;   // (a taking broken off starts again)
   // a flag nobody stands at, half lowered, slowly goes back up
   for (let r=1;r<RG.n;r++) if (!W.rOcc[r] && W.rOwner[r] && W.rFlag[r]<1 && !at.has(r) && !fighting.has(r)){ W.rFlag[r]=Math.min(1,W.rFlag[r]+1/CAPTURE_TICKS); if (W.rFlag[r]<1) W.rFlagV[r]=1/CAPTURE_TICKS/5; }
   works(at,fighting);
