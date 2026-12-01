@@ -555,7 +555,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 
 /* ---------- phones (since v109): the map first ----------
    One strip at the top for the kingdom (tap it for the whole card) and one for the people and goods; the leaderboard and pause behind
-   small buttons on the right; at the bottom four category icons, the conscription slider only under Military. The panels open as sheets
+   small buttons on the right; at the bottom four category icons and the conscription slider in one row under them. The panels open as sheets
    above the bottom bar. Desktop is untouched: all of this is inside this query. */
 #tools #boardBtn{display:none}
 @media (max-width:640px){
@@ -588,22 +588,23 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   #boardList li:nth-child(n+5):not(.you){display:grid}
   #boardList li:nth-child(n+9):not(.you){display:none}
   /* the bottom: four icons; the conscription slider only under Military */
-  #bar{left:var(--pad);right:var(--padr);bottom:var(--bot);width:auto;transform:none;padding:6px 8px;gap:6px}
+  #bar{left:var(--pad);right:var(--padr);bottom:var(--bot);width:auto;transform:none;padding:6px 8px;gap:6px 10px;grid-template-columns:auto minmax(0,1fr);align-items:center}
+  #bar > .qbuild,#bar > #attacks{grid-column:1 / -1}
   .qbuild{gap:5px}
   .qbuild .cat{height:42px}
   .qbuild .cat span{display:none}
   .qbuild .cat svg{width:20px;height:20px}
   #bar .hint{display:none}
-  #bar:not(:has(.q-military[aria-expanded=true])) > label.split,
-  #bar:not(:has(.q-military[aria-expanded=true])) > .sbar{display:none}
-  #bar label.split{padding-top:6px;font-size:13px}
+  /* the conscription slider: always there, one row under the icons (label, lock and share on the left, the slider on the right) */
+  #bar label.split{padding-top:0;border-top:0;font-size:12px;gap:6px;justify-content:flex-start;white-space:nowrap}
+  #bar label.split b{font-size:15px}
+  #bar label.split .lockbtn{width:28px;height:28px;padding:0}
+  #bar .sbar{min-width:0}
   /* the panels: sheets over the bottom bar */
-  #buildPanel{left:var(--pad);right:var(--padr);width:auto;bottom:calc(var(--bot) + 64px);max-height:46vh;overflow-y:auto}
-  body:has(.q-military[aria-expanded=true]) #buildPanel{bottom:calc(var(--bot) + 128px);max-height:40vh}
-  #research,#naval,#army,#diplo,#embassy,#warPrev{top:auto;bottom:calc(var(--bot) + 64px);left:var(--pad);right:var(--padr);width:auto;transform:none;max-height:calc(100% - var(--top) - 150px);overflow-y:auto;z-index:6}
+  #buildPanel{left:var(--pad);right:var(--padr);width:auto;bottom:calc(var(--bot) + 104px);max-height:42vh;overflow-y:auto}
+  #research,#naval,#army,#diplo,#embassy,#warPrev{top:auto;bottom:calc(var(--bot) + 104px);left:var(--pad);right:var(--padr);width:auto;transform:none;max-height:calc(100% - var(--top) - 190px);overflow-y:auto;z-index:6}
   #wars{top:calc(var(--top) + 84px);bottom:auto;left:var(--pad);right:calc(var(--padr) + 46px);width:auto;max-height:34vh;z-index:3}
-  #command{top:auto;bottom:calc(var(--bot) + 64px);right:var(--padr);left:auto;width:min(240px,calc(100% - 24px));max-height:36vh}
-  body:has(.q-military[aria-expanded=true]) #command{bottom:calc(var(--bot) + 128px)}
+  #command{top:auto;bottom:calc(var(--bot) + 104px);right:var(--padr);left:auto;width:min(240px,calc(100% - 24px));max-height:36vh}
   #expand{max-width:calc(100% - 16px)}
   #banner{top:var(--top)}
   body:has(#board[hidden]) #tools #boardBtn{display:none}   /* (no leaderboard yet: no button) */

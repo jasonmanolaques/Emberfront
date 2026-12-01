@@ -84,7 +84,7 @@ On every real map capitals lie in valleys and on plains: around each one the ran
 - **A strip at the top for the kingdom**: its flag, name, clock, gold and income. Tap it for the whole kingdom card, and again to close it.
 - **A strip under it for the people and the goods**, the four of them side by side.
 - **The leaderboard behind a 🏆 button** on the right, over the pause button.
-- **At the bottom, four category icons**. The conscription slider shows only under Military.
+- **At the bottom, four category icons**, with the conscription slider always in one row under them (since v110; it showed only under Military before, which was easy to miss).
 - **The panels open as sheets** above the bottom bar: buildings, research, barracks, naval base, diplomacy and embassy. The building list stays closed at the start rather than opening over your capital.
 - **The region pick opens with the map filling the screen's height** (pan sideways), not as a thin band (`fitCam` in `render/camera.ts`, for any screen held upright).
 
