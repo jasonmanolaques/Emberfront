@@ -17,7 +17,7 @@
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, WAGE_IDLE, WAGE_ATTACK, B_CASTLE, B_CPART, B_BARRACKS, isStructure } from '../core/constants';
-import { W, owner, occ, terr, isLand, isle, pType, pOwner, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army } from './state';
+import { W, owner, occ, terr, isLand, isle, pType, pOwner, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
@@ -48,7 +48,8 @@ export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of
 export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture (and its retaking) 40% slower
 export const FORT_DMG = [0, 2, 4, 8];             // what a fort's shot does, by tier (one every ROLL_TICKS, at a man of an army attacking the region)
 export const FORT_UPKEEP = 1.5;                   // gold a second a fort costs, a tier
-export const P_WHITE = 1, P_GOALS = 2;            // peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it)
+export const P_WHITE = 1, P_GOALS = 2, P_INDEP = 3, P_SUBJ = 4;   // (an independence war's own terms: the protectorate's demand for independence, the overlord's subjugation)
+// (P_WHITE, P_GOALS: peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it))
 export const OFFER_TICKS = 300;                   // a peace offer stands 30 s
 export const MAX_ALLIES = 3;
 const GRUDGE_TICKS = 900;                         // a kingdom war was declared on in the last 90 s won't ally with the one that declared it
@@ -128,7 +129,7 @@ export function resetWar(M: number){
   W.ally=new Uint8Array(MM); W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
-  W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
+  W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
   warring=new Uint8Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
 }
 
@@ -195,7 +196,34 @@ export function declareWar(a: number, d: number, approved=false){
 export function deescalate(a: number, d: number){
   if (!inCrisis(a,d)) return;
   W.aggr[a*W.M+d]=0;
+  if (W.indep[a]===d) restoreFederation(a,d);   // (a protectorate that takes its rising back is a protectorate again)
   on.deescalated(a,d);
+}
+
+/* ---------- the independence war ----------
+   A protectorate that cuts its ties with its overlord (at its embassy, sim/pacts.ts) rises against it: an independence war. It begins as a
+   crisis, as any war, the federation suspended (no tribute, no alliance) while it lasts, and ends in one of three ways:
+     - white peace (either side): the rising fails; the protectorate is a protectorate again, the borders as they were.
+     - independence (P_INDEP, the protectorate's demand, if the overlord agrees): every occupied region goes to its occupier (the landlock
+       rule holds, as for war goals) and the protectorate is free.
+     - subjugation (P_SUBJ, the overlord's ultimatum, if the protectorate agrees): the protectorate is a protectorate again, and the overlord
+       keeps the regions of its it occupies as a punishment; whatever the protectorate occupies of the overlord's goes back: a pure loss. */
+/** Is the war (or crisis) between a and b a protectorate's rising? The protectorate, or 0. */
+export const risingOf = (a: number, b: number) => W.indep[a]===b && b ? a : W.indep[b]===a && a ? b : 0;
+/** Protectorate p rises against its overlord l: the federation is suspended and a crisis begins (no border needed, no approval asked). */
+export function declareIndependence(p: number, l: number){
+  const M=W.M; if (W.leader[p]!==l || !W.nations[p]?.alive || !W.nations[l]?.alive) return false;
+  W.leader[p]=0; W.ally[p*M+l]=W.ally[l*M+p]=0; W.indep[p]=l;
+  W.aggr[p*M+l]=1; W.crisisAt[p*M+l]=W.tickN; W.grudge[l*M+p]=W.tickN; W.offers[p*M+l]=W.offers[l*M+p]=0;
+  on.independence(p,l);
+  on.crisis(p,l);
+  warHooks.crisis(p,l);
+  return true;
+}
+function restoreFederation(p: number, l: number){
+  const M=W.M; W.indep[p]=0;
+  if (!W.nations[p]?.alive || !W.nations[l]?.alive) return;
+  W.leader[p]=l; W.ally[p*M+l]=W.ally[l*M+p]=1;
 }
 export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'It is war: only peace ends it now' : 'No declaration to take back';
 /** x and y are at war, beside a war their allies fight (x joined it on the side that began it, or y on the other): a war of their own, which
@@ -235,6 +263,8 @@ export const transferable = (r: number) => !!W.rOcc[r] && W.rLegal[r]===1;
     the regions of the other's it occupies, but those cut off from it). Bots answer when they next think; the player from the war bar. */
 export function offerPeace(from: number, to: number, kind=P_WHITE){
   const M=W.M; if (!W.wars[from*M+to]) return;
+  const p=risingOf(from,to);
+  if (kind!==P_WHITE) kind=p ? (from===p ? P_INDEP : P_SUBJ) : P_GOALS;   // (a rising's terms: independence for the protectorate, subjugation for the overlord)
   if (W.offers[from*M+to] && W.offerKind[from*M+to]===kind) return;
   W.offers[from*M+to]=Math.max(1,W.tickN); W.offerKind[from*M+to]=kind; on.peaceOffered(from,to);
 }
@@ -242,23 +272,28 @@ export function refusePeace(from: number, to: number){ W.offers[from*W.M+to]=0; 
 /** `to` accepts the peace `from` offered (white peace, or the war goals). */
 export function acceptPeace(to: number, from: number){
   const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to]) return false;
-  makePeace(from,to,W.offerKind[from*M+to]===P_GOALS);
+  const k=W.offerKind[from*M+to];
+  if (k===P_SUBJ) makePeace(from,to,true,from);   // (the overlord keeps what it occupies; the protectorate's gains go back)
+  else makePeace(from,to,k===P_GOALS || k===P_INDEP);
   return true;
 }
 /** Peace between a and b. With `goals`, each side gets the regions of the other's it occupies that can change hands (not cut off from it:
     `transferable`); otherwise (white peace) nothing changes hands. Every other occupied region between them is free again. Their armies
     go home, and the wars their allies joined beside this one end the same way. */
-export function makePeace(a: number, b: number, goals=false){
+export function makePeace(a: number, b: number, goals=false, only=0){
   updateLegal();
   const gains: [number, number][]=[];
+  const p=risingOf(a,b), l=p ? W.indep[p] : 0;
   if (goals) for (let r=1;r<RG.n;r++){
     const o=W.rOcc[r], w=W.rOwner[r];
+    if (only && o!==only) continue;   // (a subjugation: the overlord's occupations alone change hands)
     if (((o===a && w===b) || (o===b && w===a)) && W.rLegal[r] && !capitalIn(r)) gains.push([r,o]);   // (a castle's region is never handed over: only stormed)
   }
   for (const [r] of gains) freeRegion(r);
   for (const [r,o] of gains) cedeRegion(r,o);
   for (let r=1;r<RG.n;r++) if ((W.rOcc[r]===a && W.rOwner[r]===b) || (W.rOcc[r]===b && W.rOwner[r]===a)) freeRegion(r);
   endWarState(a,b);
+  if (p){ const free=goals && !only; if (free) W.indep[p]=0; else restoreFederation(p,l); on.independenceEnded(p,l,free); }   // (a rising: free, or a protectorate again)
   on.peaceMade(a,b);
   warHooks.peace(a,b,goals);
 }
@@ -324,7 +359,7 @@ export function annex(loser: number, winner: number){
     if (pOwner[q]!==loser) continue;
     if (pType[q]===B_CASTLE || pType[q]===B_CPART) continue;
     if (pType[q]===B_BARRACKS){ ignite(q); continue; }   // (its barracks burn: the winner's army is only what its own barracks raise)
-    if (isStructure(pType[q])) pOwner[q]=winner;
+    if (isStructure(pType[q])){ pOwner[q]=winner; pEmb[q]=0; }   // (an embassy taken starts empty)
     on.plotChanged(q);
   }
   if (cap>=0) for (const k of [cap,cap+1,cap+PW,cap+PW+1]) ignite(k);

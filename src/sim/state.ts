@@ -246,6 +246,7 @@ export const W = {
   humans: [] as Human[], humanSeq: 0,
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
   napUntil: new Int32Array(1),       // [a*M+b] the tick their non-aggression pact runs out (neither may claim on the other until then)
+  indep: new Int32Array(1),          // [p] while protectorate p fights its independence war (or its crisis), the overlord it rose against (0: none)
   leader: new Int32Array(1),         // [o] the federation leader o is a protectorate of (0: none)
   cutAt: new Int32Array(1),          // [a*M+b] the tick a cut its diplomatic ties with b (hostility within a minute of it: a faction traitor)
   traitorUntil: new Int32Array(1),   // [o] the tick o stops being a faction traitor (it declined to defend an ally)

@@ -8,7 +8,7 @@ import { PLAYER, TW, PW, B_PART, B_EMBASSY, GAME_SPEED } from '../core/constants
 import { fmt } from '../core/util';
 import { W, pType, pOwner, pMain, pBurn, pEmb } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { atWar, inCrisis, crisisWait, napLeft, allied } from '../sim/war';
+import { atWar, inCrisis, crisisWait, napLeft, allied, risingOf } from '../sim/war';
 import { tradeFor, leaderOf, traitorLeft, cutLeft, cutProblem, embassyFor } from '../sim/pacts';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
@@ -34,6 +34,7 @@ export const embassyOpen = () => !panel.hidden;
 /** What stands between kingdoms a and b, a line each: [text, mood]. */
 export function relations(a: number, b: number): [string, string][] {
   const A=W.nations[a], B=W.nations[b], out: [string, string][]=[], nm=(o: number) => o===PLAYER ? 'You' : W.nations[o].name;
+  const rise=risingOf(a,b); if (rise) out.push([`${rise===a ? nm(a) : B.name} ${rise===PLAYER ? 'rise' : 'rises'} against ${rise===a ? B.name : nm(a)}: an independence war`,'bad']);
   if (atWar(a,b)) out.push([`${nm(a)} and ${B.name} are at war`,'bad']);
   if (inCrisis(a,b)) out.push([`${nm(a)} declared war on ${B.name}: the fighting starts in ${secs(crisisWait(a,b))} s`,'bad']);
   if (inCrisis(b,a)) out.push([`${B.name} declared war on ${nm(a)}: the fighting starts in ${secs(crisisWait(b,a))} s`,'bad']);
@@ -64,9 +65,10 @@ export function refreshEmbassy(){
   acts.hidden=!mine;
   if (mine){
     talk.disabled=!P;
-    const why=P ? cutProblem(PLAYER,p) : 'It serves no country yet';
-    cut.disabled=!!why; cut.title=why ?? `End every treaty with ${P!.name}, lawfully: no faction traitor. Act against them within a minute and you are one`;
-    cut.textContent=armed && !why ? 'Sure? Cut every tie' : 'Cut diplomatic ties';
+    const why=P ? cutProblem(PLAYER,p) : 'It serves no country yet', rise=!!P && leaderOf(PLAYER)===p;
+    cut.disabled=!!why;
+    cut.title=why ?? (rise ? `You are ${P!.name}'s protectorate: cutting your ties is a rising, an independence war. White peace makes you their protectorate again; won, you are free` : `End every treaty with ${P!.name}, lawfully: no faction traitor. Act against them within a minute and you are one`);
+    cut.textContent=rise ? (armed ? 'Sure? Rise: independence war' : 'Declare independence') : armed && !why ? 'Sure? Cut every tie' : 'Cut diplomatic ties';
   }
   $('emNote').textContent = mine ? (P ? 'One embassy serves one country; every treaty with it goes through this one.' : '') : `The relations between ${O.name} and the country its embassy serves.`;
 }

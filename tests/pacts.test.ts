@@ -2,13 +2,13 @@
 // The map is all grass cut into square regions 40 tiles a side (10 across, 7 down), as in war.test.ts.
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, T_GRASS, GAME_SPEED, B_EMBASSY } from '../src/core/constants';
-import { build, placeProblem, toRuins, SIZE } from '../src/sim/buildings';
-import { W, isLand, terr, pBuild, pEmb } from '../src/sim/state';
+import { build, placeProblem, toRuins, SIZE, captureBuilding } from '../src/sim/buildings';
+import { W, isLand, terr, pBuild, pEmb, pOwner } from '../src/sim/state';
 import { newWorld, startMatch, tick, queueCommand } from '../src/sim/sim';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { census } from '../src/sim/census';
 import { RG, region, setRegions, cedeRegion } from '../src/sim/regions';
-import { declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS } from '../src/sim/war';
+import { offerPeace, acceptPeace, risingOf, P_WHITE, P_INDEP, P_SUBJ, declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS } from '../src/sim/war';
 import { occupyRegion } from '../src/sim/regions';
 import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
 import { embassiesOf, embassyFor, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
@@ -281,5 +281,65 @@ describe('federations', () => {
     expect(cancelTreaty(2,1,T_FED)).toBe(true);
     expect(leaderOf(1)).toBe(0);
     void CRISIS_TICKS; void RG;
+  });
+});
+
+describe('v100: embassies taken, and the independence war', () => {
+  it('an embassy taken is an empty one for its taker; its loser moves that country to a free embassy, or loses those ties', () => {
+    world();
+    expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
+    const e=embassyFor(1,2);
+    captureBuilding(e,3);
+    expect(pOwner[e]).toBe(3); expect(pEmb[e]).toBe(0);           // (the taker's, serving nobody)
+    expect(embassyFor(1,2)).toBeGreaterThanOrEqual(0); expect(embassyFor(1,2)).not.toBe(e);   // (another of the player's took it on)
+    expect(tradeOf(1,2)).toBeTruthy();
+    for (const q of embassiesOf(1)) if (!pEmb[q]) pEmb[q]=4;      // (none free now)
+    captureBuilding(embassyFor(1,2),3);
+    expect(tradeOf(1,2)).toBeUndefined();                          // (its ties with that country lapse)
+    expect(embassyFor(1,2)).toBe(-1); expect(embassyFor(2,1)).toBe(-1);
+    expect(isTraitor(1)).toBe(false);
+  });
+
+  /** Kingdom 2 the protectorate of 1, their embassies serving each other. */
+  const federate = () => { W.leader.fill(0); expect(proposeTreaty(1,2,T_TRADE)).toBe(true); W.leader[2]=1; W.ally[1*M()+2]=W.ally[2*M()+1]=1; };
+  const toWar = () => { W.crisisAt[2*M()+1]=W.tickN-CRISIS_TICKS; tick(); expect(W.wars[2*M()+1]).toBe(1); };
+
+  it('a protectorate cutting its ties with its overlord rises: an independence war, the federation suspended; white peace makes it a protectorate again', () => {
+    world(); federate();
+    expect(cutProblem(2,1)).toBeNull();
+    expect(cutTies(2,1)).toBe(true);
+    expect(inCrisis(2,1)).toBe(true); expect(risingOf(2,1)).toBe(2);
+    expect(leaderOf(2)).toBe(0); expect(allied(1,2)).toBe(false);   // (no tribute, no alliance while it lasts)
+    expect(isTraitor(2)).toBe(false);
+    toWar();
+    offerPeace(2,1,P_WHITE); expect(acceptPeace(1,2)).toBe(true);
+    expect(leaderOf(2)).toBe(1); expect(allied(1,2)).toBe(true); expect(W.indep[2]).toBe(0);
+    // taken back in its crisis: a protectorate again too
+    cutTies(2,1); expect(inCrisis(2,1)).toBe(true);
+    queueCommand({ type:'deescalate', nation:2, target:1 }); tick();
+    expect(leaderOf(2)).toBe(1); expect(inCrisis(2,1)).toBe(false);
+  });
+
+  it('independence granted: the protectorate is free and every side gets what it occupies', () => {
+    world(); federate();
+    const theirs=border(2,1,0);   // (a region of the overlord's beside one of the protectorate's)
+    cutTies(2,1); toWar();
+    occupyRegion(theirs,2);
+    offerPeace(2,1,P_GOALS); expect(W.offerKind[2*M()+1]).toBe(P_INDEP);   // (the protectorate's terms)
+    expect(acceptPeace(1,2)).toBe(true);
+    expect(leaderOf(2)).toBe(0); expect(W.indep[2]).toBe(0);
+    expect(W.rOwner[theirs]).toBe(2);
+  });
+
+  it('subjugated: a protectorate again, the overlord keeping what it occupies; what the protectorate took goes back, a pure loss', () => {
+    world(); federate();
+    const ofLord=border(2,1,0), ofProt=border(1,2,2);   // (one of the overlord's beside the protectorate's land; one of the protectorate's beside the overlord's)
+    cutTies(2,1); toWar();
+    occupyRegion(ofLord,2); occupyRegion(ofProt,1);
+    offerPeace(1,2,P_GOALS); expect(W.offerKind[1*M()+2]).toBe(P_SUBJ);   // (the overlord's ultimatum)
+    expect(acceptPeace(2,1)).toBe(true);
+    expect(leaderOf(2)).toBe(1); expect(allied(1,2)).toBe(true);
+    expect(W.rOwner[ofProt]).toBe(1);                              // (the overlord keeps it)
+    expect(W.rOwner[ofLord]).toBe(1); expect(W.rOcc[ofLord]).toBe(0);   // (the protectorate's gain goes back)
   });
 });

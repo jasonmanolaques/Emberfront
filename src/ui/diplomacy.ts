@@ -6,7 +6,7 @@ import { fmt } from '../core/util';
 import { W } from '../sim/state';
 import { client } from '../client';
 import { queueCommand } from '../sim/sim';
-import { allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, began, menAgainst, updateLegal, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
+import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, began, menAgainst, updateLegal, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
@@ -107,7 +107,7 @@ function refreshTreaties(){
     row(T_NAP,!!nap,'Non-aggression pact', nap ? `Neither of you may claim on the other for another ${mmss(nap)}.` : 'For 3 minutes neither of you may claim on the other.'),
     row(T_ALLY,ally && !mine && !theirs,'Alliance', ally ? 'Allies never claim on each other, and call each other to arms: join an offensive war if you like; refuse to defend an ally and you are a faction traitor for 2 minutes.' : 'No claims on each other, and calls to arms: when one is claimed on, the other defends it (or is a faction traitor); when one claims, the other may join.'),
     row(T_FED,mine || theirs,'Federation', mine ? `${esc(N.name)} is your protectorate: it pays you 25% of its goods as it makes them and 10% of its income, joins all your wars, and must have your approval for its own. Fail to defend it and it is free.`
-      : theirs ? `You are ${esc(N.name)}'s protectorate: you pay it 25% of your goods and 10% of your income, you join its wars, and your claims need its approval.`
+      : theirs ? `You are ${esc(N.name)}'s protectorate: you pay it 25% of your goods and 10% of your income, you join its wars, and your wars need its approval. To be free, cut your ties at your embassy for them: an independence war.`
       : 'You lead, they become your protectorate: 25% of their goods and 10% of their income are yours; you must defend them. Kingdoms accept only facing ruin.'),
   ].join('');
   if (html!==lastTreaties){ lastTreaties=html; box.innerHTML=html; }
@@ -145,7 +145,9 @@ export function updateWarChips(){
     const N=W.nations[f.o], flag=`<i class="bigflag" style="${flagCSS(N.code)}"></i>`;
     // a crisis: who, a big flag, and the time left before the fighting, as a bar
     const left=crisisWait(f.a,f.d), pct=Math.max(0,Math.min(100,left/CRISIS_TICKS*100)), mine=f.a===PLAYER;
-    const head=mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
+    const rising=risingOf(f.a,f.d);
+    const head=rising ? (mine ? `You rise against <b>${esc(N.name)}</b>: an independence war` : `<b>${esc(N.name)}</b> rises against you for its independence!`)
+      : mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
     const sub=mine ? 'Station your armies on the border: the fighting starts when the time is up' : 'Station your armies in your border regions: when the time is up they may attack any of your regions';
     const acts=mine ? b(f.o,'calm','Take it back','Call the war off before it starts') : '';
     return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">${sub}</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
@@ -163,13 +165,26 @@ export function updateWarChips(){
     const fronts=g.rows.map(f => {
       const N=W.nations[f.o], mine=occupiedBy(PLAYER,f.o), theirs=occupiedBy(f.o,PLAYER);
       const goals=`each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)}); those cut off go back`;
-      const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
-      const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
-      const acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace with ${N.name}: ${goals}`)+b(f.o,'white','White peace',`Peace with ${N.name} as it was before the war: every occupied region goes back`)));
+      const rising=risingOf(PLAYER,f.o), iRise=rising===PLAYER, theyKind=W.offerKind[f.o*M+PLAYER];
+      let acts: string;
+      if (rising){   // an independence war: its own terms
+        const indep=`Independence: you are free, and each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)})`, subj=`Subjugation: they stay your protectorate, and you keep the ${keep(mine)} regions of theirs you occupy; what they occupy of yours comes back`;
+        const offer=f.theyOffer ? (theyKind===P_INDEP ? b(f.o,'peace','Accept: grant independence',`They demand it: they are free, and each side gets the regions it occupies (you ${keep(mine)}, they ${keep(theirs)})`,'go')
+          : theyKind===P_SUBJ ? b(f.o,'peace','Accept: submit',`Their ultimatum: you stay their protectorate, they keep the ${keep(theirs)} regions of yours they occupy, and what you occupy of theirs goes back`,'go')
+          : b(f.o,'peace','Accept: white peace',iRise ? 'The rising fails: you are their protectorate again, the borders as they were' : 'The rising fails: they are your protectorate again, the borders as they were','go')) : '';
+        const offered=f.iOffer ? `<button class="fword" disabled>${W.offerKind[PLAYER*M+f.o]===P_WHITE ? 'White peace offered…' : iRise ? 'Independence demanded…' : 'Subjugation demanded…'}</button>` : '';
+        acts=offer+(offered || (iRise ? b(f.o,'goals','Demand independence',indep) : b(f.o,'goals','Subjugate',subj))
+          +b(f.o,'white','White peace',iRise ? 'Give up the rising: you are their protectorate again, the borders as they were' : 'End it as it was: they are your protectorate again, the borders as they were'));
+      } else {
+        const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
+        const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
+        acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace with ${N.name}: ${goals}`)+b(f.o,'white','White peace',`Peace with ${N.name} as it was before the war: every occupied region goes back`)));
+      }
       return `<div class="wfront"><span class="wfl"><i class="flag" style="${flagCSS(N.code)}"></i><span class="wn">${esc(N.name)}</span> · you occupy ${sum(mine)} · they occupy ${sum(theirs)} · men in the field ${menAgainst(PLAYER,f.o)} : ${menAgainst(f.o,PLAYER)}</span><div class="fwords">${acts}</div></div>`;
     }).join('');
     const offerAny=g.rows.some(f => f.theyOffer);
-    return `<div class="front war" data-o="${g.rows[0].o}"><div class="fhead"><span class="chip war${offerAny ? ' offer' : ''}"><i class="bigflag" style="${flagCSS(lead.code)}"></i><span>War with <span class="wn">${names}</span></span></span><button class="x fclose" data-os="${g.rows.map(f => f.o).join(',')}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button></div><div class="coal">${side('Your side',g.us,g.them)}${side('Their side',g.them,g.us)}</div>${fronts}</div>`;
+    const title=g.rows.some(f => risingOf(PLAYER,f.o)) ? 'Independence war with' : 'War with';
+    return `<div class="front war" data-o="${g.rows[0].o}"><div class="fhead"><span class="chip war${offerAny ? ' offer' : ''}"><i class="bigflag" style="${flagCSS(lead.code)}"></i><span>${title} <span class="wn">${names}</span></span></span><button class="x fclose" data-os="${g.rows.map(f => f.o).join(',')}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button></div><div class="coal">${side('Your side',g.us,g.them)}${side('Their side',g.them,g.us)}</div>${fronts}</div>`;
   });
   const html=crises.join('')+plates.join('');
   const all2=asks()+html;

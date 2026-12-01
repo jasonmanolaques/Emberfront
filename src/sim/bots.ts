@@ -8,7 +8,7 @@ import { UNIT_SIZE, units } from './army';
 import { STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
 import { waiting, FORT_UPKEEP } from './war';
-import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
+import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
 import { tileOf } from './population';
 import type { Army } from './state';
@@ -450,8 +450,12 @@ function botWar(n: Nation){
   // gives; white peace (all back) by one that has lost more than it took, or anyone who wants the war over
   for (let o=1;o<M;o++){
     if (!W.offers[o*M+id] || !W.wars[id*M+o]) continue;
-    const goals=W.offerKind[o*M+id]===P_GOALS, look=outlook(n,o), mine=kept(id,o), theirs=kept(o,id);
-    const yes = goals ? look<-0.6 || mine>=theirs || (look<0 && theirs<=1)
+    const kind=W.offerKind[o*M+id], goals=kind===P_GOALS, look=outlook(n,o), mine=kept(id,o), theirs=kept(o,id);
+    // a rising's terms: an overlord grants independence only when it is losing (or the war has dragged on going nowhere); a protectorate
+    // submits only when it is losing badly, or the overlord holds a good piece of it
+    const yes = kind===P_INDEP ? look<-0.5 || (warAge(id,o)>2400 && look<0.1)
+      : kind===P_SUBJ ? look<-0.6 || (taken(o,id)>=2 && look<-0.2)
+      : goals ? look<-0.6 || mine>=theirs || (look<0 && theirs<=1)
       : taken(o,id)>taken(id,o) || wantsPeace(n,o);
     if (yes) acceptPeace(id,o); else refusePeace(o,id);
   }
@@ -479,7 +483,7 @@ function botWar(n: Nation){
     if (o===id || !atWar(id,o) || W.offers[id*M+o]) continue;
     const look=outlook(n,o), age=warAge(id,o), mine=kept(id,o), theirs=kept(o,id), enough=1+Math.round(n.attackAt*3);
     if (mine>=enough && mine>theirs && look>-0.2){ endWar(id,o,P_GOALS); n.nextOffer=W.simTime+30; }
-    else if (look<-0.9 && theirs>0 && age>=400){ endWar(id,o,P_GOALS); n.nextOffer=W.simTime+30; }
+    else if (look<-0.9 && theirs>0 && age>=400){ endWar(id,o,risingOf(id,o) ? P_WHITE : P_GOALS); n.nextOffer=W.simTime+30; }   // (in a rising, the loser's offer is white peace: the other side's terms are its own to demand)
     else if (age>=900 && look<-0.3 && taken(o,id)<=taken(id,o)){ endWar(id,o,P_WHITE); n.nextOffer=W.simTime+30; }
     else if (age>=2400 && srand()<0.3){ endWar(id,o,mine>theirs ? P_GOALS : P_WHITE); n.nextOffer=W.simTime+30; }
   }

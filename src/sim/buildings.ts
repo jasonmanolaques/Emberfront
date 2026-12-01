@@ -20,13 +20,17 @@ export function ignite(q: number){
 }
 /** A building of the ground ceded in a peace deal goes with it to its new owner, as it stands (a house with nobody resting in it, a tower with no guard):
     the whole building, whichever of its plots the border ran across. */
+/** What sim/pacts.ts is told of (it fills it in): an embassy of o's serving p was taken by another kingdom. */
+export const buildingHooks = { embassyLost: (_o: number, _p: number) => {} };
 export function captureBuilding(q: number, o: number){
   const main=pType[q]===B_PART ? pMain[q] : q, prev=pOwner[main]; if (prev===o || !prev) return;
   const P=W.nations[prev], N=W.nations[o];
   for (const k of cover(main)){ pOwner[k]=o; pIn[k]=0; on.plotChanged(k); }
-  pEmb[main]=0;   // (an embassy taken serves nobody till its new owner makes a treaty)
+  const lost=pType[main]===B_EMBASSY ? pEmb[main] : 0;
+  pEmb[main]=0;   // (an embassy taken is a new, empty one for its new owner: it serves nobody till they make a treaty)
   const i=P.blds.indexOf(main); if (i>=0) P.blds.splice(i,1);
   if (!N.blds.includes(main)) N.blds.push(main);
+  if (lost) buildingHooks.embassyLost(prev,lost);   // (the loser moves that country to an embassy it has free, or loses those ties)
   for (const h of W.humans) if (h.o===prev){ if (h.rest===main) h.rest=-1; if (h.home===main) h.home=-1; if (h.work===main) h.work=-1; if (h.site===main) h.site=-1; if (h.post===main) h.post=-1; }
 }
 export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pEmb[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }

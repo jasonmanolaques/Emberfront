@@ -131,7 +131,9 @@ listen({
   armyGone: (a,d,why) => { if (a===PLAYER && why==='lost') log(`Your army in ${nm(d)} has been wiped out`,'bad'); },
   peaceOffered: (from,to) => {
     if (to!==PLAYER) return;
-    if (W.offerKind[from*W.M+to]===2){ log(`${nm(from)} demands its war goals: give them up from the war bar, or fight on`,'bad'); toast(`${nm(from)} demands its war goals`); }
+    if (W.offerKind[from*W.M+to]===3){ log(`${nm(from)} demands its independence: grant it from the war bar, or fight on`,'bad'); toast(`${nm(from)} demands independence`); }
+    else if (W.offerKind[from*W.M+to]===4){ log(`${nm(from)} demands your submission: accept it from the war bar, or fight on`,'bad'); toast(`${nm(from)}'s ultimatum`); }
+    else if (W.offerKind[from*W.M+to]===2){ log(`${nm(from)} demands its war goals: give them up from the war bar, or fight on`,'bad'); toast(`${nm(from)} demands its war goals`); }
     else { log(`${nm(from)} offers white peace: accept it from the war bar`,'good'); toast(`${nm(from)} offers white peace`); }
   },
   peaceRefused: (from,to) => { if (from===PLAYER) toast(`${nm(to)} refuses peace: they think they can win`); },
@@ -158,6 +160,10 @@ listen({
     if (o===PLAYER){ log(`You ${why}: a faction traitor for 2 minutes (goods and taxes halved, your men's blows a quarter weaker)`,'bad'); toast('Faction traitor'); }
     else log(cut ? `${nm(o)} turns on ${nm(from)} right after cutting their ties: a faction traitor` : `${nm(o)} leaves its ally ${nm(from)} to its fate: a faction traitor`, from===PLAYER ? 'bad' : undefined);
   },
+  independence: (p,l) => { if (p===PLAYER){ log(`You rise against ${nm(l)}: an independence war (40 s to make ready). Demand independence to be free; white peace makes you their protectorate again`,'bad'); toast('Independence war'); } else if (l===PLAYER){ log(`Your protectorate ${nm(p)} rises against you! Subjugate it to keep it (and what you occupy of it), or white peace: it is your protectorate again`,'bad'); toast(`${nm(p)} rises against you`); } else log(`${nm(p)} rises against its overlord ${nm(l)}`); },
+  independenceEnded: (p,l,free) => { if (p===PLAYER) log(free ? `You are free of ${nm(l)}: the independence war is won` : `The rising is over: you are ${nm(l)}'s protectorate again`, free ? 'good' : 'bad'); else if (l===PLAYER) log(free ? `${nm(p)} is free of you: it has won its independence` : `${nm(p)} is your protectorate again`, free ? 'bad' : 'good'); else log(free ? `${nm(p)} wins its independence from ${nm(l)}` : `${nm(p)}'s rising against ${nm(l)} fails`); },
+  embassyMoved: (o,p) => { if (o===PLAYER) log(`Your embassy for ${nm(p)} was taken: another of your embassies serves ${nm(p)} now`); },
+  tiesLapsed: (o,p) => { if (o===PLAYER){ log(`Your embassy for ${nm(p)} was taken and you have none free: your treaties with ${nm(p)} are over`,'bad'); toast(`Ties with ${nm(p)} lost`); } else if (p===PLAYER) log(`${nm(o)} lost its embassy for you: your treaties with it are over`,'bad'); },
   tiesCut: (a,b) => { if (a===PLAYER) log(`You cut your diplomatic ties with ${nm(b)}: every treaty with them is over (act against them within a minute and you are a faction traitor)`); else if (b===PLAYER){ log(`${nm(a)} cuts its diplomatic ties with you: every treaty between you is over`,'bad'); toast(`${nm(a)} cuts ties`); } },
   independent: (p,l) => { if (p===PLAYER){ log(`${nm(l)} would not defend you: you are free of its federation`,'good'); toast('Independent'); } else if (l===PLAYER) log(`${nm(p)} is free of your federation: you did not defend it`,'bad'); },
   approvalAsked: (l,p,d) => { if (l===PLAYER){ log(`Your protectorate ${nm(p)} asks to declare war on ${nm(d)}: approve it over the war bar within 30 s`); toast(`${nm(p)} asks for war`); } else if (p===PLAYER) log(`Your declaration of war on ${nm(d)} waits for ${nm(l)}'s approval`); },

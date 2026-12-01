@@ -27,8 +27,9 @@
 import { GAME_SPEED } from '../core/constants';
 import { W, pType, pOwner, pBurn, pEmb, type Nation, type Call } from './state';
 import { B_EMBASSY } from '../core/constants';
+import { buildingHooks } from './buildings';
 import { on } from './events';
-import { bordering, allied, alliesOf, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, napLeft, warHooks, warringNow, MAX_ALLIES } from './war';
+import { declareIndependence, bordering, allied, alliesOf, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, napLeft, warHooks, warringNow, MAX_ALLIES } from './war';
 import { isTraitor } from './goods';
 import { RG } from './regions';
 export { isTraitor };
@@ -101,6 +102,7 @@ export function cutProblem(a: number, b: number): string | null {
     traitor; their embassies for each other are free again. For a minute after, a hostile act of a's on b makes a a faction traitor. */
 export function cutTies(a: number, b: number){
   if (cutProblem(a,b)) return false;
+  if (leaderOf(a)===b) return declareIndependence(a,b);   // (a protectorate cutting its ties with its overlord: that is a rising, a war)
   const M=W.M;
   W.trades=W.trades.filter(t => !((t.a===a && t.b===b) || (t.a===b && t.b===a)));
   W.napUntil[a*M+b]=W.napUntil[b*M+a]=0;
@@ -112,6 +114,21 @@ export function cutTies(a: number, b: number){
   W.cutAt[a*M+b]=W.tickN;
   on.tiesCut(a,b);
   return true;
+}
+/** o lost its embassy for p (taken by another kingdom): p moves to an embassy of o's that serves nobody, if it has one; with none, o's
+    treaties with p lapse (trade, pact, alliance: lawfully, no faction traitor; a federation stands, it is not a building's to end). */
+function embassyLost(o: number, p: number){
+  if (!W.nations[o]?.alive || !W.nations[p]?.alive || embassyFor(o,p)>=0) return;
+  const q=freeEmbassy(o);
+  if (q>=0){ pEmb[q]=p; on.plotChanged(q); on.embassyMoved(o,p); return; }
+  const M=W.M, fed=leaderOf(o)===p || leaderOf(p)===o;
+  W.trades=W.trades.filter(t => !((t.a===o && t.b===p) || (t.a===p && t.b===o)));
+  W.napUntil[o*M+p]=W.napUntil[p*M+o]=0;
+  if (!fed) W.ally[o*M+p]=W.ally[p*M+o]=0;
+  W.calls=W.calls.filter(c => !((c.to===o && c.from===p) || (c.to===p && c.from===o)));
+  W.proposals=W.proposals.filter(x => !((x.from===o && x.to===p) || (x.from===p && x.to===o)));
+  const e=embassyFor(p,o); if (e>=0 && !fed){ pEmb[e]=0; on.plotChanged(e); }
+  on.tiesLapsed(o,p);
 }
 /** Ticks left of a's minute after cutting its ties with b (0: none). */
 export const cutLeft = (a: number, b: number) => Math.max(0,CUT_TICKS-(W.tickN-(W.cutAt[a*W.M+b] ?? -1e9)));
@@ -319,6 +336,9 @@ function botAnswerCall(c: Call){
     alliance against a common danger, a federation when its odds are hopeless. */
 function botDiplomacy(n: Nation){
   const id=n.id, M=W.M;
+  // a protectorate grown strong (seven tenths of its overlord's might) and at peace may rise for its independence
+  const lord=leaderOf(id);
+  if (lord && !warringNow(id) && n.strength>=W.nations[lord].strength*0.7 && W.srand()<0.3){ cutTies(id,lord); return; }
   if (!n.embassies) return;
   const pool: number[]=[];
   for (let o=1;o<M;o++){ const O=W.nations[o]; if (o!==id && O.alive && O.embassies && !atWar(id,o) && canHost(id,o) && canHost(o,id)) pool.push(o); }
@@ -349,6 +369,8 @@ export function updatePacts(){
       on.traded(t.a,t.b,toA,toB);
     }
   }
+  // a rising whose protectorate or overlord has fallen is over
+  for (let p=1;p<M;p++){ const l=W.indep[p]; if (l && (!N[p]?.alive || !N[l]?.alive || !(W.aggr[p*M+l] || W.wars[p*M+l]))) W.indep[p]=0; }
   // a dead leader's protectorates are free
   for (let p=1;p<M;p++){ const l=W.leader[p]; if (l && (!N[l]?.alive || !N[p]?.alive)) W.leader[p]=0; }
   // calls to arms: bots answer, silence is declining; a quarrel over, its calls are dropped
@@ -406,4 +428,5 @@ export function updatePacts(){
 }
 warHooks.crisis=callAllies;
 warHooks.askLeader=askLeader;
+buildingHooks.embassyLost=embassyLost;
 warHooks.peace=peaceJoined;
