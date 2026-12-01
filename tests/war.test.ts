@@ -5,7 +5,7 @@ import { TW, TH, NT, PW, T_GRASS, B_BARRACKS, GAME_SPEED } from '../src/core/con
 import { W, owner, occ, isLand, terr, pBuild, pType, pOwner, pBurn, pCenter, type Human, type Army } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
-import { setOwner } from '../src/sim/territory';
+import { setOwner, touches, settleRegion } from '../src/sim/territory';
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
@@ -16,7 +16,7 @@ import { declareWar, declareProblem, deescalate, bordering, updateLegal, transfe
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
-import { annex, besideHeld, riderPace, moveArmy } from '../src/sim/war';
+import { annex, besideHeld, riderPace, moveArmy, contested } from '../src/sim/war';
 import { capitalIn } from '../src/sim/buildings';
 import { flagXY } from '../src/sim/regions';
 import { settleProblem } from '../src/sim/territory';
@@ -109,38 +109,35 @@ describe('regions', () => {
     expect(none/land).toBeLessThan(0.01);   // (only small islands belong to none)
   });
 
-  it('go whole to a kingdom that owns more than half of one (51%): the others are pushed out, their buildings burn', () => {
+  it('are controlled only whole (since v107): with another kingdom still holding a tenth, or free land left beside its border, a region is nobody\'s', () => {
     world();
     const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+2,by);
     expect(region[N(2).capTile]).not.toBe(r);
     const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
-    // the bot settles a tenth of it, and builds there
-    for (let i=0;i<tiles.length*0.1;i++) setOwner(tiles[i],2);
-    const q=((tiles[45]/TW|0)>>2)*PW+((tiles[45]%TW)>>2); N(2).stock=[100,100,100];
-    const qq=[q,q+1,q+2,q+PW].find(k => !placeProblem(N(2),k,B_BARRACKS))!; expect(build(N(2),qq,B_BARRACKS)).toBe(true);
-    // the player settles 60%: not yet
+    for (let i=0;i<tiles.length*0.1;i++) setOwner(tiles[i],2);   // (the bot holds a tenth)
     let k=Math.ceil(tiles.length*0.1);
-    for (;k<tiles.length*0.1+tiles.length*CONTROL-1;k++) setOwner(tiles[k],1);
+    for (;k<tiles.length-3;k++) setOwner(tiles[k],1);   // (the player all but three tiles)
     updateRegions(); expect(W.rOwner[r]).toBe(0);
-    // and a little more: it is the player's, all of it, the flag up
-    for (;k<tiles.length*0.1+tiles.length*CONTROL+2;k++) setOwner(tiles[k],1);
-    updateRegions();
-    expect(W.rOwner[r]).toBe(1);
-    expect(W.rFlag[r]).toBe(1);
-    expect(tiles.every(t => owner[t]===1)).toBe(true);
-    expect(pBurn[qq]>0 || pOwner[qq]!==2).toBe(true);
+    for (;k<tiles.length;k++) setOwner(tiles[k],1);
+    updateRegions(); expect(W.rOwner[r]).toBe(0);   // (the bot's tenth: still nobody's)
+    for (let i=0;i<tiles.length*0.1;i++) setOwner(tiles[i],1);
+    updateRegions(); expect(W.rOwner[r]).toBe(1); expect(W.rFlag[r]).toBe(1);   // (all of it)
+    expect(settleProblem(2,r)).toMatch(/only a war/);
   });
 
-  it('go to a 55% holder over a 45% one: a majority is enough, all the land need not be settled', () => {
+  it('may be outbid (since v107): settling a region nobody controls pushes into another kingdom\'s ground there, until one holds it all', () => {
     world();
-    const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+2,by);
-    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]), L=tiles.length;
-    expect(CONTROL).toBeCloseTo(0.51);
-    let k=0;
-    for (;k<L*0.45;k++) setOwner(tiles[k],2);
-    for (;k<L;k++) setOwner(tiles[k],1);   // (about 55%)
-    updateRegions();
-    expect(W.rOwner[r]).toBe(1);
+    const [bx,by]=blockOf(N(1).capTile), home=regionAt(bx,by), r=regionAt(bx+1,by); cedeRegion(home,1);
+    if (region[N(2).capTile]===r) return;
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    for (const t of tiles) setOwner(t,2);
+    for (const t of tiles) if (touches(t,1)) setOwner(t,0);   // (the bot holds it all but the edge by the player)
+    census(); updateRegions(); expect(W.rOwner[r]).toBe(0);
+    expect(settleProblem(1,r)).toBeNull();
+    N(1).gold=1e5; expect(settleRegion(1,r,5e4)).toBe(true);
+    until(() => !W.attacks.some(A => !A.done && A.att===1), 20000);
+    expect(W.rOwner[r]).toBe(1);   // (it outbid the bot for every tile: the region is the player's)
+    expect(tiles.every(t => owner[t]===1)).toBe(true);
   });
 
   it('with another kingdom\'s castle in it can\'t be taken from that kingdom', () => {
@@ -171,7 +168,7 @@ describe('settling', () => {
     expect(outside).toBe(0);            // (and nothing beyond it)
     expect(me.tiles-before).toBe(RG.land[east]);
     expect(me.gold).toBeGreaterThan(5000-RG.land[east]*1.5);   // (the rest came back)
-    expect(settleProblem(1,east)).toMatch(/full/);
+    expect(settleProblem(1,east)).toMatch(/full|yours/);
   });
 });
 
@@ -677,9 +674,9 @@ describe('orders', () => {
 });
 
 describe('forts', () => {
-  it('stand round a region\'s flag, four watchtowers for 15 wood, 50 stone and 15 copper, one a region; 1.5 gold a second a tier', () => {
+  it('stand round a region\'s flag, four watchtowers for 10 wood, 50 stone and 30 copper, one a region; 2 gold a second a tier (since v107)', () => {
     world(); const { home: castle }=lands(1);
-    const n=N(1); n.stock=[15,50,15];
+    const n=N(1); n.stock=[10,50,30];
     expect(buildFort(n,castle)).toBe(false);   // (a capital's region defends itself as a tier 4 fort)
     const [bx,by]=blockOf(n.capTile), home=regionAt(bx,by+1); cedeRegion(home,1); census();
     expect(buildFort(n,home)).toBe(true);
@@ -687,9 +684,9 @@ describe('forts', () => {
     expect(fortTier(home)).toBe(1);
     const q=fortSpot(home); expect([q,q+1,q+PW,q+PW+1].every(k => pType[k]===B_TOWER)).toBe(true);
     n.stock=[100,100,100]; expect(buildFort(n,home)).toBe(false);   // (one a region)
-    run(12); expect(fortUpkeep(1)).toBeCloseTo(1.5); expect(incomeParts(n).towers).toBeCloseTo(1.5);
+    run(12); expect(fortUpkeep(1)).toBeCloseTo(2); expect(incomeParts(n).towers).toBeCloseTo(2);
     for (const k of [q,q+1,q+PW,q+PW+1]) pTier[k]=3; run(12);
-    expect(fortTier(home)).toBe(3); expect(fortUpkeep(1)).toBeCloseTo(4.5);
+    expect(fortTier(home)).toBe(3); expect(fortUpkeep(1)).toBeCloseTo(6);
   });
 
   it('slow the capture of their region by 40% a tier, and shoot its attackers for 2, 4 and 8 every 3 seconds; they work for the occupier too', () => {
@@ -825,6 +822,19 @@ describe('occupations shared (since v105)', () => {
     expect(men.length).toBe(30);
     run(400);
     for (const h of men){ expect(h.war).toBe(-1); expect(owner[((h.y/2)|0)*TW+((h.x/2)|0)]).toBe(1); }   // (all of them home, on their own ground)
+  });
+  it('a contested region (since v107) is nobody\'s, but in a war an army alone there occupies it, and at the peace it goes whole to the occupier', () => {
+    world(); const { home }=lands(0);
+    const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+1,by); if (region[N(2).capTile]===r) return;
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    tiles.forEach((t,i) => setOwner(t,i%2 ? 1 : 2)); census(); updateRegions();
+    expect(W.rOwner[r]).toBe(0); expect(contested(r)).toBe(true);
+    const a=army(1,10,home); war(1,2);
+    expect(armyOrder(1,a.id,'attack',r)).toBe(true);
+    until(() => W.rOcc[r]===1, 6000);
+    expect(tiles.filter(t => owner[t]===2).every(t => occ[t]===1)).toBe(true);   // (the enemy's ground there held)
+    makePeace(1,2);   // (white peace: it goes all the same)
+    expect(W.rOwner[r]).toBe(1); expect(tiles.every(t => owner[t]===1)).toBe(true);
   });
   it('a capital on the shore is held from dry ground of its region, never from the sea', () => {
     newWorld(5,'europe-s'); 
@@ -963,6 +973,10 @@ describe('region works', () => {
     }
     expect(sites/land).toBeGreaterThan(0.9);
     expect(share.map(k => Math.round(k/land*100))).toEqual([40,40,20]);
+    // well mixed (since v107): no region has only its own good about it, and three in four or more have all three goods within one step
+    let all3=0, alone=0;
+    for (let r=1;r<RG.n;r++){ if (!RG.land[r] || RG.adj[r].length<2) continue; const g=new Set([RG.res[r], ...RG.adj[r].map(q => RG.res[q])]); if (g.size===3) all3++; if (g.size===1) alone++; }
+    expect(alone).toBe(0); expect(all3/land).toBeGreaterThan(0.75);
   });
 
   it('make 1 of their good every 30 s for whoever holds the region; stop while there is fighting there; an occupier gets what they make', () => {

@@ -38,14 +38,14 @@ describe('elite units', () => {
     expect(ELITES.filter(E => E.ranged).length).toBe(13);   // (and 20 melee)
   });
 
-  it('unlock when every key province is held (owned, nobody occupying it); the barracks costs twice a barracks (an archer barracks for ranged)', () => {
+  it('unlock when every key province is held (owned, nobody occupying it); the barracks costs 5 wood, 5 stone, 10 copper (10, 5, 10 for ranged)', () => {
     europe('Peloponnisos');
     expect(unlocked(1,1)).toBe(false);   // (Hoplites: Central Greece too)
     const cg=byName('Central Greece'); cedeRegion(cg,1); census();
     expect(unlocked(1,1)).toBe(true); expect(unlockedOf(1)).toContain(1);
     occupyRegion(cg,2); expect(unlocked(1,1)).toBe(false); freeRegion(cg);
-    expect(eliteStructure(1).cost).toEqual(structureOf(B_BARRACKS)!.cost.map(c => c*2));
-    expect(eliteStructure(21).cost).toEqual([16,10,0]);   // (an archer barracks is 8, 5, 0)
+    expect(eliteStructure(1).cost).toEqual([5,5,10]);   // (since v107)
+    expect(eliteStructure(21).cost).toEqual([10,5,10]);
     void costFor;
   });
 

@@ -33,12 +33,10 @@ describe('goods with nothing on the map to gather', () => {
     expect(me().stock).toEqual([10,10,10]);   // nobody goes out to gather: there is nothing out there
     expect(W.humans.filter(h => h.o===1 && h.task===TASK_REST).length).toBeGreaterThan(0);   // they are at home
   });
-  it('make the first plantation and quarry free (the copper mine is paid for), and the next ones cost', () => {
+  it('make the first plantation, quarry and copper mine free (the copper mine since v107), and the next ones cost', () => {
     start(12345, 0);
     me().stock=[0,0,0];
-    expect(canAfford(me(),structureOf(B_COPPERMINE)!)).toBe(false);
-    expect(costFor(me(),structureOf(B_COPPERMINE)!)).toEqual(structureOf(B_COPPERMINE)!.cost);   // not free: 10 wood, 10 stone
-    for (const type of [B_PLANTATION, B_QUARRY]){
+    for (const type of [B_PLANTATION, B_QUARRY, B_COPPERMINE]){
       expect(canAfford(me(),structureOf(type)!)).toBe(true);   // with an empty stockpile
       expect(costFor(me(),structureOf(type)!)).toEqual([0,0,0]);
       expect(place(type)).toEqual([0,0,0]);
@@ -65,7 +63,7 @@ describe('goods with nothing on the map to gather', () => {
     me().minters=5; me().guilds=3;
     expect(costFor(me(),structureOf(B_MINTER)!)).toEqual(structureOf(B_MINTER)!.cost.map(c => Math.round(c*2)));   // (5 minters: twice as dear, 20% each since v98)
     expect(costFor(me(),structureOf(B_GUILD)!)).toEqual(structureOf(B_GUILD)!.cost.map(c => Math.round(c*1.3)));
-    me().towers=0; expect(costFor(me(),structureOf(B_TOWER)!)).toEqual(structureOf(B_TOWER)!.cost);   // each fort makes the next 5% dearer
-    me().towers=40; expect(costFor(me(),structureOf(B_TOWER)!)).toEqual(structureOf(B_TOWER)!.cost.map(c => c ? Math.round(c*1.5) : 0));   // (40 towers: ten forts of four)
+    me().towers=0; expect(costFor(me(),structureOf(B_TOWER)!)).toEqual(structureOf(B_TOWER)!.cost);   // each fort makes the next 15% dearer (since v107)
+    me().towers=40; expect(costFor(me(),structureOf(B_TOWER)!)).toEqual(structureOf(B_TOWER)!.cost.map(c => c ? Math.round(c*2.5) : 0));   // (40 towers: ten forts of four)
   });
 });

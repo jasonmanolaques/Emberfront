@@ -1,6 +1,7 @@
 // Buildings a kingdom places, and the gold economy.
 import { describe, it, expect } from 'vitest';
-import { MINTER_BONUS, TW, TH, NP, PW, NT, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_ELITE, B_FARM, B_BARRACKS, B_NAVAL, B_HOSPITAL, B_TOWER, B_MINTER, B_HOUSE, B_CASTLE, B_CPART, B_EMPTY, B_RUINS, B_SITE, B_WORKS, B_EMBASSY, GOLD_START, WAGE, WAGE_IDLE, GOLD_PER_TILE, TAX_PER_VILLAGER, LAND_TAX, STR_VILLAGER, STR_MILITIA, STR_SOLDIER } from '../src/core/constants';
+import { MINTER_BONUS, TW, TH, NP, PW, NT, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_GUILD, B_SMITHY, B_ELITE, B_FARM, B_BARRACKS, B_NAVAL, B_HOSPITAL, B_TOWER, B_MINTER, B_HOUSE, B_CASTLE, B_CPART, B_EMPTY, B_RUINS, B_SITE, B_WORKS, B_EMBASSY, B_ARCHERY, GOLD_START, WAGE, WAGE_IDLE, GOLD_PER_TILE, TAX_PER_VILLAGER, LAND_TAX, STR_VILLAGER, STR_MILITIA, STR_SOLDIER } from '../src/core/constants';
+import { FORT_UPKEEP } from '../src/sim/war';
 import { W, owner, isLand, pType, pCenter, pBuild, type Human } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick, incomeParts } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
@@ -44,33 +45,36 @@ function place(type: number, q = freePlots()[0]){
 describe('building costs and placement', () => {
   it('costs what the design says', () => {
     expect(structureOf(B_FARM)!.cost).toEqual([5,2,0]);
-    expect(structureOf(B_BARRACKS)!.cost).toEqual([5,5,0]);
-    expect(structureOf(B_TOWER)!.cost).toEqual([15,50,15]);   // (a fort of four towers round a region's flag)
-    expect(structureOf(B_MINTER)!.cost).toEqual([10,10,10]);   // (doubled in v98)
+    // since v107 copper pays mostly for the military, wood and stone for the rest
+    expect(structureOf(B_BARRACKS)!.cost).toEqual([3,2,5]);
+    expect(structureOf(B_ARCHERY)!.cost).toEqual([5,2,5]);
+    expect(structureOf(B_TOWER)!.cost).toEqual([10,50,30]);   // (a region's fort)
+    expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(2);
+    expect(structureOf(B_MINTER)!.cost).toEqual([15,20,5]);
     expect(RISE[B_MINTER]).toBe(0.2);   // (each one 20% dearer than the last: 10% before v98)
     expect(structureOf(B_PLANTATION)!.cost).toEqual([10,0,0]);
     expect(structureOf(B_QUARRY)!.cost).toEqual([5,10,0]);
     expect(structureOf(B_COPPERMINE)!.cost).toEqual([10,10,0]);
-    expect(structureOf(B_RESEARCH)!.cost).toEqual([15,15,10]);
-    expect(structureOf(B_GUILD)!.cost).toEqual([10,50,10]);
-    expect(structureOf(B_SMITHY)!.cost).toEqual([10,15,5]);
+    expect(structureOf(B_RESEARCH)!.cost).toEqual([15,15,3]);
+    expect(structureOf(B_GUILD)!.cost).toEqual([30,50,3]);
+    expect(structureOf(B_SMITHY)!.cost).toEqual([5,15,15]); expect(RISE[B_SMITHY]).toBe(0.15);
     expect(structureOf(B_NAVAL)!.cost).toEqual([15,5,0]);
-    expect(structureOf(B_HOSPITAL)!.cost).toEqual([15,25,10]);
-    expect(structureOf(B_EMBASSY)!.cost).toEqual([5,30,5]);
+    expect(structureOf(B_HOSPITAL)!.cost).toEqual([30,40,0]); expect(RISE[B_HOSPITAL]).toBe(0.1);
+    expect(structureOf(B_EMBASSY)!.cost).toEqual([15,25,0]);
     expect(STRUCTURES).toHaveLength(15);   // (the carpenters gone; the elite barracks since v101)
-    expect(structureOf(B_ELITE)!.cost).toEqual([10,10,0]);   // (twice a barracks)
+    expect(structureOf(B_ELITE)!.cost).toEqual([5,5,10]); expect(RISE[B_ELITE]).toBe(0.1);
   });
 
   it('takes the resources and places the building, but only if they are all there', () => {
     start(12345, 0);
     const q=freePlots()[0];
-    me().stock=[5,4,0];
-    expect(build(me(), q, B_BARRACKS)).toBe(false);   // one stone short
+    me().stock=[3,2,4];
+    expect(build(me(), q, B_BARRACKS)).toBe(false);   // one copper short
     expect(pType[q]).toBe(B_EMPTY);
-    me().stock=[7,6,1];
+    me().stock=[7,6,6];
     expect(build(me(), q, B_BARRACKS)).toBe(true);
     expect(pType[q]).toBe(B_BARRACKS);
-    expect(me().stock).toEqual([2,1,1]);
+    expect(me().stock).toEqual([4,4,1]);
     expect(me().barracks).toBe(1);
   });
 

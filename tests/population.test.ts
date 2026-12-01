@@ -20,7 +20,7 @@ const switching = () => mine().filter(isSwitching);   // walking to a barracks t
 function addBarracks(){
   const n=me(), cap=n.capPlot; let best=-1, bd=Infinity;
   for (let q=0;q<NP;q++){ if (plotProblem(n,q)) continue; const d=(q%PW-cap%PW)**2+((q/PW|0)-(cap/PW|0))**2; if (d<bd){ bd=d; best=q; } }
-  n.stock=[5,5,0];
+  n.stock=[3,2,5];
   if (!build(n,best,B_BARRACKS)) throw new Error('could not build a barracks');
   return best;
 }

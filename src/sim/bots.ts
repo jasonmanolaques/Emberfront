@@ -1,13 +1,13 @@
 /* ---------- bots ---------- */
 import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, B_ELITE, PW, PH, NP, TW, WAGE, NAVAL, GAME_SPEED } from '../core/constants';
 import { W, isle, pType, pOwner, pAband, pMain, type Nation, pElite } from './state';
-import { settleRegion, freeIn, settleProblem, touchesFree } from './territory';
+import { settleRegion, freeIn, settleProblem, touchesOpen } from './territory';
 import { grossIncome } from './sim';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS, TOPICS, MAX_TIER, setStudy, maxed, hasMedics } from './research';
 import { UNIT_SIZE, units } from './army';
 import { eliteStructure, STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
-import { waiting, FORT_UPKEEP } from './war';
+import { waiting, FORT_UPKEEP, contested } from './war';
 import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
 import { tileOf } from './population';
@@ -422,7 +422,7 @@ const taken = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (
 function targetsOf(n: Nation, d: number){
   const id=n.id, D=W.nations[d], cap=D.capTile>=0 ? region[D.capTile] : -1;
   const all: number[]=[]; let regs=0;
-  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d) continue; regs++; const k=W.rOcc[r]; if (k!==id && (!k || atWar(id,k)) && RG.flag[r]>=0) all.push(r); }   // (what a co-belligerent holds is left to it: take what else there is)
+  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d && !(contested(r) && W.rCount[r*W.M+d]>0)) continue; regs++; const k=W.rOcc[r]; if (k!==id && (!k || atWar(id,k)) && RG.flag[r]>=0) all.push(r); }   // (what a co-belligerent holds is left to it: take what else there is)   // (its regions, and contested ones it has land in: since v107)
   const rest=all.filter(r => r!==cap), near=rest.filter(r => besideHeld(id,r));
   if (near.length) return near;
   if (all.includes(cap) && (regs<=1 || outlook(n,d)>0.2)) return [cap];   // (its castle once there is nothing else near to take)
@@ -605,10 +605,12 @@ function settleChoice(n: Nation){
   let best=0, bs=-Infinity;
   const look=(r: number) => {
     if (seen[r]) return; seen[r]=1;
-    const free=freeIn(r); if (free<=0) return;
+    // free land, and (since v107) in a region nobody controls where it has a footing, the ground of others there it may outbid
+    let theirs=0; if (!W.rOwner[r] && W.rCount[r*M+id]>0) for (let o=1;o<M;o++) if (o!==id) theirs+=W.rCount[r*M+o];
+    const free=freeIn(r)+theirs*0.8; if (free<=0) return;
     const f=RG.flag[r], d=f>=0 ? Math.hypot(f%TW-cx,((f/TW)|0)-cy) : 999;
     const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*(eliteOfRegion(r) ? 1.4 : 1)-d*6+W.srand()*200;   // (an elite's key province is worth more)
-    if (s2>bs && !settleProblem(id,r)){ const s3=touchesFree(id,r) ? s2 : s2*0.6-150; if (s3>bs){ bs=s3; best=r; } }   // (beside its land, or over the water by boat: that one counts for less, it is slower)
+    if (s2>bs && !settleProblem(id,r)){ const s3=touchesOpen(id,r) ? s2 : s2*0.6-150; if (s3>bs){ bs=s3; best=r; } }   // (beside its land, or over the water by boat: that one counts for less, it is slower)
   };
   for (let r=1;r<RG.n;r++){ if (!W.rCount[r*M+id]) continue; look(r); for (const q of RG.near[r]) look(q); }   // (RG.near: over the sea too)
   return best;

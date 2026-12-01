@@ -17,7 +17,7 @@ import { DATA, decodeRaw, capitalsOn } from './realmap';
 import { REGION_DATA } from './regiondata';
 import { on } from './events';
 
-export const CONTROL = 0.51;   // share of a region's land a kingdom must own (more than this) to take the whole of it: a majority
+export const CONTROL = 0.51;   // share of a castle's region its kingdom must own (more than this) to take the whole of it (any other region: all of it, since v107)
 
 export let region = new Uint16Array(NT);   // the region of each tile (0: none)
 /** The regions of the map: index 0 is "none". */
@@ -165,8 +165,7 @@ function finishRegions(names: string[], flags: Int32Array){
     const mx=(best%PW)*4+4, my=((best/PW)|0)*4+4;
     for (const [ox,oy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){ const t=(my+oy)*TW+mx+ox; if (region[t]===r){ flag[r]=t; break; } }
   }
-  // what each region's works make, from its ground: copper where it is most rugged and high (a fifth of the regions: the Pyrenees, the Alps,
-  // the Carpathians, the Balkans, the Scandinavian ranges), wood where it is most wooded (two in five), stone everywhere else (two in five)
+  // what each region's works make: a fifth of the regions copper, two in five wood, two in five stone, well mixed (below)
   const res=new Uint8Array(n), wood=new Float64Array(n), rough=new Float64Array(n), high=new Float64Array(n);
   let lo=Infinity, hi=-Infinity;
   for (let r=1;r<n;r++){
@@ -175,12 +174,24 @@ function finishRegions(names: string[], flags: Int32Array){
   }
   const ids: number[]=[]; for (let r=1;r<n;r++) if (land[r]) ids.push(r);
   const lift=(r: number) => hi>lo ? (high[r]-lo)/(hi-lo) : 0;
-  ids.sort((a,b) => (rough[b]+0.5*lift(b))-(rough[a]+0.5*lift(a)) || a-b);
-  const nCopper=Math.round(ids.length*0.2), rest=ids.slice(nCopper);
-  for (const r of ids.slice(0,nCopper)) res[r]=2;
-  rest.sort((a,b) => wood[b]-wood[a] || lift(a)-lift(b) || a-b);
-  const nWood=Math.round(ids.length*0.4);
-  rest.forEach((r,i) => { res[r]=i<nWood ? 0 : 1; });
+  // since v107 mixed everywhere, not in pockets: the regions are taken in a sweep across the map, and each makes the good its neighbours
+  // (those already given theirs) have least of, while the totals stay 40% wood, 40% stone, 20% copper; the ground only breaks the ties
+  // (copper likelier where it is rugged and high, wood where it is wooded), so every corner of the map has all three within reach
+  const spot=(r: number) => flag[r]>=0 ? flag[r] : tiles[start[r]];
+  const order=ids.slice().sort((a,b) => (((spot(a)/TW)|0)>>4)-(((spot(b)/TW)|0)>>4) || ((((spot(a)/TW)|0)>>4)&1 ? spot(b)%TW-spot(a)%TW : spot(a)%TW-spot(b)%TW) || a-b);   // (bands 16 tiles high, back and forth)
+  const want=[Math.round(ids.length*0.4), ids.length-Math.round(ids.length*0.4)-Math.round(ids.length*0.2), Math.round(ids.length*0.2)], got=[0,0,0], done=new Uint8Array(n);
+  for (const r of order){
+    const nb=[0,0,0];
+    for (const q of adj[r]) if (done[q]){ nb[res[q]]+=2; for (const q2 of adj[q]) if (done[q2] && q2!==r) nb[res[q2]]+=0.5; }   // (its neighbours, and theirs a little)
+    let best=0, bs=Infinity;
+    for (let g=0;g<3;g++){
+      if (got[g]>=want[g]) continue;
+      const lean=g===2 ? rough[r]+0.5*lift(r) : g===0 ? wood[r] : 0.25;
+      const sc=nb[g]/(want[g]/ids.length*2.5)+got[g]/Math.max(1,want[g])*2-lean*0.8;
+      if (sc<bs){ bs=sc; best=g; }
+    }
+    res[r]=best; got[best]++; done[r]=1;
+  }
   RG.n=n; RG.names=['',...g.names]; RG.flag=flag; RG.land=land; RG.start=start; RG.tiles=tiles; RG.res=res; RG.site=site;
   RG.adj=adj.map(s => [...s].sort((a,b) => a-b));
   RG.isle=new Int32Array(n); for (let r=1;r<n;r++) if (flag[r]>=0) RG.isle[r]=isle[flag[r]];
@@ -241,12 +252,17 @@ export function updateRegions(){
 function check(r: number){
   const M=W.M, base=r*M, cur=W.rOwner[r];
   if (cur && W.rCount[base+cur]<=0){ W.rOwner[r]=0; W.rFlag[r]=0; W.rOcc[r]=0; on.regionChanged(r,0,cur); }
-  if (W.rOwner[r]) return;   // (a region controlled stays so: it changes hands only whole, by a war, or when its kingdom falls)
-  let best=0; for (let o=1;o<M;o++) if (W.rCount[base+o]>RG.land[r]*CONTROL){ best=o; break; }
-  if (!best) return;
-  const c=castleIn(r); if (c && c!==best) return;   // (another's castle stands in it: that one keeps its hold)
-  take(r,best);
+  if (W.rOwner[r] || W.rOcc[r]) return;   // (a region controlled stays so: it changes hands only whole, by a war, or when its kingdom falls; one occupied waits for the peace)
+  const c=castleIn(r);
+  if (c){ if (W.rCount[base+c]>RG.land[r]*CONTROL) take(r,c); return; }   // (a castle's region is its kingdom's once it holds most of it, as ever)
+  // anywhere else control is all of it (since v107): one kingdom alone holds land there, and none of the region's free land is left beside its
+  // border (what is left then is cut off by the water: it comes with the rest). Until then two kingdoms may outbid each other for it.
+  let only=0; for (let o=1;o<M;o++) if (W.rCount[base+o]>0){ if (only) return; only=o; }
+  if (!only) return;
+  for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (!owner[t] && isLand[t] && touchesOwn(t,only)) return; }
+  take(r,only);
 }
+const touchesOwn = (t: number, a: number) => { const x=t%TW; return (x>0 && owner[t-1]===a) || (x<TW-1 && owner[t+1]===a) || (t>=TW && owner[t-TW]===a) || (t+TW<TW*TH && owner[t+TW]===a); };
 /** Kingdom o takes region r: all its land is o's (anyone else's there is pushed out, their buildings burn), its flag goes up. */
 function take(r: number, o: number){
   const prev=W.rOwner[r];
@@ -264,7 +280,13 @@ export function cedeRegion(r: number, o: number){
 }
 /** Region r is occupied by a: its owner's ground there is held by a (it pays its owner no tax). */
 export function occupyRegion(r: number, a: number){
-  const d=W.rOwner[r]; W.rOcc[r]=a; W.rFlag[r]=0;
+  const d=W.rOwner[r];
+  if (!d){   // a contested region (nobody controls it, since v107): a takes the ground there of every kingdom it is at war with
+    freeRegion(r); W.rOcc[r]=a; W.rFlag[r]=0;
+    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], o=owner[t]; if (o && o!==a && W.atWar[o*W.M+a]){ occ[t]=a; W.occCount[o*W.M+a]++; landChanged(o); on.occupied(t); } }
+    on.regionChanged(r,0,0); return;
+  }
+  W.rOcc[r]=a; W.rFlag[r]=0;
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]===d && occ[t]!==a){ if (occ[t]) W.occCount[d*W.M+occ[t]]--; occ[t]=a; W.occCount[d*W.M+a]++; on.occupied(t); } }
   landChanged(d);
   on.regionChanged(r,d,d);

@@ -155,26 +155,26 @@ export const PRODUCE_TICKS = 300;   // 30 s
 export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,2,5,15]], [B_QUARRY]: [1,[0,2,5,15]], [B_COPPERMINE]: [2,[0,1,3,10]] };
 export const STRUCTURES: Structure[] = [
   { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: 'Villagers arrive 3% sooner.' },
-  { type: B_BARRACKS, name: 'Barracks',    cost: [5,5,0], info: '5 spearmen. Side by side: one army.' },
-  { type: B_ELITE,    name: 'Elite barracks', cost: [10,10,0], info: '5 elites, 30 s each, while you hold their provinces.' },
-  { type: B_ARCHERY,  name: 'Archer barracks', cost: [8,5,0], info: '5 archers, behind the spearmen.' },
-  { type: B_TOWER,    name: 'Watchtower',  cost: [15,50,15], info: 'Region fort: slows capture, shoots attackers.' },
-  { type: B_MINTER,   name: 'Coin minter', cost: [10,10,10], info: '2×1. +5% gold.' },
+  { type: B_BARRACKS, name: 'Barracks',    cost: [3,2,5], info: '5 spearmen. Side by side: one army.' },
+  { type: B_ELITE,    name: 'Elite barracks', cost: [5,5,10], info: '5 elites, 30 s each, while you hold their provinces.' },
+  { type: B_ARCHERY,  name: 'Archer barracks', cost: [5,2,5], info: '5 archers, behind the spearmen.' },
+  { type: B_TOWER,    name: 'Watchtower',  cost: [10,50,30], info: 'Region fort: slows capture, shoots attackers. 2 gold/s a tier.' },
+  { type: B_MINTER,   name: 'Coin minter', cost: [15,20,5], info: '2×1. +5% gold.' },
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. +2 wood / 30 s. Join them for more.' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. +2 stone / 30 s. Join them for more.' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. +1 copper / 30 s. Join them for more.' },
-  { type: B_EMBASSY,    name: 'Embassy', cost: [5,30,5], info: '2×1. Serves one country: needed for treaties.' },
-  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,10], info: '2×1. +1 research point / s.' },
-  { type: B_GUILD,      name: 'Builders guild', cost: [10,50,10], info: 'Upgrades houses (more beds) and towers.' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [15,25,0], info: '2×1. Serves one country: needed for treaties.' },
+  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,3], info: '2×1. +1 research point / s.' },
+  { type: B_GUILD,      name: 'Builders guild', cost: [30,50,3], info: 'Upgrades houses (more beds) and towers.' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
-  { type: B_SMITHY,     name: 'Blacksmith', cost: [10,15,5], info: 'Forges armour (5 copper each).' },
+  { type: B_SMITHY,     name: 'Blacksmith', cost: [5,15,15], info: 'Forges armour (5 copper each).' },
 ];
-export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [15,25,10], info: 'Doctors save the wounded (field medics).' };
+export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [30,40,0], info: 'Doctors save the wounded (field medics).' };
 STRUCTURES.push(HOSPITAL_STRUCTURE);
 export const structureOf = (type: number) => STRUCTURES.find(s => s.type===type);
-const countOf = (n: Nation, ty: number) => ty===B_PLANTATION ? n.plantations : ty===B_QUARRY ? n.quarries : n.copperMines;
+const countOf = (n: Nation, ty: number) => ty===B_PLANTATION ? n.plantations : ty===B_QUARRY ? n.quarries : ty===B_COPPERMINE ? n.copperMines : 0;   // (any other kind: counted by its buildings, ownedFor)
 /** How much dearer each building of a kind its kingdom already has makes the next one (a share of the base price). */
-export const RISE: Record<number, number> = { [B_FARM]: 0.05, [B_TOWER]: 0.05, [B_MINTER]: 0.2, [B_GUILD]: 0.1, [B_RESEARCH]: 0.2, [B_BARRACKS]: 0.05, [B_ARCHERY]: 0.05, [B_ELITE]: 0.05, [B_SMITHY]: 0.05, [B_NAVAL]: 0.1, [B_PLANTATION]: 0.1, [B_QUARRY]: 0.1, [B_COPPERMINE]: 0.1 };
+export const RISE: Record<number, number> = { [B_FARM]: 0.05, [B_TOWER]: 0.15, [B_MINTER]: 0.2, [B_GUILD]: 0.1, [B_RESEARCH]: 0.2, [B_BARRACKS]: 0.05, [B_ARCHERY]: 0.05, [B_ELITE]: 0.1, [B_SMITHY]: 0.15, [B_HOSPITAL]: 0.1, [B_NAVAL]: 0.1, [B_PLANTATION]: 0.1, [B_QUARRY]: 0.1, [B_COPPERMINE]: 0.1 };
 /** How many of kingdom n's buildings of `type` there are for pricing: gathering buildings count by the plots they cover (four joined are four). */
 function ownedFor(n: Nation, type: number){
   if (type===B_FARM) return n.farms;
@@ -188,8 +188,9 @@ function ownedFor(n: Nation, type: number){
   let k=0; for (const q of n.blds) if (pType[q]===type) k+=[1,2,4][pSpan[q]] ?? 1;
   return Math.max(k,countOf(n,type));
 }
-/** The first plantation and the first quarry a kingdom builds cost nothing, so that every kingdom can start its stockpile; the copper mine is paid for. */
-const FIRST_FREE = [B_PLANTATION, B_QUARRY];
+/** The first plantation, quarry and copper mine a kingdom builds cost nothing, so that every kingdom can start its stockpile.
+    (Since v107 copper pays mostly for the military, wood and stone for the rest.) */
+const FIRST_FREE = [B_PLANTATION, B_QUARRY, B_COPPERMINE];   // (the copper mine too, since v107)
 /** What a structure costs kingdom n: the first plantation and quarry it builds are
     free (the map has nothing to gather, so they start its stockpile), and each building of a kind it
     owns makes the next one dearer (RISE: 5% of the base price for farms and watchtowers, 10% for the others). */
@@ -291,7 +292,7 @@ export function demolish(q: number){
 /** What an elite barracks for elite e is, cost and all: twice a barracks (a melee elite) or twice an archer barracks (a ranged one). */
 export function eliteStructure(e: number): Structure {
   const base=structureOf(B_ELITE)!, E=ELITES[e];
-  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: E?.ranged ? [16,10,0] : [10,10,0] };
+  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: E?.ranged ? [10,5,10] : [5,5,10] };
 }
 export function build(n: Nation, q: number, type: number, over: Over='none', elite=0){
   if (type===B_ELITE && (!elite || !unlocked(n.id,elite))) return false;   // (only while its key provinces are held)

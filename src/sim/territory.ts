@@ -60,12 +60,23 @@ export function setOwner(t: number, o: number, keep=false){
   if (prev){ const Pn=W.nations[prev]; if (t===Pn.capTile) capitalFalls(prev,o); if (Pn.tiles<=0 && Pn.alive) eliminate(prev,o); }
 }
 
+/** May a settling of region r by kingdom a take tile t? Free land; or, in a region nobody controls yet, another kingdom's land there (it is
+    outbid: since v107 two kingdoms settling one region push into each other's ground, paying for every tile, until one holds all of it), not
+    ground under an occupation, nor in the region of another's castle. */
+export function openTo(a: number, r: number, t: number){
+  const o=owner[t]; if (!isLand[t] || region[t]!==r || o===a) return false;
+  if (!o) return true;
+  return !W.rOwner[r] && !occ[t] && !castleOf(r,a);
+}
+/** The kingdom other than a whose castle stands in region r, or 0. */
+function castleOf(r: number, a: number){ for (let o=1;o<W.M;o++){ if (o===a) continue; const n=W.nations[o]; if (n?.alive && n.capTile>=0 && region[n.capTile]===r) return o; } return 0; }
+const takes = (A: Attack, t: number) => A.reg ? openTo(A.att,A.reg,t) : owner[t]===A.def && isLand[t];
 function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1, reg=0){
   for (const A of W.attacks) if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed && (A.reg ?? 0)===reg){ A.gold+=gold; return A; }
   const id=++W.attackSeq, F: number[]=[], A0=W.nations[a];
   if (reg){   // (settling one region: its free land touching a's, or round the tile a boat landed on, and from there through that region only)
-    if (seed>=0){ const x=seed%TW; for (const t of [x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]) if (t>=0 && owner[t]===d && isLand[t] && region[t]===reg){ F.push(t); frontMark[t]=id; } }
-    else for (let i=RG.start[reg];i<RG.start[reg+1];i++){ const t=RG.tiles[i]; if (owner[t]===d && isLand[t] && touches(t,a)){ F.push(t); frontMark[t]=id; } }
+    if (seed>=0){ const x=seed%TW; for (const t of [x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]) if (t>=0 && openTo(a,reg,t)){ F.push(t); frontMark[t]=id; } }
+    else for (let i=RG.start[reg];i<RG.start[reg+1];i++){ const t=RG.tiles[i]; if (openTo(a,reg,t) && touches(t,a)){ F.push(t); frontMark[t]=id; } }
     const A: Attack={ id, att:a, def:d, gold, front:F, done:false, reg };
     W.attacks.push(A); return A;
   }
@@ -77,7 +88,7 @@ function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1, reg=
   W.attacks.push(A); return A;
 }
 function finishAttack(A: Attack){ if (A.done) return; const n=W.nations[A.att]; if (n.alive) n.gold+=A.gold; A.gold=0; A.done=true; }   // unspent gold goes back
-function pushF(A: Attack, t: number){ if (owner[t]===A.def && isLand[t] && frontMark[t]!==A.id && (!A.isle || isle[t]===A.isle) && (!A.reg || region[t]===A.reg)){ frontMark[t]=A.id; A.front.push(t); } }
+function pushF(A: Attack, t: number){ if (takes(A,t) && frontMark[t]!==A.id && (!A.isle || isle[t]===A.isle) && (!A.reg || region[t]===A.reg)){ frontMark[t]=A.id; A.front.push(t); } }
 
 export function stepAttack(A: Attack){
   if (!W.nations[A.att].alive){ A.done=true; return; }
@@ -90,7 +101,7 @@ export function stepAttack(A: Attack){
     let i=(srand()*F.length)|0, k=nCount(F[i],A.att);
     for (let r=0;r<4;r++){ const j=(srand()*F.length)|0, kj=nCount(F[j],A.att); if (kj>k){ i=j; k=kj; } }
     const t=F[i];
-    if (owner[t]!==A.def || !touches(t,A.att)){ F[i]=F[F.length-1]; F.pop(); frontMark[t]=0; continue; }
+    if (!takes(A,t) || !touches(t,A.att)){ F[i]=F[F.length-1]; F.pop(); frontMark[t]=0; continue; }
     const tm=TMULT[terr[t]];
     if (tm>1.05 && srand()>1.15/tm) continue;           // rough terrain slows the front
     if (nCount(t,A.att)===1 && srand()<0.45) continue;   // keeps fronts rounded instead of spiky
@@ -115,6 +126,11 @@ export function touchesFree(a: number, r: number){
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (!owner[t] && isLand[t] && touches(t,a)) return true; }
   return false;
 }
+/** Does a's land touch land of region r its settling may take: free, or outbid from another kingdom in a region nobody controls (since v107)? */
+export function touchesOpen(a: number, r: number){
+  for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (openTo(a,r,t) && touches(t,a)) return true; }
+  return false;
+}
 /** A free tile of region r on its shore (land beside the water, on the landmass its flag stands on), the one nearest pixel (px,py); -1 if it has none. */
 function freeShore(r: number, px: number, py: number){
   let best=-1, bd=Infinity;
@@ -134,8 +150,12 @@ export function seaReach(a: number, r: number){
     a's (an island: a boat takes the settlers over). */
 export function settleProblem(a: number, r: number): string | null {
   if (!r || r>=RG.n || !RG.land[r]) return 'That land is in no region';
-  if (freeIn(r)<=0) return `${RG.names[r]} is full: no free land is left in it`;
-  if (!touchesFree(a,r) && !seaReach(a,r)) return `${RG.names[r]} doesn't border your land: settle a region beside one of yours (or across the water from one)`;
+  if (W.rOwner[r]===a) return `${RG.names[r]} is yours already`;
+  if (W.rOwner[r]) return `${RG.names[r]} is ${W.nations[W.rOwner[r]].name}'s: only a war takes it now`;
+  if (W.rOcc[r]) return `${RG.names[r]} is occupied in a war`;
+  const open=touchesOpen(a,r);
+  if (freeIn(r)<=0 && !open) return `${RG.names[r]} is full: no free land is left in it`;
+  if (!open && !seaReach(a,r)) return `${RG.names[r]} doesn't border your land: settle a region beside one of yours (or across the water from one)`;
   return null;
 }
 /** Kingdom a spends `gold` settling region r: its border spreads over the free land of that region only, from where it touches a's land;
@@ -144,7 +164,7 @@ export function settleRegion(a: number, r: number, gold: number){
   const n=W.nations[a]; gold=Math.min(gold,n.gold);
   if (gold<GOLD_PER_TILE*2 || settleProblem(a,r)) return false;
   n.gold-=gold;
-  if (touchesFree(a,r)) startAttack(a,0,gold,0,-1,r); else launchBoat(a,r,gold);
+  if (touchesOpen(a,r)) startAttack(a,0,gold,0,-1,r); else launchBoat(a,r,gold);
   return true;
 }
 

@@ -69,7 +69,7 @@ export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock (a p
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
 export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture (and its retaking) 40% slower
 export const FORT_DMG = [0, 2, 4, 8];             // what a fort's shot does, by tier (one every ROLL_TICKS, at a man of an army attacking the region)
-export const FORT_UPKEEP = 1.5;                   // gold a second a fort costs, a tier
+export const FORT_UPKEEP = 2;                     // gold a second a fort costs, a tier
 export const P_WHITE = 1, P_GOALS = 2, P_INDEP = 3, P_SUBJ = 4;   // (an independence war's own terms: the protectorate's demand for independence, the overlord's subjugation)
 // (P_WHITE, P_GOALS: peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it))
 export const OFFER_TICKS = 300;                   // a peace offer stands 30 s
@@ -186,7 +186,9 @@ export function neighboursOf(a: number){
 }
 /** Do a and d border each other (on land or across the sea)? */
 export function bordering(a: number, d: number){
-  for (let r=1;r<RG.n;r++) if (W.rOwner[r]===d && RG.near[r].some(q => W.rOwner[q]===a)) return true;
+  // (since v107 a region is controlled only whole: land in one nobody controls counts too, and two kingdoms in the same contested region border)
+  const M=W.M, has=(o: number, r: number) => W.rOwner[r]===o || (!W.rOwner[r] && W.rCount[r*M+o]>0);
+  for (let r=1;r<RG.n;r++) if (has(d,r) && (has(a,r) || RG.near[r].some(q => has(a,q)))) return true;
   return false;
 }
 /** Why a can't declare war on d, or null. */
@@ -313,6 +315,8 @@ export function makePeace(a: number, b: number, goals=false, only=0){
   }
   for (const [r] of gains) freeRegion(r);
   for (const [r,o] of gains) cedeRegion(r,o);
+  // a contested region one of them occupies goes whole to it, whatever the peace (since v107)
+  for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (!W.rOwner[r] && (o===a || o===b) && W.rCount[r*W.M+(o===a ? b : a)]>0){ freeRegion(r); cedeRegion(r,o); } }
   for (let r=1;r<RG.n;r++) if ((W.rOcc[r]===a && W.rOwner[r]===b) || (W.rOcc[r]===b && W.rOwner[r]===a)) freeRegion(r);
   endWarState(a,b);
   if (p){ const free=goals && !only; if (free) W.indep[p]=0; else restoreFederation(p,l); on.independenceEnded(p,l,free); }   // (a rising: free, or a protectorate again)
@@ -598,6 +602,7 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
   if (order==='attack'){
+    if (!d && contested(r) && (W.rOcc[r] ? W.rOcc[r]!==o && W.wars[o*M+W.rOcc[r]] : enemyIn(r,o))) return null;   // (a contested region with an enemy's land in it, since v107)
     if (!d || d===o || !W.wars[o*M+d]) return 'Only the regions of a kingdom you are at war with can be attacked';
     if (W.rOcc[r]===o) return 'You hold it already: station an army there to keep it';
     { const k=W.rOcc[r]; if (k && !W.atWar[o*M+k]) return `${W.nations[k].name} occupies it: only at war with them can you take it`; }   // (since v105)
@@ -622,7 +627,8 @@ export function armyOrder(o: number, id: number, order: string, r=0){
   if (fighting) breakOff(x);   // (sent elsewhere from a battle: it breaks off and goes, which is how an army retreats)
   const M=W.M, d=W.rOwner[r];
   let enemy=0;
-  if (order==='attack' || W.rOcc[r]===o) enemy=d;   // (stationed in a region it occupies: it keeps it from its owner)
+  if (order==='attack' && !d) enemy=W.rOcc[r] || enemyIn(r,o);   // (a contested region)
+  else if (order==='attack' || W.rOcc[r]===o) enemy=d;   // (stationed in a region it occupies: it keeps it from its owner)
   else if (W.rOcc[r] && W.wars[W.rOcc[r]*M+o]) enemy=W.rOcc[r];   // (its own region, occupied: it is won back)
   else for (let a=1;a<M;a++) if (W.wars[a*M+d] && W.armies.some(y => y.o===a && y.goal===r && y.men>0)){ enemy=a; break; }
   sendOut(x,r,order==='attack' ? O_ATTACK : O_DEFEND,enemy);
@@ -1151,6 +1157,12 @@ function duelStep(h: Human, e: Human, both=true){
 }
 
 /* ---------- the flags ---------- */
+/** Is region r contested: nobody controls it, and kingdoms hold land in it (since v107)? */
+export function contested(r: number){ if (W.rOwner[r] || capitalIn(r)) return false; const M=W.M; for (let o=1;o<M;o++) if (W.rCount[r*M+o]>0) return true; return false; }
+/** Does a kingdom at war with a hold land in region r? */
+function enemyGround(r: number, a: number){ const M=W.M; for (let o=1;o<M;o++) if (o!==a && W.rCount[r*M+o]>0 && W.atWar[a*M+o]) return true; return false; }
+/** The kingdom at war with o holding the most land in region r, or 0. */
+export function enemyIn(r: number, o: number){ const M=W.M; let best=0, bk=0; for (let k=1;k<M;k++) if (k!==o && W.atWar[o*M+k] && W.rCount[r*M+k]>bk){ bk=W.rCount[r*M+k]; best=k; } return best; }
 /** Every 5 ticks: an army alone at a region's flag lowers it (an enemy's) or raises it (its own); a fight there stops it. */
 function flags(){
   const at=new Map<number, Army[]>(), fighting=new Set<number>(), taking=new Set<number>();
@@ -1164,7 +1176,17 @@ function flags(){
   }
   for (const [r,list] of at){
     if (fighting.has(r) || capitalIn(r)) continue;   // (a capital's region has no flag: it is taken by a siege of its castle)
-    const d=W.rOwner[r]; if (!d) continue;
+    const d=W.rOwner[r];
+    if (!d){   // a contested region (since v107): nobody controls it, but in a war it is occupied as any other, by whoever stands there alone
+      if (!contested(r)) continue;
+      if (list.some(x => list.some(y => W.atWar[x.o*W.M+y.o]))) continue;   // (enemies both there: a fight, not a capture)
+      const a=list[0].o, held=W.rOcc[r]; if (held===a) continue;
+      if (held ? !W.atWar[a*W.M+held] : !enemyGround(r,a)) continue;   // (nothing of an enemy's to take)
+      let men=0; for (const x of list) if (x.o===a) men+=x.men;
+      const k=5/CAPTURE_TICKS; taking.add(r); W.rTake[r]+=k; W.rFlagV[r]=-k/5;
+      if (W.rTake[r]>=1){ W.rTake[r]=0; occupyRegion(r,a); on.regionTaken(r,a,held); }
+      continue;
+    }
     const own=list.filter(x => x.o===d), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);
     if (own.length && foes.length) continue;
     const tier=fortTier(r), holder=W.rOcc[r] || d;   // (a fort works for whoever holds the region: its occupier too)

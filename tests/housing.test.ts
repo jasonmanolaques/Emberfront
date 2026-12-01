@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, B_HOUSE, B_SITE, B_EMPTY, B_MINTER, TAX_PER_VILLAGER, LAND_TAX } from '../src/core/constants';
 import { W, owner, isLand, pType, pOwner, pAband, pCenter, pBuild } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
-import { build, plotProblem, cancelSite } from '../src/sim/buildings';
+import { build, plotProblem, placeProblem, cancelSite } from '../src/sim/buildings';
 import { humanRate, houseBonus, BED_BONUS, FARM_BONUS, H_VILLAGER, H_SOLDIER, TASK_ROAM, TASK_HOME_GO, TASK_HOME_BUILD, BUILD_TICKS, ABANDON_TICKS, BEG_TICKS, STARVE_TICKS } from '../src/sim/population';
 import { listen } from '../src/sim/events';
 import { B_BARRACKS, B_NAVAL } from '../src/core/constants';
@@ -147,7 +147,7 @@ describe('tax', () => {
     tick();
     expect(n.income).toBeCloseTo((TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles)*(1+0.1*n.minters), 9);
     // two minters on top
-    for (let k=0;k<2;k++){ let q=-1; for (let p=0;p<NP && q<0;p++) if (!plotProblem(n,p)) q=p; n.stock=[30,30,30]; build(n,q,B_MINTER); }   // (10 each since v98, the second a fifth more)
+    for (let k=0;k<2;k++){ let q=-1; for (let p=0;p<NP && q<0;p++) if (!placeProblem(n,p,B_MINTER)) q=p; n.stock=[30,30,30]; expect(build(n,q,B_MINTER)).toBe(true); }   // (10 each since v98, the second a fifth more)
     tick();
     expect(n.income).toBeCloseTo((TAX_PER_VILLAGER*n.taxpayers+LAND_TAX*n.tiles)*1.1, 9);
     void B_EMPTY;
@@ -196,7 +196,7 @@ describe('homeless people and beggars', () => {
   it('never recruits a beggar', () => {
     crowded();
     const plots=[]; for (let q=0;q<NP;q++) if (pType[q]===0 && owner[pCenter[q]]===1) plots.push(q);
-    pBuild.fill(1); me().stock=[5,5,0]; expect(build(me(), plots.find(q => !plotProblem(me(),q))!, B_BARRACKS)).toBe(true); pBuild.fill(0);
+    pBuild.fill(1); me().stock=[3,2,5]; expect(build(me(), plots.find(q => !plotProblem(me(),q))!, B_BARRACKS)).toBe(true); pBuild.fill(0);
     run(BEG_TICKS+10);
     const beggars=mine().filter(h => h.beggar);
     expect(beggars.length).toBeGreaterThan(0);

@@ -19,6 +19,7 @@ describe('a capital on a neck of land', () => {
     const gr=capitalsOn('europe-s').find(c => c.country.code==='GR')!;
     expect(startMatch(gr.tile,15,'GR','real')).toBe(true);
     const n=me(); n.tier[R_INFANTRY]=2;
+    for (const b of W.nations.slice(2)) b.nextThink=1e9;   // (the bots sit still: since v107 they would outbid the player's half-settled regions)
     for (let r=0;r<14;r++){
       let t=-1;
       for (let i=0;i<NT && t<0;i++) if (!owner[i] && isLand[i] && [i-1,i+1,i-TW,i+TW].some(k => owner[k]===1)) t=i;
