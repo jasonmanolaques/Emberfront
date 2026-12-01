@@ -67,7 +67,7 @@ export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4
 export const CRISIS_TICKS = 40*GAME_SPEED*10;     // a declaration of war is a crisis for 40 s on the clock, then it is war
 export const RECAPTURE = 1.3;                     // an owner (or its ally) takes back its occupied region this much faster (since v111)
 export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in a region brings its flag down in 10 s on the clock; its owner's army raises it as fast (a capital's region has no flag: it is besieged)
-export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock (a phase of the battle) each side rolls a die for its line
+export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock a region's fort shoots (a battle's dice are rolled each phase, PHASE_TICKS)
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
 export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture (and its retaking) 40% slower
 export const FORT_DMG = [0, 2, 4, 8];             // what a fort's shot does, by tier (one every ROLL_TICKS, at a man of an army attacking the region)
@@ -82,7 +82,7 @@ export const WIDTH = 10;                          // the combat width: a row is 
 export const MARCH_FILES = WIDTH;                 // (a marching column is as wide)
 const MARCH_GAP = 2.4;                            // pixels between the men of a row of a marching column
 export const LINE_SPEAR = 1, LINE_ARCHER = 4;     // the priority lines of a formation, front to back: 1 the spearmen, 2 and 3 kept for units to come (an empty row stands for 3), 4 the archers (5 is a capital's castle, the last to be fought)
-export const BATTLE_TICK = GAME_SPEED*10;         // a battle's tick: one a second on the clock; every man acts once in each (at his own beat of it)
+export const BATTLE_TICK = GAME_SPEED*15/2;       // a battle's tick: 0.75 s on the clock (1 s before v114); every man acts once in each (at his own beat of it)
 export const PHASE_TICKS = 3*BATTLE_TICK;         // a battle goes by phases of three ticks: fire (archers shoot), then melee (the front rows strike), and so on; each side rolls a die for each phase
 export const PH_FIRE = 1, PH_MELEE = 2;
 const FLANKERS = 3;                               // men who can strike one man at once: the one before him and one on each side

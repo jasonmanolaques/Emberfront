@@ -447,10 +447,10 @@ describe('armies in peace and war', () => {
     expect(swings.every(p => p===PH_MELEE)).toBe(true);
     expect(arrows.every(p => p===PH_FIRE)).toBe(true);
     expect(arrows.length).toBeGreaterThan(archers0*3*2*0.8); expect(arrows.length).toBeLessThanOrEqual(archers0*3*2);   // (an arrow a tick each, three ticks a phase, two fire phases)
-    expect(PHASE_TICKS).toBe(3*BATTLE_TICK); expect(BATTLE_TICK).toBe(GAME_SPEED*10);
+    expect(PHASE_TICKS).toBe(3*BATTLE_TICK); expect(BATTLE_TICK).toBe(GAME_SPEED*7.5);
   });
 
-  it('roll a die for each line every 3 seconds: 1 is -20%, 3 even, 6 is +20%', () => {
+  it('roll a die for each line every phase (3 battle ticks): 1 is -20%, 3 even, 6 is +20%', () => {
     expect(diceFactor(1)).toBeCloseTo(0.8); expect(diceFactor(3)).toBe(1); expect(diceFactor(6)).toBeCloseTo(1.2); expect(diceFactor(2)).toBeCloseTo(0.9);
     world(); const { home, theirs }=lands(1);
     const a=army(1,20,home), d=army(2,20,theirs[0]);
@@ -463,7 +463,7 @@ describe('armies in peace and war', () => {
     listen({ battleRoll: () => {} });
     const mine=rolls.filter(r => r.id===a.id), theirsR=rolls.filter(r => r.id===d.id);
     expect(mine.length).toBeGreaterThanOrEqual(5); expect(theirsR.length).toBeGreaterThanOrEqual(5);
-    for (let i=1;i<mine.length;i++) expect(mine[i].t-mine[i-1].t).toBe(ROLL_TICKS);
+    for (let i=1;i<mine.length;i++) expect(mine[i].t-mine[i-1].t).toBe(PHASE_TICKS);
     expect(rolls.every(r => r.r>=1 && r.r<=6)).toBe(true);
   });
 });

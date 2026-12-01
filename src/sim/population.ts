@@ -72,10 +72,10 @@ export const HUMAN_EVERY = 170;  // progress per new human: 170 ticks (17 s, 8.5
 export const FARM_BONUS = 0.03;
 /** Beds in n's houses that nobody needs: its capacity less its people (none when everyone is housed or more). */
 export const spareBeds = (n: Nation, people: number) => Math.max(0,n.beds-people);
-/** The bonus to raising humans that homes give: from 0 to 200% by twice the share of the kingdom's beds that stand empty (with 10 hovels and 1 person, 180%; with
+/** The bonus to raising humans that homes give: from 0 to 100% by the share of the kingdom's beds that stand empty (with 10 hovels and 1 person, 90%; with
     everyone housed, nothing), plus 0.2% for every bed it has, empty or not. A kingdom that has lost many people recovers quickly, small ones and early game included. */
 export const houseBonus = (n: Nation, people: number) => n.beds>0 ? HOUSE_MAX*spareBeds(n,people)/n.beds + BED_BONUS*n.beds : 0;
-export const HOUSE_MAX = 2;      // the bonus of a kingdom whose houses all stand empty: +200%
+export const HOUSE_MAX = 1;      // the bonus of a kingdom whose houses all stand empty: +100% (+200% before v114)
 export const BED_BONUS = 0.002; // and every bed it has, empty or full, adds 0.2% (100 beds: +20%; since v103)
 /** How many of n's people work at a trade: builders, smiths, doctors and scholars. */
 export const professionals = (n: Nation) => n.jobs[0]+n.jobs[1]+n.jobs[2]+n.jobs[3]+n.jobs[4];

@@ -254,16 +254,16 @@ describe('homeless people and beggars', () => {
 });
 
 describe('empty houses speed up the raising of people', () => {
-  it('raises humans faster by twice the share of beds nobody needs (0 to 200%), plus 0.2% for every bed (since v103), on top of the farms', () => {
+  it('raises humans faster by the share of beds nobody needs (0 to 100%, since v114), plus 0.2% for every bed (since v103), on top of the farms', () => {
     start(12345, 0);
     me().farms=0; me().beds=12;
     expect(houseBonus(me(),12)).toBeCloseTo(BED_BONUS*12,9); expect(humanRate(me(),12)).toBeCloseTo(1.024,9);   // everyone housed: only the beds' 0.2% each
-    expect(houseBonus(me(),6)).toBeCloseTo(1+0.024,9); expect(humanRate(me(),6)).toBeCloseTo(2.024,9);          // half the beds empty: 100%, and 2.4%
+    expect(houseBonus(me(),6)).toBeCloseTo(0.5+0.024,9); expect(humanRate(me(),6)).toBeCloseTo(1.524,9);        // half the beds empty: 50%, and 2.4%
     expect(humanRate(me(),20)).toBeCloseTo(1.024,9);                                                          // (more people than beds: no empty-bed bonus, never a penalty)
-    me().beds=10; expect(houseBonus(me(),1)).toBeCloseTo(1.8+0.02,9);                                       // 10 houses and 1 villager: 180% and 2%
+    me().beds=10; expect(houseBonus(me(),1)).toBeCloseTo(0.9+0.02,9);                                       // 10 houses and 1 villager: 90% and 2%
     me().beds=100; expect(houseBonus(me(),100)).toBeCloseTo(0.2,9);                                         // 100 beds, all full: +20%
     me().beds=0; expect(houseBonus(me(),0)).toBe(0);
-    me().beds=12; me().farms=10; expect(humanRate(me(),6)).toBeCloseTo(1+FARM_BONUS*10+1.024,9);
+    me().beds=12; me().farms=10; expect(humanRate(me(),6)).toBeCloseTo(1+FARM_BONUS*10+0.524,9);
   });
 
   it('in play, a kingdom with houses to spare raises its people sooner, and an upgraded house (more beds) adds to the bonus', () => {
