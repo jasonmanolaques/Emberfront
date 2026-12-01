@@ -18,6 +18,7 @@ import { TW, TH, NT, PW, B_NAVAL, B_CASTLE, B_CPART, GAME_SPEED } from '../core/
 import { W, owner, occ, isLand, isle, sea, ferry, pType, pOwner, pBurn, pSpan, landChanged, type Nation, type Ship } from './state';
 import { setOwner, launchOn } from './territory';
 import { dims } from './buildings';
+import { datan2, dcos, dsin, hypot } from '../core/dmath';
 import { on } from './events';
 
 export const SHIP_COST = [5,0,0];                  // [wood, stone, copper] a ship costs
@@ -156,7 +157,7 @@ export function seaPaths(start: number, goals: number[]): Map<number, number[]> 
 }
 /** Is the straight line a→b (tile coordinates) all water, with a margin (a ship has a hull, and a line must not clip a corner of the land)? */
 function clearSea(ax: number, ay: number, bx: number, by: number){
-  const d=Math.hypot(bx-ax,by-ay), n=Math.max(1,Math.ceil(d*4)), M=0.45;
+  const d=hypot(bx-ax,by-ay), n=Math.max(1,Math.ceil(d*4)), M=0.45;
   for (let i=0;i<=n;i++){
     const x=ax+(bx-ax)*i/n, y=ay+(by-ay)*i/n;
     for (const [ox,oy] of [[0,0],[M,0],[-M,0],[0,M],[0,-M]]){
@@ -227,7 +228,7 @@ export function updateNaval(){
     if (s.mode===SHIP_WAIT) continue;
     let left=s.convoy>=0 ? SHIP_SP*CONVOY_SPEED : SHIP_SP;   // (a boat carrying an army to the front is in a hurry)
     while (left>0 && s.pi<s.path.length){
-      const gx=s.path[s.pi], gy=s.path[s.pi+1], dx=gx-s.x, dy=gy-s.y, d=Math.hypot(dx,dy);
+      const gx=s.path[s.pi], gy=s.path[s.pi+1], dx=gx-s.x, dy=gy-s.y, d=hypot(dx,dy);
       if (d<1e-6){ s.pi+=2; continue; }
       if (dx) s.face=dx<0 ? -1 : 1;
       if (d<=left){ s.x=gx; s.y=gy; s.pi+=2; left-=d; } else { s.x+=dx/d*left; s.y+=dy/d*left; left=0; }
@@ -386,7 +387,7 @@ export function landingZone(a: number, d: number, t0: number, men: number, seaId
   let sx=0, sy=0; for (const t of coast){ sx+=t%TW; sy+=(t/TW)|0; }
   const mx=sx/coast.length, my=sy/coast.length; let cxx=0, cyy=0, cxy=0;
   for (const t of coast){ const dx=(t%TW)-mx, dy=((t/TW)|0)-my; cxx+=dx*dx; cyy+=dy*dy; cxy+=dx*dy; }
-  const ang=0.5*Math.atan2(2*cxy,cxx-cyy), ux=Math.cos(ang), uy=Math.sin(ang);
+  const ang=0.5*datan2(2*cxy,cxx-cyy), ux=dcos(ang), uy=dsin(ang);
   coast.sort((p,q) => ((p%TW)*ux+((p/TW)|0)*uy)-((q%TW)*ux+((q/TW)|0)*uy) || p-q);
   // inland: the ground within LAND_DEPTH steps of the coast
   const zone=coast.slice(), inZone=new Set<number>(coast); let frontier=coast.slice();

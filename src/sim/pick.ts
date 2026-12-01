@@ -21,6 +21,7 @@ import { resetWar } from './war';
 import { resetStories } from './story';
 import { allocIsles } from './naval';
 import { scanContacts, census } from './census';
+import { hypot } from '../core/dmath';
 import { on } from './events';
 
 export const PICK_TICKS = 15*GAME_SPEED*10;   // the time to choose: 15 seconds on the clock
@@ -104,7 +105,7 @@ export function claimRegion(o: number, r: number): boolean {
 function worth(o: number, r: number){
   const P=picking!, f=RG.flag[r], x=f%TW, y=(f/TW)|0, cap=P.ideal*1.6;
   let near=cap;
-  for (let i=1;i<W.M;i++){ if (i===o) continue; const q=P.of[i]; if (!q) continue; const g=RG.flag[q], d=Math.hypot(g%TW-x,((g/TW)|0)-y); if (d<near) near=d; }
+  for (let i=1;i<W.M;i++){ if (i===o) continue; const q=P.of[i]; if (!q) continue; const g=RG.flag[q], d=hypot(g%TW-x,((g/TW)|0)-y); if (d<near) near=d; }
   return near+Math.sqrt(RG.land[r])*0.4;
 }
 /** A bot looks again: its region against a dozen and a half free ones, picked at random; it moves to the best if that is clearly better. */

@@ -144,14 +144,14 @@ function wallPlot(n: Nation){
   let tx=0, ty=0;
   for (let o=1;o<M;o++){
     const D=W.nations[o]; if (o===n.id || !D.alive || D.capTile<0 || !W.contact[n.id*M+o] || allied(n.id,o)) continue;
-    const dx=D.capPlot%PW-cx, dy=((D.capPlot/PW)|0)-cy, L=Math.hypot(dx,dy)||1, k=(atWar(n.id,o) ? 3 : 1)*(D.strength+1)/(n.strength+1);
+    const dx=D.capPlot%PW-cx, dy=((D.capPlot/PW)|0)-cy, L=hypot(dx,dy)||1, k=(atWar(n.id,o) ? 3 : 1)*(D.strength+1)/(n.strength+1);
     tx+=dx/L*k; ty+=dy/L*k;
   }
-  const T=Math.hypot(tx,ty)||1;
+  const T=hypot(tx,ty)||1;
   let best=-1, bs=-Infinity;
   for (const q of wallPlots(n)){
     if (placeProblem(n,q,B_TOWER,'houses')) continue;   // a house in the way of the wall comes down
-    const dx=q%PW+0.5-cx, dy=((q/PW)|0)+0.5-cy, L=Math.hypot(dx,dy)||1;
+    const dx=q%PW+0.5-cx, dy=((q/PW)|0)+0.5-cy, L=hypot(dx,dy)||1;
     const s=(wallNeighbours(q,n.id) ? 10 : 0)+8*(dx*tx+dy*ty)/(L*T)-(pType[q]===B_EMPTY || pType[q]===B_RUINS ? 0 : 3)+W.srand()*2;
     if (s>bs){ bs=s; best=q; }
   }
@@ -216,7 +216,7 @@ function gathererPlot(n: Nation, type: number){
       const q=y*PW+x;
       if (placeProblem(n,q,type,'none') || plannedWall(n,q)) continue;   // (the line of the wall is kept clear)
       const [sq,pair]=gathererFit(q,type,n.id);
-      const s=sq*10 + (pair ? 6 : 0) - Math.hypot(x-cap%PW,y-((cap/PW)|0))*0.05;
+      const s=sq*10 + (pair ? 6 : 0) - hypot(x-cap%PW,y-((cap/PW)|0))*0.05;
       if (s>bs){ bs=s; best=q; }
     }
   }
@@ -230,7 +230,7 @@ function pickPlot(n: Nation, type: number){
     const q=n.plots[(srand()*n.plots.length)|0];
     // workshops and towers may go over a house where they are wanted (its people build another)
     if (placeProblem(n,q,type,over(n,type)) || plannedWall(n,q)) continue;   // the line of the wall is kept clear
-    const d=Math.hypot(q%PW-cap%PW, ((q/PW)|0)-((cap/PW)|0));
+    const d=hypot(q%PW-cap%PW, ((q/PW)|0)-((cap/PW)|0));
     // bare ground first, then an empty house, and a lived-in one last
     let s = (pType[q]===B_EMPTY || pType[q]===B_RUINS ? 0 : pType[q]===B_HOUSE && pAband[q] ? -1 : -6)
       + (type===B_TOWER ? (anyWithin(q,n.id,2,isEnemyLand) ? 20 : 0) - d*0.2
@@ -353,11 +353,11 @@ function idle(x: Army){
   if (x.mode===A_HOME) return homeMen(x)>=MIN_ARMY;
   return x.mode===A_HOLD && (x.order===O_NONE || (x.order===O_ATTACK && (W.rOcc[x.goal]===x.o || (!!W.rOcc[x.goal] && !atWar(x.o,W.rOcc[x.goal])))) || (x.order===O_DEFEND && !x.enemy));   // (stationed in a region of its own, with no war to defend it in)   // (its goal taken by a friend meanwhile: free for another)
 }
-const distTo = (x: Army, r: number) => { const [fx,fy]=flagXY(r); return Math.hypot(fx-x.x,fy-x.y); };
+const distTo = (x: Army, r: number) => { const [fx,fy]=flagXY(r); return hypot(fx-x.x,fy-x.y); };
 /** Ticks for army x's men waiting at its barracks to ride up to it (from the nearest of them; riders go 1.8 times the march's pace), or
     Infinity if nobody waits. */
 function etaOf(x: Army){
-  let d=Infinity; for (const h of armyMembers(x)) if (h.war<0 && h.hp>0) d=Math.min(d,Math.hypot(h.x-x.x,h.y-x.y));
+  let d=Infinity; for (const h of armyMembers(x)) if (h.war<0 && h.hp>0) d=Math.min(d,hypot(h.x-x.x,h.y-x.y));
   return d/(ARMY_SP*0.1*1.8);
 }
 /** About how long army x's line holds against an army of `foe` men: a row of ten takes some 15 s on the clock to break, the fewer against
@@ -596,6 +596,7 @@ function deploy(n: Nation){
 
 import { botSea } from './botsea';
 import { ELITES, regionsOf, unlockedOf, eliteOfRegion } from './elite';
+import { hypot } from '../core/dmath';
 import { freeEmbassy, joinersFor } from './pacts';
 /** The region a bot settles next: one with free land beside its own, the more free land the better (a region whose works make the good it is
     shortest of counting extra), nearer its castle better, a little at random; 0 if there is none. */
@@ -608,7 +609,7 @@ function settleChoice(n: Nation){
     // free land, and (since v107) in a region nobody controls where it has a footing, the ground of others there it may outbid
     let theirs=0; if (!W.rOwner[r] && W.rCount[r*M+id]>0) for (let o=1;o<M;o++) if (o!==id) theirs+=W.rCount[r*M+o];
     const free=freeIn(r)+theirs*0.8; if (free<=0) return;
-    const f=RG.flag[r], d=f>=0 ? Math.hypot(f%TW-cx,((f/TW)|0)-cy) : 999;
+    const f=RG.flag[r], d=f>=0 ? hypot(f%TW-cx,((f/TW)|0)-cy) : 999;
     const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*(eliteOfRegion(r) ? 1.4 : 1)-d*6+W.srand()*200;   // (an elite's key province is worth more)
     if (s2>bs && !settleProblem(id,r)){ const s3=touchesOpen(id,r) ? s2 : s2*0.6-150; if (s3>bs){ bs=s3; best=r; } }   // (beside its land, or over the water by boat: that one counts for less, it is slower)
   };

@@ -3,6 +3,7 @@ import { GAME_SPEED, TW, TH, NT, PW, PH, TMULT, B_TOWER, B_CASTLE, B_CPART, B_BA
 import { W, owner, occ, terr, isLand, isle, frontMark, pType, pOwner, pBurn, landChanged, type Attack } from './state';
 import { on } from './events';
 import { ignite, captureBuilding } from './buildings';
+import { hypot } from '../core/dmath';
 import { regionTile, regionHooks, region, RG } from './regions';
 
 export function touches(t: number, a: number){ const x=t%TW; return (x>0&&owner[t-1]===a)||(x<TW-1&&owner[t+1]===a)||(t>=TW&&owner[t-TW]===a)||(t<NT-TW&&owner[t+TW]===a); }
@@ -68,8 +69,17 @@ export function openTo(a: number, r: number, t: number){
   if (!o) return true;
   return !W.rOwner[r] && !occ[t] && !castleOf(r,a);
 }
-/** The kingdom other than a whose castle stands in region r, or 0. */
-function castleOf(r: number, a: number){ for (let o=1;o<W.M;o++){ if (o===a) continue; const n=W.nations[o]; if (n?.alive && n.capTile>=0 && region[n.capTile]===r) return o; } return 0; }
+/** The kingdom other than a whose castle stands in region r, or 0. (A table of the castles by region, made once a tick: since v112, it was
+    a look at every kingdom for every tile a settling push weighed.) */
+let castleAt=new Int32Array(0), castleTick=-1;
+function castleOf(r: number, a: number){
+  if (castleTick!==W.tickN || castleAt.length!==RG.n){
+    if (castleAt.length!==RG.n) castleAt=new Int32Array(RG.n); else castleAt.fill(0);
+    for (let o=1;o<W.nations.length;o++){ const n=W.nations[o]; if (n?.alive && n.capTile>=0){ const cr=region[n.capTile]; if (cr && !castleAt[cr]) castleAt[cr]=o; } }
+    castleTick=W.tickN;
+  }
+  const c=castleAt[r]; return c && c!==a ? c : 0;
+}
 const takes = (A: Attack, t: number) => A.reg ? openTo(A.att,A.reg,t) : owner[t]===A.def && isLand[t];
 function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1, reg=0){
   for (const A of W.attacks) if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed && (A.reg ?? 0)===reg){ A.gold+=gold; return A; }
@@ -263,7 +273,7 @@ export function stepBoats(){
     const n=W.nations[b.o]; if (!n?.alive) continue;
     let left=BOAT_SP;
     while (left>0 && b.path.length){
-      const gx=b.path[0], gy=b.path[1], d=Math.hypot(gx-b.x,gy-b.y);
+      const gx=b.path[0], gy=b.path[1], d=hypot(gx-b.x,gy-b.y);
       if (d<=left){ b.x=gx; b.y=gy; b.path.splice(0,2); left-=d; } else { b.x+=(gx-b.x)/d*left; b.y+=(gy-b.y)/d*left; left=0; }
     }
     if (b.path.length){ keep.push(b); continue; }

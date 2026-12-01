@@ -24,7 +24,7 @@ export interface Nation {
   might: number;                     // that, summed over its people once a tick (sim/population.ts)
   tiles: number; alive: boolean; capTile: number; capPlot: number;
   plots: number[]; blds: number[]; bCount: number;
-  houses: number; farms: number; fields: number; towers: number; mines: number; barracks: number; minters: number;
+  houses: number; farms: number; fields: number; sleepers: number; towers: number; mines: number; barracks: number; minters: number;
   elites: number;                    // of its barracks plots, the elite barracks (pElite)
   archeries: number;                 // of its barracks plots, those that are archer barracks (pArch)
   plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
@@ -116,7 +116,8 @@ export interface Army {
   mode: number;                      // A_HOME, A_MARCH, A_HOLD, A_BATTLE (sim/war.ts)
   order: number;                     // what it was told: O_NONE, O_ATTACK, O_DEFEND, O_RETURN, O_RETREAT (sim/war.ts)
   goal: number;                      // the region it was sent to (0 none)
-  lastFoe: number;                   // the army it last broke off a fight with (its `safe` time is from that one alone; -1 none)
+  lastFoe: number;
+  pend: number[];                   // a way still to be worked out (its goal pixel), waiting its turn: since v112                   // the army it last broke off a fight with (its `safe` time is from that one alone; -1 none)
   enemy: number;                     // the kingdom its order is against (0 none)
   path: number[];                    // its way, waypoints in pixels (x,y pairs)
   foe: number;                       // the army it is fighting (id), or -1
@@ -220,6 +221,9 @@ export let pAband = new Uint8Array(NP);   // houses standing empty, run down
 export const landVer = new Int32Array(256);
 export const landChanged = (o: number) => { if (o>0 && o<256) landVer[o]++; };
 export let pIn = new Uint8Array(NP);      // houses: villagers resting inside, or on their way in (smoke rises from the chimney)
+/** Houses: villagers asleep inside, kept as a number rather than as people (since v112: most of a kingdom's people at any time are resting
+    at home, and they cost every tick as people), and the kingdom they are of. They are in pIn too: their beds are taken. */
+export let pSleep = new Uint8Array(NP), pSleepO = new Uint8Array(NP);
 export let occ = new Uint8Array(NT);      // a kingdom's land held by an enemy at war: the occupier (0 = free); the owner stays
 export let pHp = new Float32Array(NP);     // damage a building has taken (multi-plot buildings keep theirs on the main plot)
 export let pArmor = [new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];   // barracks: armour of tier 2 and 3 stored there
@@ -239,7 +243,7 @@ export function resizeGrid(w: number, h: number){
   terr=new Uint8Array(NT); isLand=new Uint8Array(NT); owner=new Uint8Array(NT); road=new Uint8Array(NT); frontMark=new Int32Array(NT); occ=new Uint8Array(NT); isle=new Uint16Array(NT); sea=new Uint16Array(NT); ferry=new Uint8Array(NT);
   pType=new Uint8Array(NP); pOwner=new Uint8Array(NP); pVar=new Uint8Array(NP); pBuild=new Uint8Array(NP);
   pMain=new Int32Array(NP); pCenter=new Int32Array(NP); pBurn=new Float32Array(NP); pTimer=new Float32Array(NP);
-  pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];
+  pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pSleep=new Uint8Array(NP); pSleepO=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];
   pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP); pElite=new Uint8Array(NP);
   placeCentres();
 }
@@ -251,6 +255,7 @@ export const W = {
   commands: [] as Command[], simTime: 0, tickN: 0,
   prand: Math.random as Rng,         // separate stream for people, so they never shift the territory game's randomness
   humans: [] as Human[], humanSeq: 0,
+  sleepQ: [] as number[],           // the houses with villagers asleep in them (pSleep), in the order they were first slept in
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
   napUntil: new Int32Array(1),       // [a*M+b] the tick their non-aggression pact runs out (neither may claim on the other until then)
   indep: new Int32Array(1),          // [p] while protectorate p fights its independence war (or its crisis), the overlord it rose against (0: none)

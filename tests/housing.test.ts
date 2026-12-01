@@ -12,6 +12,8 @@ import { costFor, structureOf } from '../src/sim/buildings';
 import { units } from '../src/sim/army';
 import { BOOK, TASK_TO_TRAIN } from '../src/sim/population';
 import { STRUCTURES } from '../src/sim/buildings';
+import { sleepRule } from '../src/sim/population';
+sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
 import { census } from '../src/sim/census';
 
 const me = () => W.nations[1];

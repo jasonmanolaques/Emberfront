@@ -12,6 +12,7 @@ import { mulberry32, type Noise } from '../core/rng';
 import { W, elev, moist, terr, isLand, pBuild, pCenter } from './state';
 import { VIEWS, latOf, tileXY } from './mapview';
 import { BALKANS, EUROPE, WORLD } from './maps';
+import { dcos, dsin, hypot } from '../core/dmath';
 import { COUNTRIES, type Country } from '../core/countries';
 
 const C_BRIDGE=2, C_RANGE=3, C_HIGH=4, C_DESERT=5, C_PLATEAU=6, C_HILL=7;
@@ -53,7 +54,7 @@ function distance(src: (t: number) => boolean, walk: (t: number) => boolean, cap
     not the straight edges and wedges of its grid. */
 function perlin(seed: number): Noise {
   const r=mulberry32(seed), p=new Uint8Array(512), gx=new Float32Array(256), gy=new Float32Array(256);
-  for (let i=0;i<256;i++){ p[i]=i; const a=r()*Math.PI*2; gx[i]=Math.cos(a); gy[i]=Math.sin(a); }
+  for (let i=0;i<256;i++){ p[i]=i; const a=r()*Math.PI*2; gx[i]=dcos(a); gy[i]=dsin(a); }
   for (let i=255;i>0;i--){ const j=(r()*(i+1))|0, t=p[i]; p[i]=p[j]; p[j]=t; }
   for (let i=0;i<256;i++) p[i+256]=p[i];
   const fade=(t: number) => t*t*t*(t*(t*6-15)+10);
@@ -130,7 +131,7 @@ export function genRealMap(id: string, seed: number){
   for (const k of COUNTRIES){
     const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p) continue;
     for (let dy=-9;dy<=9;dy++) for (let dx=-9;dx<=9;dx++){
-      const X: number=p[0]+dx, Y: number=p[1]+dy, d=Math.hypot(dx,dy); if (X<0||Y<0||X>=TW||Y>=TH || d>9) continue;
+      const X: number=p[0]+dx, Y: number=p[1]+dy, d=hypot(dx,dy); if (X<0||Y<0||X>=TW||Y>=TH || d>9) continue;
       const t=Y*TW+X; if (!isLand[t]) continue;
       if (terr[t]===T_SNOW || terr[t]===T_MOUNT){ terr[t] = d<6.5 ? T_GRASS : T_HILLS; elev[t]=sea+(d<6.5 ? 0.06 : 0.16); }
       else if (terr[t]===T_HILLS && d<5) { terr[t]=T_GRASS; elev[t]=sea+0.06; }

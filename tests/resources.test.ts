@@ -31,7 +31,7 @@ describe('goods with nothing on the map to gather', () => {
     expect(me().stock).toEqual([10,10,10]);
     run(3000);
     expect(me().stock).toEqual([20,20,20]);   // nobody goes out to gather: there is nothing out there; the kingdom makes 1 of each every 30 s
-    expect(W.humans.filter(h => h.o===1 && h.task===TASK_REST).length).toBeGreaterThan(0);   // they are at home
+    expect(W.humans.filter(h => h.o===1 && h.task===TASK_REST).length+me().sleepers).toBeGreaterThan(0);   // they are at home (asleep there, since v112: numbers in their houses)
   });
   it('cost from the first (since v111: none is free), each one 10% dearer than the last', () => {
     start(12345, 0);

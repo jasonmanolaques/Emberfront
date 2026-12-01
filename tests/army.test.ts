@@ -9,6 +9,8 @@ import { build, placeProblem } from '../src/sim/buildings';
 import { H_SOLDIER, H_VILLAGER, REHIRE_TICKS, FORGE_TICKS, TASK_SMITH_FETCH, makeHuman, doorOf, frontOf } from '../src/sim/population';
 import { units, unitAt, UNIT_SIZE, SOLDIER_HP } from '../src/sim/army';
 import { R_INFANTRY } from '../src/sim/research';
+import { sleepRule } from '../src/sim/population';
+sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
 import { armiesOfNation } from '../src/sim/war';
 
 const me = () => W.nations[1];

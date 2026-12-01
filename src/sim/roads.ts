@@ -6,6 +6,7 @@
    no army is ever stuck on a shore. */
 import { TW, TH, NT, TMULT } from '../core/constants';
 import { W, owner, terr, isLand } from './state';
+import { hypot } from '../core/dmath';
 import { RG, region } from './regions';
 
 const WATER_COST = 7;            // a tile of water costs this much (soldiers row across)
@@ -52,14 +53,22 @@ function search(o: number, s: number, g: number, x0: number, y0: number, x1: num
 }
 /** A way from tile s to tile g over the regions of `lane` (and the water), else in the box round the two; a long way the box search can't
     find quickly (across a sea, round a great bay) is found on a coarse grid of 4×4 tiles over the whole map, which always finds one. */
-function wayTiles(o: number, s: number, g: number, lane: Uint8Array | null): number[] {
+function wayTiles(o: number, s: number, g: number, lane: Uint8Array | null, effort=1): number[] {
   const sx=s%TW, sy=(s/TW)|0, gx=g%TW, gy=(g/TW)|0;
   for (const [m, useLane, cap] of [[40, true, 120000], [40, false, 60000]] as [number, boolean, number][]){
     if (useLane && !lane) continue;
-    const t=search(o,s,g,Math.max(0,Math.min(sx,gx)-m),Math.max(0,Math.min(sy,gy)-m),Math.min(TW-1,Math.max(sx,gx)+m),Math.min(TH-1,Math.max(sy,gy)+m),useLane ? lane : null,cap);
+    const t=search(o,s,g,Math.max(0,Math.min(sx,gx)-m),Math.max(0,Math.min(sy,gy)-m),Math.min(TW-1,Math.max(sx,gx)+m),Math.min(TH-1,Math.max(sy,gy)+m),useLane ? lane : null,(cap*effort)|0);
     if (t) return t;
   }
   return coarse(s,g);
+}
+/** A rider's way from pixel (sx,sy) to (gx,gy), as waypoints in pixels: over the blocks (coarse), land or water alike, as a man on horseback
+    rides (since v112: a reinforcement riding to its army; the tile by tile search took tens of milliseconds, a failed one more). */
+export function rideWay(sx: number, sy: number, gx: number, gy: number): number[] {
+  const s=tileOf(sx,sy), g=tileOf(gx,gy), tiles=coarse(s,g), out: number[]=[];
+  for (let i=1;i<tiles.length-1;i++) out.push((tiles[i]%TW)*2+1, ((tiles[i]/TW)|0)*2+1);
+  out.push(gx,gy);
+  return out;
 }
 /** The way from tile s to tile g on blocks of 4×4 tiles (land or water by the tile in the middle of each), as the tiles in the middle of the blocks. */
 function coarse(s: number, g: number): number[] {
@@ -114,7 +123,7 @@ function regionsBetween(o: number, a: number, b: number): number[] {
     done[u]=1;
     for (const v of RG.adj[u]){
       const w=W.rOwner[v], third=o && w && w!==o && !W.atWar[o*M+w] && !W.ally[o*M+w] ? THIRD_COST : 1;
-      const nd=dist[u]+Math.hypot(fx(u)-fx(v),fy(u)-fy(v))*third;
+      const nd=dist[u]+hypot(fx(u)-fx(v),fy(u)-fy(v))*third;
       if (nd<dist[v]){ dist[v]=nd; from[v]=u; }
     }
   }
@@ -124,13 +133,13 @@ function regionsBetween(o: number, a: number, b: number): number[] {
 }
 /** The way for kingdom o's army from pixel (sx,sy) to (gx,gy): to the flag of the next region on its route, along the roads from flag to flag, and on to (gx,gy).
     Waypoints in pixels, ending at (gx,gy). Water is crossed where it must be (by boat). */
-export function findWay(o: number, sx: number, sy: number, gx: number, gy: number): number[] {
+export function findWay(o: number, sx: number, sy: number, gx: number, gy: number, effort=1): number[] {
   const s=tileOf(sx,sy), g=tileOf(gx,gy), a=regionNear(s), b=regionNear(g);
   // the regions on the way (a search over the region map), and one search over their tiles and their neighbours' from where it stands to where it goes
   const chain=a && b && a!==b ? regionsBetween(o,a,b) : a && a===b ? [a] : [];
   let lane: Uint8Array | null=null;
   if (chain.length){ lane=new Uint8Array(RG.n); for (const r of chain){ lane[r]=1; for (const q of RG.adj[r]) lane[q]=1; } }
-  const tiles=straighten(wayTiles(o,s,g,lane));
+  const tiles=straighten(wayTiles(o,s,g,lane,effort));   // (effort: how far the tile search may look before the coarse way; a bot's looks a quarter as far, since v112)
   const out: number[]=[];
   for (let i=1;i<tiles.length;i++) out.push((tiles[i]%TW)*2+1, ((tiles[i]/TW)|0)*2+1);
   if (out.length) out.length-=2;   // (the last tile's middle: the goal itself instead)
@@ -156,7 +165,7 @@ function straighten(tiles: number[]): number[] {
 }
 /** Does a straight line from tile a to tile b cross only ground the way allows (water only if `wet`, nothing rougher than `rough`)? */
 function clear(a: number, b: number, wet: boolean, rough: number){
-  const ax=a%TW+0.5, ay=((a/TW)|0)+0.5, bx=b%TW+0.5, by=((b/TW)|0)+0.5, n=Math.ceil(Math.hypot(bx-ax,by-ay)*2);
+  const ax=a%TW+0.5, ay=((a/TW)|0)+0.5, bx=b%TW+0.5, by=((b/TW)|0)+0.5, n=Math.ceil(hypot(bx-ax,by-ay)*2);
   for (let k=1;k<n;k++){
     const t=((ay+(by-ay)*k/n)|0)*TW+((ax+(bx-ax)*k/n)|0);
     if (!isLand[t]){ if (!wet) return false; continue; }

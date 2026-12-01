@@ -2,7 +2,7 @@
    No DOM, no canvas: this runs the same in a browser, a server or a test. */
 import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, BASE_GOODS, TAX_PER_VILLAGER, TAX_PER_TIER, DRAFT_LOSS, LAND_TAX, MINTER_BONUS, WAGE, NAVAL } from '../core/constants';
 import { mulberry32 } from '../core/rng';
-import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pElite, type Nation, type Command } from './state';
+import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pSleep, pSleepO, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pElite, type Nation, type Command } from './state';
 import { on } from './events';
 import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
@@ -21,6 +21,7 @@ import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
 import { isTraitor, PROTECT_GOLD, deliver } from './goods';
 import { cutTies, proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
+import { dcos, dsin, hypot } from '../core/dmath';
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 
 
@@ -28,7 +29,7 @@ import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } 
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
   return { id, name, hex, isPlayer, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
-    plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
+    plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, sleepers:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
     soldierShare:0, humanProg:0, villagers:0, soldiers:0, militia:0, called:0, wageS:0, wageM:0, training:0, beggars:0, homeless:0, taxpayers:0, stock:[0,0,0], abandoned:0, surplusTicks:0,
     study:R_HOUSING, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
@@ -92,7 +93,7 @@ export function newWorld(seed: number, map='gen'){
   if (W.map==='gen'){ resizeGrid(GEN_W,GEN_H); genMap(seed); }
   else { resizeGrid(VIEWS[W.map].w,VIEWS[W.map].h); genRealMap(W.map,7); }   // a real map's ground is the same every match
   owner.fill(0); occ.fill(0); road.fill(0); frontMark.fill(0);
-  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
+  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
   W.burning=[]; W.attacks=[]; W.boats=[]; W.attackSeq=0; W.commands.length=0;
   W.nations=[blankNation(0,'Unclaimed land','#cfc6a8',false)];
   W.M=1; W.contact=new Int32Array(1);
@@ -135,7 +136,7 @@ export function startMatch(t: number, rivals: number | string[], me?: string, pl
       const bx=Math.round(x/4)-1, by=Math.round(y/4)-1;
       if (!blockOK(bx,by)) continue;
       const cx=(bx+1)*4, cy=(by+1)*4;
-      if (caps.some(c=>Math.hypot(c%TW-cx,((c/TW)|0)-cy)<minD)) continue;
+      if (caps.some(c=>hypot(c%TW-cx,((c/TW)|0)-cy)<minD)) continue;
       spawnNation(n,bx,by); caps.push(n.capTile); placed=true;
     }
     if (!placed){ n.alive=false; }
@@ -161,7 +162,7 @@ const shade = (hex: string, f: number) => '#'+[1,3,5].map(i => Math.max(0,Math.m
     that tell them apart. */
 function startReal(b: [number, number], rivals: number | string[], me?: string, placement: Placement='real'){
   const N=W.nations, caps=capitalsOn(W.map), cx=(b[0]+1)*4, cy=(b[1]+1)*4;
-  const near=caps.slice().sort((p,q) => Math.hypot(p.tile%TW-cx,((p.tile/TW)|0)-cy)-Math.hypot(q.tile%TW-cx,((q.tile/TW)|0)-cy));
+  const near=caps.slice().sort((p,q) => hypot(p.tile%TW-cx,((p.tile/TW)|0)-cy)-hypot(q.tile%TW-cx,((q.tile/TW)|0)-cy));
   const mine=(me ? countryByCode.get(me) : undefined) ?? near[0]?.country ?? pickCountry(COUNTRIES,[])!;
   const meN=makeNation(1,mine,true); N.push(meN);
   const chosen: { country: Country; tile: number }[]=[];
@@ -180,7 +181,7 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
         if (chosen.length>=rivals) break;
         if (chosen.some(c => c.country===p.country)) continue;
         const x=p.tile%TW, y=(p.tile/TW)|0;
-        if (placed.some(([px,py]) => Math.hypot(px-x,py-y)<minD) || taken.some(o => colourGap(o.hex,p.country.hex)<gap)) continue;
+        if (placed.some(([px,py]) => hypot(px-x,py-y)<minD) || taken.some(o => colourGap(o.hex,p.country.hex)<gap)) continue;
         if (!findBlock(x,y,3)) continue;
         chosen.push(p); placed.push([x,y]); taken.push(p.country);
       }
@@ -196,11 +197,11 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
         let x: number, y: number;
         if (placement==='near'){
           const [px,py]=at[(W.srand()*at.length)|0], r=minD+W.srand()*(far*(1+tries/1500)-minD), a=W.srand()*Math.PI*2;
-          x=Math.round(px+Math.cos(a)*r); y=Math.round(py+Math.sin(a)*r);
+          x=Math.round(px+dcos(a)*r); y=Math.round(py+dsin(a)*r);
           if (x<0||y<0||x>=TW||y>=TH) continue;
         } else { const lt=W.landTiles[(W.srand()*W.landTiles.length)|0]; x=lt%TW; y=(lt/TW)|0; }
         if (!isLand[y*TW+x] || !findBlock(x,y,6)) continue;
-        let nearest=Infinity; for (const [px,py] of at) nearest=Math.min(nearest,Math.hypot(px-x,py-y));
+        let nearest=Infinity; for (const [px,py] of at) nearest=Math.min(nearest,hypot(px-x,py-y));
         if (nearest<minD || (placement==='near' && nearest>far*(1+tries/1500))) continue;
         spot=y*TW+x; at.push([x,y]);
       }
@@ -224,7 +225,7 @@ function roomElsewhere(): [number, number] | null {
   const minD=Math.max(18,Math.round(TW*0.012)), at=W.nations.slice(1).filter(n => n.capTile>=0).map(n => [n.capTile%TW,(n.capTile/TW)|0]);
   for (let tries=0;tries<4000;tries++){
     const lt=W.landTiles[(W.srand()*W.landTiles.length)|0], x=lt%TW, y=(lt/TW)|0;
-    if (at.some(([px,py]) => Math.hypot(px-x,py-y)<minD)) continue;
+    if (at.some(([px,py]) => hypot(px-x,py-y)<minD)) continue;
     const blk=findBlock(x,y,6); if (blk) return blk;
   }
   return null;

@@ -1,3 +1,4 @@
+import { datan, dexp, dlog, dtan } from '../core/dmath';
 /* ---------- the real-world maps' framing: which part of the globe, and how it is flattened ----------
    Shared by the game (capitals onto tiles, latitude for the climate) and by tools/realmaps.ts,
    which draws the maps from Natural Earth's coastlines, lakes, mountain ranges and deserts. */
@@ -11,8 +12,8 @@ export interface MapView {
   dem?: boolean;                // its mountains and hills were drawn from real elevation, tile by tile (else from named ranges)
 }
 const RAD = Math.PI/180;
-const millerY = (lat: number) => 1.25*Math.log(Math.tan(Math.PI/4+0.4*lat*RAD));
-const millerLat = (y: number) => (2.5*Math.atan(Math.exp(0.8*y))-0.625*Math.PI)/RAD;
+const millerY = (lat: number) => 1.25*dlog(dtan(Math.PI/4+0.4*lat*RAD));
+const millerLat = (y: number) => (2.5*datan(dexp(0.8*y))-0.625*Math.PI)/RAD;
 
 /** Longitude to a column (continuous, not wrapped). */
 export const colOf = (v: MapView, lon: number, w: number) => (lon-v.lon0)/(v.lon1-v.lon0)*w;

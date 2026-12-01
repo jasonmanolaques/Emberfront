@@ -7,6 +7,8 @@ import { W, owner, isLand, pType } from '../src/sim/state';
 import { build, plotProblem } from '../src/sim/buildings';
 import { newWorld, startMatch, queueCommand, tick, grossIncome } from '../src/sim/sim';
 import { setOwner } from '../src/sim/territory';
+import { sleepRule } from '../src/sim/population';
+sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
 import { BOOK, HUMAN_EVERY as E, H_SOLDIER, H_VILLAGER, T_SOLDIER, T_MILITIA, MILITIA_HP, TASK_ROAM, TASK_TO_TRAIN, TASK_INSIDE, TASK_KEEP, doorOf, frontOf, makeHuman, switching as isSwitching, indoors } from '../src/sim/population';
 
 const me = () => W.nations[1];

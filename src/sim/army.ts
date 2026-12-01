@@ -71,10 +71,31 @@ export function unitLabel(u: Unit){
 }
 
 /** Joins every kingdom's standing barracks plots into barracks (4-neighbours). */
+/* (since v112 a kingdom's barracks are joined into armies again only when they change: their plots, kinds and owner are fingerprinted every tick,
+   and with the same fingerprint the armies of last tick stand, their members counted afresh) */
+let sigs: number[]=[], sigWorld: unknown=null;
+function barracksSig(n: Nation){
+  let h=n.id*2654435761>>>0, k=0;
+  for (const q of n.blds) if (standing(q,n.id)){ k++; h=(Math.imul(h^q,16777619)+pArch[q]*7+pElite[q]*131)>>>0; }
+  return (h+k*1000003)>>>0;
+}
 export function buildUnits(){
-  units=W.nations.map(() => []); unitOf.clear();
-  for (const n of W.nations){
-    if (!n.alive) continue;
+  if (sigWorld!==W.nations){ sigWorld=W.nations; sigs=[]; units=[]; unitOf.clear(); }   // (a new match)
+  while (units.length<W.nations.length) units.push([]);
+  units.length=W.nations.length;
+  const again: Nation[]=[];
+  for (const n of W.nations){   // (first every kingdom whose barracks changed lets go of its plots, then those are joined anew)
+    const sig=n.alive ? barracksSig(n) : -1;
+    if (sig===sigs[n.id] && units[n.id]){   // (the same barracks: last tick's armies, their men to be counted again)
+      for (const u of units[n.id]){ u.members.length=0; u.archers=0; u.elites=0; u.stored[2]=0; u.stored[3]=0; for (const k of u.plots){ u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; } }
+      continue;
+    }
+    sigs[n.id]=sig;
+    for (const u of units[n.id] ?? []) for (const k of u.plots) if (unitOf.get(k)===u) unitOf.delete(k);
+    units[n.id]=[];
+    if (n.alive) again.push(n);
+  }
+  for (const n of again){
     const plots=n.blds.filter(q => standing(q,n.id)).sort((a,b) => a-b);
     for (const q0 of plots){
       if (unitOf.has(q0)) continue;
@@ -138,30 +159,33 @@ function tidyGroups(){
     and free places (a soldier fell, or a new barracks) go to new recruits: the newest soldiers
     without one, never a watchtower's guards (militia train for them: sim/population.ts).
     Returns the soldiers who just joined an army, so they can walk over. */
+const ON_PLOT=new Map<number, number>();
 export function station(n: Nation, mine: Human[], switching: (h: Human) => boolean){
   const U=units[n.id] ?? [], joined: Human[]=[];
-  const onPlot=new Map<number, number>();   // elites at each elite barracks plot
+  const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one Map, reused: since v112)
+  let unplaced=0;   // (soldiers with no place: when none, the searches for places below are skipped; since v112)
   for (const h of mine){
-    if (h.kind!==H_SOLDIER || h.base<0) continue;
+    if (h.kind!==H_SOLDIER) continue;
+    if (h.base<0){ unplaced++; continue; }
     const u=unitOf.get(h.base);
-    if (!u || u.o!==n.id || u.members.length>=u.cap){ h.base=-1; continue; }   // his barracks is gone or has shrunk
+    if (!u || u.o!==n.id || u.members.length>=u.cap){ h.base=-1; unplaced++; continue; }   // his barracks is gone or has shrunk
     if (h.elite){   // an elite keeps a place at an elite barracks of his kind, 5 a module
-      if (pElite[h.base]!==h.elite || (onPlot.get(h.base) ?? 0)>=UNIT_SIZE){ h.base=-1; continue; }
+      if (pElite[h.base]!==h.elite || (onPlot.get(h.base) ?? 0)>=UNIT_SIZE){ h.base=-1; unplaced++; continue; }
       onPlot.set(h.base,(onPlot.get(h.base) ?? 0)+1); u.members.push(h); u.elites++; continue;
     }
-    if (pElite[h.base]){ if (h.war<0){ h.base=-1; continue; } }   // (an elite's place is no ordinary soldier's)
+    if (pElite[h.base]){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (an elite's place is no ordinary soldier's)
     const reg=u.members.length-u.elites;
-    if (h.arch ? u.archers>=u.archCap : reg-u.archers>=u.cap-u.archCap-u.eliteCap){ if (h.war<0){ h.base=-1; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
+    if (h.arch ? u.archers>=u.archCap : reg-u.archers>=u.cap-u.archCap-u.eliteCap){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
     u.members.push(h); if (h.arch) u.archers++;
   }
   // elites without a place: one at an elite barracks of their kind with room
-  for (const h of mine){
+  if (unplaced) for (const h of mine){
     if (h.kind!==H_SOLDIER || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
     for (const u of U){ const q=u.plots.find(k => pElite[k]===h.elite && (onPlot.get(k) ?? 0)<UNIT_SIZE); if (q===undefined) continue; h.base=q; onPlot.set(q,(onPlot.get(q) ?? 0)+1); u.members.push(h); u.elites++; joined.push(h); break; }
   }
   // new recruits go to the army that has lost the most compared to its size (its free places over its room), one at a time,
   // so the armies are made up evenly and the one bled hardest first
-  const free=mine.filter(h => h.kind===H_SOLDIER && !h.militia && !h.elite && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h));
+  const free=unplaced ? mine.filter(h => h.kind===H_SOLDIER && !h.militia && !h.elite && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h)) : [];
   free.sort((a,b) => b.id-a.id);   // the newest recruits first
   for (const h of free){
     let best: Unit | undefined, bs=0;

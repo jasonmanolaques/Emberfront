@@ -8,6 +8,8 @@ import { newWorld, startMatch, queueCommand, tick, incomeParts } from '../src/si
 import { listen } from '../src/sim/events';
 import { setOwner, tileCost } from '../src/sim/territory';
 import { RISE, STRUCTURES, structureOf, costFor, build, buildBlock, blockPlan, blockPlots, plotProblem, placeProblem } from '../src/sim/buildings';
+import { sleepRule } from '../src/sim/population';
+sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
 import { humanRate, houseBonus, HUMAN_EVERY as E, H_SOLDIER, H_VILLAGER, SOLDIER_HP, frontOf, doorOf, switching, makeHuman } from '../src/sim/population';
 
 const me = () => W.nations[1];

@@ -7,7 +7,7 @@
 import { K, PLAYER } from '../core/constants';
 import { W, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE } from '../sim/war';
+import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById } from '../sim/war';
 import { region, regionName } from '../sim/regions';
 import { tileOf, inBarracks } from '../sim/population';
 import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGES } from '../sim/army';
@@ -150,7 +150,7 @@ reinAll.addEventListener('click',() => { if (reinAll.disabled) return; queueComm
 export function armyAt(sx: number, sy: number): Army | undefined {
   const wx=(cam.x+sx/cam.zoom)/K, wy=(cam.y+sy/cam.zoom)/K, r=Math.max(2.5,8*cam.dpr/cam.zoom/K);
   let best: Army | undefined, bd=r*r;
-  const byId=new Map(W.humans.map(h => [h.id,h]));
+  const byId={ get: humanById };   // (the simulation's own index: since v112)
   for (const x of mine()){
     for (const f of x.rows) for (const id of f){ const h=id ? byId.get(id) : undefined; if (!h || inBarracks(h)) continue; const d=(h.x-wx)**2+(h.y-2-wy)**2; if (d<bd){ bd=d; best=x; } }   // (one inside his barracks can't be clicked: the barracks can)
   }

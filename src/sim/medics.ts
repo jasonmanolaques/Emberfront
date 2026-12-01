@@ -7,6 +7,7 @@
 import { PW, TW, GAME_SPEED, TICK, B_HOSPITAL } from '../core/constants';
 import { W, isle, pType, pOwner, pBurn, type Human, type Wounded } from './state';
 import { hasMedics, woundChance } from './research';
+import { hypot } from '../core/dmath';
 import { on } from './events';
 
 export const BLEED_TICKS = 45*GAME_SPEED*10;      // a wounded man with no doctor on his way bleeds out in 45 seconds
@@ -42,7 +43,7 @@ function pickWounded(h: Human, q: number): Wounded | undefined {
 }
 /** Steps h toward (tx,ty) at `mult` times his pace; true once there. */
 function go(h: Human, tx: number, ty: number, mult: number){
-  const dx=tx-h.x, dy=ty-h.y, d=Math.hypot(dx,dy);
+  const dx=tx-h.x, dy=ty-h.y, d=hypot(dx,dy);
   if (d<=1.2){ h.x=tx; h.y=ty; return true; }
   const st=Math.min(d,h.sp*mult*TICK); h.x+=dx/d*st; h.y+=dy/d*st;
   return false;

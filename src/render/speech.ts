@@ -5,6 +5,7 @@
 import { K } from '../core/constants';
 import { W } from '../sim/state';
 import { reduceMotion } from '../client';
+import { humanById } from '../sim/war';
 
 export const LINES: Record<string, string[]> = {
   // soldiers marching in a counter-attack
@@ -36,7 +37,7 @@ export function chatter(now: number){
 /** Draws every bubble whose speaker is on screen (screen space; zoom and camera in render pixels). */
 export function drawSpeech(ctx: CanvasRenderingContext2D, now: number, camX: number, camY: number, zoom: number, dpr: number, w: number, h: number){
   if (!bubbles.size) return;
-  const byId=new Map(W.humans.map(p => [p.id,p]));
+  const byId={ get: humanById };   // (the simulation's own index: since v112, a new Map of everyone every frame)
   const fs=Math.round(12*dpr), pad=Math.round(4*dpr), tail=Math.round(4*dpr), lw=Math.max(1,Math.round(1.5*dpr));
   ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
   const placed: number[][]=[];   // bubbles drawn so far: one that would overlap rises above them

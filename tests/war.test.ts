@@ -542,7 +542,10 @@ describe('archers', () => {
     expect(shape(a)).toEqual([[10,10],[5]]);     // 20 spearmen and 5 archers
     expect(shape(d)).toEqual([[10],[10,5]]);     // 10 spearmen and 15 archers
     expect(a.rows.slice(0,2).flat().some(arch)).toBe(false); expect(a.rows[2].every(arch)).toBe(true);
-    // the empty row: the archers stand two rows behind the last of the spearmen, the spearmen's rows one behind the other
+    // the empty row: the archers stand two rows behind the last of the spearmen, the spearmen's rows one behind the other (out in the field:
+    // at home they are inside their barracks since v112, where nobody stands in rows)
+    expect(armyOrder(1,a.id,'station',home)).toBe(true); expect(armyOrder(2,d.id,'station',theirs[0])).toBe(true);
+    until(() => a.mode===A_HOLD && d.mode===A_HOLD, 3000);
     run(150);
     const along=(x: Army, r: number) => { let s=0, k=0; for (const id of x.rows[r]){ const h=W.humans.find(h => h.id===id)!; s+=(h.x-x.x)*x.fx+(h.y-x.y)*x.fy; k++; } return s/k; };
     expect(along(a,0)-along(a,1)).toBeCloseTo(2.6,0); expect(along(a,1)-along(a,2)).toBeCloseTo(5.2,0);
@@ -1040,7 +1043,7 @@ describe('sieges', () => {
     until(() => !W.siege[2], 400); const t0=W.tickN;
     until(() => !W.armies.some(x => x.o===2 && x.garrison), 3000);   // (the rest go back in)
     expect(garrisonOf(2).men).toBe(5);
-    const vill=() => W.humans.filter(h => h.o===2 && h.kind===0).length, v0=vill();
+    const vill=() => W.humans.filter(h => h.o===2 && h.kind===0).length+N(2).sleepers, v0=vill();   // (with the sleepers in their houses: since v112)
     until(() => garrisonOf(2).men===6, GARRISON_TICKS[1]+5);
     expect(W.tickN-t0).toBeGreaterThanOrEqual(GARRISON_TICKS[1]-1);
     expect(vill()).toBe(v0-1);   // (a villager went into the castle)

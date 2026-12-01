@@ -9,6 +9,8 @@ import { newWorld, startMatch, tick } from '../src/sim/sim';
 import { setOwner } from '../src/sim/territory';
 import { scanContacts } from '../src/sim/census';
 import { HOUSE_BEDS } from '../src/sim/research';
+import { sleepRule } from '../src/sim/population';
+sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
 import { HUMAN_EVERY as E, H_VILLAGER, TASK_REST, indoors, frontOf } from '../src/sim/population';
 
 const me = () => W.nations[1];

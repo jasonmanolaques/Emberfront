@@ -105,9 +105,10 @@ function drawStandard(o: number, rank: number, bx: number, fy: number, left: boo
 /** The army the player has in hand: a gold ring at each of its soldiers' feet, and a dotted line along its way. */
 function drawSelection(now: number){
   const x=client.selected>=0 ? armyOf(client.selected) : undefined; if (!x) return;
-  const pulse=reduceMotion ? 0 : ((now/300)|0)&1, ids=new Set(x.rows.flat());
-  for (const p of W.humans){
-    if (!ids.has(p.id) || indoors(p) || inBarracks(p)) continue;
+  const pulse=reduceMotion ? 0 : ((now/300)|0)&1;
+  for (const row of x.rows) for (const id of row){   // (its men by id: not a look at everyone; since v112)
+    const p=id ? humanById(id) : undefined;
+    if (!p || indoors(p) || inBarracks(p)) continue;
     const px=Math.round(p.x*K), py=Math.floor(p.y*K)+1, w=4;
     ctx.fillStyle=INK; ctx.fillRect(px-w-1,py-1,w*2+3,3); ctx.fillRect(px-w,py-2,w*2+1,5);
     ctx.fillStyle=pulse ? '#ffe27a' : '#ffd23f'; ctx.fillRect(px-w,py-1,w*2+1,1); ctx.fillRect(px-w,py+1,w*2+1,1); ctx.fillRect(px-w,py,1,1); ctx.fillRect(px+w,py,1,1);
@@ -715,7 +716,7 @@ export function render(now: number, dt: number){
   if (zs>=2.5){
     const fs=Math.round(11*dpr); ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
     for (const [id,rank] of leaders()){
-      const p=W.humans.find(h => h.id===id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
+      const p=humanById(id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
       const x=W.armies.find(a => a.rows.some(f => f.includes(id))); if (!x) continue;
       const sx=(p.x*K-camX)*zoom, sy=(p.y*K-camY)*zoom+3*zoom+fs*0.6;
       if (sx<-60||sy<-20||sx>w+60||sy>h+20) continue;
