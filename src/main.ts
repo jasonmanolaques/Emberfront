@@ -21,6 +21,7 @@ import { newGame, step, trySpawn, playerAttack, setSoldierShare, pickBanner, fin
 import { openDiplomacy } from './ui/diplomacy';
 import { ELITES } from './sim/elite';
 import { eliteSprite, horseSprite } from './render/people';
+import { setupPhone } from './ui/phone';
 import { pickTick } from './sim/pick';
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
@@ -66,7 +67,7 @@ function frame(now: number){
 function recoverCanvases(){ recoverTerrain(); resetPeople(); resetGhosts(); resize(); }
 view.addEventListener('contextlost',e => { e.preventDefault(); });
 view.addEventListener('contextrestored',recoverCanvases);
-bindInput(); setupTitle();
+bindInput(); setupTitle(); setupPhone();
 new ResizeObserver(resize).observe(view);
 resize();
 newGame();

@@ -80,6 +80,14 @@ On every real map capitals lie in valleys and on plains: around each one the ran
 
 ## How it looks
 
+**On phones** (since v109; the last block of `src/style.css`, `ui/phone.ts`; screens up to 640 px wide, the desktop untouched) the map comes first:
+- **A strip at the top for the kingdom**: its flag, name, clock, gold and income. Tap it for the whole kingdom card, and again to close it.
+- **A strip under it for the people and the goods**, the four of them side by side.
+- **The leaderboard behind a 🏆 button** on the right, over the pause button.
+- **At the bottom, four category icons**. The conscription slider shows only under Military.
+- **The panels open as sheets** above the bottom bar: buildings, research, barracks, naval base, diplomacy and embassy. The building list stays closed at the start rather than opening over your capital.
+- **The region pick opens with the map filling the screen's height** (pan sideways), not as a thin band (`fitCam` in `render/camera.ts`, for any screen held upright).
+
 The simulation works in 2 pixels per tile (where people stand). The renderer draws everything at twice that detail (`K`, `RS`, `PS` in `core/constants.ts`): 4×4 pixels per tile, 16×16 per building plot, people 4×8. The camera works in these render pixels. Drawing never changes the simulation, so the look can change freely without touching the determinism test.
 
 - **Tiles of the picture** (`render/tiles.ts`). The map is drawn in square tiles of 256 render pixels (64 map tiles), each with a canvas for the ground, one for nature and one for buildings. A tile is made and painted from the game's state only when it comes on screen (four a frame at most, nearest the middle first, the overview standing in meanwhile), changes are painted into the tiles that exist, and those seen longest ago are let go past a hundred, so the picture costs what the screen shows whatever the map's size: the big Europe holds 60 frames a second in a desktop browser and on a phone, at every zoom. Zoomed far out (a map tile under 2.5 screen pixels), the **overview** is drawn instead: one pixel a map tile, with the ground's colours, the kingdoms and their borders, occupied land, roads, and towns as their roofs.

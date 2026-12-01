@@ -551,3 +551,60 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .qs{font-size:11px;color:var(--text,#e8eef3);font-variant-numeric:tabular-nums}
 #cmList .arow.occ .ahead{border-color:#e8862a;box-shadow:0 0 0 2px #7a3e0e,2px 2px 0 var(--ink)}
 #cmList .aocc{font-size:11px;color:#ffb46a;font-weight:600}
+
+
+/* ---------- phones (since v109): the map first ----------
+   One strip at the top for the kingdom (tap it for the whole card) and one for the people and goods; the leaderboard and pause behind
+   small buttons on the right; at the bottom four category icons, the conscription slider only under Military. The panels open as sheets
+   above the bottom bar. Desktop is untouched: all of this is inside this query. */
+#tools #boardBtn{display:none}
+@media (max-width:640px){
+  :root{--pad:max(8px,env(safe-area-inset-left,0px));--padr:max(8px,env(safe-area-inset-right,0px));--top:max(8px,env(safe-area-inset-top,0px));--bot:max(8px,env(safe-area-inset-bottom,0px))}
+  /* the kingdom: a strip, its card on a tap */
+  #me{top:var(--top);left:var(--pad);right:var(--padr);width:auto;padding:5px 10px;gap:6px;z-index:5;cursor:pointer}
+  #me:not(.open){grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  #me:not(.open) > :not(.me-head):not(.troops){display:none}
+  #me:not(.open) .troops .cap{display:none}
+  #me:not(.open) .troops{flex-wrap:nowrap;gap:8px}
+  #me:not(.open) .troops .rate{margin-left:0}
+  #me .me-head::after{content:'▾';color:var(--muted);font-size:12px;margin-left:2px}
+  #me.open .me-head::after{content:'▴'}
+  #me.open{max-height:calc(100% - var(--top) - 90px);overflow-y:auto;padding:8px 12px 12px}
+  #me.open .stats,#me.open .stats.people{grid-template-columns:repeat(3,1fr)}
+  .troops .big{font-size:19px}
+  #me .clock{font-size:12px}
+  /* the people and goods: one row under it */
+  #topbar{top:calc(var(--top) + 44px);bottom:auto;left:var(--pad);right:var(--padr);transform:none;max-width:none;gap:3px}
+  #topbar .tb{flex:1;justify-content:center;height:32px;padding:0 4px;gap:4px;font-size:13px}
+  #topbar .tbi{width:18px;height:18px}
+  #topbar .r{display:none}
+  #tbPopMenu{left:0;right:0;min-width:0}
+  /* the leaderboard and pause: small buttons on the right */
+  #tools{top:calc(var(--top) + 84px);bottom:auto;right:var(--padr);grid-template-columns:38px}
+  #tools button{width:38px;height:38px}
+  #tools #boardBtn{display:grid;place-items:center;font-size:18px;padding:0}
+  #board{top:calc(var(--top) + 84px);right:calc(var(--padr) + 46px);width:min(250px,calc(100% - 70px));z-index:5}
+  #board:not(.open){display:none}
+  #boardList li:nth-child(n+5):not(.you){display:grid}
+  #boardList li:nth-child(n+9):not(.you){display:none}
+  /* the bottom: four icons; the conscription slider only under Military */
+  #bar{left:var(--pad);right:var(--padr);bottom:var(--bot);width:auto;transform:none;padding:6px 8px;gap:6px}
+  .qbuild{gap:5px}
+  .qbuild .cat{height:42px}
+  .qbuild .cat span{display:none}
+  .qbuild .cat svg{width:20px;height:20px}
+  #bar .hint{display:none}
+  #bar:not(:has(.q-military[aria-expanded=true])) > label.split,
+  #bar:not(:has(.q-military[aria-expanded=true])) > .sbar{display:none}
+  #bar label.split{padding-top:6px;font-size:13px}
+  /* the panels: sheets over the bottom bar */
+  #buildPanel{left:var(--pad);right:var(--padr);width:auto;bottom:calc(var(--bot) + 64px);max-height:46vh;overflow-y:auto}
+  body:has(.q-military[aria-expanded=true]) #buildPanel{bottom:calc(var(--bot) + 128px);max-height:40vh}
+  #research,#naval,#army,#diplo,#embassy,#warPrev{top:auto;bottom:calc(var(--bot) + 64px);left:var(--pad);right:var(--padr);width:auto;transform:none;max-height:calc(100% - var(--top) - 150px);overflow-y:auto;z-index:6}
+  #wars{top:calc(var(--top) + 84px);bottom:auto;left:var(--pad);right:calc(var(--padr) + 46px);width:auto;max-height:34vh;z-index:3}
+  #command{top:auto;bottom:calc(var(--bot) + 64px);right:var(--padr);left:auto;width:min(240px,calc(100% - 24px));max-height:36vh}
+  body:has(.q-military[aria-expanded=true]) #command{bottom:calc(var(--bot) + 128px)}
+  #expand{max-width:calc(100% - 16px)}
+  #banner{top:var(--top)}
+  body:has(#board[hidden]) #tools #boardBtn{display:none}   /* (no leaderboard yet: no button) */
+}

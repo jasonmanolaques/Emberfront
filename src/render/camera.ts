@@ -10,7 +10,11 @@ interface CamAnim { x0: number; y0: number; z0: number; x1: number; y1: number; 
 export const cam = { dpr: 1, x: 0, y: 0, zoom: 1, fitZ: 1, anim: null as CamAnim | null };
 
 // the camera works in render pixels (RS per tile); zoom is screen pixels per render pixel
-export function fitCam(){ const w=view.width, h=view.height; cam.fitZ=Math.min(w/RW,h/RH); cam.zoom=cam.fitZ*1.02; cam.x=(RW-w/cam.zoom)/2; cam.y=(RH-h/cam.zoom)/2; }
+export function fitCam(){
+  const w=view.width, h=view.height; cam.fitZ=Math.min(w/RW,h/RH); cam.zoom=cam.fitZ*1.02;
+  if (h>w*1.3) cam.zoom=Math.max(cam.zoom,Math.min(h/RH*0.8,cam.fitZ*2.4));   // (a phone held upright: the map fills its height, panned sideways, not a thin band; since v109)
+  cam.x=(RW-w/cam.zoom)/2; cam.y=(RH-h/cam.zoom)/2;
+}
 function maxZ(){ return 8*cam.dpr; }
 /** Keeps the map on screen: little sea past its edges, and centred along a side it doesn't fill. */
 export function clampCam(){

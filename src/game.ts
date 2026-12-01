@@ -38,6 +38,7 @@ import { R_CASTLE } from './sim/research';
 import { TOPIC_NAME } from './sim/research';
 import { TREATY_NAMES, T_TRADE, T_NAP, T_FED } from './sim/pacts';
 import { settleProblem } from './sim/territory';
+import { isPhone } from './ui/phone';
 import { $ } from './ui/dom';
 
 // what the simulation does, shown on screen
@@ -294,7 +295,7 @@ function enterPlay(){
   $('meName').textContent=me.name; $('meCrest').style.cssText=flagCSS(me.code);
   client.state='play'; ui.banner.hidden=true; showHUD(true);
   setupBuildPanel(); setupDiplomacy();
-  toggleBuildPanel(true,'resources');   // (the first plantation and quarry are free: the resource buildings are what the first minutes are for)
+  if (!isPhone()) toggleBuildPanel(true,'resources');   // (the first plantation and quarry are free: the resource buildings are what the first minutes are for; on a phone it waits for a tap, the map first)
   focusOn(me.capTile, Math.max(cam.fitZ*2.2, 1.8*cam.dpr));
   log(`${me.name} is founded in ${RG.names[region[me.capTile]] ?? 'its region'}. Expand fast while the land is empty.`,'good');
 }
