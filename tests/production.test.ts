@@ -71,7 +71,7 @@ describe('production buildings', () => {
     emptyKingdom();
     for (const type of [B_PLANTATION, B_QUARRY, B_COPPERMINE]) put(type,spot(type));
     me().stock=[0,0,0]; run(PRODUCE_TICKS+1);
-    expect(me().stock).toEqual([1,1,1]);
+    expect(me().stock).toEqual([2,2,2]);   // (and 1 of each the kingdom makes by itself, since v111)
     expect(Object.values(PRODUCES).map(p => p[1].slice(1))).toEqual([[1,3,8],[1,3,8],[1,3,8]]);   // (alone, two joined, four joined)
   });
 
@@ -117,7 +117,9 @@ describe('production buildings', () => {
     emptyKingdom();
     for (const [type, cost] of [[B_PLANTATION,[20,0,0]],[B_QUARRY,[10,20,0]],[B_COPPERMINE,[20,20,0]]] as [number, number[]][]){
       me().stock=[0,0,0];
-      expect(build(me(), spot(type), type)).toBe(true);   // the first of each is free (the copper mine too since v107)
+      expect(build(me(), spot(type), type)).toBe(false);   // (since v111 the first is not free)
+      me().stock=[...cost];
+      expect(build(me(), spot(type), type)).toBe(true);
       expect(me().stock).toEqual([0,0,0]);
       const next=cost.map(c => c ? Math.round(c*1.1) : 0);   // each one owned makes the next a tenth dearer
       me().stock=next.map(c => c ? c-1 : 0);
@@ -135,7 +137,7 @@ describe('production buildings', () => {
     for (const k of rect(q,4,4)) expect(pBurn[k]).toBeGreaterThan(0);
     const s=me().stock[1];
     run(PRODUCE_TICKS*2);
-    expect(me().stock[1]).toBe(s);
+    expect(me().stock[1]).toBe(s+2);   // (only the kingdom's own stone, 1 every 30 s)
     expect(me().quarries).toBe(0);
   });
 });

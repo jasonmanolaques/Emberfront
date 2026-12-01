@@ -32,7 +32,7 @@
    to the barracks that needs it most nearly (sim/army.ts says which armour each one wants).
    Soldiers never gather. They wait at their barracks, or guard a watchtower that calls for
    them, until the kingdom sends them to war (sim/war.ts). */
-import { STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
+import { FIELD_FARMS, STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
 import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation, pElite } from './state';
 import { homeScore, startSite, cancelSite, finishHouse, plotProblem } from './buildings';
 import { on } from './events';
@@ -84,7 +84,7 @@ export function soldierMax(n: Nation){
   return Math.max(0,Math.min(1,(people-professionals(n))/people));
 }
 /** How fast kingdom n's capital raises humans: 1 a tick, and a bonus for each farm and for the empty homes, `people` being everyone it has. */
-export const humanRate = (n: Nation, people: number) => (1+FARM_BONUS*n.farms+houseBonus(n,people));   // (a besieged capital raises its people at the usual rate: they come out as militia)
+export const humanRate = (n: Nation, people: number) => (1+FARM_BONUS*(n.farms+FIELD_FARMS*n.fields)+houseBonus(n,people));   // (each region of farmland held: 4 farms more, since v111)   // (a besieged capital raises its people at the usual rate: they come out as militia)
 const TRAIN_TICKS = 30;          // ticks inside the barracks to switch role (3 s)
 const PATROL_R = 36;             // pixels around the capital door soldiers patrol when there is no barracks
 export const HOME_PACE = 1.15;   // soldiers on their own kingdom's land move 15% faster

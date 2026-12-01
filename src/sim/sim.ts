@@ -1,6 +1,6 @@
 /* ---------- simulation entry points: worlds, matches, commands, ticks ----------
    No DOM, no canvas: this runs the same in a browser, a server or a test. */
-import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, TAX_PER_VILLAGER, TAX_PER_TIER, DRAFT_LOSS, LAND_TAX, MINTER_BONUS, WAGE, NAVAL } from '../core/constants';
+import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, BASE_GOODS, TAX_PER_VILLAGER, TAX_PER_TIER, DRAFT_LOSS, LAND_TAX, MINTER_BONUS, WAGE, NAVAL } from '../core/constants';
 import { mulberry32 } from '../core/rng';
 import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pElite, type Nation, type Command } from './state';
 import { on } from './events';
@@ -10,7 +10,7 @@ import { VIEWS } from './mapview';
 import { COUNTRIES, MAJOR, countryByCode, colourGap, type Country } from '../core/countries';
 import { setOwner, stepAttack, stepBoats, launch, touches, settleRegion } from './territory';
 import { mergeArmies, unmergeArmies } from './army';
-import { toRuins, build, buildBlock, buildFort, produce, resetHomes } from './buildings';
+import { toRuins, build, buildBlock, buildFort, produce, resetHomes, PRODUCE_TICKS } from './buildings';
 import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
 import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
@@ -19,7 +19,7 @@ import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, dec
 import { buildRegions, resetRegions, updateRegions, region } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
-import { isTraitor, PROTECT_GOLD } from './goods';
+import { isTraitor, PROTECT_GOLD, deliver } from './goods';
 import { cutTies, proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 
@@ -28,7 +28,7 @@ import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } 
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
   return { id, name, hex, isPlayer, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
-    plots:[], blds:[], bCount:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
+    plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
     soldierShare:0, humanProg:0, villagers:0, soldiers:0, militia:0, called:0, wageS:0, wageM:0, training:0, beggars:0, homeless:0, taxpayers:0, stock:[0,0,0], abandoned:0, surplusTicks:0,
     study:R_HOUSING, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
@@ -327,6 +327,8 @@ export function tick(){
     const l=W.leader[n.id]; if (l && N[l]?.alive && n.income>0){ const cut=n.income*PROTECT_GOLD; n.income-=cut; N[l].gold+=cut*TICK; }   // (a protectorate pays its federation leader a tenth of its income)
     n.gold+=n.income*TICK;
   }
+  // every kingdom makes 1 of each good every 30 s by itself (since v111, in place of a free first plantation, quarry and mine)
+  if (W.tickN%PRODUCE_TICKS===0) for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive) for (let g=0;g<3;g++) deliver(n,g,BASE_GOODS); }
   if (W.boats.length) stepBoats();
   for (const A of W.attacks) if (!A.done) stepAttack(A);
   if (W.tickN%2===0) W.attacks=W.attacks.filter(A=>!A.done);

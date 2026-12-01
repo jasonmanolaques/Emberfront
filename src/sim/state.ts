@@ -24,7 +24,7 @@ export interface Nation {
   might: number;                     // that, summed over its people once a tick (sim/population.ts)
   tiles: number; alive: boolean; capTile: number; capPlot: number;
   plots: number[]; blds: number[]; bCount: number;
-  houses: number; farms: number; towers: number; mines: number; barracks: number; minters: number;
+  houses: number; farms: number; fields: number; towers: number; mines: number; barracks: number; minters: number;
   elites: number;                    // of its barracks plots, the elite barracks (pElite)
   archeries: number;                 // of its barracks plots, those that are archer barracks (pArch)
   plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases

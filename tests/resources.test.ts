@@ -26,30 +26,30 @@ function place(type: number){
 }
 
 describe('goods with nothing on the map to gather', () => {
-  it('start a kingdom with 10 wood, 10 stone and 10 copper, and add nothing to them without a gathering building', () => {
+  it('start a kingdom with 10 wood, 10 stone and 10 copper, and add only its own 1 of each every 30 s without a gathering building (since v111)', () => {
     start(12345, 0);
     expect(me().stock).toEqual([10,10,10]);
     run(3000);
-    expect(me().stock).toEqual([10,10,10]);   // nobody goes out to gather: there is nothing out there
+    expect(me().stock).toEqual([20,20,20]);   // nobody goes out to gather: there is nothing out there; the kingdom makes 1 of each every 30 s
     expect(W.humans.filter(h => h.o===1 && h.task===TASK_REST).length).toBeGreaterThan(0);   // they are at home
   });
-  it('make the first plantation, quarry and copper mine free (the copper mine since v107), and the next ones cost', () => {
+  it('cost from the first (since v111: none is free), each one 10% dearer than the last', () => {
     start(12345, 0);
-    me().stock=[0,0,0];
     for (const type of [B_PLANTATION, B_QUARRY, B_COPPERMINE]){
-      expect(canAfford(me(),structureOf(type)!)).toBe(true);   // with an empty stockpile
-      expect(costFor(me(),structureOf(type)!)).toEqual([0,0,0]);
-      expect(place(type)).toEqual([0,0,0]);
+      me().stock=[0,0,0];
+      expect(canAfford(me(),structureOf(type)!)).toBe(false);   // (not with an empty stockpile)
       const base=structureOf(type)!.cost;
+      expect(costFor(me(),structureOf(type)!)).toEqual(base);
+      me().stock=[...base]; expect(place(type)).toEqual(base);
       expect(costFor(me(),structureOf(type)!)).toEqual(base.map(c => c ? Math.round(c*1.1) : 0));   // the second costs a tenth more
       expect(canAfford(me(),structureOf(type)!)).toBe(false);   // and is paid for
     }
   });
   it('fill the stockpile through the buildings alone', () => {
     start(12345, 0); RG.site.fill(-1);   // (no region's works either)
-    place(B_PLANTATION); const w0=me().stock[0];
+    me().stock=[100,100,100]; place(B_PLANTATION); const w0=me().stock[0], t0=W.tickN;
     run(305);
-    expect(me().stock[0]).toBe(w0+1);   // 1 wood every 30 seconds (since v108)
+    expect(me().stock[0]).toBe(w0+1+Math.floor(W.tickN/300)-Math.floor(t0/300));   // 1 wood every 30 seconds (since v108), and the kingdom's own
   });
   it('make each farm 5% dearer to the next one, and others 10%, rounded up', () => {
     start(12345, 0);

@@ -9,14 +9,14 @@ import { setOwner, touches, settleRegion, touchesFree } from '../src/sim/territo
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
-import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP } from '../src/sim/population';
+import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP, humanRate, FARM_BONUS } from '../src/sim/population';
 import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
 import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
-import { annex, besideHeld, riderPace, moveArmy, contested } from '../src/sim/war';
+import { annex, besideHeld, riderPace, moveArmy, contested, RECAPTURE } from '../src/sim/war';
 import { capitalIn } from '../src/sim/buildings';
 import { flagXY } from '../src/sim/regions';
 import { settleProblem } from '../src/sim/territory';
@@ -305,6 +305,43 @@ describe('armies', () => {
     until(() => a.mode===A_BATTLE, 4000);
     const ws=W.humans.filter(h => h.war===a.id && h.hp>0), before=new Map(ws.map(h => [h.id,h.hp]));
     tick(); for (const m of ws) expect(m.hp).toBeLessThanOrEqual(before.get(m.id)!);   // (nobody heals in a battle)
+  });
+
+  it('the winner holds where it fought (since v111): an army caught on its way does not march on after the battle', () => {
+    world(); const { home, theirs }=lands(3);
+    const a=army(1,30,home), d=army(2,8,theirs[0]);
+    war(1,2,theirs);
+    armyOrder(2,d.id,'defend',theirs[0]); until(() => d.mode===A_HOLD, 3000);
+    expect(armyOrder(1,a.id,'attack',theirs[2])).toBe(true);   // (its way runs through the defended region)
+    until(() => a.mode===A_BATTLE, 4000);
+    const at=region[((a.y/2)|0)*TW+((a.x/2)|0)];
+    until(() => a.mode!==A_BATTLE, 6000);
+    expect(d.men).toBe(0);
+    run(60);
+    expect(a.mode).toBe(A_HOLD); expect(a.path).toHaveLength(0);
+    expect(region[((a.y/2)|0)*TW+((a.x/2)|0)]).toBe(at); expect(a.goal).toBe(at);   // (where it fought, that region now its goal)
+  });
+
+  it('the player\'s armies go only where they are sent (since v111): no second wave into a region beside the one they hold', () => {
+    world(); const { home, theirs }=lands(2);
+    const [bx,by]=blockOf(N(1).capTile), other=regionAt(bx,by+1); cedeRegion(other,1); census();
+    const p=army(1,10,other), e=army(2,15,theirs[0]);
+    expect(armyOrder(1,p.id,'station',other)).toBe(true); until(() => p.mode===A_HOLD, 3000);
+    war(2,1); expect(armyOrder(2,e.id,'attack',home)).toBe(true);   // (an attack on the region beside it)
+    run(400);
+    expect(p.goal).toBe(other); expect(region[((p.y/2)|0)*TW+((p.x/2)|0)]).toBe(other);
+  });
+
+  it('two enemy armies holding apart in one region go for each other (since v111)', () => {
+    world(); const { theirs }=lands(1); const r=theirs[0];
+    const [bx,by]=blockOf(N(1).capTile), mine=regionAt(bx,by); cedeRegion(mine,1); census();
+    const a=army(1,10,mine), d=army(2,10,r);
+    war(1,2,theirs);
+    const T=RG.tiles.slice(RG.start[r],RG.start[r+1]), far=T[0], near=T[T.length-1];
+    expect(moveArmy(2,d.id,(far%TW)*2+1,((far/TW)|0)*2+1)).toBe(true); until(() => d.mode===A_HOLD, 3000);
+    expect(moveArmy(1,a.id,(near%TW)*2+1,((near/TW)|0)*2+1)).toBe(true);
+    until(() => a.mode===A_BATTLE && d.mode===A_BATTLE, 4000);
+    expect(a.foe).toBe(d.id);
   });
 
   it('no retreat (since v108): an army in a battle takes no order but reinforcements, and fights until one side is down', () => {
@@ -753,7 +790,7 @@ describe('forts held by the occupier', () => {
     until(() => d.mode===A_HOLD, 3000);
     const t=until(() => !W.rOcc[theirs[0]], CAPTURE_TICKS*5);
     listen({ towerShot: () => {} });
-    expect(t).toBeGreaterThan(CAPTURE_TICKS*1.8*0.9);   // (a tier 2 fort: 80% slower, now against its builder)
+    expect(t).toBeGreaterThan(CAPTURE_TICKS*1.8/RECAPTURE*0.9);   // (a tier 2 fort: 80% slower, now against its builder; its owner takes it back 30% faster, since v111)
     expect(shots.length).toBeGreaterThan(3);
   });
 });
@@ -772,7 +809,7 @@ describe('taking regions', () => {
     expect(armyOf(b.id)).toBeDefined();
     D.soldierShare=1; D.gold=1e5; run(200);
     expect(W.humans.some(h => h.o===2 && h.site===bq && h.task!==0 && h.kind===0)).toBe(false);   // (nobody walks there to train)
-    if (pq>=0){ const w1=N(1).stock[0], w2=D.stock[0]; run(PRODUCE_TICKS+5); expect(N(1).stock[0]).toBeGreaterThan(w1); expect(D.stock[0]).toBeLessThanOrEqual(w2+1e-9); }   // (its plantation works for the occupier)
+    if (pq>=0){ const w1=N(1).stock[0], w2=D.stock[0]; run(PRODUCE_TICKS+5); expect(N(1).stock[0]).toBeGreaterThan(w1); expect(D.stock[0]).toBeLessThanOrEqual(w2+1+1e-9); }   // (its plantation works for the occupier; the owner gets only its own 1 every 30 s)
     void a;
   });
 
@@ -1013,9 +1050,20 @@ describe('sieges', () => {
 });
 
 describe('region works', () => {
-  it('stand round each region\'s flag, 2×2 plots of nobody\'s; on Europe two in five make wood, two in five stone, one in five copper', () => {
+  it('farmland (since v111): a region of it held counts as 4 farms for the spawn rate, and makes no goods', () => {
+    world(); const { theirs }=lands(1); const r=theirs[0];
+    RG.res[r]=3; if (RG.site[r]<0) return;
+    const keep=RG.site[r]; RG.site.fill(-1); RG.site[r]=keep;   // (no other works: only what the farmland does)
+    const n=N(1), base=humanRate(n,10);
+    cedeRegion(r,1); run(6);
+    expect(n.fields).toBe(1);
+    expect(humanRate(n,10)).toBeCloseTo(base+4*FARM_BONUS,9);
+    const st=[...n.stock], t0=W.tickN; run(PRODUCE_TICKS+5);
+    expect(n.stock).toEqual(st.map(k => k+Math.floor(W.tickN/300)-Math.floor(t0/300)));   // (no goods from it: only the kingdom's own)
+  });
+  it('stand round each region\'s flag, 2×2 plots of nobody\'s; on Europe 30% make wood, 30% stone, 20% copper, and 20% are farmland (since v111)', () => {
     newWorld(1,'europe');
-    const share=[0,0,0]; let land=0, sites=0;
+    const share=[0,0,0,0]; let land=0, sites=0;
     for (let r=1;r<RG.n;r++){
       if (!RG.land[r]) continue;
       land++; share[RG.res[r]]++;
@@ -1025,11 +1073,11 @@ describe('region works', () => {
       const f=RG.flag[r], [fx,fy]=[f%TW,(f/TW)|0], [mx,my]=[(q%PW)*4+4,((q/PW)|0)*4+4];
       expect(Math.max(Math.abs(fx-mx),Math.abs(fy-my))).toBeLessThanOrEqual(1);   // (the flag in their middle)
     }
-    expect(sites/land).toBeGreaterThan(0.9);
-    expect(share.map(k => Math.round(k/land*100))).toEqual([40,40,20]);
+    expect(sites/land).toBeGreaterThan(0.99);   // (every region but the odd one with no room at all: since v111)
+    expect(share.map(k => Math.round(k/land*100))).toEqual([30,30,20,20]);   // (wood, stone, copper, farmland: since v111)
     // well mixed (since v107): no region has only its own good about it, and three in four or more have all three goods within one step
     let all3=0, alone=0;
-    for (let r=1;r<RG.n;r++){ if (!RG.land[r] || RG.adj[r].length<2) continue; const g=new Set([RG.res[r], ...RG.adj[r].map(q => RG.res[q])]); if (g.size===3) all3++; if (g.size===1) alone++; }
+    for (let r=1;r<RG.n;r++){ if (!RG.land[r] || RG.adj[r].length<2) continue; const g=new Set([RG.res[r], ...RG.adj[r].map(q => RG.res[q])]); if (g.has(0) && g.has(1) && g.has(2)) all3++; if (g.size===1) alone++; }
     expect(alone).toBe(0); expect(all3/land).toBeGreaterThan(0.75);
   });
 

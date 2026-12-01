@@ -41,7 +41,7 @@ function updateTip(e: PointerEvent){
   if (client.state==='pick' && hover.mouse && hover.tile>=0 && isLand[hover.tile] && !drag?.moved){   // choosing a region: what it is, and whose
     const r=region[hover.tile], P=picking; if (!r || !P){ ui.tip.hidden=true; return; }
     const o=P.holder[r], why=pickProblem(PLAYER,r);
-    const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your starting region' : `Claimed by ${W.nations[o].name}`) : why ?? 'Free: click to claim it', l3=`${RG.land[r]} tiles of land · its works make ${['wood','stone','copper'][RG.res[r]]}`;
+    const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your starting region' : `Claimed by ${W.nations[o].name}`) : why ?? 'Free: click to claim it', l3=`${RG.land[r]} tiles of land · ${RG.res[r]===3 ? 'farmland: as good as 4 farms' : `its works make ${['wood','stone','copper'][RG.res[r]]}`}`;
     ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span><span class="t2"></span>`;
     ui.tip.children[0].textContent=l1; ui.tip.children[1].textContent=l2; ui.tip.children[2].textContent=l3; ui.tip.hidden=false;
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
@@ -67,8 +67,8 @@ function updateTip(e: PointerEvent){
     const ft=fortTier(r), cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
     const fort=cap ? ` · capital: no flag; its garrison ${gar!.men}/${gar!.cap}${gar!.next ? ` (one more in ${Math.ceil(gar!.next/(GAME_SPEED*10))} s)` : ''}, then its castle, must be beaten` : !ft ? '' : ` · fort, tier ${ft}`;
     const good=['wood','stone','copper'][RG.res[r]], mill=['sawmill','quarry','copper mine'][RG.res[r]], holder=W.rOcc[r] || W.rOwner[r];
-    const worksLine=RG.site[r]<0 ? '' : ` · ${mill}: +${WORKS_YIELD} ${good} every ${PRODUCE_TICKS/10} s${!holder ? ' (idle: nobody holds the region)' : W.rBusy[r] ? ' (stopped: fighting here)' : W.rOcc[r] ? ` (working for ${W.rOcc[r]===PLAYER ? 'you' : W.nations[W.rOcc[r]].name}, the occupier)` : ''}`;
-    l2=`${regionName(r)} · ${c ? (c===PLAYER ? 'your region' : W.nations[c].name+'\'s region') : `no flag yet (${Math.round(W.rCount[r*W.M+(o||0)]/Math.max(1,regionLand(r))*100)}% ${o ? 'theirs' : 'settled'}: more than half takes it)`}${cl}${fort}${worksLine}`;
+    const worksLine=RG.site[r]<0 ? '' : RG.res[r]===3 ? ` · farmland: as good as 4 farms to whoever holds it (people come sooner)${holder ? ` · held by ${holder===PLAYER ? 'you' : W.nations[holder].name}` : ''}` : ` · ${mill}: +${WORKS_YIELD} ${good} every ${PRODUCE_TICKS/10} s${!holder ? ' (idle: nobody holds the region)' : W.rBusy[r] ? ' (stopped: fighting here)' : W.rOcc[r] ? ` (working for ${W.rOcc[r]===PLAYER ? 'you' : W.nations[W.rOcc[r]].name}, the occupier)` : ''}`;
+    l2=`${regionName(r)} · ${c ? (c===PLAYER ? 'your region' : W.nations[c].name+'\'s region') : `no flag yet (${Math.round(W.rCount[r*W.M+(o||0)]/Math.max(1,regionLand(r))*100)}% ${o ? 'theirs' : 'settled'}: all of it takes it)`}${cl}${fort}${worksLine}`;
   }
   ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span><span class="t2"></span>`;
   ui.tip.children[0].textContent=l1; ui.tip.children[1].textContent=l2; ui.tip.children[2].textContent=l3;

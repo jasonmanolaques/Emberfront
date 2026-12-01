@@ -155,12 +155,12 @@ describe('house tiers and the builders guild', () => {
     const g=place(B_GUILD); me().tier[R_HOUSING]=3; until(() => mine().some(h => h.work===g), 3000);
     const b=mine().find(h => h.work===g)!;
     until(() => b.task===TASK_FIX);
-    const q=b.fix, before=[...me().stock];
+    const q=b.fix, before=[...me().stock], t0=W.tickN;
     expect(pTier[q]).toBe(1);
     expect(FIX_TICKS(1)).toBe(400); expect(FIX_TICKS(2)).toBe(800);
     run(FIX_TICKS(1)-5); expect(pTier[q]).toBe(1);
     until(() => pTier[q]===2, 10);
-    expect(me().stock).toEqual(before);   // (nobody brings in goods meanwhile: only buildings make them) it costs nothing
+    expect(me().stock).toEqual(before.map(k => k+Math.floor(W.tickN/300)-Math.floor(t0/300)));   // it costs nothing (only the kingdom's own 1 of each every 30 s comes in meanwhile)
     expect(me().beds).toBe(houses().reduce((k,q) => k+HOUSE_BEDS[pTier[q]],0));   // room for more right away
   });
 

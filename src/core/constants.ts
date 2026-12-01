@@ -42,8 +42,10 @@ export const isStructure = (ty: number) => ty===B_HOUSE || ty===B_FARM || ty===B
   || ty===B_PLANTATION || ty===B_QUARRY || ty===B_COPPERMINE || ty===B_PART || ty===B_RESEARCH || ty===B_GUILD || ty===B_SMITHY || ty===B_NAVAL || ty===B_HOSPITAL || ty===B_EMBASSY;
 
 /* ---------- economy ---------- */
-export const GOLD_START = 250;            // gold each kingdom starts with
+export const GOLD_START = 300;            // gold each kingdom starts with (since v111)
 export const GOODS_START = [10, 10, 10];  // wood, stone and copper each kingdom starts with
+export const BASE_GOODS = 1;              // and each kingdom makes 1 of each every 30 s by itself, buildings or not (since v111)
+export const FIELD_FARMS = 4;             // a region of farmland held counts as this many farms (since v111)
 export const MINTER_BONUS = 0.05;         // each coin minter adds this share to the taxes
 export const WAGE = 0.3;                  // gold a second each soldier is paid on a border (deployed in peace, or defending at war)
 export const WAGE_IDLE = 0.22;            // ...idle in his barracks or about the town (a low-maintenance rate)

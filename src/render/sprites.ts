@@ -956,6 +956,10 @@ function drawWorks(ox: number, oy: number, res: number){
     for (let i=0;i<7;i++) P(ox+9+i,oy+18-Math.round(i*1.6),WK.timD);                  // its jib, out over the face
     block(ox+21,oy+26,4,3); block(ox+25,oy+26,4,3); block(ox+23,oy+23,4,3); R(ox+20,oy+29,11,1,WK.timD);   // cut stone on a sledge
     plaza(ox+18,oy+20);
+  } else if (res===3){   // farmland (since v111): four fields of nobody's, their crops ripening in turn, the flag on its flagstones in the middle
+    const none={ roof:'#8a7350', roofD:'#6a5636' } as NationStyle;
+    drawFarm(ox,oy,none,0,E_|S_); drawFarm(ox+16,oy,none,1,W_|S_); drawFarm(ox,oy+16,none,2,E_|N_); drawFarm(ox+16,oy+16,none,0,W_|N_);
+    plaza(ox+18,oy+20);
   } else {   // the old copper workings
     ground(ox,oy,32,32,'#867d6c','#968d7c','#726a5a',31);
     for (let j=0;j<13;j++){ const ins=j<3 ? 3-j : 0; R(ox+ins,oy+j,32-2*ins,1,j<2 ? '#9a9a90' : j>10 ? '#5f5e57' : '#706f67'); }   // the outcrop over the workings
@@ -986,7 +990,7 @@ export function drawWorksLive(ctx: CanvasRenderingContext2D, res: number, ox: nu
       const f=(k*8)%1, up=f<0.5 ? f*2 : 2-f*2, by=oy+21-Math.round(up*10);
       R(ox+15,oy+8,1,Math.max(0,by-oy-8),'#c9b48a'); block(ox+13,by,4,3);
       if (((now/180)|0)%5===0){ const x=4+(((now/900)|0)*7)%24; P(ox+x,oy+6,'#fffbe8'); P(ox+x+1,oy+5,'#e8e2d4'); }   // chips flying from the face
-    } else {
+    } else if (res===2){
       const glow=0.55+0.45*Math.sin(now/170)*Math.sin(now/61+1);
       ctx.globalAlpha=0.55+0.4*glow; R(ox+24,oy+21,4,3,'#ff8a2b'); ctx.globalAlpha=0.35+0.4*glow; R(ox+25,oy+20,2,1,'#ffd86b'); ctx.globalAlpha=0.4+0.3*glow; R(ox+5,oy+9,3,3,'#ffb24a'); ctx.globalAlpha=1;
       smoke(ctx,ox+25,oy+3,now);

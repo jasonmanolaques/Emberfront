@@ -1,5 +1,5 @@
 /* ---------- HUD: kingdom card, leaderboard, attack chips, log, toasts, end card ---------- */
-import { PLAYER, TICK, UNPAID_TICKS, GAME_SPEED } from '../core/constants';
+import { FIELD_FARMS, PLAYER, TICK, UNPAID_TICKS, GAME_SPEED } from '../core/constants';
 import { fmt, fmtTime } from '../core/util';
 import { HUMAN_EVERY, FARM_BONUS, BED_BONUS, humanRate, houseBonus, professionals, soldierMax } from '../sim/population';
 import { setSoldierShare } from '../game';
@@ -104,18 +104,19 @@ export function showHUD(on: boolean){ for (const id of ['me','board','bar','topb
 /** The top bar: your people and how much faster than the base rate new villagers come (its menu: each thing that speeds them up), and the
     three goods, each with what your buildings and works make of it in a minute on the clock. */
 function topBar(me: Nation){
-  const people=me.villagers+me.soldiers+me.beggars, farms=FARM_BONUS*me.farms, beds=BED_BONUS*me.beds, empty=houseBonus(me,people)-beds, total=farms+beds+empty;
+  const people=me.villagers+me.soldiers+me.beggars, farms=FARM_BONUS*(me.farms+FIELD_FARMS*me.fields), beds=BED_BONUS*me.beds, empty=houseBonus(me,people)-beds, total=farms+beds+empty;
   $('tbPopN').textContent=fmt(people); $('tbPopR').textContent=`+${Math.round(total*100)}%`; $('tbPopR').classList.toggle('zero',total<0.005);
   const made=[0,0,0];
   for (const q of me.blds){ const out=PRODUCES[pType[q]]; if (out && pOwner[q]===me.id && pBurn[q]<=0 && !occ[pCenter[q]]) made[out[0]]+=out[1][gatherTier(q)]; }
-  for (let r=1;r<RG.n;r++) if (RG.site[r]>=0 && (W.rOcc[r] || W.rOwner[r])===me.id) made[RG.res[r]]+=WORKS_YIELD;
+  for (let r=1;r<RG.n;r++) if (RG.site[r]>=0 && RG.res[r]<3 && (W.rOcc[r] || W.rOwner[r])===me.id) made[RG.res[r]]+=WORKS_YIELD;
+  for (let g=0;g<3;g++) made[g]+=1;   // (the kingdom's own 1 of each every 30 s, since v111)
   const perMin=60/(PRODUCE_TICKS*TICK/GAME_SPEED);   // (cycles in a minute on the clock)
   ['tbWood','tbStone','tbCopper'].forEach((id,g) => { $(id).textContent=fmt(me.stock[g]); const r=$(id+'R'); r.textContent=`+${fmt(made[g]*perMin)}/min`; r.classList.toggle('zero',!made[g]); });
   const menu=$('tbPopMenu'); if (menu.hidden) return;
   const pct=(v: number) => `+${+(v*100).toFixed(1)}%`, every=HUMAN_EVERY*TICK/GAME_SPEED, next=me.capTile>=0 ? Math.max(0,(HUMAN_EVERY-me.humanProg)/humanRate(me,people)*TICK/GAME_SPEED) : -1;
   const html=`<div class="row"><span>People</span><b style="color:#e9eef3">${fmt(people)}</b></div>`
     +`<div class="note">Base rate: a new villager every ${every} s. What speeds it up:</div>`
-    +`<div class="row"><span>Farms (${me.farms} × 3%)</span><b>${pct(farms)}</b></div>`
+    +`<div class="row"><span>Farms (${me.farms}${me.fields ? ` + ${me.fields} farmland × 4` : ""} × 3%)</span><b>${pct(farms)}</b></div>`
     +`<div class="row"><span>Empty homes (beds nobody uses)</span><b>${pct(empty)}</b></div>`
     +`<div class="row"><span>Home capacity (${me.beds} beds × 0.5%)</span><b>${pct(beds)}</b></div>`
     +`<div class="row tot"><span>Total</span><b>${pct(total)}</b></div>`

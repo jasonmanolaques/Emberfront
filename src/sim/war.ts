@@ -22,7 +22,7 @@ import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, type Unit } from './army';
-import { RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
+import { RES_FARM, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, fortSpot, builtTier, capitalIn, PRODUCE_TICKS } from './buildings';
 import { findWay } from './roads';
 export { findWay };
@@ -64,6 +64,7 @@ export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
 export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4;
 export const CRISIS_TICKS = 40*GAME_SPEED*10;     // a declaration of war is a crisis for 40 s on the clock, then it is war
+export const RECAPTURE = 1.3;                     // an owner (or its ally) takes back its occupied region this much faster (since v111)
 export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in a region brings its flag down in 10 s on the clock; its owner's army raises it as fast (a capital's region has no flag: it is besieged)
 export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock (a phase of the battle) each side rolls a die for its line
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
@@ -641,6 +642,36 @@ export function armyOrder(o: number, id: number, order: string, r=0){
   else on.armyOrdered(o,x.id,order==='attack' ? 'attack' : 'defend',r);
   return true;
 }
+/** The battle x fought is over and it stands (since v111): it holds where it fought, whatever its way was; in the capital region of a kingdom
+    it is at war with, it goes on for the castle, so the siege begins at once. One sent home goes on home. */
+function afterBattle(x: Army){
+  x.foe=-1; x.phase=0; x.roll=0;
+  if (x.order===O_RETURN || x.order===O_RETREAT || x.garrison){ x.mode=x.path.length ? A_MARCH : A_HOLD; return; }
+  const r=region[tileOf(x.x,x.y)], c=r ? capitalIn(r) : 0, M=W.M;
+  if (c && c!==x.o && W.atWar[x.o*M+c]){ x.order=O_ATTACK; x.goal=r; x.enemy=c; const [gx,gy]=siteOf(r); x.path=findWay(x.o,x.x,x.y,gx,gy); startMarch(x); return; }
+  x.path=[]; x.mode=A_HOLD;
+  if (r && r!==x.goal){   // (it was on its way elsewhere: it stays here, its goal now this region)
+    const d=W.rOwner[r], foe=d && d!==x.o && W.atWar[x.o*M+d] ? d : !d && contested(r) ? enemyIn(r,x.o) : 0;
+    x.goal=r; x.order=foe ? O_ATTACK : O_DEFEND; x.enemy=foe || (W.rOcc[r] && W.atWar[x.o*M+W.rOcc[r]] ? W.rOcc[r] : 0);
+  }
+}
+/** Every 5 ticks: an army holding a region with an enemy army in it (not fighting, nor a garrison kept in) goes for it, so two enemies in one
+    region always meet (since v111: a defender holding at its barracks in its capital's region, and a besieger at the castle, stood apart). */
+function seekFoes(){
+  const M=W.M;
+  for (const x of W.armies){
+    if (x.mode!==A_HOLD || x.garrison || x.host>=0 || !x.men || x.order===O_RETURN) continue;
+    const r=region[tileOf(x.x,x.y)]; if (!r) continue;
+    let best: Army | undefined, bd=Infinity;
+    for (const y of W.armies){
+      if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || y.host>=0 || !W.atWar[x.o*M+y.o] || keptIn(y) || region[tileOf(y.x,y.y)]!==r) continue;
+      if ((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)) continue;
+      const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
+    }
+    if (!best || bd<=ENGAGE_R*ENGAGE_R) continue;
+    x.path=[best.x,best.y]; startMarch(x);
+  }
+}
 /** x marches for region r's flag. */
 function sendOut(x: Army, r: number, order: number, enemy: number){
   if (x.mode===A_HOME){
@@ -671,10 +702,10 @@ function sendHome(x: Army){
   x.path=findWay(x.o,x.x,x.y,hx,hy); startMarch(x);
 }
 /** x's fight is over for it: its foe goes back to what it was doing. */
-function breakOff(x: Army){
+function breakOff(x: Army, beaten=false){
   const f=x.foe>=0 ? armyById.get(x.foe) : undefined;
   if (f){ x.lastFoe=f.id; f.lastFoe=x.id; }   // (the two let each other be a while: x.safe)
-  if (f && f.foe===x.id){ f.foe=-1; f.mode=f.path.length ? A_MARCH : f.mode===A_BATTLE ? A_HOLD : f.mode; }
+  if (f && f.foe===x.id){ if (beaten && f.mode===A_BATTLE) afterBattle(f); else { f.foe=-1; f.mode=f.path.length ? A_MARCH : f.mode===A_BATTLE ? A_HOLD : f.mode; } }   // (x beaten: the winner holds where it fought, or goes for the castle; since v111)
   x.foe=-1;
   if (x.mode===A_BATTLE) x.mode=x.path.length ? A_MARCH : A_HOLD;
   x.phase=0; x.roll=0;
@@ -698,9 +729,9 @@ export function updateWar(){
   garrisons();
   led.clear();
   for (const x of W.armies) stepArmy(x);
-  if (W.tickN%5===0){ homeDefence(); engage(); joinBattles(); }
+  if (W.tickN%5===0){ homeDefence(); seekFoes(); engage(); joinBattles(); }
   for (const x of W.armies) if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y) fight(x,y); }
-  for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))){ x.foe=-1; x.phase=0; x.roll=0; x.mode=x.path.length ? A_MARCH : A_HOLD; }
+  for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))) afterBattle(x);
   releaseGuests();
   if (W.tickN%5===0){ flags(); updateLegal(); }
   if (W.tickN%ROLL_TICKS===11) fortsFire();
@@ -850,7 +881,7 @@ function arrive(x: Army){
 }
 /** An army with nobody left in the field: it has lost (its men at home stay its depot). */
 function lost(x: Army){
-  breakOff(x);
+  breakOff(x,true);
   const was=x.goal;
   x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.path=[]; x.rows=[]; x.spearRows=0; x.men=0; x.safe=0;
   on.armyLost(x.o,x.id,was);
@@ -899,7 +930,7 @@ function releaseGuests(){
     if (g.host<0) continue;
     const H=armyById.get(g.host);
     if (H && H.mode===A_BATTLE) continue;
-    if (H && H.mode===A_HOLD && (!g.goal || g.goal===region[tileOf(H.x,H.y)])) continue;   // (sharing the region it was sent to: it stays merged)
+    if (H && H.mode===A_HOLD) continue;   // (the battle won, it stays merged with the army it fought with, where they fought: since v111)
     releaseGuest(g,H);
   }
 }
@@ -911,8 +942,8 @@ function releaseGuest(g: Army, H: Army | undefined){
   if (H){ g.x=H.x; g.y=H.y; g.fx=H.fx; g.fy=H.fy; }
   if (!alive || g.garrison) return;   // (nobody left: it is lost; a garrison goes back in by itself)
   const here=region[tileOf(g.x,g.y)];
-  if (g.goal && g.goal!==here && (g.order===O_ATTACK || g.order===O_DEFEND)){ sendOut(g,g.goal,g.order,g.enemy); on.armyOrdered(g.o,g.id,'regroup',g.goal); return; }   // (it joined a battle on its way: on to where it was going)
-  g.path=[]; g.mode=A_HOLD;   // (its goal was here: it holds it, where it stands)
+  if (here && g.goal!==here && (g.order===O_ATTACK || g.order===O_DEFEND)) g.goal=here;   // (since v111 it goes nowhere by itself: it holds where it stands)
+  g.path=[]; g.mode=A_HOLD;
 }
 
 /* ---------- a castle's garrison ----------
@@ -1202,7 +1233,7 @@ function flags(){
       if (W.rTake[r]>=1){ W.rTake[r]=0; occupyRegion(r,a); on.regionTaken(r,a,held); }
       continue;
     }
-    const own=list.filter(x => x.o===d), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);
+    const held0=W.rOcc[r], own=list.filter(x => x.o===d || (held0 && allied(x.o,d) && W.atWar[x.o*W.M+held0])), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);   // (an ally at war with the occupier helps take it back)
     if (own.length && foes.length) continue;
     const tier=fortTier(r), holder=W.rOcc[r] || d;   // (a fort works for whoever holds the region: its occupier too)
     const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==holder ? 1+FORT_SLOW*tier : 1);
@@ -1224,7 +1255,8 @@ function flags(){
       if (W.rFlag[r]<=0){ W.rFlag[r]=0; occupyRegion(r,a); on.regionTaken(r,a,d); }   // (since v102 nothing is destroyed: an occupation is control, for a time)
     } else if (own.length){
       let men=0; for (const x of own) men+=x.men;
-      W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d)); if (W.rFlag[r]<1) W.rFlagV[r]=rate(men,d)/5;
+      const back=held0 ? RECAPTURE : 1;   // (taking back ground of one's own or an ally's: 30% faster, since v111)
+      W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d)*back); if (W.rFlag[r]<1) W.rFlagV[r]=rate(men,d)*back/5;
       if (W.rFlag[r]>=1 && W.rOcc[r]){ const a=W.rOcc[r]; freeRegion(r); W.rFlag[r]=1; on.regionTaken(r,d,a); }
     }
   }
@@ -1239,8 +1271,10 @@ function flags(){
 function works(at: Map<number, Army[]>, fighting: Set<number>){
   const M=W.M, besieged=new Set<number>();
   for (let c=1;c<W.nations.length;c++){ const n=W.nations[c]; if (W.siege[c] && n.alive && n.capTile>=0) besieged.add(region[n.capTile]); }
+  for (const n of W.nations) if (n) n.fields=0;
   for (let r=1;r<RG.n;r++){
     const p=W.rOcc[r] || W.rOwner[r]; if (!p || RG.site[r]<0){ W.rBusy[r]=0; continue; }   // (nobody's, or a region with no room for works)
+    if (RG.res[r]===RES_FARM){ W.nations[p].fields++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (farmland makes no goods: its holder's people come faster, as with 4 farms; since v111)
     let busy=fighting.has(r) || besieged.has(r);
     if (!busy){ const l=at.get(r); if (l) for (const x of l) if (W.atWar[x.o*M+p]){ busy=true; break; } }
     W.rBusy[r]=busy ? 1 : 0;
@@ -1424,6 +1458,7 @@ function secondWave(){
       let best: Army | undefined, bd=Infinity; const [fx,fy]=flagXY(r);
       for (const x of W.armies){
         if (x.o!==d || x.order!==O_DEFEND || x.mode!==A_HOLD || !x.men || !x.goal || x.goal===r || !RG.adj[r].includes(x.goal)) continue;
+        if (W.nations[d]?.isPlayer) continue;   // (the player's armies go only where they are sent: since v111)
         if (W.armies.some(y => y.o===a && y.goal===x.goal && y.men>0 && y.mode!==A_HOME)) continue;   // (its own region is under attack too)
         const dd=(x.x-fx)**2+(x.y-fy)**2; if (dd<bd){ bd=dd; best=x; }
       }

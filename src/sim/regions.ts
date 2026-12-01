@@ -17,6 +17,8 @@ import { DATA, decodeRaw, capitalsOn } from './realmap';
 import { REGION_DATA } from './regiondata';
 import { on } from './events';
 
+/** A region's works that make no good: farmland (since v111). The others make wood (0), stone (1) or copper (2). */
+export const RES_FARM = 3;
 export const CONTROL = 0.51;   // share of a castle's region its kingdom must own (more than this) to take the whole of it (any other region: all of it, since v107)
 
 export let region = new Uint16Array(NT);   // the region of each tile (0: none)
@@ -159,6 +161,12 @@ function finishRegions(names: string[], flags: Int32Array){
       const q=by*PW+bx, d=dx*dx+dy*dy; if (d>=bd || caps.some(([cx,cy]) => Math.max(Math.abs(cx-bx-0.5),Math.abs(cy-by-0.5))<4)) continue;
       if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)){ bd=d; best=q; }
     }
+    if (best<0){   // (nothing near its flag: anywhere in the region, the nearest first, so that every region has its works; since v111)
+      for (let i=start[r];i<start[r+1];i++){ const t=tiles[i]; if ((t%TW)&3 || (((t/TW)|0)&3)) continue;
+        const bx=(t%TW)>>2, by=((t/TW)|0)>>2; if (bx+1>=PW || by+1>=PH) continue; const q=by*PW+bx;
+        const d=(bx-bx0)**2+(by-by0)**2; if (d>=bd || caps.some(([cx,cy]) => Math.max(Math.abs(cx-bx-0.5),Math.abs(cy-by-0.5))<4)) continue;
+        if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)){ bd=d; best=q; } }
+    }
     if (best<0) continue;
     site[r]=best;
     for (const k of [best,best+1,best+PW,best+PW+1]){ pType[k]=B_WORKS; pMain[k]=best; }
@@ -179,15 +187,16 @@ function finishRegions(names: string[], flags: Int32Array){
   // (copper likelier where it is rugged and high, wood where it is wooded), so every corner of the map has all three within reach
   const spot=(r: number) => flag[r]>=0 ? flag[r] : tiles[start[r]];
   const order=ids.slice().sort((a,b) => (((spot(a)/TW)|0)>>4)-(((spot(b)/TW)|0)>>4) || ((((spot(a)/TW)|0)>>4)&1 ? spot(b)%TW-spot(a)%TW : spot(a)%TW-spot(b)%TW) || a-b);   // (bands 16 tiles high, back and forth)
-  const want=[Math.round(ids.length*0.4), ids.length-Math.round(ids.length*0.4)-Math.round(ids.length*0.2), Math.round(ids.length*0.2)], got=[0,0,0], done=new Uint8Array(n);
+  // since v111 a fifth of them are farmland (a farm of four plots: its holder's people come faster, as with 4 farms), and the goods 30/30/20
+  const want=[Math.round(ids.length*0.3), ids.length-Math.round(ids.length*0.3)-Math.round(ids.length*0.2)*2, Math.round(ids.length*0.2), Math.round(ids.length*0.2)], got=[0,0,0,0], done=new Uint8Array(n);
   for (const r of order){
-    const nb=[0,0,0];
+    const nb=[0,0,0,0];
     for (const q of adj[r]) if (done[q]){ nb[res[q]]+=2; for (const q2 of adj[q]) if (done[q2] && q2!==r) nb[res[q2]]+=0.5; }   // (its neighbours, and theirs a little)
     let best=0, bs=Infinity;
-    for (let g=0;g<3;g++){
+    for (let g=0;g<4;g++){
       if (got[g]>=want[g]) continue;
-      const lean=g===2 ? rough[r]+0.5*lift(r) : g===0 ? wood[r] : 0.25;
-      const sc=nb[g]/(want[g]/ids.length*2.5)+got[g]/Math.max(1,want[g])*2-lean*0.8;
+      const lean=g===2 ? rough[r]+0.5*lift(r) : g===0 ? wood[r] : g===3 ? Math.max(0,0.5-rough[r]-wood[r]) : 0.25;   // (farmland likelier on open lowland)
+      const sc=nb[g]/(want[g]/ids.length*1.5)+got[g]/Math.max(1,want[g])*2-lean*0.8;
       if (sc<bs){ bs=sc; best=g; }
     }
     res[r]=best; got[best]++; done[r]=1;

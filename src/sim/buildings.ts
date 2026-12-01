@@ -193,7 +193,7 @@ function ownedFor(n: Nation, type: number){
 }
 /** The first plantation, quarry and copper mine a kingdom builds cost nothing, so that every kingdom can start its stockpile.
     (Since v107 copper pays mostly for the military, wood and stone for the rest.) */
-const FIRST_FREE = [B_PLANTATION, B_QUARRY, B_COPPERMINE];   // (the copper mine too, since v107)
+const FIRST_FREE: number[] = [];   // (none since v111: every kingdom makes 1 of each good every 30 s by itself instead)
 /** What a structure costs kingdom n: the first plantation and quarry it builds are
     free (the map has nothing to gather, so they start its stockpile), and each building of a kind it
     owns makes the next one dearer (RISE: 5% of the base price for farms and watchtowers, 10% for the others). */

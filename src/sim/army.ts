@@ -63,7 +63,10 @@ export const occupiedUnit = (u: Unit) => u.plots.every(q => occ[pCenter[q]]>0);
 /** "4/5 · 3 I · 1 II · 1 III": the army's living soldiers (at home or away) over its room, then the army by tier. */
 export function unitLabel(u: Unit){
   const t=[1,2,3].map(k => k===1 ? u.tiers[1]-u.archers : u.tiers[k]).map((c,i) => c>0 ? `${c} ${TIER_NAME[i+1]}` : '').filter(Boolean);
-  const el: string[]=[]; for (const q of u.plots) if (pElite[q]){ const k=u.members.filter(h => h.elite && h.base===q).length; el.push(`${k}/${UNIT_SIZE} ${ELITES[pElite[q]].name}`); }
+  // the elites by kind, each kind once with its men and room summed over its modules (since v111: no "5/5 Hoplites · 5/5 Hoplites")
+  const by=new Map<number, [number, number]>();
+  for (const q of u.plots) if (pElite[q]){ const e=pElite[q], c=by.get(e) ?? [0,0]; c[0]+=u.members.filter(h => h.elite && h.base===q).length; c[1]+=UNIT_SIZE; by.set(e,c); }
+  const el=[...by].map(([e,[k,cap]]) => `${k}/${cap} ${ELITES[e].name}`);
   return [`${u.members.length}/${u.cap}`, ...t, ...(u.archCap ? [`${u.archers}/${u.archCap} archers`] : []), ...el].join(' · ');
 }
 

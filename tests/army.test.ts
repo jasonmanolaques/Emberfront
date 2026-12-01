@@ -103,8 +103,8 @@ describe('soldier tiers and the blacksmith', () => {
   it('takes a villager as its smith, who does nothing until infantry research allows it', () => {
     const { smith, men }=armoury(5);
     expect(smith.kind).toBe(H_VILLAGER);
-    me().stock=[0,0,20]; run(400);
-    expect(me().stock[2]).toBe(20);
+    me().stock=[0,0,20]; const t0=W.tickN; run(400);
+    expect(me().stock[2]).toBe(20+Math.floor(W.tickN/300)-Math.floor(t0/300));   // (its smith spends none; the kingdom's own copper comes in, since v111)
     expect(men.every(h => h.tier===1 && h.hp===SOLDIER_HP[1])).toBe(true);
   });
 
