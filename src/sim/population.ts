@@ -40,7 +40,7 @@ import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
 import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
-import { HOUSE_BEDS, R_HOUSING, R_TOWERS, MAX_TIER } from './research';
+import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
 import { ELITES, ELITE_TRAIN_TICKS, ELITE_STR, T_FAST, unlocked } from './elite';
 import { hypot } from '../core/dmath';
 import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, units, unitAt, UNIT_SIZE, type Unit } from './army';
@@ -85,10 +85,16 @@ export function soldierMax(n: Nation){
   return Math.max(0,Math.min(1,(people-professionals(n))/people));
 }
 /** How fast kingdom n's capital raises humans: 1 a tick, and a bonus for each farm and for the empty homes, `people` being everyone it has. */
-export const humanRate = (n: Nation, people: number) => (1+FARM_BONUS*(n.farms+FIELD_FARMS*n.fields)+houseBonus(n,people));   // (each region of farmland held: 4 farms more, since v111)   // (a besieged capital raises its people at the usual rate: they come out as militia)
+export const FOUND_BONUS = 0.5;                  // a new settlement raises people 50% faster...
+export const FOUND_TICKS = 60*GAME_SPEED*10;     // ...for the first minute on the clock after its castle is placed (since v115), to speed the early game
+/** The new settlement's bonus to raising people: FOUND_BONUS in its first minute, then nothing. */
+export const foundRule = { on: true };          // (tests that count births switch it off)
+export const foundBonus = (n: Nation) => foundRule.on && n.capTile>=0 && W.tickN-n.foundAt<FOUND_TICKS ? FOUND_BONUS : 0;
+export const humanRate = (n: Nation, people: number) => (1+FARM_BONUS*(n.farms+FIELD_FARMS*n.fields)+houseBonus(n,people)+foundBonus(n));   // (each region of farmland held: 4 farms more, since v111)   // (a besieged capital raises its people at the usual rate: they come out as militia)
 const TRAIN_TICKS = 30;          // ticks inside the barracks to switch role (3 s)
 const PATROL_R = 36;             // pixels around the capital door soldiers patrol when there is no barracks
 export const HOME_PACE = 1.15;   // soldiers on their own kingdom's land move 15% faster
+export const FIGHT_PACE = 1.15;  // and every soldier and militiaman 15% faster than before (since v115)
 export const REGEN = 0.01;        // hit points everyone heals a tick (0.1 a second)
 export const TOWER_RANGE = 32;   // pixels a watchtower can shoot
 const WALK_EVERY = 100;          // ticks at least between a kingdom's walking fields being worked out again (10 s), when its land has changed
@@ -107,7 +113,7 @@ export const FIX_SECONDS = [0,20,40];   // seconds a builder works to raise a ho
 export const FIX_TICKS = (tier: number) => FIX_SECONDS[tier]*GAME_SPEED*10;
 export const REHIRE_TICKS = 50;  // ticks after a builder or smith falls before another villager takes his place (5 s)
 export const FORGE_TICKS = 20*GAME_SPEED*10;   // ticks a smith works on a piece of armour: 20 seconds on the clock
-export const ARMOR_COPPER = 5;   // copper each piece takes
+export const ARMOR_COPPER = 1;   // copper each piece of reinforced or heavy armour takes (5 before v115); padded armour is free
 
 /** Switching role: walking to a barracks (or the castle) for it, or inside training. */
 export const switching = (h: Human) => h.task===TASK_TO_TRAIN || h.task===TASK_INSIDE;
@@ -125,7 +131,7 @@ const ownFree = (o: number, x: number, y: number) => { const t=tileOf(x,y); retu
 /** Pixel position at the front of building plot q (barracks door, foot of a watchtower). */
 export const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** How fast h walks, pixels a second: soldiers are quicker at home, so defenders can catch invaders. */
-export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite && ELITES[h.elite].trait===T_FAST ? 1.4 : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f; };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
+export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite && ELITES[h.elite].trait===T_FAST ? 1.4 : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f*(h.kind===H_SOLDIER ? FIGHT_PACE : 1); };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
 const standing = (q: number, type: number, id: number) => pType[q]===type && pOwner[q]===id && pBurn[q]<=0;
 /** Does the barracks (or castle) h is training at still stand? */
 const siteStands = (h: Human) => { const n=W.nations[h.o]; return h.site>=0 && ((standing(h.site,B_BARRACKS,h.o) && !occ[pCenter[h.site]]) || (h.site===n.capPlot && n.capTile>=0)); };
@@ -521,7 +527,7 @@ function checkSleepers(){
 }
 export function makeHuman(n: Nation, kind: number, x: number, y: number): Human {
   return { id:++W.humanSeq, o:n.id, kind, militia:false, to:0, task:TASK_ROAM, x, y, tx:x, ty:y, path:[], wait:0, sp:(kind===H_SOLDIER?4:3)+W.prand()*2,
-    hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, post:-1, site:-1, home:-1, rest:-1, duel:-1, housed:false, homeless:0, beggar:false,
+    hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, post:-1, site:-1, home:-1, rest:-1, duel:-1, housed:false, pad:false, homeless:0, beggar:false,
     by:0, war:-1, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, dug:false, calm:0, work:-1, fix:-1, lead:0, fk:-1, line:-1, fx:x, fy:y,
     tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false, elite:0 };
 }
@@ -709,7 +715,7 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
 function demote(mine: Human[]){
   for (const h of mine){
     if (h.kind!==H_SOLDIER || h.militia || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
-    h.militia=true; h.tier=1; h.elite=0; h.arch=false; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; h.hp=Math.min(h.hp,maxHp(h));   // (his armour is lost with his barracks; an elite with no elite barracks left is a militiaman)
+    h.militia=true; h.tier=1; h.pad=false; h.elite=0; h.arch=false; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; h.hp=Math.min(h.hp,maxHp(h));   // (his armour is lost with his barracks; an elite with no elite barracks left is a militiaman)
   }
 }
 
@@ -854,18 +860,18 @@ function payroll(n: Nation, mine: Human[]){
   if (!h) return;
   const tier=h.tier, gold=tier>=2 ? SCRAP_GOLD*tier : 0, f=h.hp/maxHp(h);
   n.gold+=gold;
-  release(h); h.sp-=SPEED_UP[h.militia ? T_MILITIA : T_SOLDIER]; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; h.post=-1; h.site=-1; h.war=-1; h.foe=-1; h.aim=-1; h.slot=0; h.brave=-1; h.calm=0;
+  release(h); h.sp-=SPEED_UP[h.militia ? T_MILITIA : T_SOLDIER]; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.pad=false; h.base=-1; h.post=-1; h.site=-1; h.war=-1; h.foe=-1; h.aim=-1; h.slot=0; h.brave=-1; h.calm=0;
   h.hp=Math.max(0.5,VILLAGER_HP*f);
   backToRoam(h);
   on.deserted(n.id,h.x,h.y,tier,gold);
 }
 
 /* ---------- blacksmiths ---------- */
-/** Pieces of armour kingdom n's smiths are already making, per barracks: [_, _, tier 2, tier 3]. */
+/** Pieces of armour kingdom n's smiths are already making, per barracks: [_, padded, tier 2, tier 3]. */
 function forging(n: Nation){
   const out=new Map<Unit, number[]>();
   for (const s of W.humans){
-    if (s.o!==n.id || s.make<2) continue;
+    if (s.o!==n.id || s.make<1) continue;
     const u=unitAt(s.dest); if (!u) continue;
     let p=out.get(u); if (!p){ p=[0,0,0,0]; out.set(u,p); } p[s.make]++;
   }
@@ -874,17 +880,15 @@ function forging(n: Nation){
 /** A smith between jobs: carries on with what he holds, or takes the next piece the barracks want. */
 function goForge(h: Human){
   const n=W.nations[h.o];
-  if (h.load===1){   // copper in hand: back to the forge
-    const [x,y]=frontOf(h.work); h.tx=x; h.ty=y; h.task=TASK_SMITH_BACK; walkTo(h,x,y); h.wait=0; return true;
-  }
-  if (h.load>=2){    // armour in hand: to the barracks it was made for, or the nearest one left
+  if (h.load>=1){    // armour in hand: to the barracks it was made for, or the nearest one left
     let u=unitAt(h.dest);
     if (!u || u.o!==h.o){ const U=units[h.o] ?? []; u=U.slice().sort((a,b)=>((a.x-h.x)**2+(a.y-h.y)**2)-((b.x-h.x)**2+(b.y-h.y)**2) || a.key-b.key)[0]; }
     if (!u) return false;   // no barracks at all: he waits with it
     if (unitAt(h.dest)!==u) h.dest=nearestPlot(u.plots,h.x,h.y);
     const [x,y]=frontOf(h.dest); h.tx=x; h.ty=y; h.task=TASK_SMITH_DELIVER; walkTo(h,x,y); h.wait=0; return true;
   }
-  if (n.capTile<0 || n.stock[2]<ARMOR_COPPER) return false;
+  const price=n.tier[R_INFANTRY]>=2 ? ARMOR_COPPER : 0;   // (padded armour, before infantry research, costs nothing)
+  if (n.capTile<0 || n.stock[2]<price) return false;
   // the barracks nearest the smithy that still wants armour, and that he can walk to (one across the water or behind the enemy's lines is passed over)
   const made=forging(n), [sx,sy]=frontOf(h.work), f=walkOf(n).f;
   let best: Unit | undefined, tier=0, bd=Infinity;
@@ -897,10 +901,10 @@ function goForge(h: Human){
   }
   if (!best) return false;
   // the copper is paid from the stockpile at once, and he starts at his own forge (walking there first if he is away from it): no trip to the castle
-  h.make=tier; h.dest=nearestPlot(best.plots,sx,sy); n.stock[2]-=ARMOR_COPPER;
+  h.make=tier; h.dest=nearestPlot(best.plots,sx,sy); n.stock[2]-=price;
   if (hypot(sx-h.x,sy-h.y)<2){ h.task=TASK_FORGE; h.path=[]; h.wait=FORGE_TICKS; return true; }
   h.tx=sx; h.ty=sy; h.task=TASK_SMITH_BACK; h.wait=0;
-  if (!walkTo(h,sx,sy)){ n.stock[2]+=ARMOR_COPPER; h.make=0; h.dest=-1; h.task=TASK_ROAM; return false; }
+  if (!walkTo(h,sx,sy)){ n.stock[2]+=price; h.make=0; h.dest=-1; h.task=TASK_ROAM; return false; }
   return true;
 }
 /** Plans h's walk to (x,y): the straight way (round the castle) if it is safe, else round by the
@@ -918,7 +922,7 @@ function step(h: Human){
     if (--h.wait<=0){
       const to=h.to, was=h.kind!==H_SOLDIER ? T_VILLAGER : h.militia ? T_MILITIA : T_SOLDIER;
       h.sp+=SPEED_UP[to]-SPEED_UP[was];
-      if (to===T_VILLAGER){ if (was===T_SOLDIER && h.tier>=2) pArmor[h.tier][h.site]++; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; h.elite=0; h.arch=false; }   // his armour goes back on the racks
+      if (to===T_VILLAGER){ if (was===T_SOLDIER && h.tier>=2) pArmor[h.tier][h.site]++; else if (was===T_SOLDIER && h.pad) pArmor[1][h.site]++; h.pad=false; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; h.elite=0; h.arch=false; }   // his armour goes back on the racks
       else { h.kind=H_SOLDIER; h.militia=to===T_MILITIA; h.tier=1; h.base=to===T_SOLDIER ? h.site : -1; const e=to===T_SOLDIER ? pElite[h.site] : 0; h.elite=e; if (e) h.arch=ELITES[e].ranged; }   // a new soldier takes the place he trained for (an elite barracks: he is that elite)
       h.to=T_VILLAGER; h.hp=maxHp(h); backToRoam(h); on.roleChanged(h.x,h.y,h.kind);
     }
@@ -961,7 +965,7 @@ function step(h: Human){
     if (h.task===TASK_HOME_GO){ h.task=TASK_HOME_BUILD; h.wait=BUILD_TICKS; return; }
     if (h.task===TASK_FIX_GO){ h.task=TASK_FIX; h.wait=FIX_TICKS(pTier[h.fix]); return; }
     if (h.task===TASK_SMITH_FETCH){
-      if (n.stock[2]>=ARMOR_COPPER){ n.stock[2]-=ARMOR_COPPER; h.load=1; } else h.make=0;   // no copper in store: the job is off
+      h.make=0;   // (no longer used: the job is off)
       think(h); return;
     }
     if (h.task===TASK_SMITH_BACK){ h.task=TASK_FORGE; h.wait=FORGE_TICKS; return; }

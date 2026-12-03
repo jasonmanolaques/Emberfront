@@ -1,3 +1,5 @@
+import { foundRule } from '../src/sim/population';
+foundRule.on=false;   // (these tests count births at the base rate: the new settlement's first-minute bonus is tested in tests/housing.test.ts)
 // Barracks armies, soldier tiers, armour and the blacksmith.
 import { RG } from '../src/sim/regions';
 import { describe, it, expect } from 'vitest';
@@ -6,8 +8,8 @@ import { TW, TH, NT, PW, B_BARRACKS, B_SMITHY, B_TOWER, GAME_SPEED } from '../sr
 import { W, owner, isLand, pArmor, pType, pOwner, pTimer, type Human } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { build, placeProblem } from '../src/sim/buildings';
-import { H_SOLDIER, H_VILLAGER, REHIRE_TICKS, FORGE_TICKS, TASK_SMITH_FETCH, makeHuman, doorOf, frontOf } from '../src/sim/population';
-import { units, unitAt, UNIT_SIZE, SOLDIER_HP } from '../src/sim/army';
+import { H_SOLDIER, H_VILLAGER, REHIRE_TICKS, FORGE_TICKS, TASK_SMITH_FETCH, ARMOR_COPPER, makeHuman, doorOf, frontOf } from '../src/sim/population';
+import { units, unitAt, UNIT_SIZE, SOLDIER_HP, PAD_HP, maxHp } from '../src/sim/army';
 import { R_INFANTRY } from '../src/sim/research';
 import { sleepRule } from '../src/sim/population';
 sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
@@ -102,19 +104,22 @@ describe('soldier tiers and the blacksmith', () => {
     return { b, s, men, smith };
   }
 
-  it('takes a villager as its smith, who does nothing until infantry research allows it', () => {
+  it('takes a villager as its smith, who before infantry research forges padded armour for free: +1 hit point (since v115)', () => {
     const { smith, men }=armoury(5);
     expect(smith.kind).toBe(H_VILLAGER);
-    me().stock=[0,0,20]; const t0=W.tickN; run(400);
-    expect(me().stock[2]).toBe(20+Math.floor(W.tickN/300)-Math.floor(t0/300));   // (its smith spends none; the kingdom's own copper comes in, since v111)
-    expect(men.every(h => h.tier===1 && h.hp===SOLDIER_HP[1])).toBe(true);
+    me().stock=[0,0,20]; const t0=W.tickN;
+    until(() => men.every(h => h.pad), (FORGE_TICKS+600)*6);
+    expect(me().stock[2]).toBe(20+Math.floor(W.tickN/300)-Math.floor(t0/300));   // (padding costs nothing; the kingdom's own copper comes in, since v111)
+    expect(men.every(h => h.tier===1 && h.pad && maxHp(h)===SOLDIER_HP[1]+PAD_HP && h.hp===SOLDIER_HP[1]+PAD_HP)).toBe(true);
+    expect(PAD_HP).toBe(1);
+    const before=W.tickN; run(600); expect(smith.make).toBe(0); void before;   // (every spearman padded: he rests)
   });
 
-  it('pays 5 copper at once, forges 20 seconds at his own forge (no trip to the castle), and brings the armour to the barracks, where a soldier puts it on', () => {
+  it('pays 1 copper at once (5 before v115), forges 20 seconds at his own forge (no trip to the castle), and brings the armour to the barracks, where a soldier puts it on', () => {
     const { b, smith, men }=armoury(5);
-    me().tier[R_INFANTRY]=2; me().stock=[0,0,25];   // copper for 5 suits
+    me().tier[R_INFANTRY]=2; me().stock=[0,0,5]; const t0=W.tickN;   // copper for 5 suits
     until(() => smith.make>=2, 2000);
-    expect(me().stock[2]).toBe(20);                 // 5 copper taken from the store, upfront
+    expect(me().stock[2]).toBe(4+Math.floor(W.tickN/300)-Math.floor(t0/300)); expect(ARMOR_COPPER).toBe(1);   // (and the kingdom's own copper coming in)   // 1 copper taken from the store, upfront
     let trips=0; for (let i=0;i<FORGE_TICKS+600 && smith.load<2;i++){ tick(); if (smith.task===TASK_SMITH_FETCH) trips++; }
     expect(trips).toBe(0);                          // (he never goes to the castle for it)
     expect(smith.load).toBeGreaterThanOrEqual(2);   // forged

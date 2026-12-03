@@ -32,7 +32,7 @@ function blankNation(id: number, name: string, hex: string, isPlayer: boolean, c
   return { id, name, hex, isPlayer, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
     plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, sleepers:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
-    sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
+    sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, foundAt:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
     soldierShare:0, humanProg:0, villagers:0, soldiers:0, militia:0, called:0, wageS:0, wageM:0, training:0, beggars:0, homeless:0, taxpayers:0, stock:[0,0,0], abandoned:0, surplusTicks:0,
     study:R_HOUSING, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
 }
@@ -80,6 +80,7 @@ function spawnNation(n: Nation, bx: number, by: number){
 }
 /** Kingdom n's castle on the 2×2 block of plots with its top-left at (bx,by): its capital. */
 export function placeCastle(n: Nation, bx: number, by: number){
+  n.foundAt=W.tickN;
   n.capTile=((by+1)*4)*TW+(bx+1)*4;
   const q=by*PW+bx; n.capPlot=q;
   for (const k of [q,q+1,q+PW,q+PW+1]){ pType[k]=B_CPART; pOwner[k]=n.id; pMain[k]=q; pBurn[k]=0; pHp[k]=0; }
@@ -95,7 +96,7 @@ export function newWorld(seed: number, map='gen'){
   if (W.map==='gen'){ resizeGrid(GEN_W,GEN_H); genMap(seed); }
   else { resizeGrid(VIEWS[W.map].w,VIEWS[W.map].h); genRealMap(W.map,7); }   // a real map's ground is the same every match
   owner.fill(0); occ.fill(0); road.fill(0); frontMark.fill(0);
-  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
+  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[1].fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
   W.burning=[]; W.attacks=[]; W.boats=[]; W.attackSeq=0; W.commands.length=0;
   W.nations=[blankNation(0,'Unclaimed land','#cfc6a8',false)];
   W.M=1; W.contact=new Int32Array(1);

@@ -1,3 +1,5 @@
+import { foundRule } from '../src/sim/population';
+foundRule.on=false;   // (these tests count births at the base rate: the new settlement's first-minute bonus is tested in tests/housing.test.ts)
 // Research stations, house tiers and the builders guild.
 import { RG, region, cedeRegion } from '../src/sim/regions';
 import { describe, it, expect } from 'vitest';

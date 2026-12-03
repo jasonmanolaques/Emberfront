@@ -23,6 +23,7 @@ import { R_INFANTRY } from './research';
 export const UNIT_SIZE = 5;                         // soldiers and armour racks per barracks module
 export const MAX_ARMY = 100;                        // men in one army at most: a barracks of more than 20 modules side by side is two armies
 export const SOLDIER_HP = [0, 8, 12, 18];           // a spearman's hit points, by his armour's tier
+export const PAD_HP = 1;                             // padded armour, the blacksmith's before infantry research (since v115): +1 to a tier-1 spearman
 export const SOLDIER_DMG = [0, 2, 2, 2];            // a spearman's blow, whatever his armour
 export const VILLAGER_HP = 8;
 export const MILITIA_HP = 8, MILITIA_HIT = 0.8;          // a militiaman's hit points, and his blow
@@ -46,13 +47,13 @@ export interface Unit {
   archers: number;       // of its members, archers (not elites)
   eliteCap: number;      // of its room, the elites' places (5 for each elite barracks module; sim/elite.ts)
   elites: number;        // of its members, elites
-  stored: number[];      // armour on the racks by tier [_, _, II, III]
+  stored: number[];      // armour on the racks by tier [_, padded, II, III]
 }
 export let units: Unit[][] = [];                    // per kingdom, rebuilt every tick
 const unitOf = new Map<number, Unit>();             // barracks plot -> its unit
 export const unitAt = (q: number) => unitOf.get(q);
 export const ARCHER_HP = 8, ARCHER_HIT = 0.8;          // an archer's hit points (he wears no armour), and his blow hand to hand (his arrows: ARROW_DMG in sim/war.ts)
-export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.ranged ? ELITE_R_HP : ELITE_HP) : h.arch ? ARCHER_HP : SOLDIER_HP[h.tier];   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
+export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.ranged ? ELITE_R_HP : ELITE_HP) : h.arch ? ARCHER_HP : SOLDIER_HP[h.tier]+(h.pad && h.tier===1 ? PAD_HP : 0);   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
 const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** Does o's barracks q stand: not burning. (On ground the enemy occupies it still keeps its army, which fights on for its kingdom; nobody new
     trains there: sim/population.ts.) */
@@ -87,7 +88,7 @@ export function buildUnits(){
   for (const n of W.nations){   // (first every kingdom whose barracks changed lets go of its plots, then those are joined anew)
     const sig=n.alive ? barracksSig(n) : -1;
     if (sig===sigs[n.id] && units[n.id]){   // (the same barracks: last tick's armies, their men to be counted again)
-      for (const u of units[n.id]){ u.members.length=0; u.archers=0; u.elites=0; u.stored[2]=0; u.stored[3]=0; for (const k of u.plots){ u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; } }
+      for (const u of units[n.id]){ u.members.length=0; u.archers=0; u.elites=0; u.stored[1]=0; u.stored[2]=0; u.stored[3]=0; for (const k of u.plots){ u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; } }
       continue;
     }
     sigs[n.id]=sig;
@@ -109,7 +110,7 @@ export function buildUnits(){
       }
       u.plots.sort((a,b) => a-b); u.key=u.plots[0]; u.cap=UNIT_SIZE*u.plots.length; u.archCap=UNIT_SIZE*u.plots.filter(k => pArch[k] && !pElite[k]).length; u.eliteCap=UNIT_SIZE*u.plots.filter(k => pElite[k]).length;
       [u.x,u.y]=frontOf(u.plots[(u.plots.length/2)|0]);
-      for (const k of u.plots){ u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; }
+      for (const k of u.plots){ u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; }
       units[n.id].push(u);
     }
   }
@@ -225,14 +226,29 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
         on.armored(best.id,best.x,best.y,t);
       }
     }
+    while (u.stored[1]>0){   // padded armour (since v115): to a spearman in none, oldest hands first
+      let best: Human | undefined;
+      for (const h of u.members){
+        if (h.arch || h.elite || h.militia || h.tier!==1 || h.pad || h.war>=0 || h.hp<=0 || switching(h)) continue;
+        if (!u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; })) continue;
+        if (!best || h.id<best.id) best=h;
+      }
+      if (!best) break;
+      const q=u.plots.find(k => pArmor[1][k]>0)!; pArmor[1][q]--; u.stored[1]--;
+      best.pad=true; best.hp+=PAD_HP;
+      on.armored(best.id,best.x,best.y,1);
+    }
   }
 }
 
 /** The armour barracks u still wants: reinforced for every rack, then heavy for every rack (as far
-    as research allows); `pending` counts pieces already being made for it. Returns 0, 2 or 3. */
+    as research allows), and before infantry research padded armour; `pending` counts pieces already being made for it. Returns 0, 1, 2 or 3. */
 export function armorWanted(n: Nation, u: Unit, pending: number[]){
-  const top=n.tier[R_INFANTRY]; if (top<2) return 0;
-  const racks=u.cap-u.archCap-u.eliteCap;   // (the archers' and elites' places want no armour)
+  const top=n.tier[R_INFANTRY], racks=u.cap-u.archCap-u.eliteCap;   // (the archers' and elites' places want no armour)
+  if (top<2){   // before infantry research: padded armour, free, for every rack (since v115)
+    let padded=0; for (const h of u.members) if (h.pad && h.tier===1 && !h.arch && !h.elite && !h.militia) padded++;
+    return padded+u.stored[1]+pending[1]<racks ? 1 : 0;
+  }
   const has2=u.tiers[2]+u.tiers[3]+u.stored[2]+u.stored[3]+pending[2]+pending[3];
   if (has2<racks) return 2;
   if (top>=3 && u.tiers[3]+u.stored[3]+pending[3]<racks) return 3;

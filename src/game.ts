@@ -180,13 +180,13 @@ listen({
     if (o===PLAYER){ log(`Your scholars reach ${TOPIC_NAME[topic].toLowerCase()} tier ${tier}: ${TIER_NEWS[topic][tier]}`,'good'); toast(`${TOPIC_NAME[topic]} tier ${tier}`); } refreshResearch(); },
   upgraded: (q,o,tier) => { dustPuff(q); if (o===PLAYER) floats.push({ x:(q%PW)*8+4, y:((q/PW)|0)*8-1, text: tier===3 ? 'Manor' : 'Stone house', t0:performance.now(), c:'#f0e6c8' }); },
   builderHired: (q,o,replaced) => { if (o===PLAYER && replaced) log(pType[q]===B_SMITHY ? 'A villager takes up the fallen smith\'s hammer' : 'A villager takes up the fallen builder\'s tools at the guild'); },
-  forged: (q,o,tier) => { if (o===PLAYER) floats.push({ x:(q%PW)*8+4, y:((q/PW)|0)*8-1, text:`Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
+  forged: (q,o,tier) => { if (o===PLAYER) floats.push({ x:(q%PW)*8+4, y:((q/PW)|0)*8-1, text:tier===1 ? 'Padded armour' : `Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
   deserted: (o,x,y,tier,gold) => {
     if (o!==PLAYER) return;
     log(gold ? `Unpaid, a soldier lays down his arms; his armour is scrapped for ${gold} gold` : 'Unpaid, a soldier lays down his arms and goes back to work','bad');
     floats.push({ x, y:y-6, text: gold ? `+${gold} gold` : 'Deserted', t0:performance.now(), c: gold ? '#ffe27a' : '#ff9a8a' });
   },
-  armored: (id,x,y,tier) => { gatePuff(x,y-2,1); if (W.humans.find(h => h.id===id)?.o===PLAYER) floats.push({ x, y:y-6, text:`Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
+  armored: (id,x,y,tier) => { gatePuff(x,y-2,1); if (W.humans.find(h => h.id===id)?.o===PLAYER) floats.push({ x, y:y-6, text:tier===1 ? 'Padded armour' : `Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
   // an army's leader gives his orders aloud, and the log tells of those that matter to you
   order: (kind,a,d,rank,id,x,y) => {
     const r=rank ? RANKS[rank].toLowerCase() : 'army';

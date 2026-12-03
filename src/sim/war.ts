@@ -16,7 +16,7 @@
    the regions it occupies, but those cut off from it: landlocked, with no coast on the open sea and no
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
-import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, WAGE_IDLE, WAGE_ATTACK, B_CASTLE, B_CPART, B_BARRACKS, isStructure } from '../core/constants';
+import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, isStructure } from '../core/constants';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
@@ -89,7 +89,8 @@ const FLANKERS = 3;                               // men who can strike one man 
 const REACH = 3.9;                                // pixels a man in the fighting row strikes across (a flanker stands a little aside)
 const ENGAGE_R = 26;                              // pixels between two hostile armies' front ranks at which they fight
 const GAP = 2.2;                                  // pixels between the two front ranks in a fight
-export const ARMY_SP = 6;                         // pixels a second an army marches (on open ground)
+export const ARMY_SP = 6*1.15;                    // pixels a second an army marches (on open ground): 6.9 (6 before v115)
+export const RIDE_SP = ARMY_SP*1.5;               // reinforcements ride half as fast again as an army marches, on land or water (since v115)
 const SAFE_TICKS = 40*GAME_SPEED*10;              // an army retreating or going home is let go for 40 s
 const HEAL_TICKS = 30*GAME_SPEED*10;              // a wounded soldier at his barracks is whole again in 30 s
 const FIELD_HEAL_TICKS = 180*GAME_SPEED*10;       // on the march or holding a region, in 3 minutes; in a battle he doesn't heal (since v108)
@@ -97,7 +98,7 @@ export const ARROW_HIT = 0.5;                     // an arrow lands one time in 
 export const ARCHER_ROWS = 2;                     // the archer rows that can shoot: the two nearest the front (20 archers; those behind can't see the enemy)
 export const STRIKE_BEAT = 0;                     // the beat of each battle tick on which the fighting rows strike, all at once, and the archers loose their volley
 export const ARROW_DMG = 0.5;                     // what an archer's arrow does (by his line's die, in a battle)
-export const ARCHER_WAGE = 1.1;                   // an archer is paid a tenth more than a spearman (0.33 a second in the field)
+export const ARCHER_WAGE = 1.1;                   // an archer is paid a tenth more than a spearman
 export const GARRISON = [0, 10, 20, 30];          // a castle's garrison by its tier: tier I spearmen, who come out to fight a siege
 export const GARRISON_TICKS = [0, 30, 25, 20].map(s => s*GAME_SPEED*10);   // ...and how long (on the clock: 30, 25, 20 s) it takes to raise one more after losses
 export const WORKS_YIELD = 1;                     // what a region's works deliver each PRODUCE_TICKS: 1 wood, stone or copper
@@ -163,13 +164,10 @@ export function mayStand(h: Human, o: number){
   if (o===0 || o===h.o) return true;
   return h.war>=0 && armyById.has(h.war);
 }
-/** What soldier h costs a second: at home 0.22, out with his army 0.3, attacking or in a battle 0.4; militia nothing. */
+/** What soldier h costs a second: a flat 0.22 wherever he is and whatever he does (since v115), an archer a tenth more; militia nothing. */
 export function wageOf(h: Human){
   if (h.kind!==H_SOLDIER || h.militia || h.gar) return 0;   // (militia and a castle's garrison are unpaid)
-  const a=h.war>=0 ? armyById.get(h.war) : undefined;
-  const k=(h.arch ? ARCHER_WAGE : 1)*(h.elite ? ELITE_WAGE : 1);
-  if (!a) return WAGE_IDLE*k;
-  return (a.mode===A_BATTLE || a.order===O_ATTACK ? WAGE_ATTACK : WAGE)*k;
+  return WAGE*(h.arch ? ARCHER_WAGE : 1)*(h.elite ? ELITE_WAGE : 1);
 }
 
 /* ---------- war: declared, a crisis, then fought ---------- */
@@ -556,11 +554,17 @@ function segBox(ax: number, ay: number, bx: number, by: number, x0: number, y0: 
   }
   return t1-t0>1e-6;
 }
-/** A reinforcement's pace: on the water as on land (he goes no faster nor slower at sea than he would on foot). */
-export const riderPace = (h: Human) => isLand[tileOf(h.x,h.y)] ? pace(h) : h.sp;
-function walk(h: Human, gx: number, gy: number, quick=1, landPace=false){
+/** A reinforcement's pace, pixels a second: RIDE_SP, slowed by rough ground as an army's march is (so half as fast again as an army there),
+    as quick at sea as on open land; a fast elite 40% quicker (since v115). */
+export const riderPace = (h: Human) => { const t=tileOf(h.x,h.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1; return RIDE_SP/Math.sqrt(tm)*(hasTrait(h,T_FAST) ? 1.4 : 1); };
+/** A reinforcement rides a step toward (gx,gy). */
+function ride(h: Human, gx: number, gy: number){
+  const dx=gx-h.x, dy=gy-h.y, d=hypot(dx,dy); if (d<0.05) return;
+  const st=Math.min(d,riderPace(h)*0.1); h.x+=dx/d*st; h.y+=dy/d*st;
+}
+function walk(h: Human, gx: number, gy: number, quick=1){
   let dx=gx-h.x, dy=gy-h.y, d=hypot(dx,dy); if (d<0.05) return;
-  const sp=(landPace ? riderPace(h) : pace(h))*(d>6 ? 1.6 : 1.1)*quick, st=Math.min(d,sp*0.1);
+  const sp=pace(h)*(d>6 ? 1.6 : 1.1)*quick, st=Math.min(d,sp*0.1);
   let nx=h.x+dx/d*st, ny=h.y+dy/d*st;
   if (h.war<0 && onCastle(nx,ny) && !onCastle(h.x,h.y)){   // (men with an army go through a castle where they must, since v106: a battle by it is no siege, and nobody sticks at its walls)
     // round the walls: to the corner he can see that makes the shortest way on (from a corner whose way to the goal still crosses the
@@ -860,7 +864,7 @@ function bringUp(x: Army){
       }
     }
     const tx=h.path[0], ty=h.path[1];
-    if (hypot(tx-h.x,ty-h.y)<1.2) h.path.splice(0,2); else walk(h,tx,ty,1.8,true);   // (on horseback: quicker than the march; as quick at sea as on land)
+    if (hypot(tx-h.x,ty-h.y)<1.2) h.path.splice(0,2); else ride(h,tx,ty);   // (on horseback: half as fast again as the march, wherever the march goes)
     keep.push(id);
   }
   x.coming=keep;

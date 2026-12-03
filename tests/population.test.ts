@@ -1,3 +1,5 @@
+import { foundRule } from '../src/sim/population';
+foundRule.on=false;   // (these tests count births at the base rate: the new settlement's first-minute bonus is tested in tests/housing.test.ts)
 // Humans: spawning from the capital and switching between villager and soldier at a barracks.
 import { B_HOUSE } from '../src/core/constants';
 import { pAband } from '../src/sim/state';

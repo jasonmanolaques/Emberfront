@@ -65,8 +65,9 @@ export function refreshArmy(){
   $('aRacks').textContent=pieces(u.stored);
   $('aFree').textContent=String(Math.max(0,u.cap-u.archCap-u.tiers[2]-u.tiers[3]-u.stored[2]-u.stored[3]));
   const want=armorWanted(me,u,[0,0,0,0]);
-  $('aSmith').textContent = me.tier[R_INFANTRY]<2 ? 'Research infantry to forge armour for this army.'
-    : !me.smithies ? 'Build a blacksmith to forge armour for this army.'
+  $('aSmith').textContent = !me.smithies ? 'Build a blacksmith to forge armour for this army.'
+    : want===1 ? 'The blacksmith brings padded armour (free, +1 hit point) until every spearman has some. Research infantry for better armour.'
+    : me.tier[R_INFANTRY]<2 ? 'Every spearman wears padded armour. Research infantry for better armour.'
     : want===2 ? 'The blacksmith brings reinforced armour (II) until every rack has some.'
     : want===3 ? 'The blacksmith brings heavy armour (III) to replace the reinforced.'
     : 'Every rack is filled with the best armour you have researched.';

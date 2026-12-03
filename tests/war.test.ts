@@ -1,7 +1,7 @@
 // War for regions: declared (a crisis, then war), phalanxes and their orders, battles man to man, flags, and peace by what is occupied.
 // The map is all grass, cut into square regions 40 tiles a side (10 across, 7 down), so who holds what is easy to set up.
 import { describe, it, expect } from 'vitest';
-import { TW, TH, NT, PW, T_GRASS, B_BARRACKS, GAME_SPEED } from '../src/core/constants';
+import { TW, TH, NT, PW, T_GRASS, TMULT, B_BARRACKS, GAME_SPEED } from '../src/core/constants';
 import { W, owner, occ, isLand, terr, pBuild, pType, pOwner, pBurn, pCenter, type Human, type Army } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
@@ -16,7 +16,7 @@ import { declareWar, declareProblem, deescalate, bordering, updateLegal, transfe
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
-import { annex, besideHeld, riderPace, moveArmy, contested, RECAPTURE } from '../src/sim/war';
+import { annex, besideHeld, riderPace, RIDE_SP, ARMY_SP, moveArmy, contested, RECAPTURE } from '../src/sim/war';
 import { capitalIn } from '../src/sim/buildings';
 import { flagXY } from '../src/sim/regions';
 import { settleProblem } from '../src/sim/territory';
@@ -629,13 +629,13 @@ describe('archers', () => {
 });
 
 describe('orders', () => {
-  it('a reinforcement rides as fast over the water as over land', () => {
+  it('a reinforcement rides half as fast again as an army marches, as fast over the water as over open land (since v115)', () => {
     world(); const { home }=lands(1); army(1,10,home);
     const h=W.humans.find(m => m.o===1 && m.kind===1)!, t=((h.y/2)|0)*TW+((h.x/2)|0);
-    const onLand=riderPace(h);
-    isLand[t]=0; const atSea=riderPace(h), boat=pace(h); isLand[t]=1;
-    expect(atSea).toBe(h.sp); expect(boat).toBeGreaterThan(atSea);   // (a boat is quicker, a rider at sea is not)
-    expect(Math.abs(atSea-onLand)).toBeLessThanOrEqual(h.sp*0.2);     // (only the home-ground bonus apart)
+    const was=terr[t]; terr[t]=T_GRASS; const onLand=riderPace(h);
+    isLand[t]=0; const atSea=riderPace(h); isLand[t]=1; terr[t]=was;
+    expect(RIDE_SP).toBeCloseTo(ARMY_SP*1.5,9); expect(ARMY_SP).toBeCloseTo(6*1.15,9);
+    expect(onLand).toBeCloseTo(RIDE_SP/Math.sqrt(TMULT[T_GRASS] || 1),9); expect(atSea).toBeCloseTo(RIDE_SP,9);
   });
 
 

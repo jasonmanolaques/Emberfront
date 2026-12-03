@@ -1,7 +1,7 @@
 /* ---------- HUD: kingdom card, leaderboard, attack chips, log, toasts, end card ---------- */
 import { FIELD_FARMS, PLAYER, TICK, UNPAID_TICKS, GAME_SPEED } from '../core/constants';
 import { fmt, fmtTime } from '../core/util';
-import { HUMAN_EVERY, FARM_BONUS, BED_BONUS, humanRate, houseBonus, professionals, soldierMax } from '../sim/population';
+import { HUMAN_EVERY, FARM_BONUS, BED_BONUS, FOUND_TICKS, foundBonus, humanRate, houseBonus, professionals, soldierMax } from '../sim/population';
 import { setSoldierShare } from '../game';
 import { W, pType, pOwner, pBurn, occ, pCenter, type Nation } from '../sim/state';
 import { PRODUCES, PRODUCE_TICKS, gatherTier } from '../sim/buildings';
@@ -104,7 +104,7 @@ export function showHUD(on: boolean){ for (const id of ['me','board','bar','topb
 /** The top bar: your people and how much faster than the base rate new villagers come (its menu: each thing that speeds them up), and the
     three goods, each with what your buildings and works make of it in a minute on the clock. */
 function topBar(me: Nation){
-  const people=me.villagers+me.soldiers+me.beggars, farms=FARM_BONUS*(me.farms+FIELD_FARMS*me.fields), beds=BED_BONUS*me.beds, empty=houseBonus(me,people)-beds, total=farms+beds+empty;
+  const people=me.villagers+me.soldiers+me.beggars, farms=FARM_BONUS*(me.farms+FIELD_FARMS*me.fields), beds=BED_BONUS*me.beds, empty=houseBonus(me,people)-beds, found=foundBonus(me), total=farms+beds+empty+found;
   $('tbPopN').textContent=fmt(people); $('tbPopR').textContent=`+${Math.round(total*100)}%`; $('tbPopR').classList.toggle('zero',total<0.005);
   const made=[0,0,0];
   for (const q of me.blds){ const out=PRODUCES[pType[q]]; if (out && pOwner[q]===me.id && pBurn[q]<=0 && !occ[pCenter[q]]) made[out[0]]+=out[1][gatherTier(q)]; }
@@ -118,7 +118,8 @@ function topBar(me: Nation){
     +`<div class="note">Base rate: a new villager every ${every} s. What speeds it up:</div>`
     +`<div class="row"><span>Farms (${me.farms}${me.fields ? ` + ${me.fields} farmland × 4` : ""} × 3%)</span><b>${pct(farms)}</b></div>`
     +`<div class="row"><span>Empty homes (beds nobody uses)</span><b>${pct(empty)}</b></div>`
-    +`<div class="row"><span>Home capacity (${me.beds} beds × 0.5%)</span><b>${pct(beds)}</b></div>`
+    +`<div class="row"><span>Home capacity (${me.beds} beds × ${+(BED_BONUS*100).toFixed(1)}%)</span><b>${pct(beds)}</b></div>`
+    +(found ? `<div class="row"><span>New settlement (${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s left)</span><b>${pct(found)}</b></div>` : '')
     +`<div class="row tot"><span>Total</span><b>${pct(total)}</b></div>`
     +`<div class="note">${next<0 ? 'No capital: no new villagers' : `Next villager in ${next.toFixed(1)} s (one every ${(every/(1+total)).toFixed(1)} s)`}</div>`;
   if (menu.dataset.h!==html){ menu.dataset.h=html; menu.innerHTML=html; }

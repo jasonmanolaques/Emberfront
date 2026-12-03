@@ -221,7 +221,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
         if (up && !reduceMotion){ ctx.fillStyle='#ffd27a'; ctx.fillRect(tx+(left?-2:2),fy-3,1,1); ctx.fillStyle='#ff8a3c'; ctx.fillRect(tx+(left?-3:3),fy-4,1,1); }
         continue;
       }
-      if (p.load===1){ box(bx,fy-10,3,2,'#d9823e'); ctx.fillStyle='#ffb06a'; ctx.fillRect(bx,fy-10,1,1); continue; }
+      if (p.load===1){ box(bx,fy-11,4,3,'#a88a5e'); ctx.fillStyle='#7d6442'; ctx.fillRect(bx+1,fy-10,2,1); continue; }   // padded armour: quilted cloth (since v115)
       if (p.load>=2){ const steel=p.load===3 ? '#d4dbe1' : '#8d949b'; box(bx,fy-11,4,3,steel); ctx.fillStyle=styleOf(p.o).roof; ctx.fillRect(bx+1,fy-10,2,2); continue; }   // armour with the kingdom's colours
     }
     // doctors wear a white coat with a red cross on the chest (and run, bent forward, to a wounded man)

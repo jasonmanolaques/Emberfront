@@ -1,3 +1,6 @@
+import { foundRule } from '../src/sim/population';
+import { GAME_SPEED } from '../src/core/constants';
+foundRule.on=false;   // (these tests count births at the base rate: the new settlement's first-minute bonus is tested in tests/housing.test.ts)
 // Homes: villagers build a hovel when the kingdom is short of houses; spare houses stand empty.
 import { RG } from '../src/sim/regions';
 import { describe, it, expect } from 'vitest';
@@ -5,7 +8,7 @@ import { TW, TH, NT, NP, PW, B_HOUSE, B_SITE, B_EMPTY, B_MINTER, TAX_PER_VILLAGE
 import { W, owner, isLand, pType, pOwner, pAband, pCenter, pBuild, pTier } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { build, plotProblem, placeProblem, cancelSite } from '../src/sim/buildings';
-import { humanRate, houseBonus, BED_BONUS, FARM_BONUS, H_VILLAGER, H_SOLDIER, TASK_ROAM, TASK_HOME_GO, TASK_HOME_BUILD, BUILD_TICKS, ABANDON_TICKS, BEG_TICKS, STARVE_TICKS } from '../src/sim/population';
+import { humanRate, houseBonus, BED_BONUS, FARM_BONUS, H_VILLAGER, H_SOLDIER, TASK_ROAM, TASK_HOME_GO, TASK_HOME_BUILD, BUILD_TICKS, ABANDON_TICKS, BEG_TICKS, STARVE_TICKS, FOUND_BONUS, FOUND_TICKS, foundBonus } from '../src/sim/population';
 import { listen } from '../src/sim/events';
 import { B_BARRACKS, B_NAVAL } from '../src/core/constants';
 import { costFor, structureOf } from '../src/sim/buildings';
@@ -308,5 +311,20 @@ describe('dearer by the number', () => {
     me().barracks=2; expect(costFor(me(),structureOf(B_BARRACKS)!)).toEqual(base(B_BARRACKS).map(c => c ? Math.round(c*1.1) : 0));
     me().navals=3; expect(costFor(me(),structureOf(B_NAVAL)!)).toEqual(base(B_NAVAL).map(c => c ? Math.round(c*1.3) : 0));
     me().navals=0; me().barracks=0;
+  });
+});
+
+describe('a new settlement (since v115)', () => {
+  it('raises people 50% faster for the first minute on the clock after its castle is placed', () => {
+    foundRule.on=true;
+    try {
+      start(12345, 0);
+      const t0=me().foundAt; me().farms=0; me().fields=0; me().beds=0;
+      expect(foundBonus(me())).toBe(FOUND_BONUS); expect(FOUND_BONUS).toBe(0.5);
+      expect(humanRate(me(),0)).toBeCloseTo(1.5,9);
+      expect(FOUND_TICKS).toBe(60*GAME_SPEED*10);
+      W.tickN=t0+FOUND_TICKS-1; expect(foundBonus(me())).toBe(FOUND_BONUS);
+      W.tickN=t0+FOUND_TICKS; expect(foundBonus(me())).toBe(0); expect(humanRate(me(),0)).toBeCloseTo(1,9);
+    } finally { foundRule.on=false; }
   });
 });

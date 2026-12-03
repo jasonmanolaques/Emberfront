@@ -32,6 +32,7 @@ export interface Nation {
   beds: number;                      // people the houses can hold: a hovel 1, a stone house 2, a manor 3
   sumX: number; sumY: number; ltx: number; lty: number; peak: number;   // ltx/lty: where the kingdom's label sits
   expandAt: number; attackAt: number; ratio: number; nextThink: number;  // bot personality
+  foundAt: number;                   // tick its castle was placed: the first minute after it raises people half as fast again (FOUND_TICKS; since v115)
   nextCall: number;                  // bots: sim time before which they don't call up their militia again (so that a call is no spam)
   nextWar: number; nextOffer: number;   // bots: sim time before which they start no campaign, offer no peace
   mass: Map<number, { t: number; men: number }>;   // bots: the fronts they hold at the border to mass a second wave (by enemy): when, and the men left
@@ -88,6 +89,7 @@ export interface Human {
   work: number;                      // builders and blacksmiths: plot of the builders guild or smithy they work at, or -1
   fix: number;                       // builders: plot of the house they are improving, or -1
   tier: number;                      // soldiers: 1 archaic, 2 reinforced, 3 heavy armour (villagers 0)
+  pad: boolean;                      // a tier-1 spearman in padded armour from the blacksmith (since v115): +1 hit point
   base: number;                      // soldiers: a plot of the barracks whose army they belong to, or -1 (patrolling the city)
   load: number;                      // blacksmiths: carrying 1 copper, or armour of tier 2 or 3 (0 = nothing)
   make: number;                      // blacksmiths: tier of the armour the current job is for (0 = no job)
@@ -226,7 +228,7 @@ export let pIn = new Uint8Array(NP);      // houses: villagers resting inside, o
 export let pSleep = new Uint8Array(NP), pSleepO = new Uint8Array(NP);
 export let occ = new Uint8Array(NT);      // a kingdom's land held by an enemy at war: the occupier (0 = free); the owner stays
 export let pHp = new Float32Array(NP);     // damage a building has taken (multi-plot buildings keep theirs on the main plot)
-export let pArmor = [new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];   // barracks: armour of tier 2 and 3 stored there
+export let pArmor = [new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP), new Uint8Array(NP)];   // barracks: armour stored there: [_, padded (since v115), tier 2, tier 3]
 export let pTier = new Uint8Array(NP);   // houses: 1 hovel, 2 stone house, 3 manor; watchtowers 1-3 (0 for anything else)
 export let pArch = new Uint8Array(NP);   // barracks plots that are archer barracks (1)
 export let pElite = new Uint8Array(NP);  // a barracks plot that is an elite barracks: the elite it trains (sim/elite.ts; 0: none)
@@ -243,7 +245,7 @@ export function resizeGrid(w: number, h: number){
   terr=new Uint8Array(NT); isLand=new Uint8Array(NT); owner=new Uint8Array(NT); road=new Uint8Array(NT); frontMark=new Int32Array(NT); occ=new Uint8Array(NT); isle=new Uint16Array(NT); sea=new Uint16Array(NT); ferry=new Uint8Array(NT);
   pType=new Uint8Array(NP); pOwner=new Uint8Array(NP); pVar=new Uint8Array(NP); pBuild=new Uint8Array(NP);
   pMain=new Int32Array(NP); pCenter=new Int32Array(NP); pBurn=new Float32Array(NP); pTimer=new Float32Array(NP);
-  pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pSleep=new Uint8Array(NP); pSleepO=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP)];
+  pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pSleep=new Uint8Array(NP); pSleepO=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP), new Uint8Array(NP)];
   pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP); pElite=new Uint8Array(NP);
   placeCentres();
 }

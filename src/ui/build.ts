@@ -7,7 +7,7 @@ import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf, unlocked } from '../sim/eli
 import { RG } from '../sim/regions';
 import { eliteSprite } from '../render/people';
 import { R_HOUSING, R_INFANTRY, hasMedics } from '../sim/research';
-import { TASK_FORGE, TASK_HOME_GO, improvements } from '../sim/population';
+import { TASK_FORGE, TASK_HOME_GO, ARMOR_COPPER, improvements } from '../sim/population';
 import { units, armorWanted } from '../sim/army';
 import { openResearch } from './research';
 import { openArmy } from './army';
@@ -218,9 +218,10 @@ export function clickOwnBuilding(t: number){
   if (pType[q]===B_NAVAL){ openNaval(q); return true; }
   if (pType[q]===B_SMITHY){
     const b=W.humans.find(h => h.work===q);
-    toast(!b ? 'The blacksmith waits for a villager to take up the hammer' : me.tier[R_INFANTRY]<2 ? 'Your smith waits: research infantry to forge armour'
-      : b.load>=2 ? 'Your smith carries armour to the barracks' : b.load===1 || b.task===TASK_FORGE ? 'Your smith is forging armour'
-      : me.stock[2]<1 ? 'Your smith needs copper from the castle' : b.make ? 'Your smith fetches copper from the castle'
+    const pad=me.tier[R_INFANTRY]<2;   // (before infantry research he makes padded armour, free; since v115)
+    toast(!b ? 'The blacksmith waits for a villager to take up the hammer'
+      : b.load>=1 ? `Your smith carries ${b.load===1 ? 'padded armour' : 'armour'} to the barracks` : b.task===TASK_FORGE ? `Your smith is forging ${b.make===1 ? 'padded armour (free, +1 hit point)' : 'armour'}`
+      : !pad && me.stock[2]<ARMOR_COPPER ? 'Your smith needs copper from the castle'
       : (units[PLAYER] ?? []).some(u => armorWanted(me,u,[0,0,0,0])) ? 'Your smith waits: no way over your own land to a barracks that wants armour' : 'Every armour rack is filled');
     return true;
   }
