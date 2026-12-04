@@ -9,10 +9,10 @@ import { tileCost, setOwner, touches, settleRegion, touchesFree } from '../src/s
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
-import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP, humanRate, FARM_BONUS } from '../src/sim/population';
+import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP, humanRate, FARM_BONUS, tileOf } from '../src/sim/population';
 import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
-import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
+import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, O_NONE, O_RETREAT, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
@@ -897,6 +897,10 @@ describe('occupations shared (since v105)', () => {
     const far=theirs[2]; expect(armyOrder(1,a.id,'attack',far)).toBe(true);
     until(() => a.mode===A_HOLD, 6000);
     makePeace(1,2);
+    expect(a.order).toBe(O_RETREAT);   // (since v124 on their ground at the peace: it falls back to the nearest of its own, and waits there)
+    until(() => a.mode===A_HOLD, 4000);
+    expect(owner[tileOf(a.x,a.y)]).toBe(1); expect(a.order).toBe(O_NONE);
+    expect(armyOrder(1,a.id,'return')).toBe(true);   // (the Home order)
     until(() => a.mode===A_HOME, 4000);
     const men=W.humans.filter(h => h.o===1 && h.kind===H_SOLDIER && h.hp>0);
     expect(men.length).toBe(30);
@@ -1426,5 +1430,20 @@ describe('v123', () => {
     expect(CLAIM_TICKS).toBe(60*GAME_SPEED*10);
     run(CLAIM_TICKS);
     expect(tileCost(1,0,t)).toBeCloseTo(GOLD_PER_TILE);
+  });
+});
+
+describe('v124', () => {
+  it('an army on its own ground at the peace stays where it stands, waiting for orders', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home); war(1,2);
+    expect(armyOrder(1,a.id,'defend',home)).toBe(true);
+    until(() => a.mode===A_HOLD, 3000);
+    a.enemy=2;   // (out in this war)
+    const [x0,y0]=[a.x,a.y];
+    makePeace(1,2); run(100);
+    expect(a.mode).toBe(A_HOLD); expect(a.order).toBe(O_NONE);
+    expect(Math.hypot(a.x-x0,a.y-y0)).toBeLessThan(1);
+    void theirs;
   });
 });

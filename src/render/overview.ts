@@ -1,0 +1,95 @@
+/* ---------- the overview map's kingdom names (since v124) ----------
+   Zoomed out, each kingdom's name is written across its land, as on a painted map (or a grand strategy game): along the long axis of the
+   biggest block of the regions it holds whole (occupied ground is contested, so it doesn't count), on a gentle curve, its letters spread over
+   it, the kingdom's flag above. The lay of each name is worked out again only when the set of regions a kingdom holds changes (at most two
+   kingdoms a frame), from moments of each region's tiles taken once per map: never a look over the tiles while playing. */
+import { TW } from '../core/constants';
+import { W } from '../sim/state';
+import { RG } from '../sim/regions';
+
+export interface NameLay {
+  name: string; code: string;
+  mx: number; my: number;        // the middle of the block (tiles)
+  ux: number; uy: number;        // its long axis (the way the name reads)
+  a0: number; a1: number;        // where the name begins and ends along it (tiles from the middle)
+  c0: number; c1: number; c2: number;   // the curve: offset across the axis at a, c0 + c1·a + c2·a²
+  h: number;                     // the letters' height (tiles)
+}
+
+// each region's tile moments (count, sums, squared sums), taken once per map
+let mapTiles: Int32Array | null=null;
+let rc=new Float64Array(0), rx=new Float64Array(0), ry=new Float64Array(0), rxx=new Float64Array(0), ryy=new Float64Array(0), rxy=new Float64Array(0);
+function moments(){
+  if (mapTiles===RG.tiles && rc.length===RG.n) return;
+  mapTiles=RG.tiles; const n=RG.n;
+  rc=new Float64Array(n); rx=new Float64Array(n); ry=new Float64Array(n); rxx=new Float64Array(n); ryy=new Float64Array(n); rxy=new Float64Array(n);
+  for (let r=1;r<n;r++){
+    let c=0, sx=0, sy=0, sxx=0, syy=0, sxy=0;
+    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], x=t%TW, y=(t/TW)|0; c++; sx+=x; sy+=y; sxx+=x*x; syy+=y*y; sxy+=x*y; }
+    rc[r]=c; rx[r]=sx; ry[r]=sy; rxx[r]=sxx; ryy[r]=syy; rxy[r]=sxy;
+  }
+  sig=new Int32Array(0); lays.clear();
+}
+
+let sig=new Int32Array(0);                 // per kingdom: a hash of the regions it holds whole, to see when they change
+const lays=new Map<number, NameLay | null>();
+const dirty=new Set<number>();
+
+/** Brings the names' lay up to date: cheap (one pass over the regions), the work only for kingdoms whose regions changed. */
+export function updateNames(){
+  moments();
+  const M=W.M, next=new Int32Array(M);
+  for (let r=1;r<RG.n;r++){ const o=W.rOwner[r]; if (o && !W.rOcc[r]) next[o]=(Math.imul(next[o],31)+r*2654435761)|0; }
+  for (let o=1;o<M;o++) if (next[o]!==(sig[o] ?? 0) || !lays.has(o)) dirty.add(o);
+  for (const o of lays.keys()) if (o>=M || !W.nations[o]?.alive) lays.delete(o);
+  sig=next;
+  let k=0; for (const o of dirty){ dirty.delete(o); lays.set(o,W.nations[o]?.alive ? lay(o) : null); if (++k>=2) break; }
+}
+export const nameLay = (o: number) => lays.get(o) ?? null;
+
+/** Kingdom o's name laid over the biggest block of the regions it holds whole, or null when it holds none. */
+function lay(o: number): NameLay | null {
+  const n=W.nations[o]; if (!n) return null;
+  const mine=new Uint8Array(RG.n); let any=false;
+  for (let r=1;r<RG.n;r++) if (W.rOwner[r]===o && !W.rOcc[r] && rc[r]){ mine[r]=1; any=true; }
+  if (!any) return null;
+  // the biggest block of them that touch over land
+  const seen=new Uint8Array(RG.n); let best: number[]=[], bestN=0;
+  for (let r=1;r<RG.n;r++){
+    if (!mine[r] || seen[r]) continue;
+    const part=[r]; seen[r]=1; let tiles=0;
+    for (let i=0;i<part.length;i++){ const q=part[i]; tiles+=rc[q]; for (const a of RG.adj[q]) if (mine[a] && !seen[a]){ seen[a]=1; part.push(a); } }
+    if (tiles>bestN){ bestN=tiles; best=part; }
+  }
+  // its middle and its spread: the long axis
+  let c=0, sx=0, sy=0, sxx=0, syy=0, sxy=0;
+  for (const r of best){ c+=rc[r]; sx+=rx[r]; sy+=ry[r]; sxx+=rxx[r]; syy+=ryy[r]; sxy+=rxy[r]; }
+  const mx=sx/c, my=sy/c, cxx=sxx/c-mx*mx, cyy=syy/c-my*my, cxy=sxy/c-mx*my;
+  let th=0.5*Math.atan2(2*cxy,cxx-cyy);
+  const lim=Math.PI*0.28; th=Math.max(-lim,Math.min(lim,th));   // (never steeper than about 50°: it reads left to right)
+  const ux=Math.cos(th), uy=Math.sin(th), vx=-uy, vy=ux;
+  // how far it reaches along the axis, and the curve through the regions' middles across it
+  let amin=Infinity, amax=-Infinity, s0=0, s1=0, s2=0, s3=0, s4=0, t0=0, t1=0, t2=0, across=0;
+  for (const r of best){
+    const w=rc[r], px=rx[r]/w, py=ry[r]/w, a=(px-mx)*ux+(py-my)*uy, b=(px-mx)*vx+(py-my)*vy;
+    const vxx=rxx[r]/w-px*px, vyy=ryy[r]/w-py*py, vxy=rxy[r]/w-px*py, along=Math.sqrt(Math.max(0,ux*ux*vxx+2*ux*uy*vxy+uy*uy*vyy)), side=vx*vx*vxx+2*vx*vy*vxy+vy*vy*vyy;
+    amin=Math.min(amin,a-along*1.6); amax=Math.max(amax,a+along*1.6);
+    s0+=w; s1+=w*a; s2+=w*a*a; s3+=w*a*a*a; s4+=w*a*a*a*a; t0+=w*b; t1+=w*a*b; t2+=w*a*a*b;
+    across+=w*(Math.max(0,side)+b*b);
+  }
+  const L=Math.max(1,amax-amin), half=L/2, mid=(amin+amax)/2;
+  // the least-squares quadratic b(a) (solved by Cramer's rule), its bend kept gentle
+  const det=(a: number[]) => a[0]*(a[4]*a[8]-a[5]*a[7])-a[1]*(a[3]*a[8]-a[5]*a[6])+a[2]*(a[3]*a[7]-a[4]*a[6]);
+  const A=[s0,s1,s2,s1,s2,s3,s2,s3,s4], D=det(A);
+  let c0=0, c1=0, c2=0;
+  if (Math.abs(D)>1e-9 && best.length>=3){
+    c0=det([t0,s1,s2,t1,s2,s3,t2,s3,s4])/D; c1=det([s0,t0,s2,s1,t1,s3,s2,t2,s4])/D; c2=det([s0,s1,t0,s1,s2,t1,s2,s3,t2])/D;
+  }
+  const bend=Math.max(-0.18,Math.min(0.18,c2*half*half/half));   // (the sag over half the length, as a share of it)
+  c2=bend*half/(half*half); c1=Math.max(-0.25,Math.min(0.25,c1)); c0=Math.max(-half*0.25,Math.min(half*0.25,c0));
+  // the letters: as tall as the land is thick, no taller than the length allows; spread over most of the length
+  const thick=Math.sqrt(across/c), name=n.name.toUpperCase(), chars=Math.max(3,name.length);
+  const h=Math.max(1.2,Math.min(thick*1.25,L*0.84/(chars*0.62)));
+  const natural=h*chars*0.62, span=Math.max(natural,Math.min(L*0.84,natural*2.2));
+  return { name, code:n.code, mx, my, ux, uy, a0:mid-span/2, a1:mid+span/2, c0, c1, c2, h };
+}

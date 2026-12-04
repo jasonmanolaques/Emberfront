@@ -335,7 +335,7 @@ export function makePeace(a: number, b: number, goals=false, only=0){
 function endWarState(a: number, b: number){
   const M=W.M;
   for (const i of [a*M+b, b*M+a]){ W.offers[i]=0; W.offerKind[i]=0; W.atWar[i]=0; W.wars[i]=0; W.aggr[i]=0; W.began[i]=0; W.stall[i]=0; W.lost[i]=0; W.ready[i]=0; }
-  for (const x of W.armies) if ((x.o===a && x.enemy===b) || (x.o===b && x.enemy===a)) sendHome(x);
+  for (const x of W.armies) if ((x.o===a && x.enemy===b) || (x.o===b && x.enemy===a)) standDown(x);
   for (const o of [a,b]){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
 }
 /** n wants the fighting with t to end: a war gets a peace offer. */
@@ -395,7 +395,7 @@ export function annex(loser: number, winner: number){
   for (let q=0;q<NP;q++) if (pOwner[q]===loser && pType[q]===B_BARRACKS) ignite(q);   // (its barracks burn: a kingdom's army is only what its own barracks raise)
   if (cap>=0) for (const k of [cap,cap+1,cap+PW,cap+PW+1]) ignite(k);
   W.armies=W.armies.filter(x => x.o!==loser);
-  for (const x of W.armies) if (x.enemy===loser) sendHome(x);
+  for (const x of W.armies) if (x.enemy===loser) standDown(x);
   W.ships=W.ships.filter(s => s.o!==loser); W.invasions=W.invasions.filter(i => i.a!==loser);
   L.gold=0; L.stock=[0,0,0];
   for (let r=1;r<RG.n;r++) if (W.rOcc[r]===loser) freeRegion(r);
@@ -763,6 +763,31 @@ export function moveArmy(o: number, id: number, px: number, py: number){
   return true;
 }
 /** x goes home to its barracks. */
+/** The war army x was out in is over (since v124): it stays where it stands, waiting for orders (only the Home order takes it home), unless
+    it stands on another kingdom's ground (not an ally's) or at sea: then it falls back to the nearest ground of its own or an ally's. */
+function standDown(x: Army){
+  if (x.mode===A_HOME || x.garrison || x.order===O_RETURN) return;
+  breakOff(x);
+  x.enemy=0; x.safe=W.tickN+SAFE_TICKS;
+  const t=tileOf(x.x,x.y), o=owner[t], mine=(u: number) => !!isLand[u] && (owner[u]===x.o || (!!owner[u] && allied(x.o,owner[u])));
+  if (isLand[t] && (!o || mine(t))){ x.path=[]; x.pend.length=0; x.mode=A_HOLD; x.order=O_NONE; x.goal=0; return; }
+  const to=nearestOwn(t,mine); if (to<0){ sendHome(x); return; }
+  x.order=O_RETREAT; x.goal=region[to];
+  planWay(x,(to%TW)*2+1,((to/TW)|0)*2+1); startMarch(x);
+}
+/** The nearest tile to t (in steps over the map, land or sea) that `ok` takes, or -1. */
+function nearestOwn(t: number, ok: (u: number) => boolean){
+  const seen=new Uint8Array(NT), q=new Int32Array(NT); let h=0, n=0; q[n++]=t; seen[t]=1;
+  while (h<n){
+    const u=q[h++]; if (ok(u)) return u;
+    const x=u%TW;
+    if (x>0 && !seen[u-1]){ seen[u-1]=1; q[n++]=u-1; }
+    if (x<TW-1 && !seen[u+1]){ seen[u+1]=1; q[n++]=u+1; }
+    if (u>=TW && !seen[u-TW]){ seen[u-TW]=1; q[n++]=u-TW; }
+    if (u+TW<NT && !seen[u+TW]){ seen[u+TW]=1; q[n++]=u+TW; }
+  }
+  return -1;
+}
 function sendHome(x: Army){
   if (x.mode===A_HOME) return;
   breakOff(x);

@@ -29,6 +29,13 @@ export function focusOn(t: number, z: number){
   if (reduceMotion){ cam.zoom=z; cam.x=x1; cam.y=y1; return; }
   cam.anim={x0:cam.x,y0:cam.y,z0:cam.zoom,x1,y1,z1:z,t0:performance.now(),d:750};
 }
+/** The camera glides to render pixel (wx,wy) in the middle of the screen, at zoom z. */
+export function flyTo(wx: number, wy: number, z: number){
+  z=clamp(z,cam.fitZ,maxZ());
+  const x1=wx-view.width/z/2, y1=wy-view.height/z/2;
+  if (reduceMotion){ cam.zoom=z; cam.x=x1; cam.y=y1; cam.anim=null; return; }
+  cam.anim={x0:cam.x,y0:cam.y,z0:cam.zoom,x1,y1,z1:z,t0:performance.now(),d:750};
+}
 export function stepCamAnim(now: number){
   const a=cam.anim; if (!a) return;
   const k=clamp((now-a.t0)/a.d,0,1), e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2, w=view.width, h=view.height;

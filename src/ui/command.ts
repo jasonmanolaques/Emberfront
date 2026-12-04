@@ -14,7 +14,8 @@ import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGE
 import { fmt } from '../core/util';
 import type { Human } from '../sim/state';
 import { client } from '../client';
-import { cam, tileAt } from '../render/camera';
+import { cam, tileAt, flyTo } from '../render/camera';
+import { armyWhere } from '../render/render';
 import { armyName, renameArmy } from './armies';
 import { armyStatus } from './army';
 import { toast } from './hud';
@@ -23,6 +24,7 @@ import { $ } from './dom';
 const reinAll=$('cmReinAll') as HTMLButtonElement, reinSub=$('cmReinAllSub');
 const panel=$('command'), list=$('cmList'), count=$('cmCount'), fold=$('cmFold') as HTMLButtonElement, renameBtn=$('cmRename') as HTMLButtonElement, mergeBtn=$('cmMerge') as HTMLButtonElement;
 let mode: 'list' | 'pick' | 'edit' | 'merge1' | 'merge2' = 'list', editKey=-1, focusEdit=false, mergeFirst=-1;
+const lastSel={ k:-1, t:0 }, DOUBLE_MS=400;   // (the row clicked last, and when: for a double click)
 let folded=typeof innerWidth==='number' && innerWidth<=640, html='';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
@@ -124,7 +126,14 @@ export function refreshCommand(){
 list.addEventListener('click', e => {
   const b=(e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b || b.disabled) return;
   const act=b.dataset.act;
-  if (act==='sel'){ const k=+b.dataset.k!; client.selected=client.selected===k ? -1 : k; html=''; refreshCommand(); return; }
+  if (act==='sel'){
+    // a second click on the same row straight after the first (a double click): the army stays in hand and the camera flies to it (since v124)
+    const k=+b.dataset.k!, t=performance.now(), twice=lastSel.k===k && t-lastSel.t<DOUBLE_MS;
+    lastSel.k=twice ? -1 : k; lastSel.t=t;
+    if (twice){ client.selected=k; const x=armyOf(k); if (x){ const [ax,ay]=armyWhere(x); flyTo(ax*K,ay*K,Math.max(cam.zoom,4*cam.dpr/K)); } }
+    else client.selected=client.selected===k ? -1 : k;
+    html=''; refreshCommand(); return;
+  }
   if (act==='pick'){ editKey=+b.dataset.k!; mode='edit'; focusEdit=true; html=''; refreshCommand(); return; }
   if (act==='cancel'){ mode='list'; html=''; refreshCommand(); return; }
   if (act==='save'){ saveName(); return; }

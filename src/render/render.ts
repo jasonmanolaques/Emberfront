@@ -30,6 +30,8 @@ import { isTraitor } from '../sim/goods';
 import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
+import { updateNames, nameLay } from './overview';
+import { unitAt } from '../sim/army';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
 
@@ -106,6 +108,12 @@ function drawStandard(o: number, rank: number, bx: number, fy: number, left: boo
 function drawSelection(now: number){
   const x=client.selected>=0 ? armyOf(client.selected) : undefined; if (!x) return;
   const pulse=reduceMotion ? 0 : ((now/300)|0)&1;
+  { // a soft glow under it, so it is found at a glance (since v124)
+    const [ax,ay]=armyWhere(x), gx=ax*K, gy=(ay+(x.mode===A_HOME ? 0 : -1))*K, men=Math.max(1,x.mode===A_HOME ? 10 : x.men);
+    const r=(9+Math.sqrt(men)*2.4)*K*(reduceMotion ? 1 : 1+0.06*Math.sin(now/260));
+    const g=ctx.createRadialGradient(gx,gy,0,gx,gy,r); g.addColorStop(0,'rgba(255,226,122,.42)'); g.addColorStop(0.55,'rgba(255,210,63,.18)'); g.addColorStop(1,'rgba(255,210,63,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(gx,gy,r,r*0.72,0,0,Math.PI*2); ctx.fill();
+  }
   for (const row of x.rows) for (const id of row){   // (its men by id: not a look at everyone; since v112)
     const p=id ? humanById(id) : undefined;
     if (!p || indoors(p) || inBarracks(p)) continue;
@@ -529,13 +537,85 @@ function tilesOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
   return out;
 }
 
+/** Where each outbid counter stands, by region (since v124): moved to its border's middle every BID_MOVE_MS. */
+const bidAt=new Map<number, { x: number; y: number; fx: number; fy: number; tx: number; ty: number; t: number }>();
+const BID_MOVE_MS = 3000;
+const OV_BLEND = 1;   // screen pixels a map tile covers over the switch to the overview, through which the two fade into each other
+
+/** The overview's kingdom names (since v124): each over the biggest block of the regions it holds whole, along its length on a gentle curve,
+    its letters spread out, its flag above. Screen space. */
+function drawLandNames(alpha: number, now: number){
+  const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
+  for (let i=1;i<N.length;i++){
+    const n=N[i]; if (!n?.alive) continue; const L=nameLay(i); if (!L) continue;
+    const fs=L.h*RS*zoom; if (fs<7*dpr) continue;
+    const at=(a: number): [number, number] => { const b=L.c0+L.c1*a+L.c2*a*a; return [((L.mx+L.ux*a-L.uy*b)*RS+RS/2-camX)*zoom, ((L.my+L.uy*a+L.ux*b)*RS+RS/2-camY)*zoom]; };
+    const [x0,y0]=at(L.a0), [x1,y1]=at(L.a1), [xm,ym]=at((L.a0+L.a1)/2), pad=fs*2;
+    if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
+    const st=client.state==='play' ? standing0(i) : null, traitor=isTraitor(i);
+    ctx.font=`700 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
+    const ws=[...L.name].map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1;
+    ctx.globalAlpha=alpha*0.92; ctx.lineWidth=Math.max(2,fs*0.14); ctx.lineJoin='round';
+    ctx.strokeStyle=traitor ? 'rgba(70,0,0,.9)' : 'rgba(8,14,22,.72)';
+    ctx.fillStyle=traitor ? '#ff5a4a' : i===PLAYER ? '#ffe27a' : st==='ally' ? '#a6efb0' : st ? '#ffb2a4' : '#f4f1e8';
+    let cum=0;
+    for (let k=0;k<ws.length;k++){
+      const a=L.a0+(L.a1-L.a0)*(cum+ws[k]/2)/tot; cum+=ws[k];
+      const [px,py]=at(a), [qx,qy]=at(a+0.5), ang=Math.atan2(qy-py,qx-px);
+      ctx.save(); ctx.translate(px,py); ctx.rotate(ang); ctx.strokeText(L.name[k],0,0); ctx.fillText(L.name[k],0,0); ctx.restore();
+    }
+    // the flag over the middle of the name
+    const fh=clamp(fs*0.62,9*dpr,46*dpr), fw=Math.round(fh*1.5);
+    ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
+    ctx.fillStyle='rgba(8,14,22,.8)'; ctx.fillRect(xm-fw/2-1.5*dpr,ym-fs*0.62-fh-1.5*dpr,fw+3*dpr,fh+3*dpr);
+    ctx.drawImage(flagImage(n.code),xm-fw/2,ym-fs*0.62-fh,fw,fh);
+  }
+  ctx.globalAlpha=1;
+  void now;
+}
+/** Where army x is, in the simulation's pixels: its men in the field, or its barracks at home. */
+export function armyWhere(x: import('../sim/state').Army): [number, number] {
+  if (x.mode!==A_HOME) return [x.x,x.y];
+  const u=unitAt(x.id) ?? x.plots.map(q => unitAt(q)).find(v => !!v);
+  return u ? [u.x,u.y] : [x.x,x.y];
+}
+/** The overview's army flags (since v124): over each army of the player's and its allies', a big flag of its kingdom's on a pole whose foot
+    is where the army stands, its men beside it: in the field, or at home in its barracks (an army that is home). Other kingdoms' are not shown. */
+function drawArmyFlags(alpha: number){
+  const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr;
+  const fh=Math.round(16*dpr), fw=Math.round(fh*1.5), pole=Math.round(30*dpr), fs=Math.round(12*dpr);
+  ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
+  for (const x of W.armies){
+    if (x.garrison || x.host>=0 || (x.o!==PLAYER && !allied(PLAYER,x.o))) continue;
+    let men=x.men;
+    if (x.mode===A_HOME){ men=0; for (const k of x.plots){ const u=unitAt(k); if (u) for (const m of u.members) if (m.hp>0 && m.war<0) men++; } }
+    if (men<=0) continue;
+    const [ax,ay]=armyWhere(x), sx=(ax*K-camX)*zoom, sy=(ay*K-camY)*zoom;
+    if (sx<-fw*2||sy<-10||sx>w+fw*2||sy>h+pole+fh) continue;
+    const sel=x.id===client.selected;
+    ctx.globalAlpha=alpha;
+    ctx.fillStyle='rgba(8,14,22,.55)'; ctx.beginPath(); ctx.ellipse(sx,sy,5*dpr,2.2*dpr,0,0,Math.PI*2); ctx.fill();   // (its foot's shadow)
+    ctx.fillStyle='#2a1c10'; ctx.fillRect(sx-1*dpr,sy-pole,2*dpr,pole);   // the pole
+    ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : '#efe6cf'; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a light frame: an army's flag, not a kingdom's name)
+    ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(W.nations[x.o].code),sx+1*dpr,sy-pole,fw,fh);
+    ctx.fillStyle='#d9b45a'; ctx.fillRect(sx-2*dpr,sy-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
+    const t=x.mode===A_HOME ? `${men} · home` : String(men), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
+    ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=x.o===PLAYER ? '#ffe27a' : '#a6efb0';
+    ctx.strokeText(t,tx,ty); ctx.fillText(t,tx,ty);
+  }
+  ctx.globalAlpha=1; ctx.textAlign='center';
+}
 export function render(now: number, dt: number){
   stepCamAnim(now);
   flushWorld();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, zs=zoom*K/dpr;
   const vx0=camX, vy0=camY, vx1=camX+w/zoom, vy1=camY+h/zoom;
-  const detail=zoom*RS/dpr>=DETAIL_CSS;
+  const css=zoom*RS/dpr, detail=css>=DETAIL_CSS;
+  // the overview's share (since v124): from a little above the switch to the overview the map fades into it, and the names and army flags
+  // of the overview fade in, so the switch itself shows nothing new (and zooming in, the other way round)
+  const ov=detail ? clamp((DETAIL_CSS+OV_BLEND-css)/OV_BLEND,0,1) : 1;
   updateEffects(dt, vx0,vy0,vx1,vy1, zs);
+  if (client.state!=='intro') updateNames();
 
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle=SEA; ctx.fillRect(0,0,w,h);
@@ -580,6 +660,7 @@ export function render(now: number, dt: number){
     }
   }
 
+  if (detail && ov>0){ ctx.globalAlpha=ov; ctx.drawImage(ovC,0,0,TW,TH,0,0,RW,RH); ctx.globalAlpha=1; }   // (fading into the overview)
   if (client.state==='play') drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
   if (client.state==='play') drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
   if (client.state==='play') drawStakes(now,vx0,vy0,vx1,vy1);
@@ -688,6 +769,8 @@ export function render(now: number, dt: number){
   const N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive || n.tiles<10) continue;
+    const fade=nameLay(i) ? 1-ov : 1; if (fade<=0.01) continue;   // (in the overview, a kingdom holding whole regions has its name over its land instead)
+    ctx.globalAlpha=fade;
     if (labX[i]<0){ labX[i]=n.ltx; labY[i]=n.lty; } else { const k=Math.min(1,dt*2.5); labX[i]+=(n.ltx-labX[i])*k; labY[i]+=(n.lty-labY[i])*k; }
     const lx=labX[i], ly=labY[i];
     const size=clamp(Math.sqrt(n.tiles)*0.5,3.2,20)*zoom*K; if (size<7*dpr) continue;
@@ -710,13 +793,21 @@ export function render(now: number, dt: number){
     ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
+  ctx.globalAlpha=1;
+  if (ov>0){ drawLandNames(ov,now); if (client.state==='play') drawArmyFlags(ov); }
   // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
   // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
   if (client.state==='play'){
     const fs=Math.round(Math.min(18,Math.max(12,zs*3.2))*dpr);
     ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.22);
-    for (const b of bids()){
-      const sx=((b.x*RS+RS/2)-camX)*zoom, sy=((b.y*RS+RS/2)-camY)*zoom-fs*1.4;
+    const live=bids();
+    for (const r of bidAt.keys()) if (!live.some(b => b.r===r)) bidAt.delete(r);
+    for (const b of live){
+      // (since v124 it keeps its place, moving to the border's new middle only every 3 seconds, with a short glide: not with every tile bought)
+      let p=bidAt.get(b.r); if (!p){ p={ x:b.x, y:b.y, fx:b.x, fy:b.y, tx:b.x, ty:b.y, t:now }; bidAt.set(b.r,p); }
+      if (now-p.t>=BID_MOVE_MS){ p.fx=p.x; p.fy=p.y; p.tx=b.x; p.ty=b.y; p.t=now; }
+      const g=reduceMotion ? 1 : Math.min(1,(now-p.t)/400), e=g*g*(3-2*g); p.x=p.fx+(p.tx-p.fx)*e; p.y=p.fy+(p.ty-p.fy)*e;
+      const sx=((p.x*RS+RS/2)-camX)*zoom, sy=((p.y*RS+RS/2)-camY)*zoom-fs*1.4;
       if (sx<-100||sy<-40||sx>w+100||sy>h+40) continue;
       const text=`${fmt(b.gold)} gold`, tw=ctx.measureText(text).width, fh=Math.round(fs*0.72), fw=Math.round(fh*1.5), pad=Math.round(fs*0.35);
       const bw=fw+pad*3+tw, x0=sx-bw/2, y0=sy-fs*0.6;

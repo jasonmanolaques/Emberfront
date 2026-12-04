@@ -43,7 +43,7 @@ function armyLine(x: import('../sim/state').Army, r: string, men: string){
   if (x.mode===A_HOME) return 'At home';
   if (x.mode===A_BATTLE) return `${men} · in battle${r ? ` for ${r}` : ''}`;
   if (x.order===O_RETURN) return `${men} · going home`;
-  if (x.order===O_RETREAT) return `${men} · retreating to ${r}`;
+  if (x.order===O_RETREAT) return `${men} · ${x.enemy ? "retreating" : "falling back"} to ${r}`;
   if (x.mode===A_MARCH) return `${men} · marching to ${x.order===O_ATTACK ? 'attack ' : x.order===O_DEFEND && x.enemy ? 'defend ' : ''}${r}`;
   if (x.mode===A_HOLD) return x.order===O_ATTACK ? `${men} · lowering the flag of ${r}` : x.order===O_DEFEND ? `${men} · ${x.enemy ? 'holding' : 'stationed in'} ${r}` : `${men} · waiting for orders`;
   return men;
