@@ -32,7 +32,7 @@ export function updateHUD(now: number){
   ui.meRate.textContent=(inc<0?'':'+')+(inc*GAME_SPEED).toFixed(1)+'/s'; ui.meRate.classList.toggle('neg',inc<0); ui.meGold.classList.toggle('neg',me.gold<0);
   // soldiers' wages, and what happens when they go unpaid
   ui.meWages.hidden=!paid(me) || me.gold>=0;
-  ui.meWages.textContent = me.unpaid<UNPAID_TICKS ? `No gold for wages: soldiers desert in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : `Unpaid soldiers are deserting, one every ${+(3/GAME_SPEED).toFixed(1)} s`;
+  ui.meWages.textContent = me.unpaid<UNPAID_TICKS ? `No gold! Desertion in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : 'Soldiers are deserting!';
   // what the income is made of
   const parts=incomeParts(me), signed=(v: number) => (v<0 ? '−' : '+')+Math.abs(v*GAME_SPEED).toFixed(1);   // (per real second)
   ui.meTax.textContent=signed(parts.tax); ui.meLandTax.textContent=signed(parts.land);
@@ -68,7 +68,7 @@ export function updateHUD(now: number){
     // the mark: the share of the people that would fill every place in the barracks
     const fill=$('soldierFill'), room=(units[PLAYER] ?? []).reduce((k,u) => k+u.cap,0), pct=people ? Math.min(1,room/people) : 0;
     fill.hidden=!me.alive || !room;
-    if (room){ fill.style.left=`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`; fill.dataset.pct=`${Math.round(pct*100)}%`; fill.title=`${Math.round(pct*100)}% of your people would fill every place in your barracks (${room} soldiers)${pct>=1 ? ': more than all of them' : ''}`; } }
+    if (room){ fill.style.left=`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`; fill.dataset.pct=`${Math.round(pct*100)}%`; fill.title=`Barracks full at ${Math.round(pct*100)}%`; } }
   ui.clock.textContent=fmtTime(W.simTime/GAME_SPEED);
   if (now-lastBoard>450){
     lastBoard=now;
@@ -138,13 +138,13 @@ function topBar(me: Nation){
   const menu=$('tbPopMenu'); if (menu.hidden) return;
   const pct=(v: number) => `+${+(v*100).toFixed(1)}%`, every=HUMAN_EVERY*TICK/GAME_SPEED, next=me.capTile>=0 ? Math.max(0,(HUMAN_EVERY-me.humanProg)/humanRate(me,people)*TICK/GAME_SPEED) : -1;
   const html=`<div class="row"><span>People</span><b style="color:#e9eef3">${fmt(people)}</b></div>`
-    +`<div class="note">Base rate: a new villager every ${every} s. What speeds it up:</div>`
-    +`<div class="row"><span>Farms (${me.farms}${me.fields ? ` + ${me.fields} farmland × 4` : ""} × 3%)</span><b>${pct(farms)}</b></div>`
-    +`<div class="row"><span>Empty homes (beds nobody uses)</span><b>${pct(empty)}</b></div>`
-    +`<div class="row"><span>Home capacity (${me.beds} beds × ${+(BED_BONUS*100).toFixed(1)}%)</span><b>${pct(beds)}</b></div>`
-    +(found ? `<div class="row"><span>New settlement (${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s left)</span><b>${pct(found)}</b></div>` : '')
+    +`<div class="note">Growth bonuses</div>`
+    +`<div class="row"><span>Farms</span><b>${pct(farms)}</b></div>`
+    +`<div class="row"><span>Empty homes</span><b>${pct(empty)}</b></div>`
+    +`<div class="row"><span>Beds</span><b>${pct(beds)}</b></div>`
+    +(found ? `<div class="row"><span>Founding (${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s)</span><b>${pct(found)}</b></div>` : '')
     +`<div class="row tot"><span>Total</span><b>${pct(total)}</b></div>`
-    +`<div class="note">${next<0 ? 'No capital: no new villagers' : `Next villager in ${next.toFixed(1)} s (one every ${(every/(1+total)).toFixed(1)} s)`}</div>`;
+    +`<div class="note">${next<0 ? 'No capital' : `Next villager in ${next.toFixed(0)} s`}</div>`;
   if (menu.dataset.h!==html){ menu.dataset.h=html; menu.innerHTML=html; }
 }
 $('tbPop').addEventListener('click', () => { const m=$('tbPopMenu'); m.hidden=!m.hidden; $('tbPop').setAttribute('aria-expanded',String(!m.hidden)); const me=W.nations[PLAYER]; if (me) topBar(me); });
@@ -154,8 +154,8 @@ function showOver(win: boolean){
   let leader=null; for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && (!leader || n.tiles>leader.tiles)) leader=n; }
   $('overTitle').textContent = win ? 'Victory' : 'Your kingdom has fallen';
   $('overText').textContent = win
-    ? `${me.name} holds ${(me.tiles/landCount*100).toFixed(0)}% of the land after ${fmtTime(simTime/GAME_SPEED)}.`
-    : `You lasted ${fmtTime(simTime/GAME_SPEED)} and peaked at ${(me.peak*100).toFixed(0)}% of the land.${leader?` ${leader.name} now holds ${(leader.tiles/landCount*100).toFixed(0)}%.`:''}`;
+    ? `${(me.tiles/landCount*100).toFixed(0)}% of the land in ${fmtTime(simTime/GAME_SPEED)}.`
+    : `You lasted ${fmtTime(simTime/GAME_SPEED)}, peaking at ${(me.peak*100).toFixed(0)}%.`;
   $('watch').textContent = win ? 'Keep playing' : 'Keep watching';
   $('over').hidden=false; $('scrim').hidden=false;
 }
@@ -169,13 +169,13 @@ export function checkEnd(){
 /* ---------- messages for simulation events ---------- */
 export function onEliminated(id: number, by: number){
   const n=W.nations[id];
-  if (id===PLAYER) log('Your kingdom has been wiped from the map','bad');
+  if (id===PLAYER) log('Your kingdom has fallen','bad');
   else log(`${n.name} has fallen${by?' to '+W.nations[by].name:''}`, by===PLAYER?'good':'');
 }
 export function onCapitalFell(id: number, by: number){
   const n=W.nations[id];
-  if (id===PLAYER){ log('Your capital burned and a quarter of your gold was lost','bad'); toast('Your capital has fallen'); }
-  else log(`${by?W.nations[by].name:'Someone'} sacked the capital of ${n.name}`, by===PLAYER?'good':'');
+  if (id===PLAYER){ log('Your capital was sacked!','bad'); toast('Your capital has fallen'); }
+  else log(`${n.name}'s capital sacked`, by===PLAYER?'good':'');
 }
 export function onBuildingPlaced(_q: number, id: number, isNew: boolean){
   const n=W.nations[id];

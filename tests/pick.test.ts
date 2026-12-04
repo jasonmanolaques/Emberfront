@@ -30,7 +30,7 @@ describe('choosing the starting region', () => {
     expect(regionOwned(b,1)).toBe(true);
     for (let i=RG.start[a];i<RG.start[a+1];i++) expect(owner[RG.tiles[i]]).toBe(0);   // (the first one let go)
     expect(claimRegion(2,b)).toBe(false);
-    expect(pickProblem(2,b)).toMatch(/has claimed that region/);
+    expect(pickProblem(2,b)).toMatch(/Taken by/);
     expect(pickProblem(2,0)).toMatch(/region on land/);
   });
 

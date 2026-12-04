@@ -103,14 +103,14 @@ function render(){
       +(me ? `<span class="you">You</span>` : `<label class="riv"><input type="checkbox" ${picked.has(k.code) ? 'checked' : ''}>Rival</label>`)+`</li>`;
   }).join('') || '<li class="none">No flag by that name</li>';
   $('nCount').textContent=`${client.rivals.length} rival${client.rivals.length===1?'':'s'} · ${client.rivals.length+1} of ${maxKingdoms()} kingdoms`;
-  $('nHint').textContent='Click a country to play it. Tick the countries you will face (or let the standard match draw them at random). When the game begins, everyone has 15 seconds to choose the region they start in.';
+  $('nHint').textContent='Pick your country. Tick rivals, or leave them random.';
   const full=win.querySelector<HTMLButtonElement>('.nquick button[data-q="full"]')!, n=Math.min(maxKingdoms(), available().length);
   full.hidden = n<=standardKingdoms(W.map);   // (on Europe the standard match is all the room there is)
   full.textContent = isEurope(W.map) ? `Random ${n-1}` : n<maxKingdoms() ? `All · ${n}` : `Full game · ${maxKingdoms()}`;
   const std=win.querySelector<HTMLButtonElement>('.nquick button[data-q="standard"]')!, k=Math.min(standardKingdoms(W.map),n);
   std.textContent=`Standard · ${k}`;
-  std.title=`The standard match: ${k} kingdoms, you and ${k-1} rivals drawn at random${real() ? ', founded where "Rivals start" says (at their capitals, or at random places)' : ', founded at random places'}; a fresh draw for each game unless you choose your own`;
-  full.title = isEurope(W.map) ? `${n} kingdoms: you and ${n-1} rivals drawn at random from the other countries; a fresh draw for each game unless you choose your own` : `${maxKingdoms()} kingdoms: you and ${maxKingdoms()-1} rivals, at random if more countries could play`;
+  std.title=`${k-1} random rivals`;
+  full.title = isEurope(W.map) ? `${n-1} random rivals` : `${maxKingdoms()-1} rivals`;
 }
 
 list.addEventListener('click', e => {
@@ -120,7 +120,7 @@ list.addEventListener('click', e => {
   if ((e.target as HTMLElement).closest('.play')){ client.me=code; client.rivals=client.rivals.filter(c => c!==code); render(); return; }
   if ((e.target as HTMLElement).closest('input')){
     const box=(e.target as HTMLInputElement);
-    if (box.checked && client.rivals.length>=maxRivals()){ box.checked=false; toast(`A game on this map holds at most ${maxKingdoms()} kingdoms`); return; }
+    if (box.checked && client.rivals.length>=maxRivals()){ box.checked=false; toast(`Max ${maxKingdoms()} kingdoms`); return; }
     client.rivals = box.checked ? [...client.rivals.filter(c => c!==code), code] : client.rivals.filter(c => c!==code);
     keep(true); render();
   }

@@ -36,16 +36,16 @@ function fieldReport(key: number){
 export function armyStatus(x: import('../sim/state').Army){
   const r=x.goal ? regionName(x.goal) : '', men=`${x.men} men`;
   const wait='';
-  if (x.host>=0){ const H=W.armies.find(a => a.id===x.host); return `${x.lent.length} men · merged with another army${H ? (H.mode===A_BATTLE ? ` in the battle for ${regionName(H.goal)}` : ` in ${regionName(H.goal)}`) : ''}`; }
+  if (x.host>=0){ const H=W.armies.find(a => a.id===x.host); return `${x.lent.length} men · with another army${H && H.mode===A_BATTLE ? ' in battle' : ''}`; }
   return armyLine(x,r,men)+wait;
 }
 function armyLine(x: import('../sim/state').Army, r: string, men: string){
   if (x.mode===A_HOME) return 'At home';
   if (x.mode===A_BATTLE) return `${men} · in battle${r ? ` for ${r}` : ''}`;
   if (x.order===O_RETURN) return `${men} · going home`;
-  if (x.order===O_RETREAT) return `${men} · ${x.enemy ? "retreating" : "falling back"} to ${r}`;
-  if (x.mode===A_MARCH) return `${men} · marching to ${x.order===O_ATTACK ? 'attack ' : x.order===O_DEFEND && x.enemy ? 'defend ' : ''}${r}`;
-  if (x.mode===A_HOLD) return x.order===O_ATTACK ? `${men} · lowering the flag of ${r}` : x.order===O_DEFEND ? `${men} · ${x.enemy ? 'holding' : 'stationed in'} ${r}` : `${men} · waiting for orders`;
+  if (x.order===O_RETREAT) return `${men} · ${x.enemy ? 'retreating' : 'falling back'}${r ? ` to ${r}` : ''}`;
+  if (x.mode===A_MARCH) return `${men} · ${x.order===O_ATTACK ? 'attacking' : x.order===O_DEFEND && x.enemy ? 'defending' : 'marching to'} ${r}`;
+  if (x.mode===A_HOLD) return x.order===O_ATTACK ? `${men} · taking ${r}` : x.order===O_DEFEND ? `${men} · holding ${r}` : `${men} · idle`;
   return men;
 }
 const pieces = (n: number[]) => [3,2].filter(t => n[t]).map(t => `${n[t]} ${TIER_NAME[t]}`).join(' · ') || 'none';
@@ -65,14 +65,12 @@ export function refreshArmy(){
   $('aRacks').textContent=pieces(u.stored);
   $('aFree').textContent=String(Math.max(0,u.cap-u.archCap-u.tiers[2]-u.tiers[3]-u.stored[2]-u.stored[3]));
   const want=armorWanted(me,u,[0,0,0,0]);
-  $('aSmith').textContent = !me.smithies ? 'Build a blacksmith to forge armour for this army.'
-    : want===1 ? 'The blacksmith brings padded armour (free, +1 hit point) until every spearman has some. Research infantry for better armour.'
-    : me.tier[R_INFANTRY]<2 ? 'Every spearman wears padded armour. Research infantry for better armour.'
-    : want===2 ? 'The blacksmith brings reinforced armour (II) until every rack has some.'
-    : want===3 ? 'The blacksmith brings heavy armour (III) to replace the reinforced.'
-    : 'Every rack is filled with the best armour you have researched.';
+  $('aSmith').textContent = !me.smithies ? 'Build a blacksmith for armour.'
+    : want===1 ? 'Forging padded armour.'
+    : me.tier[R_INFANTRY]<2 ? 'Fully armoured. Research infantry for more.'
+    : want===2 ? 'Forging reinforced armour.'
+    : want===3 ? 'Forging heavy armour.'
+    : 'Fully armoured.';
   const patrol=W.humans.filter(h => h.o===PLAYER && h.kind===1 && h.base<0).length;
-  $('aNote').textContent=(patrol ? `${patrol} soldier${patrol>1?'s have':' has'} no room in a barracks and patrol${patrol>1?'':'s'} the city, defending only. ` : '')
-    +`Build barracks beside this one to grow its army: ${UNIT_SIZE} more spearmen and racks each, or archer barracks: ${UNIT_SIZE} more archers each (no armour; they shoot from behind the spearmen).`
-    +((units[PLAYER]?.length ?? 0)>1 ? ' Barracks apart from each other march as separate armies.' : '');
+  $('aNote').textContent=(patrol ? `${patrol} without barracks. ` : '')+`Build barracks next to it to grow this army (+${UNIT_SIZE} each).`;
 }

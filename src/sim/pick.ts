@@ -96,7 +96,7 @@ export function pickProblem(o: number, r: number): string | null {
   const P=picking; if (!P) return 'The game has begun';
   if (!r || !RG.land[r]) return 'Choose a region on land';
   if (!P.spot.has(r)) return 'That region has no room for a castle';
-  if (P.holder[r] && P.holder[r]!==o) return `${W.nations[P.holder[r]].name} has claimed that region`;
+  if (P.holder[r] && P.holder[r]!==o) return `Taken by ${W.nations[P.holder[r]].name}`;
   return null;
 }
 /** Kingdom o claims region r (its land is o's at once), giving up the region it had. True if it could. */

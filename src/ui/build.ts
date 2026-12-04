@@ -137,14 +137,14 @@ export function refreshBuildPanel(){
 function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
   const me=W.nations[PLAYER];
   const price=me ? (four ? blockCost(me,s.type) : costFor(me,s)) : s.cost.map(c => c*(four ? 4 : 1));
-  const cost=price.some(c => c) ? price.map((n,g)=>n ? `${n} ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : 'nothing: the first one is free';
+  const cost=price.some(c => c) ? price.map((n,g)=>n ? `${n} ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : 'free';
   const short=me ? price.map((n,g)=>n>me.stock[g] ? `${Math.ceil(n-me.stock[g])} more ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : '';
   tip.innerHTML=`<span class="t1"></span><span></span><span class="t3"></span>${short?'<span class="short"></span>':''}`;
   const [t1,t2,t3,t4]=tip.children as unknown as HTMLElement[];
-  t1.textContent=four ? s.name+' ×4' : s.name; t2.textContent=four ? `Four in a 2×2 square, all or none. ${s.info}` : s.info; t3.textContent='Costs '+cost;
-  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${E.ranged ? 'Ranged' : 'Melee'}, tier III. ${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. Needs ${E.regions.join(' + ')}.`; }
-  if (t4) t4.textContent='You need '+short;
-  if (s.type===B_HOSPITAL && me && !hasMedics(me)){ t3.textContent='Needs field medics research'; }
+  t1.textContent=four ? s.name+' ×4' : s.name; t2.textContent=s.info; t3.textContent=cost;
+  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. Needs ${E.regions.join(' + ')}.`; }
+  if (t4) t4.textContent='Need '+short;
+  if (s.type===B_HOSPITAL && me && !hasMedics(me)){ t3.textContent='Research medics first'; }
   tip.hidden=false;
   if (matchMedia('(max-width:640px)').matches){ tip.style.top=''; return; }
   tip.style.top=Math.max(0,b.offsetTop+b.offsetHeight/2-tip.offsetHeight/2)+'px';
@@ -153,12 +153,12 @@ function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
 function pick(s: Structure, four=false, elite=0){
   const me=W.nations[PLAYER]; if (!me) return;
   if (client.placing===s.type && client.block===four && client.elite===elite){ stopPlacing(); return; }
-  if (elite && !unlocked(PLAYER,elite)){ toast(`Hold every key province of the ${ELITES[elite].name} first`); return; }
+  if (elite && !unlocked(PLAYER,elite)){ toast(`Hold the ${ELITES[elite].name} provinces first`); return; }
   const price=four ? blockCost(me,s.type) : costFor(me,s);
-  if (s.type===B_HOSPITAL && !hasMedics(me)){ toast('Research field medics first (the research station)'); return; }
-  if (!price.every((c,g) => me.stock[g]>=c)){ toast(`Not enough resources for ${four ? 'four ' : 'a '}${s.name.toLowerCase()}${four ? 's' : ''}`); return; }
+  if (s.type===B_HOSPITAL && !hasMedics(me)){ toast('Research medics first'); return; }
+  if (!price.every((c,g) => me.stock[g]>=c)){ toast('Not enough resources'); return; }
   client.placing=s.type; client.block=four; client.elite=elite;
-  ui.banner.textContent=`Placing ${four ? 'four '+s.name.toLowerCase()+'s (2 by 2)' : 'a '+s.name.toLowerCase()}: click your land (over a building, it replaces it) · Esc to stop`; ui.banner.hidden=false;
+  ui.banner.textContent=`Place ${s.name.toLowerCase()}${four ? ' ×4' : ''} · Esc to stop`; ui.banner.hidden=false;
   refreshBuildPanel();
 }
 export function stopPlacing(){
@@ -202,7 +202,7 @@ export function placeAt(t: number){
   const problem=placeProblem(me,q,s.type,'any');
   if (problem){ toast(problem); return; }
   const st=s.type===B_ELITE ? eliteStructure(client.elite) : s;
-  if (!canAfford(me,st)){ toast(`Not enough resources for a ${st.name.toLowerCase()}`); stopPlacing(); return; }
+  if (!canAfford(me,st)){ toast('Not enough resources'); stopPlacing(); return; }
   queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type, ...(s.type===B_ELITE ? { elite:client.elite } : {}) });
 }
 
@@ -221,22 +221,22 @@ export function clickOwnBuilding(t: number){
   if (pType[q]===B_SMITHY){
     const b=W.humans.find(h => h.work===q);
     const pad=me.tier[R_INFANTRY]<2;   // (before infantry research he makes padded armour, free; since v115)
-    toast(!b ? 'The blacksmith waits for a villager to take up the hammer'
-      : b.load>=1 ? `Your smith carries ${b.load===1 ? 'padded armour' : 'armour'} to the barracks` : b.task===TASK_FORGE ? `Your smith is forging ${b.make===1 ? 'padded armour (free, +1 hit point)' : 'armour'}`
-      : !pad && me.stock[2]<ARMOR_COPPER ? 'Your smith needs copper from the castle'
-      : (units[PLAYER] ?? []).some(u => armorWanted(me,u,[0,0,0,0])) ? 'Your smith waits: no way over your own land to a barracks that wants armour' : 'Every armour rack is filled');
+    toast(!b ? 'Waiting for a smith'
+      : b.load>=1 ? 'Delivering armour' : b.task===TASK_FORGE ? 'Forging armour'
+      : !pad && me.stock[2]<ARMOR_COPPER ? 'Needs copper'
+      : (units[PLAYER] ?? []).some(u => armorWanted(me,u,[0,0,0,0])) ? 'No path to the barracks' : 'All armour racks full');
     return true;
   }
   if (pType[q]===B_HOSPITAL){
     const docs=W.humans.filter(h => h.work===q).length, beds=W.wounded.filter(w => w.hosp===q && w.bed>=0).length, out=W.wounded.filter(w => w.o===PLAYER && w.bed<0).length;
-    toast(docs<2 ? `The hospital waits for ${2-docs} more villager${docs===1 ? '' : 's'} to become doctors` : beds ? `${beds} of 2 beds taken: the doctors tend ${beds===1 ? 'a wounded soldier' : 'two wounded soldiers'}` : out ? `Your doctors go out for ${out} wounded soldier${out===1 ? '' : 's'}` : 'Both beds are free: the doctors wait for the wounded');
+    toast(docs<2 ? 'Waiting for doctors' : beds ? `${beds}/2 beds in use` : out ? `Fetching ${out} wounded` : 'Beds free');
     return true;
   }
   if (pType[q]===B_GUILD){
     const b=W.humans.find(h => h.work===q);
-    toast(!b ? 'The guild waits for a villager to take up the tools' : me.tier[R_HOUSING]<2 && !improvements(me).length ? 'Your builder waits: research housing to build better homes'
-      : b.fix>=0 ? `Your builder is raising ${pType[b.fix]===B_TOWER ? 'a watchtower' : 'a house'} to tier ${pTier[b.fix]+1}`
-      : improvements(me).length ? 'Your builder waits: there is no way over your own land to what is left' : 'Your builder has nothing left to improve');
+    toast(!b ? 'Waiting for a builder' : me.tier[R_HOUSING]<2 && !improvements(me).length ? 'Research housing first'
+      : b.fix>=0 ? 'Upgrading a house'
+      : improvements(me).length ? 'No path to the houses' : 'Nothing left to upgrade');
     return true;
   }
   return false;

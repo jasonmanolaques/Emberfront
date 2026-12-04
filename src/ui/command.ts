@@ -71,9 +71,9 @@ const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; t
 
 /** The orders under the open row. */
 function orders(x: Army){
-  const hint='Right-click a region: yours to station, an enemy\'s to attack. Send a fighting army elsewhere to retreat.';
+  const hint='Right-click a region to move or attack.';
   const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce');
-  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to barracks: heal, lower pay' })}</div>`;
+  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to barracks' })}</div>`;
 }
 /** The reinforce button's face: how many wait at the barracks, and what pressing it does. */
 function reinLabel(x: Army){
@@ -108,8 +108,8 @@ export function refreshCommand(){
       const u=unitAt(editKey), cur=u ? armyName(me,u) : 'Army';
       next=`<div class="rename"><p class="dnote">New name for ${esc(cur)}</p><input id="cmNameIn" maxlength="20" placeholder="Army" value="${esc(cur)}" aria-label="Army name"><div class="ato2"><button class="ao" data-act="save">Save</button><button class="ao" data-act="cancel">Cancel</button></div></div>`;
     } else if (mode==='pick') next=`<p class="dnote">Click the army to rename.</p>`+A.map(x => `<button class="ahead" data-act="pick" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
-    else if (mode==='merge1') next=`<p class="dnote">Click the army that leads: the phalanx takes its name. Armies merge at home only.</p>`+A.filter(x => x.mode===A_HOME && groupKeys(PLAYER,x.id).length<=MAX_MERGES).map(x => `<button class="ahead" data-act="m1" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
-    else if (mode==='merge2') next=`<p class="dnote">Click the army to merge into ${esc(rowName(armyOf(mergeFirst) ?? A[0]))}.</p>`+A.filter(x => x.id!==mergeFirst && x.mode===A_HOME && groupKeys(PLAYER,x.id).length===1).map(x => `<button class="ahead" data-act="m2" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
+    else if (mode==='merge1') next=`<p class="dnote">Pick the lead army (home only).</p>`+A.filter(x => x.mode===A_HOME && groupKeys(PLAYER,x.id).length<=MAX_MERGES).map(x => `<button class="ahead" data-act="m1" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
+    else if (mode==='merge2') next=`<p class="dnote">Pick the army to merge in.</p>`+A.filter(x => x.id!==mergeFirst && x.mode===A_HOME && groupKeys(PLAYER,x.id).length===1).map(x => `<button class="ahead" data-act="m2" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else next=A.map(x => { const ms=groupKeys(PLAYER,groupLead(PLAYER,x.id)), open=x.id===client.selected, occ=ms.some(k => { const u=unitAt(k); return !!u && occupiedUnit(u); });
       return `<div class="arow${open ? ' open' : ''}${occ ? ' occ' : ''}"><button class="ahead" data-act="sel" data-k="${x.id}" aria-expanded="${open}"><span class="an"><span class="anm">${esc(rowName(x))}${ms.length>1 ? ` <i class="grp">+${ms.length-1}</i>` : ''}</span><span class="aq" data-q="${x.id}"></span></span>${occ ? '<span class="aocc">⚠ Barracks occupied: no recruits</span>' : ''}<span class="as" data-live="${x.id}"></span></button>${open ? orders(x)+(ms.length>1 ? members(ms) : '') : ''}</div>`; }).join('');
   }
@@ -153,7 +153,7 @@ renameBtn.addEventListener('click',() => { mode=mode==='pick' ? 'list' : 'pick';
 mergeBtn.addEventListener('click',() => { mode=mode==='merge1' || mode==='merge2' ? 'list' : 'merge1'; mergeFirst=-1; folded=false; html=''; refreshCommand(); });
 list.addEventListener('keydown', e => { if ((e.target as HTMLElement).id!=='cmNameIn') return; if (e.key==='Enter'){ e.preventDefault(); saveName(); } else if (e.key==='Escape'){ e.stopPropagation(); mode='list'; html=''; refreshCommand(); } });
 fold.addEventListener('click',() => { folded=!folded; html=''; refreshCommand(); });
-reinAll.addEventListener('click',() => { if (reinAll.disabled) return; queueCommand({ type:'reinforceAll', nation:PLAYER }); reinAll.disabled=true; toast('Reinforcements ride out to every army in the field'); });
+reinAll.addEventListener('click',() => { if (reinAll.disabled) return; queueCommand({ type:'reinforceAll', nation:PLAYER }); reinAll.disabled=true; toast('Reinforcements sent'); });
 
 /** The army of ours with a man near device pixel (sx,sy), if any. */
 export function armyAt(sx: number, sy: number): Army | undefined {
@@ -173,7 +173,7 @@ export function rightClick(sx: number, sy: number){
   if (!r && t>=0 && !isLand[t] && RG.sea[t]){   // (the sea: to the middle of that sea region, and it holds there; since v113)
     const z=RG.sea[t], why=armyProblem(PLAYER,x.id,'sail',z);
     if (why){ toast(why); return; }
-    queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'sail', region:z }); toast(`${rowName(x)}: sails to the ${RG.seaName[z]}`); return;
+    queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'sail', region:z }); toast(`${rowName(x)} → ${RG.seaName[z]}`); return;
   }
   if (!r){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); else deselect(); return; }
   const d=W.rOwner[r];
@@ -182,5 +182,5 @@ export function rightClick(sx: number, sy: number){
   if (why){ const y=armyAt(sx,sy); if (y && y!==x){ selectArmy(y.id); return; } toast(why); return; }
   queueCommand({ type:'army', nation:PLAYER, army:x.id, order, region:r });
   const fighting=W.armies.some(y => y!==x && y.o===PLAYER && region[tileOf(y.x,y.y)]===r && y.mode===A_BATTLE);
-  toast(fighting ? `${rowName(x)}: to ${regionName(r)}, to join the battle there` : `${rowName(x)}: ${order==='attack' ? 'attack' : 'to'} ${regionName(r)}`);
+  toast(fighting ? `${rowName(x)} → ${regionName(r)}` : `${rowName(x)} → ${regionName(r)}`);
 }

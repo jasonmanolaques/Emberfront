@@ -41,7 +41,7 @@ export function refreshNaval(){
   slider.value=String(pct); slider.style.setProperty('--fill',pct+'%');
   $('nProgVal').textContent=queued ? `${pct}%` : 'idle';
   const why=shipProblem(me,plot), btn=$('nBuild') as HTMLButtonElement;
-  btn.disabled=!!why; btn.title=why ?? 'Pay 5 wood: a ship is built in 15 seconds';
+  btn.disabled=!!why; btn.title=why ?? 'Ready in 15 s';
   btn.textContent=`Build a ship · ${SHIP_COST[0]} wood`;
-  $('nNote').textContent=`Each ship carries ${5} soldiers on a naval invasion. Settling islands and carrying villagers need no ship. The fleet is the kingdom's: every base can send it.`+(why ? ' '+why+'.' : '');
+  $('nNote').textContent='Each ship carries 5 soldiers.'+(why ? ' '+why+'.' : '');
 }

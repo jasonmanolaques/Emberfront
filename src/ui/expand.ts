@@ -26,12 +26,12 @@ export function openExpand(t: number, x: number, y: number){
   const me=W.nations[PLAYER]; if (!me) return;
   tile=t; sea=false; menu.hidden=false; seaBtn.hidden=!NAVAL;
   // the border settles land it touches: land on a landmass where the kingdom has none can only be settled by sea
-  const r=region[t], here=hasLandOn(PLAYER,t), why=r ? settleProblem(PLAYER,r) : !here ? 'No land of yours on that island, and it is in no region' : null, byBoat=!!r && !why && !touchesOpen(PLAYER,r);
-  for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; b.title=why ?? `Spend ${fmt(g)} gold settling ${r ? RG.names[r] : 'this land'} (what is left comes back once it is full)`; b.disabled=g<2 || !!why; }
+  const r=region[t], here=hasLandOn(PLAYER,t), why=r ? settleProblem(PLAYER,r) : !here ? 'Not reachable' : null, byBoat=!!r && !why && !touchesOpen(PLAYER,r);
+  for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; b.title=why ?? `${fmt(g)} gold`; b.disabled=g<2 || !!why; }
   // by sea: a naval base, and a ship of the fleet; the one button asks for the coast to land on, and the gold after it
-  const noSea = !basesOf(me).length ? 'Build a naval base to settle by sea' : me.fleet<1 ? 'You need a ship: build one at a naval base' : null;
-  seaBtn.disabled=me.gold<2 || !!noSea; seaBtn.title=noSea ?? 'Naval settlement: point at the coast to land on, then choose how much gold the ship carries';
-  $('exTitle').textContent = me.gold<2 ? 'Not enough gold yet' : why ?? (byBoat ? `⛵ Settle ${RG.names[r]} by boat: spend of your gold` : `Settle ${r ? RG.names[r] : 'this land'}: spend of your gold`);
+  const noSea = !basesOf(me).length ? 'Needs a naval base' : me.fleet<1 ? 'Needs a ship' : null;
+  seaBtn.disabled=me.gold<2 || !!noSea; seaBtn.title=noSea ?? 'Settle by sea';
+  $('exTitle').textContent = me.gold<2 ? 'Not enough gold' : why ?? (byBoat ? `⛵ Settle ${RG.names[r]}` : `Settle ${r ? RG.names[r] : 'here'}`);
   land.classList.toggle('off',!!why);
   place(x,y);
 }

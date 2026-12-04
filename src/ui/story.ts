@@ -10,13 +10,13 @@ const name = (id: number) => W.nations[id]?.name ?? 'the enemy';
 interface Telling { mine: (o: number, other: number) => string; theirs: (o: number, other: number) => string; shout: string; }
 const TELLINGS: Record<string, Telling> = {
   mob: {
-    mine: (_o,other) => `Your people won't stand by: a mob of villagers swarms the soldiers of ${name(other)}!`,
-    theirs: (o) => `The villagers of ${name(o)} rise as a mob and swarm your soldiers`,
+    mine: (_o,other) => `Your villagers mob ${name(other)}'s soldiers!`,
+    theirs: (o) => `${name(o)}'s villagers mob your soldiers`,
     shout: 'Mob!',
   },
   revenge: {
-    mine: () => 'Your troops are inspired and thirsty for revenge',
-    theirs: (o) => `${name(o)} strikes back, its troops thirsty for revenge`,
+    mine: () => 'Your troops want revenge!',
+    theirs: (o) => `${name(o)} wants revenge`,
     shout: 'Revenge!',
   },
 };

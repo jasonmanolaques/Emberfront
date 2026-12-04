@@ -198,12 +198,12 @@ export function declareProblem(a: number, d: number): string | null {
   const A=W.nations[a], D=W.nations[d], M=W.M;
   if (!A?.alive || !D?.alive || !d || a===d) return 'That kingdom is gone';
   if (allied(a,d)) return 'You are allies';
-  if (napLeft(a,d)) return `Your non-aggression pact runs another ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s`;
-  if (W.approvals.some(q => q.p===a)) return 'Your federation leader has yet to approve your last war';
+  if (napLeft(a,d)) return `Pact for ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s more`;
+  if (W.approvals.some(q => q.p===a)) return 'Waiting for your overlord';
   if (W.wars[a*M+d] || W.wars[d*M+a]) return 'You are already at war';
-  if (W.aggr[a*M+d]) return 'You have declared war on them already';
-  if (W.aggr[d*M+a]) return 'They have declared war on you: it is coming';
-  if (!bordering(a,d)) return 'You share no border with them (on land, or across the sea)';
+  if (W.aggr[a*M+d]) return 'War already declared';
+  if (W.aggr[d*M+a]) return 'They declared war on you';
+  if (!bordering(a,d)) return 'No shared border';
   return null;
 }
 /** a declares war on d: a crisis of CRISIS_TICKS (both sides make ready, the allies are called), then war. A protectorate's declaration waits
@@ -251,7 +251,7 @@ function restoreFederation(p: number, l: number){
   if (!W.nations[p]?.alive || !W.nations[l]?.alive) return;
   W.leader[p]=l; W.ally[p*M+l]=W.ally[l*M+p]=1;
 }
-export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'It is war: only peace ends it now' : 'No declaration to take back';
+export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'Already at war' : 'No declaration to take back';
 /** x and y are at war, beside a war their allies fight (x joined it on the side that began it, or y on the other): a war of their own, which
     ends when that one does. */
 export function linkWar(x: number, y: number){
@@ -368,8 +368,8 @@ export function allyProblem(a: number, b: number): string | null {
 export function allyAnswer(a: number, b: number): string | null {
   const A=W.nations[a], B=W.nations[b];
   if (alliesOf(b)>=MAX_ALLIES) return `${B.name} has all the allies it wants`;
-  if (W.tickN-W.grudge[b*W.M+a] < GRUDGE_TICKS) return `${B.name} has not forgotten your declaration of war`;
-  if (A.strength < B.strength*0.4) return `${B.name} thinks you too weak to be worth it`;
+  if (W.tickN-W.grudge[b*W.M+a] < GRUDGE_TICKS) return `${B.name} holds a grudge`;
+  if (A.strength < B.strength*0.4) return `${B.name} thinks you're too weak`;
   return null;
 }
 export function proposeAlliance(a: number, b: number){
@@ -633,23 +633,23 @@ export function siteOf(r: number): [number, number] {
 export function armyProblem(o: number, id: number, order: string, r=0): string | null {
   const x=armyById.get(id); if (!x || x.o!==o || x.garrison) return 'That army is gone';
   { const H=x.host>=0 ? armyById.get(x.host) : undefined;   // (in a battle, or merged into an army in one: it fights to the end, since v108)
-    if ((x.mode===A_BATTLE || H?.mode===A_BATTLE) && order!=='reinforce') return 'In battle: there is no retreat. It fights to the end; send reinforcements, or none'; }
+    if ((x.mode===A_BATTLE || H?.mode===A_BATTLE) && order!=='reinforce') return 'In battle: no retreat'; }
   if (order==='return'){ if (x.mode===A_HOME && !x.men) return 'It is at home'; return null; }
-  if (order==='reinforce'){ if (x.mode===A_HOME) return 'It is at home: its men are all with it'; if (!waiting(x)) return 'Nobody of it waits at its barracks'; if (x.coming.length) return 'Its reinforcements are on their way'; return null; }
-  if (x.mode===A_HOME && !membersOf(x).some(fit)) return 'Nobody of it is at home';
+  if (order==='reinforce'){ if (x.mode===A_HOME) return 'Already home'; if (!waiting(x)) return 'Nobody waiting'; if (x.coming.length) return 'Already on the way'; return null; }
+  if (x.mode===A_HOME && !membersOf(x).some(fit)) return 'Nobody home';
   if (order==='sail') return r>0 && r<=RG.seaN && RG.seaMid[r]>=0 ? null : 'Pick a stretch of sea';   // (since v113: to the middle of a sea region)
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
   if (order==='attack'){
     if (!d && contested(r) && (W.rOcc[r] ? W.rOcc[r]!==o && W.wars[o*M+W.rOcc[r]] : enemyIn(r,o))) return null;   // (a contested region with an enemy's land in it, since v107)
-    if (!d || d===o || !W.wars[o*M+d]) return 'Only the regions of a kingdom you are at war with can be attacked';
-    if (W.rOcc[r]===o) return 'You hold it already: station an army there to keep it';
-    { const k=W.rOcc[r]; if (k && !W.atWar[o*M+k]) return `${W.nations[k].name} occupies it: only at war with them can you take it`; }   // (since v105)
+    if (!d || d===o || !W.wars[o*M+d]) return 'Not at war with them';
+    if (W.rOcc[r]===o) return 'Already yours';
+    { const k=W.rOcc[r]; if (k && !W.atWar[o*M+k]) return `Held by ${W.nations[k].name}`; }   // (since v105)
     return null;
   }
   if (order==='defend' || order==='station'){
-    if (!d) return 'Nobody holds that region: armies are stationed in regions of yours (or your allies\')';
-    if (d!==o && !allied(o,d) && W.rOcc[r]!==o) return 'Armies are stationed only in regions of yours (or your allies\'), and in regions you occupy';
+    if (!d) return 'Unclaimed region';
+    if (d!==o && !allied(o,d) && W.rOcc[r]!==o) return 'Not your region';
     return null;
   }
   return 'Unknown order';

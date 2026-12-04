@@ -43,7 +43,7 @@ function updateTip(e: PointerEvent){
   if (client.state==='pick' && hover.mouse && hover.tile>=0 && isLand[hover.tile] && !drag?.moved){   // choosing a region: what it is, and whose
     const r=region[hover.tile], P=picking; if (!r || !P){ ui.tip.hidden=true; return; }
     const o=P.holder[r], why=pickProblem(PLAYER,r);
-    const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your starting region' : `Claimed by ${W.nations[o].name}`) : why ?? 'Free: click to claim it', l3=`${RG.land[r]} tiles of land · ${RG.res[r]===4 ? 'a market: +7.5% gold income' : RG.res[r]===3 ? 'farmland: as good as 4 farms' : `its works make ${['wood','stone','copper'][RG.res[r]]}`}`;
+    const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your start' : `Taken by ${W.nations[o].name}`) : why ?? 'Click to claim', l3=RG.res[r]===4 ? 'Market: +7.5% gold' : RG.res[r]===3 ? 'Farmland: more people' : ['Wood','Stone','Copper'][RG.res[r]];
     ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span><span class="t2"></span>`;
     ui.tip.children[0].textContent=l1; ui.tip.children[1].textContent=l2; ui.tip.children[2].textContent=l3; ui.tip.hidden=false;
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
@@ -55,7 +55,7 @@ function updateTip(e: PointerEvent){
   if (hover.mouse && client.state==='play' && hover.tile>=0 && !isLand[hover.tile] && !drag?.moved && RG.sea[hover.tile]){   // (a sea region: its name; since v113)
     const z=RG.sea[hover.tile], armed=selectedArmy();
     ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span>`;
-    ui.tip.children[0].textContent=RG.seaName[z]; ui.tip.children[1].textContent=armed ? 'Right-click: sail there and hold it (an enemy sailing in must fight)' : 'A sea region: armies sail to it, and fight there';
+    ui.tip.children[0].textContent=RG.seaName[z]; ui.tip.children[1].textContent=armed ? 'Right-click to sail here' : 'Sea';
     ui.tip.hidden=false;
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
     let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
@@ -65,25 +65,31 @@ function updateTip(e: PointerEvent){
   }
   if (!hover.mouse || client.state!=='play' || hover.tile<0 || !isLand[hover.tile] || drag?.moved){ ui.tip.hidden=true; return; }
   const t=hover.tile, o=owner[t], tr=terr[t], landCount=W.landCount;
-  let l1, l2;
-  if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${countryByCode.get(n.code)?.name ?? 'player'})` : ''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
-  else { l1='Unclaimed land'; l2=''; }
-  let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
-  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesOpen(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; if (rr && W.rRight[rr*W.M+PLAYER]>W.tickN) l3=`Rightful claim: half price to settle, ${Math.ceil((W.rRight[rr*W.M+PLAYER]-W.tickN)/(GAME_SPEED*10))}s left · `+l3; }
-  else if (openOwn(t)){ const rr=region[t], rival=W.nations.some((n,k) => k && k!==PLAYER && W.rCount[rr*W.M+k]>0); l3=(rival ? 'Contested: click to settle on and outbid them' : 'Click to settle the rest of it')+' · '+l3; }
-  if (o && o!==PLAYER) l3+=allied(PLAYER,o) ? ' · your ally' : atWar(PLAYER,o) ? ' · at war with you' : ' · click for diplomacy';
-  if (o && isTraitor(o)) l3+=' · faction traitor';
-  if (occ[t]) l3+=` · occupied by ${occ[t]===PLAYER ? 'you' : W.nations[occ[t]].name}`;
+  let l1, l2, l3: string;
+  if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${countryByCode.get(n.code)?.name ?? 'player'})` : ''); l2=`⚔ ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}%`; }
+  else { l1='Unclaimed'; l2=''; }
+  // the line of hints: what a click does, and what matters here
+  const bits: string[]=[];
+  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'Not reachable';
+    if (rr && W.rRight[rr*W.M+PLAYER]>W.tickN) bits.push(`Your claim: half price (${Math.ceil((W.rRight[rr*W.M+PLAYER]-W.tickN)/(GAME_SPEED*10))}s)`);
+    bits.push(why ?? (rr && !touchesOpen(PLAYER,rr) ? 'Click to settle by boat' : 'Click to settle'));
+    if (TMULT[tr]>1.05) bits.push(`${TNAME[tr]}: slow`); }
+  else if (openOwn(t)){ const rr=region[t], rival=W.nations.some((n,k) => k && k!==PLAYER && W.rCount[rr*W.M+k]>0); bits.push(rival ? 'Contested: click to outbid' : 'Click to settle'); }
+  if (o && o!==PLAYER) bits.push(allied(PLAYER,o) ? 'Ally' : atWar(PLAYER,o) ? 'At war' : 'Click for diplomacy');
+  if (o && isTraitor(o)) bits.push('Traitor');
+  if (occ[t]) bits.push(`Occupied by ${occ[t]===PLAYER ? 'you' : W.nations[occ[t]].name}`);
   const r=region[t];
   if (r){
-    const c=W.rOwner[r], cl=W.rOcc[r] ? (transferable(r) ? ' · would change hands in a war-goals peace' : ' · cut off from its occupier: goes back in any peace') : '';
-    const ft=towersOf(r).length, room=fortSlots(r).filter(k => k>=0).length, cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
-    const fort=cap ? ` · capital: no flag; its garrison ${gar!.men}/${gar!.cap}${gar!.next ? ` (one more in ${Math.ceil(gar!.next/(GAME_SPEED*10))} s)` : ''}, then its castle, must be beaten` : !ft ? '' : ` · watchtowers ${ft}/${room}${W.rOcc[r] ? ' (silent while occupied)' : ''}`;
-    const good=['wood','stone','copper'][RG.res[r]], mill=['sawmill','quarry','copper mine'][RG.res[r]], holder=W.rOcc[r] || W.rOwner[r];
-    const held=holder ? ` · held by ${holder===PLAYER ? 'you' : W.nations[holder].name}` : '';
-    const worksLine=RG.res[r]===4 ? ` · market: +7.5% gold income to whoever holds the region${held}` : RG.site[r]<0 ? '' : RG.res[r]===3 ? ` · farmland: as good as 4 farms to whoever holds it (people come sooner)${holder ? ` · held by ${holder===PLAYER ? 'you' : W.nations[holder].name}` : ''}` : ` · ${mill}: +${WORKS_YIELD} ${good} every ${PRODUCE_TICKS/10} s${!holder ? ' (idle: nobody holds the region)' : W.rBusy[r] ? ' (stopped: fighting here)' : W.rOcc[r] ? ` (working for ${W.rOcc[r]===PLAYER ? 'you' : W.nations[W.rOcc[r]].name}, the occupier)` : ''}`;
-    l2=`${regionName(r)} · ${c ? (c===PLAYER ? 'your region' : W.nations[c].name+'\'s region') : `no flag yet (${Math.round(W.rCount[r*W.M+(o||0)]/Math.max(1,regionLand(r))*100)}% ${o ? 'theirs' : 'settled'}: all of it takes it)`}${cl}${fort}${worksLine}`;
+    const c=W.rOwner[r], ft=towersOf(r).length, cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
+    const good=['wood','stone','copper'][RG.res[r]];
+    const res=RG.res[r]===4 ? 'Market +7.5% gold' : RG.site[r]<0 ? '' : RG.res[r]===3 ? 'Farmland' : `+${WORKS_YIELD} ${good}`;
+    const parts=[regionName(r)];
+    if (!c) parts.push(`${Math.round(W.rCount[r*W.M+(o||0)]/Math.max(1,regionLand(r))*100)}% settled`);
+    if (res) parts.push(res+(W.rBusy[r] ? ' (fighting)' : ''));
+    if (cap) parts.push(`Garrison ${gar!.men}/${gar!.cap}`); else if (ft) parts.push(`${ft} tower${ft>1 ? 's' : ''}`);
+    l2=parts.join(' · ')+(l2 ? ` · ${l2}` : '');
   }
+  l3=bits.join(' · ');
   ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span><span class="t2"></span>`;
   ui.tip.children[0].textContent=l1; ui.tip.children[1].textContent=l2; ui.tip.children[2].textContent=l3;
   ui.tip.hidden=false;
@@ -166,7 +172,7 @@ export function bindInput(){
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
   $('again').onclick=()=>{ if (client.online){ quitMatch(); return; } $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // (online: out of the match, for good)
-  $('leaveMatch').onclick=()=>{ if (client.online && confirm('Leave the match? You can\'t come back to it.')) quitMatch(); };   // back to the start card, to choose again
+  $('leaveMatch').onclick=()=>{ if (client.online && confirm('Leave the match for good?')) quitMatch(); };   // back to the start card, to choose again
   $('watch').onclick=()=>{ $('over').hidden=true; $('scrim').hidden=true; };
   window.addEventListener('keydown',e=>{
     const tag=(e.target as HTMLElement).tagName;

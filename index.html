@@ -14,10 +14,10 @@
   <canvas id="view" aria-label="Game map"></canvas>
 
   <div id="topbar" hidden>
-    <button type="button" id="tbPop" class="tb" aria-expanded="false" aria-controls="tbPopMenu" title="Your people, and how much faster than the base rate new villagers come: click for what speeds them up"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="4" y="1" width="4" height="4" fill="#e0b894"/><rect x="4" y="1" width="4" height="1" fill="#5a3a22"/><rect x="3" y="5" width="6" height="6" fill="#3d6fb0"/><rect x="3" y="5" width="6" height="1" fill="#6a9ad8"/><rect x="4" y="11" width="1" height="1" fill="#2a2420"/><rect x="7" y="11" width="1" height="1" fill="#2a2420"/><rect x="0" y="4" width="3" height="3" fill="#e0b894"/><rect x="0" y="4" width="3" height="1" fill="#5a3a22"/><rect x="0" y="7" width="3" height="4" fill="#8a5a32"/><rect x="9" y="4" width="3" height="3" fill="#e0b894"/><rect x="9" y="7" width="3" height="4" fill="#5f8f3e"/></svg><span class="v" id="tbPopN">0</span><span class="r" id="tbPopR">+0%</span><span class="caret">▾</span></button>
-    <div class="tb" title="Wood: in the stockpile, and what your buildings and works make in a minute"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="5" fill="#8a5a32"/><rect x="1" y="6" width="10" height="1" fill="#b07a48"/><rect x="1" y="10" width="10" height="1" fill="#5e3e24"/><rect x="8" y="6" width="3" height="5" fill="#d9b27a"/><rect x="9" y="7" width="1" height="3" fill="#ecd2a0"/><rect x="2" y="2" width="8" height="4" fill="#7a4e2c"/><rect x="2" y="2" width="8" height="1" fill="#a8784a"/><rect x="7" y="2" width="3" height="4" fill="#d0a670"/><rect x="8" y="3" width="1" height="2" fill="#ecd2a0"/><rect x="3" y="8" width="1" height="1" fill="#5e3e24"/><rect x="4" y="4" width="1" height="1" fill="#5e3e24"/></svg><span class="v" id="tbWood">0</span><span class="r" id="tbWoodR">+0/min</span></div>
-    <div class="tb" title="Stone: in the stockpile, and what your buildings and works make in a minute"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="3" width="10" height="8" fill="#9a9387"/><rect x="1" y="3" width="10" height="1" fill="#dcd6ca"/><rect x="1" y="4" width="1" height="7" fill="#c4beb4"/><rect x="10" y="4" width="1" height="7" fill="#6f695f"/><rect x="1" y="10" width="10" height="1" fill="#5f5a52"/><rect x="4" y="6" width="3" height="1" fill="#7c766c"/><rect x="6" y="7" width="1" height="2" fill="#7c766c"/><rect x="3" y="1" width="6" height="2" fill="#bdb6aa"/><rect x="3" y="1" width="6" height="1" fill="#e8e3d8"/></svg><span class="v" id="tbStone">0</span><span class="r" id="tbStoneR">+0/min</span></div>
-    <div class="tb" title="Copper: in the stockpile, and what your buildings and works make in a minute"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="4" fill="#c8743a"/><rect x="2" y="5" width="8" height="1" fill="#e8954e"/><rect x="3" y="4" width="6" height="1" fill="#f2b27a"/><rect x="1" y="9" width="10" height="1" fill="#8a4a22"/><rect x="10" y="6" width="1" height="3" fill="#9a5428"/><rect x="3" y="4" width="2" height="1" fill="#ffd6a8"/><rect x="4" y="6" width="4" height="1" fill="#f2a35e"/><rect x="1" y="10" width="10" height="1" fill="rgba(0,0,0,.35)"/></svg><span class="v" id="tbCopper">0</span><span class="r" id="tbCopperR">+0/min</span></div>
+    <button type="button" id="tbPop" class="tb" aria-expanded="false" aria-controls="tbPopMenu" title="People and growth"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="4" y="1" width="4" height="4" fill="#e0b894"/><rect x="4" y="1" width="4" height="1" fill="#5a3a22"/><rect x="3" y="5" width="6" height="6" fill="#3d6fb0"/><rect x="3" y="5" width="6" height="1" fill="#6a9ad8"/><rect x="4" y="11" width="1" height="1" fill="#2a2420"/><rect x="7" y="11" width="1" height="1" fill="#2a2420"/><rect x="0" y="4" width="3" height="3" fill="#e0b894"/><rect x="0" y="4" width="3" height="1" fill="#5a3a22"/><rect x="0" y="7" width="3" height="4" fill="#8a5a32"/><rect x="9" y="4" width="3" height="3" fill="#e0b894"/><rect x="9" y="7" width="3" height="4" fill="#5f8f3e"/></svg><span class="v" id="tbPopN">0</span><span class="r" id="tbPopR">+0%</span><span class="caret">▾</span></button>
+    <div class="tb" title="Wood"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="5" fill="#8a5a32"/><rect x="1" y="6" width="10" height="1" fill="#b07a48"/><rect x="1" y="10" width="10" height="1" fill="#5e3e24"/><rect x="8" y="6" width="3" height="5" fill="#d9b27a"/><rect x="9" y="7" width="1" height="3" fill="#ecd2a0"/><rect x="2" y="2" width="8" height="4" fill="#7a4e2c"/><rect x="2" y="2" width="8" height="1" fill="#a8784a"/><rect x="7" y="2" width="3" height="4" fill="#d0a670"/><rect x="8" y="3" width="1" height="2" fill="#ecd2a0"/><rect x="3" y="8" width="1" height="1" fill="#5e3e24"/><rect x="4" y="4" width="1" height="1" fill="#5e3e24"/></svg><span class="v" id="tbWood">0</span><span class="r" id="tbWoodR">+0/min</span></div>
+    <div class="tb" title="Stone"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="3" width="10" height="8" fill="#9a9387"/><rect x="1" y="3" width="10" height="1" fill="#dcd6ca"/><rect x="1" y="4" width="1" height="7" fill="#c4beb4"/><rect x="10" y="4" width="1" height="7" fill="#6f695f"/><rect x="1" y="10" width="10" height="1" fill="#5f5a52"/><rect x="4" y="6" width="3" height="1" fill="#7c766c"/><rect x="6" y="7" width="1" height="2" fill="#7c766c"/><rect x="3" y="1" width="6" height="2" fill="#bdb6aa"/><rect x="3" y="1" width="6" height="1" fill="#e8e3d8"/></svg><span class="v" id="tbStone">0</span><span class="r" id="tbStoneR">+0/min</span></div>
+    <div class="tb" title="Copper"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="4" fill="#c8743a"/><rect x="2" y="5" width="8" height="1" fill="#e8954e"/><rect x="3" y="4" width="6" height="1" fill="#f2b27a"/><rect x="1" y="9" width="10" height="1" fill="#8a4a22"/><rect x="10" y="6" width="1" height="3" fill="#9a5428"/><rect x="3" y="4" width="2" height="1" fill="#ffd6a8"/><rect x="4" y="6" width="4" height="1" fill="#f2a35e"/><rect x="1" y="10" width="10" height="1" fill="rgba(0,0,0,.35)"/></svg><span class="v" id="tbCopper">0</span><span class="r" id="tbCopperR">+0/min</span></div>
     <div id="tbPopMenu" class="plate" hidden></div>
   </div>
   <section id="me" class="plate" hidden aria-label="Your kingdom">
@@ -26,24 +26,24 @@
     <dl class="stats people">
       <div><dt>Land</dt><dd id="meLand">0%</dd></div>
       <div><dt>Houses</dt><dd id="meHouses">0</dd></div>
-      <div><dt title="Soldiers 200 / 300 / 500 by tier, elites 600, militia 100">Strength</dt><dd id="meStrength">0</dd></div>
+      <div><dt title="Military strength">Strength</dt><dd id="meStrength">0</dd></div>
     </dl>
     <dl class="stats people">
-      <div title="Villagers with no trade: the ones recruiting calls up first"><dt>Villagers</dt><dd id="meVillagers">0</dd></div>
-      <div id="meJobsCell" role="button" tabindex="0" aria-expanded="false" title="Villagers who have become builders, smiths, doctors or scholars: click for what each is doing"><dt>Trades ▸</dt><dd id="meJobsN">0</dd></div>
+      <div title="Workers"><dt>Villagers</dt><dd id="meVillagers">0</dd></div>
+      <div id="meJobsCell" role="button" tabindex="0" aria-expanded="false" title="Builders, smiths, doctors"><dt>Trades ▸</dt><dd id="meJobsN">0</dd></div>
       <div><dt>Soldiers</dt><dd id="meSoldiers">0</dd></div>
-      <div id="meMilitiaRow" title="Raised at the castle, beyond your barracks room or with no barracks: they rest in your houses, guard watchtowers that call for them, pay no tax and draw no wages until called up" hidden><dt>Militia</dt><dd id="meMilitia">0</dd></div>
+      <div id="meMilitiaRow" title="Reserve, defends at home" hidden><dt>Militia</dt><dd id="meMilitia">0</dd></div>
       <div><dt>Training</dt><dd id="meTraining">0</dd></div>
     </dl>
     <div id="meJobs" class="jobs" hidden aria-label="What the villagers with trades do"></div>
     <dl class="stats income" aria-label="Income">
-      <div title="Villager tax: each housed villager pays 0.1 gold a second (0.6 and 1.1 with taxation research)"><dt>Tax</dt><dd id="meTax">+0</dd></div>
-      <div title="Land you hold pays 0.0004 gold a second a tile"><dt>Land tax</dt><dd id="meLandTax">+0</dd></div>
-      <div id="meBoostRow" title="Coin minters add 5% each to the taxes, and each region market you hold 7.5%" hidden><dt id="meBoostName">Minters</dt><dd id="meBoost">+0</dd></div>
+      <div title="Tax"><dt>Tax</dt><dd id="meTax">+0</dd></div>
+      <div title="Land tax"><dt>Land tax</dt><dd id="meLandTax">+0</dd></div>
+      <div id="meBoostRow" title="Minters and markets" hidden><dt id="meBoostName">Minters</dt><dd id="meBoost">+0</dd></div>
       <div title="Each soldier draws 0.3 gold a second"><dt>Soldiers</dt><dd id="meSoldCost">−0</dd></div>
-      <div id="meTowerCostRow" title="Each watchtower costs gold every second, more for a higher tier" hidden><dt>Towers</dt><dd id="meTowerCost">−0</dd></div>
-      <div id="meDraftRow" title="Conscription: the share of your people serving as soldiers costs up to half your income (50% at 100%)" hidden><dt>Conscription</dt><dd id="meDraft">−0</dd></div>
-      <div id="meMilCostRow" title="Militia are paid 0.3 gold a second each only while called up to a front" hidden><dt>Militia</dt><dd id="meMilCost">−0</dd></div>
+      <div id="meTowerCostRow" title="Watchtower upkeep" hidden><dt>Towers</dt><dd id="meTowerCost">−0</dd></div>
+      <div id="meDraftRow" title="Conscription cost" hidden><dt>Conscription</dt><dd id="meDraft">−0</dd></div>
+      <div id="meMilCostRow" title="Militia wages" hidden><dt>Militia</dt><dd id="meMilCost">−0</dd></div>
     </dl>
     <div class="tag homeless" id="meHomeless" hidden></div>
     <div class="tag homeless" id="meWages" hidden></div>
@@ -58,12 +58,12 @@
 
   <section id="bar" class="plate" hidden aria-label="Attack and army">
     <div class="qbuild" role="group" aria-label="Build">
-      <button class="cat q-urban" data-cat="urban" title="Urban development: farms, builders guild, coin minter, hospital, watchtowers (B)" aria-label="Urban development" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M4 1h1v1h1v1h1v1h1v1H7v3H2V5H1V4h1V3h1V2h1zM4 6v2h1V6z" fill-rule="evenodd"/></svg><span>Urban</span></button>
-      <button class="cat q-military" data-cat="military" title="Military: barracks, archer barracks, blacksmith" aria-label="Military" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h5v4H6v1H5v1H4V6H3V5H2z"/></svg><span>Military</span></button>
-      <button class="cat q-resources" data-cat="resources" title="Resource buildings: plantation, quarry, copper mine" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
-      <button class="cat q-society" data-cat="society" title="Society advancement: research station, embassy" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
+      <button class="cat q-urban" data-cat="urban" title="Urban (B)" aria-label="Urban development" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M4 1h1v1h1v1h1v1h1v1H7v3H2V5H1V4h1V3h1V2h1zM4 6v2h1V6z" fill-rule="evenodd"/></svg><span>Urban</span></button>
+      <button class="cat q-military" data-cat="military" title="Military" aria-label="Military" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h5v4H6v1H5v1H4V6H3V5H2z"/></svg><span>Military</span></button>
+      <button class="cat q-resources" data-cat="resources" title="Resources" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
+      <button class="cat q-society" data-cat="society" title="Society" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
     </div>
-    <label for="soldiers" class="split"><span title="Conscription: the share of your people serving as soldiers. It costs up to half your income (50% at 100%)">Conscription (−income)</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="The blue part of the bar is your professionals (builders, smiths, doctors): the slider stops short of it so recruiting never takes them from their work. Click to override in an emergency and call them up too: they become militia, the reserve unit. Click again to lock the limit back.">🔒</button><b id="soldiersVal">0%</b></label>
+    <label for="soldiers" class="split"><span title="Share of people as soldiers">Conscription (−income)</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="Unlock to draft builders, smiths and doctors too">🔒</button><b id="soldiersVal">0%</b></label>
     <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="5" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>
     <span class="hint" id="soldiersHint">No barracks: build one to train soldiers</span>
     <div id="attacks"></div>
@@ -78,7 +78,7 @@
     <div class="head"><span class="tag" id="buildTitle">Buildings</span><span class="tag" id="buildHint">Pick one, then click your land</span></div>
     <div id="buildList"></div>
     <p class="dnote" id="eliteHint" hidden></p>
-    <button id="openResearch" class="bld" hidden title="Open the research panel: choose what to study and see your progress, without looking for a research station on the map"><span class="bn"><span>Open research</span></span></button>
+    <button id="openResearch" class="bld" hidden title="Research"><span class="bn"><span>Open research</span></span></button>
     <div id="btip" class="plate" hidden role="tooltip"></div>
   </section>
 
@@ -91,7 +91,7 @@
         <div><dt>Land</dt><dd id="dLand">0%</dd></div>
       </dl>
       <div class="drel" id="dRel">Neutral</div>
-      <div class="drow"><button id="dAlly" aria-expanded="false" title="Treaties: trade, a non-aggression pact, an alliance, a federation">Diplomacy ▾</button><button id="dWar" class="danger">⚔ Declare war</button></div>
+      <div class="drow"><button id="dAlly" aria-expanded="false" title="Treaties">Diplomacy ▾</button><button id="dWar" class="danger">⚔ Declare war</button></div>
       <div id="dTreaties" class="treaties" hidden></div>
       <p class="dnote" id="dNote"></p>
     </div>
@@ -112,7 +112,7 @@
   <section id="army" class="plate" hidden aria-label="Barracks">
     <div class="dhead"><canvas id="aIcon" width="16" height="16" aria-hidden="true"></canvas><span class="dname" id="aName">Barracks</span><button id="aClose" class="x" aria-label="Close">×</button></div>
     <dl class="stats dstats">
-      <div><dt title="Soldiers at the barracks, and how many it has room for">Here</dt><dd id="aHome">0/5</dd></div>
+      <div><dt title="Soldiers / room">Here</dt><dd id="aHome">0/5</dd></div>
       <div><dt>Away</dt><dd id="aAway">0</dd></div>
       <div><dt title="Barracks joined side by side">Modules</dt><dd id="aMods">1</dd></div>
     </dl>
@@ -127,9 +127,9 @@
   <section id="naval" class="plate" hidden aria-label="Naval base">
     <div class="dhead"><canvas id="nIcon" width="64" height="32" aria-hidden="true"></canvas><span class="dname">Naval base</span><button id="nvClose" class="x" aria-label="Close">×</button></div>
     <dl class="stats dstats">
-      <div><dt title="Ships ready in the harbour: the fleet belongs to the kingdom, and any base can send it">Ships ready</dt><dd id="nReady">0</dd></div>
+      <div><dt title="Ships ready">Ships ready</dt><dd id="nReady">0</dd></div>
       <div><dt>Building</dt><dd id="nBuilding">0</dd></div>
-      <div><dt title="Ships of the fleet at sea, or on their way home">At sea</dt><dd id="nOut">0</dd></div>
+      <div><dt title="Ships at sea">At sea</dt><dd id="nOut">0</dd></div>
     </dl>
     <div class="arow"><span class="tag">Ship in the yard</span><b id="nProgVal">idle</b></div>
     <input type="range" id="nProg" min="0" max="100" step="1" value="0" disabled aria-label="Ship construction progress">
@@ -169,12 +169,12 @@
       <div class="tbar"><i></i><span></span></div>
       <p class="tnote"></p>
     </div>
-    <p class="dnote">One topic at a time. Each research station adds a point a second; what is learned is kept.</p>
+    <p class="dnote">One topic at a time.</p>
   </section>
   <div id="wars" aria-label="Wars"></div>
   <section id="command" class="plate" hidden aria-label="Armies">
-    <div class="dhead"><span class="dname">Armies</span><span class="tag" id="cmCount"></span><button id="cmRename" class="x" aria-label="Rename an army" aria-pressed="false" title="Rename an army">✎</button><button id="cmMerge" class="x" aria-label="Merge armies" aria-pressed="false" title="Merge armies: they take their orders together, as one group named after the first you pick">⛓</button><button id="cmFold" class="x" aria-label="Fold the list" aria-expanded="true" title="Fold the list">▾</button></div>
-    <button id="cmReinAll" class="ao rein all" type="button" title="Every army out in the field sends for the men waiting at its barracks: they ride up to each where it is, and no army changes its orders"><b>⇪ Reinforce all</b><small id="cmReinAllSub">Nobody waits at the barracks</small></button>
+    <div class="dhead"><span class="dname">Armies</span><span class="tag" id="cmCount"></span><button id="cmRename" class="x" aria-label="Rename an army" aria-pressed="false" title="Rename an army">✎</button><button id="cmMerge" class="x" aria-label="Merge armies" aria-pressed="false" title="Merge armies">⛓</button><button id="cmFold" class="x" aria-label="Fold the list" aria-expanded="true" title="Fold the list">▾</button></div>
+    <button id="cmReinAll" class="ao rein all" type="button" title="Reinforce every army"><b>⇪ Reinforce all</b><small id="cmReinAllSub">Nobody waits at the barracks</small></button>
     <div id="cmList"></div>
   </section>
 
@@ -224,14 +224,14 @@
     <p class="dnote" id="nHint"></p>
     <div class="nbar"><input id="nSearch" type="search" placeholder="Search flags" aria-label="Search flags"><span class="tag" id="nCount"></span></div>
     <div class="nkind" id="nKind" role="group" aria-label="Which flags"><button data-kind="real" class="on" aria-pressed="true">Historical</button><button data-kind="fantasy" aria-pressed="false">Fantasy</button></div>
-    <div class="nquick"><button data-k="5">Random 5</button><button data-k="10">Random 10</button><button data-k="20">Random 20</button><button data-q="standard">Standard</button><button data-q="full" title="You and the rest of a full game, at random if more countries could play">Full game · 64</button><button data-q="none">None</button></div>
+    <div class="nquick"><button data-k="5">Random 5</button><button data-k="10">Random 10</button><button data-k="20">Random 20</button><button data-q="standard">Standard</button><button data-q="full" title="Full game">Full game · 64</button><button data-q="none">None</button></div>
     <ul id="nList"></ul>
     <button id="nDone" class="primary">Done</button>
   </section>
 
   <section id="styles" class="plate card" hidden aria-label="Choose your kingdom's style">
     <div class="dhead"><h2>Kingdom style</h2><button id="sClose" class="x" aria-label="Close">×</button></div>
-    <p class="dnote">The look your kingdom builds in: its capital and its houses. Purely the look: they work the same.</p>
+    <p class="dnote">Looks only.</p>
     <div class="nkind" id="sKind" role="group" aria-label="Which styles"><button data-kind="historical" class="on" aria-pressed="true">Historical</button><button data-kind="fantasy" aria-pressed="false">Fantasy</button></div>
     <div id="sList"></div>
   </section>

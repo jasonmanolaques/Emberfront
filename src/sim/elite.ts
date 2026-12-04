@@ -12,16 +12,16 @@ import { RG } from './regions';
 export const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10;
 export const TRAIT_NAMES = ['', 'Shield wall', 'Pike', 'Charge', 'Heavy', 'Armour-piercing', 'Fast', 'Fury', 'Volley', 'Accurate', 'Skirmish'];
 export const TRAIT_INFO = ['',
-  'takes 40% less from arrows',
-  'the second row strikes too; takes half and deals a quarter more against charging or fast troops',
-  'double damage in the first melee phase of a battle',
-  'takes 25% less in melee',
-  '+50% against armoured troops and elites',
-  'marches 40% faster (an army of them alone), rides up as reinforcements 40% faster',
-  '+50% to its blows once below half its health',
-  'a triple shot that fires every other volley',
-  'hits 7 times in 10 (archers: 5) and shoots from the third row too',
-  'keeps shooting in the melee phases while not in the front row'];
+  '-40% arrow damage',
+  'two rows strike; strong vs cavalry',
+  'double damage on the first clash',
+  '-25% melee damage',
+  '+50% vs armour',
+  '+40% speed',
+  '+50% damage when wounded',
+  'triple shot',
+  'hits more often',
+  'shoots during melee'];
 
 /** An elite's look: drawn by render/people.ts (eliteSprite). */
 export interface Skin {

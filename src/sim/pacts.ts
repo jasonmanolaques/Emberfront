@@ -87,10 +87,10 @@ function tie(o: number, p: number){ if (embassyFor(o,p)>=0) return; const q=free
 /** Why a and b can't make a treaty for want of embassies, or null. */
 export function embassyProblem(a: number, b: number): string | null {
   const B=W.nations[b];
-  if (!embassiesOf(a).length) return 'Build an embassy first: each serves one country, and treaties go through it';
-  if (!canHost(a,b)) return `Every embassy of yours serves another country: build one more for ${B.name}`;
+  if (!embassiesOf(a).length) return 'Build an embassy first';
+  if (!canHost(a,b)) return `Build an embassy for ${B.name}`;
   if (!embassiesOf(b).length) return `${B.name} has no embassy`;
-  if (!canHost(b,a)) return `${B.name} has no embassy free for you`;
+  if (!canHost(b,a)) return `${B.name} has no free embassy`;
   return null;
 }
 /** Any treaty or tie between a and b to cut? */
@@ -157,19 +157,19 @@ export function treatyProblem(a: number, b: number, kind: number): string | null
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
   const emb=embassyProblem(a,b); if (emb) return emb;
   if (kind===T_ALLY) return allyProblem(a,b);
-  if (W.proposals.some(p => p.from===a && p.to===b && p.kind===kind)) return 'Proposed already: waiting for their answer';
-  if (kind===T_TRADE) return tradeOf(a,b) ? 'You trade with them already' : null;
+  if (W.proposals.some(p => p.from===a && p.to===b && p.kind===kind)) return 'Already proposed';
+  if (kind===T_TRADE) return tradeOf(a,b) ? 'Already trading' : null;
   if (kind===T_NAP){
-    if (allied(a,b)) return 'Allies never go to war with each other: no pact is needed';
-    if (napLeft(a,b)) return 'Your pact with them still runs';
+    if (allied(a,b)) return 'Already allies';
+    if (napLeft(a,b)) return 'Pact still running';
     return null;
   }
   if (kind===T_FED){
-    if (leaderOf(b)===a) return 'They are your protectorate already';
+    if (leaderOf(b)===a) return 'Already your protectorate';
     if (leaderOf(a)) return 'A protectorate can\'t lead a federation';
-    if (leaderOf(b)) return `${B.name} is the protectorate of ${W.nations[leaderOf(b)].name}`;
-    if (protectoratesOf(b).length) return `${B.name} leads a federation of its own`;
-    if (!allied(a,b) && (alliesOf(a)>=MAX_ALLIES || alliesOf(b)>=MAX_ALLIES)) return `A federation is an alliance too: at most ${MAX_ALLIES} allies each`;
+    if (leaderOf(b)) return `Protected by ${W.nations[leaderOf(b)].name}`;
+    if (protectoratesOf(b).length) return `${B.name} has its own protectorates`;
+    if (!allied(a,b) && (alliesOf(a)>=MAX_ALLIES || alliesOf(b)>=MAX_ALLIES)) return `Max ${MAX_ALLIES} allies`;
     return null;
   }
   return 'Unknown treaty';
@@ -190,15 +190,15 @@ export function treatyAnswer(a: number, b: number, kind: number): string | null 
     return size<0.6 ? `${B.name} thinks you make too little to be worth it` : `${B.name} has no need of what you make`;
   }
   if (kind===T_NAP){
-    if (W.tickN-W.grudge[b*W.M+a] < 900) return `${B.name} has not forgotten your declaration of war`;
-    if (B.strength>A.strength*1.6 && r>0.25) return `${B.name} is the stronger and wants its hands free`;
+    if (W.tickN-W.grudge[b*W.M+a] < 900) return `${B.name} holds a grudge`;
+    if (B.strength>A.strength*1.6 && r>0.25) return `${B.name} prefers to stay free`;
     return null;
   }
   if (kind===T_FED){
     // b becomes a protectorate only facing very bad odds: a far stronger enemy beside it (or at war with it), and a leader strong enough to shield it
     let worst=0; for (let o=1;o<W.M;o++){ const O=W.nations[o]; if (o===b || o===a || !O.alive || allied(b,o)) continue; if (W.contact[b*W.M+o] || atWar(b,o) || inCrisis(o,b)) worst=Math.max(worst,O.strength); }
     if (!worst || B.strength>worst*0.35) return `${B.name} is not in danger`;   // (no army about it at all: no danger)
-    if (A.strength<Math.max(1,B.strength)*2) return `${B.name} won't bow to a kingdom no stronger than twice its own`;
+    if (A.strength<Math.max(1,B.strength)*2) return `${B.name} won't bow to you`;
     return null;
   }
   return 'Unknown treaty';
@@ -241,9 +241,9 @@ function makeTreaty(a: number, b: number, kind: number, name=''){
     leader may let it go). A pact can't be broken. */
 export function cancelProblem(a: number, b: number, kind: number): string | null {
   if (kind===T_TRADE) return tradeOf(a,b) ? null : 'You don\'t trade with them';
-  if (kind===T_NAP) return 'A non-aggression pact can\'t be broken: it runs its time';
+  if (kind===T_NAP) return 'Pacts can\'t be broken';
   if (kind===T_ALLY){ if (!allied(a,b)) return 'You are not allies'; if (leaderOf(a)===b || leaderOf(b)===a) return 'You are in a federation'; return null; }
-  if (kind===T_FED){ if (leaderOf(a)===b) return 'A protectorate can\'t leave its federation: only its leader can let it go'; if (leaderOf(b)!==a) return 'They are not your protectorate'; return null; }
+  if (kind===T_FED){ if (leaderOf(a)===b) return 'Only your overlord can free you'; if (leaderOf(b)!==a) return 'They are not your protectorate'; return null; }
   return 'Unknown treaty';
 }
 export function cancelTreaty(a: number, b: number, kind: number){

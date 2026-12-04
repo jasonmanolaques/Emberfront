@@ -52,7 +52,7 @@ function connect(){
   ws.onclose=() => {
     const wasPlaying=client.online;
     net.ws=null; net.up=false; net.lobby=null; net.inLobby=false;
-    if (wasPlaying) leftMatch('The connection to the server was lost: you have left the match');
+    if (wasPlaying) leftMatch('Connection lost');
     net.retry++; panel();
     if (net.everUp || net.retry<3) setTimeout(connect,Math.min(30000,2000*2**net.retry));   // (the title keeps trying, more slowly each time)
   };
@@ -68,7 +68,7 @@ function onMessage(m: ToClient){
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals);
   }
   else if (m.type==='turn') net.turns.push({ n:m.n, c:m.c });
-  else if (m.type==='desync'){ net.desync=true; toast('This match went out of step between players: what you see may differ from what they see'); }
+  else if (m.type==='desync'){ net.desync=true; toast('Out of sync with other players'); }
 }
 
 /** Plays the turns that have come in (main.ts, every frame): all of them, or as many as fit in `budget` ms when far behind (a tab left in

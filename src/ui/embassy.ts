@@ -34,20 +34,20 @@ export const embassyOpen = () => !panel.hidden;
 /** What stands between kingdoms a and b, a line each: [text, mood]. */
 export function relations(a: number, b: number): [string, string][] {
   const A=W.nations[a], B=W.nations[b], out: [string, string][]=[], nm=(o: number) => o===PLAYER ? 'You' : W.nations[o].name;
-  const rise=risingOf(a,b); if (rise) out.push([`${rise===a ? nm(a) : B.name} ${rise===PLAYER ? 'rise' : 'rises'} against ${rise===a ? B.name : nm(a)}: an independence war`,'bad']);
-  if (atWar(a,b)) out.push([`${nm(a)} and ${B.name} are at war`,'bad']);
-  if (inCrisis(a,b)) out.push([`${nm(a)} declared war on ${B.name}: the fighting starts in ${secs(crisisWait(a,b))} s`,'bad']);
-  if (inCrisis(b,a)) out.push([`${B.name} declared war on ${nm(a)}: the fighting starts in ${secs(crisisWait(b,a))} s`,'bad']);
+  const rise=risingOf(a,b); if (rise) out.push(['Independence war','bad']);
+  if (atWar(a,b)) out.push(['At war','bad']);
+  if (inCrisis(a,b)) out.push([`War in ${secs(crisisWait(a,b))} s`,'bad']);
+  if (inCrisis(b,a)) out.push([`War in ${secs(crisisWait(b,a))} s`,'bad']);
   const t=tradeFor(a,b);
-  if (t) out.push([`Trade agreement: next exchange in ${secs(t.left)} s${a===PLAYER ? ` · you get ${t.get.map((k,g) => `${fmt(Math.floor(k))} ${GOODS[g]}`).join(', ')}; they get ${t.give.map((k,g) => `${fmt(Math.floor(k))} ${GOODS[g]}`).join(', ')}` : ''}`,'good']);
-  const nap=napLeft(a,b); if (nap) out.push([`Non-aggression pact: ${mmss(nap)} left`,'good']);
-  if (leaderOf(b)===a) out.push([`Federation: ${B.name} is ${a===PLAYER ? 'your' : A.name+'\'s'} protectorate (25% of its goods, 10% of its income)`,'good']);
-  else if (leaderOf(a)===b) out.push([`Federation: ${nm(a)} ${a===PLAYER ? 'are' : 'is'} ${B.name}'s protectorate`,'good']);
-  else if (allied(a,b)) out.push(['Allies: no wars on each other, and calls to arms','good']);
-  for (const [x,y] of [[a,b],[b,a]]){ const c=cutLeft(x,y); if (c) out.push([`${nm(x)} cut ${x===PLAYER ? 'your' : 'its'} ties with ${y===PLAYER ? 'you' : W.nations[y].name}: a hostile act of ${x===PLAYER ? 'yours' : 'its'} on them in the next ${secs(c)} s makes ${x===PLAYER ? 'you' : 'it'} a faction traitor`,'bad']); }
-  for (const o of [a,b]){ const l=traitorLeft(o); if (l) out.push([`${nm(o)} ${o===PLAYER ? 'are' : 'is'} a faction traitor for ${secs(l)} s more`,'bad']); }
-  if (!out.length) out.push(['No treaties between them','none']);
-  out.push([embassyFor(b,a)>=0 ? `${B.name} has an embassy for ${a===PLAYER ? 'you' : A.name}` : `${B.name} has no embassy for ${a===PLAYER ? 'you' : A.name}`,'none']);
+  if (t) out.push([`Trade · next in ${secs(t.left)} s`,'good']);
+  const nap=napLeft(a,b); if (nap) out.push([`Pact · ${mmss(nap)}`,'good']);
+  if (leaderOf(b)===a) out.push(['Protectorate','good']);
+  else if (leaderOf(a)===b) out.push(['Overlord','good']);
+  else if (allied(a,b)) out.push(['Allies','good']);
+  for (const [x,y] of [[a,b],[b,a]]){ const c=cutLeft(x,y); if (c) out.push([`Ties cut · ${secs(c)} s truce`,'bad']); }
+  for (const o of [a,b]){ const l=traitorLeft(o); if (l) out.push([`${nm(o)}: traitor · ${secs(l)} s`,'bad']); }
+  if (!out.length) out.push(['No treaties','none']);
+  out.push([embassyFor(b,a)>=0 ? 'Embassy linked' : 'No embassy in return','none']);
   return out;
 }
 
@@ -57,7 +57,7 @@ export function refreshEmbassy(){
   const o=pOwner[q], O=W.nations[o], p=pEmb[q], P=p && W.nations[p]?.alive ? W.nations[p] : undefined, mine=o===PLAYER;
   $('emCrest').style.cssText=flagCSS(O.code);
   $('emName').textContent=mine ? 'Your embassy' : `${O.name}'s embassy`;
-  const serves=P ? `<i class="bigflag" style="${flagCSS(P.code)}"></i><span>Serves <b>${esc(P.name)}</b>${p===PLAYER ? ' (you)' : ''}</span>` : `<span>Serves no country yet</span>`;
+  const serves=P ? `<i class="bigflag" style="${flagCSS(P.code)}"></i><span>Serves <b>${esc(P.name)}</b>${p===PLAYER ? ' (you)' : ''}</span>` : `<span>Unassigned</span>`;
   const rel=P ? relations(o,p).map(([t,m]) => `<li class="${m}">${esc(t)}</li>`).join('') : '';
   const html=serves+'|'+rel;
   if (html!==last){ last=html; $('emServes').innerHTML=serves; $('emRel').innerHTML=rel; $('emRel').hidden=!P; }
@@ -65,10 +65,10 @@ export function refreshEmbassy(){
   acts.hidden=!mine;
   if (mine){
     talk.disabled=!P;
-    const why=P ? cutProblem(PLAYER,p) : 'It serves no country yet', rise=!!P && leaderOf(PLAYER)===p;
+    const why=P ? cutProblem(PLAYER,p) : 'Unassigned', rise=!!P && leaderOf(PLAYER)===p;
     cut.disabled=!!why;
-    cut.title=why ?? (rise ? `You are ${P!.name}'s protectorate: cutting your ties is a rising, an independence war. White peace makes you their protectorate again; won, you are free` : `End every treaty with ${P!.name}, lawfully: no faction traitor. Act against them within a minute and you are one`);
-    cut.textContent=rise ? (armed ? 'Sure? Rise: independence war' : 'Declare independence') : armed && !why ? 'Sure? Cut every tie' : 'Cut diplomatic ties';
+    cut.title=why ?? (rise ? 'Starts an independence war' : 'Ends all treaties');
+    cut.textContent=rise ? (armed ? 'Sure? Rise up' : 'Declare independence') : armed && !why ? 'Sure? Cut ties' : 'Cut ties';
   }
   $('emNote').textContent = mine ? '' : `${O.name}'s relations with it.`;
 }

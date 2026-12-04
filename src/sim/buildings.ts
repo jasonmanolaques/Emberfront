@@ -154,22 +154,22 @@ export const gatherTier = (q: number) => pSpan[q]+1;
 export const PRODUCE_TICKS = 300;   // 30 s
 export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,1,3,8]], [B_QUARRY]: [1,[0,1,3,8]], [B_COPPERMINE]: [2,[0,1,3,8]] };   // (one alone 1, two joined 3, four 8: since v108)
 export const STRUCTURES: Structure[] = [
-  { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: 'Villagers arrive 3% sooner.' },
-  { type: B_BARRACKS, name: 'Barracks',    cost: [3,2,5], info: '5 spearmen. Side by side: one army.' },
-  { type: B_ELITE,    name: 'Elite barracks', cost: [5,5,10], info: '5 elites, 30 s each, while you hold their provinces.' },
-  { type: B_ARCHERY,  name: 'Archer barracks', cost: [5,2,5], info: '5 archers, behind the spearmen.' },
-  { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Up to 4 a region, round its works: each shoots invaders and slows capture. 1 gold/s a tier.' },
+  { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: '+3% growth.' },
+  { type: B_BARRACKS, name: 'Barracks',    cost: [3,2,5], info: '5 spearmen.' },
+  { type: B_ELITE,    name: 'Elite barracks', cost: [5,5,10], info: '5 elite soldiers.' },
+  { type: B_ARCHERY,  name: 'Archer barracks', cost: [5,2,5], info: '5 archers.' },
+  { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. Up to 4 per region.' },
   { type: B_MINTER,   name: 'Coin minter', cost: [15,20,5], info: '2×1. +5% gold.' },
-  { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. +2 wood / 30 s. Join them for more.' },
-  { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. +2 stone / 30 s. Join them for more.' },
-  { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. +1 copper / 30 s. Join them for more.' },
-  { type: B_EMBASSY,    name: 'Embassy', cost: [15,25,0], info: '2×1. Serves one country: needed for treaties.' },
-  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,3], info: '2×1. +1 research point / s.' },
-  { type: B_GUILD,      name: 'Builders guild', cost: [30,50,3], info: 'Upgrades houses (more beds).' },
-  { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
-  { type: B_SMITHY,     name: 'Blacksmith', cost: [5,15,15], info: 'Forges armour (1 copper each; padded armour, +1 hit point, free before infantry research).' },
+  { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. Wood.' },
+  { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. Stone.' },
+  { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. Copper.' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [15,25,0], info: '2×1. Needed for treaties.' },
+  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,3], info: '2×1. Research.' },
+  { type: B_GUILD,      name: 'Builders guild', cost: [30,50,3], info: 'Upgrades houses.' },
+  { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships. On the coast.' },
+  { type: B_SMITHY,     name: 'Blacksmith', cost: [5,15,15], info: 'Forges armour.' },
 ];
-export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [30,40,0], info: 'Doctors save the wounded (field medics).' };
+export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [30,40,0], info: 'Saves the wounded.' };
 STRUCTURES.push(HOSPITAL_STRUCTURE);
 /** Every building costs twice the price in the table above (since v108: the map filled with buildings too fast, and they cost time). */
 export const COST_SCALE = 2;
@@ -243,8 +243,8 @@ export function navalProblem(n: Nation, q: number, orient: number, over: Over='n
       if (occ[t]) return 'The enemy holds that ground';
     }
   }
-  if (water*3<w*h*16) return 'At least a third of a naval base must be on the water';
-  if (land<16) return 'A naval base needs some of your land beside the water';
+  if (water*3<w*h*16) return 'Must be on the water';
+  if (land<16) return 'Needs your land by the water';
   return null;
 }
 /** How a naval base goes with its top-left on plot q: the way it is turned (-1 if it can't stand there), and why not. */
@@ -258,7 +258,7 @@ export function navalSite(n: Nation, q: number, over: Over='none'): { orient: nu
     `over`, it may go over buildings of the kingdom's (they are pulled down), but not over one just like it. */
 export function placeProblem(n: Nation, q: number, type: number, over: Over='none'): string | null {
   if (type===B_ARCHERY || type===B_ELITE) type=B_BARRACKS;   // (an archer or elite barracks stands like any barracks)
-  if (type===B_TOWER) return 'Watchtowers stand as a fort round a region\'s flag: pick the region';
+  if (type===B_TOWER) return 'Pick a region';
   if (type===B_NAVAL) return NAVAL ? navalSite(n,q,over).problem : 'Ports are closed';
   if (type===B_HOSPITAL && !hasMedics(n)) return 'Research field medics first';
   const [w,h]=SIZE[type] ?? [1,1];
@@ -477,9 +477,9 @@ export function towerProblem(n: Nation, q: number): string | null {
   if (q<0 || q>=NP) return 'Pick a region';
   const r=region[pCenter[q]];
   if (!r) return 'Pick a region';
-  if (W.rOwner[r]!==n.id || W.rOcc[r]) return 'Only in a region of yours (flag up, not occupied)';
-  if (capitalIn(r)) return 'A capital\'s region needs no watchtowers: its castle defends it';
-  if (!fortSlots(r).includes(q)) return 'Watchtowers stand at the four corners round the region\'s works';
+  if (W.rOwner[r]!==n.id || W.rOcc[r]) return 'Only in your regions';
+  if (capitalIn(r)) return 'The castle defends here';
+  if (!fortSlots(r).includes(q)) return 'Place by the region\'s works';
   if (pType[q]===B_TOWER) return 'A watchtower stands there';
   const m=pType[q]===B_PART ? pMain[q] : q;
   if (pType[m]===B_CASTLE || pType[q]===B_CPART) return 'The castle stands there';

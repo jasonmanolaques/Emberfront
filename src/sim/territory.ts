@@ -240,11 +240,11 @@ export function seaReach(a: number, r: number){
 export function settleProblem(a: number, r: number): string | null {
   if (!r || r>=RG.n || !RG.land[r]) return 'That land is in no region';
   if (W.rOwner[r]===a) return `${RG.names[r]} is yours already`;
-  if (W.rOwner[r]) return `${RG.names[r]} is ${W.nations[W.rOwner[r]].name}'s: only a war takes it now`;
-  if (W.rOcc[r]) return `${RG.names[r]} is occupied in a war`;
+  if (W.rOwner[r]) return `Owned by ${W.nations[W.rOwner[r]].name}`;
+  if (W.rOcc[r]) return 'Occupied';
   const open=touchesOpen(a,r);
-  if (freeIn(r)<=0 && !open) return `${RG.names[r]} is full: no free land is left in it`;
-  if (!open && !seaReach(a,r)) return `${RG.names[r]} doesn't border your land: settle a region beside one of yours (or across the water from one)`;
+  if (freeIn(r)<=0 && !open) return 'Full';
+  if (!open && !seaReach(a,r)) return 'Not next to your land';
   return null;
 }
 /** Kingdom a spends `gold` settling region r: its border spreads over the free land of that region only, from where it touches a's land;

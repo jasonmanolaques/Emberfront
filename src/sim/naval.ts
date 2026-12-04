@@ -256,8 +256,8 @@ export interface SettlePlan { base: number; water: number; lands: number; path: 
 export function settlePlan(n: Nation, t: number): SettlePlan | string {
   if (t<0 || !isLand[t] || owner[t]) return 'Click unclaimed land';
   const bases=basesOf(n);
-  if (!bases.length) return 'Build a naval base to settle by sea';
-  if (n.fleet<1) return 'You need a ship: build one at a naval base';
+  if (!bases.length) return 'Needs a naval base';
+  if (n.fleet<1) return 'Needs a ship';
   const seas=new Set<number>(); for (const q of bases){ const d=dockTile(q); if (d>=0) seas.add(sea[d]); }
   if (!seas.size) return 'Your naval base has no water';
   const present=hasLandOn(n.id,t), I=isle[t];
@@ -275,7 +275,7 @@ export function settlePlan(n: Nation, t: number): SettlePlan | string {
       mark[k]=stamp; depth.set(k,d+1); queue[tail++]=k;
     }
   }
-  if (lands<0) return present ? 'Too far from the coast: click within 10 tiles of the shore' : 'No sea route to that land';
+  if (lands<0) return present ? 'Too far from the coast' : 'No sea route to that land';
   let best: SettlePlan | null=null;
   for (const q of bases){
     const dock=dockTile(q); if (dock<0 || sea[dock]!==sea[water]) continue;

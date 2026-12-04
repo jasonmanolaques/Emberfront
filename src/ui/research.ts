@@ -13,13 +13,13 @@ import { $ } from './dom';
 const panel=$('research'), rate=$('rRate');
 // what each tier brings, by topic and tier
 const NEXT = [
-  ['', '', 'Stone houses: room for 2 people, 3× as hard to burn. Needs a builders guild.', 'Manors: room for 3 people, 6× as hard to burn as a hovel.'],
-  ['', '', 'Villagers pay 15% more tax.', 'Villagers pay 30% more tax.'],
-  ['', '', 'Reinforced soldiers: 10 hit points, 1.5 damage. Needs a blacksmith.', 'Heavy armour: 15 hit points, 2 damage.'],
-  ['', '', 'Builders can rebuild watchtowers to shoot every 3.5 s for 3 damage and take 30 blows (20 stone, 8 wood).', 'Builders can rebuild them to shoot every 3 s for 4 damage and take 40 blows (40 stone, 16 wood).'],
-  ['', '', 'The castle shoots twice every 3.5 s for 3 damage and takes 400 blows; every watchtower of yours shoots 40% faster.', 'The castle shoots twice every 3 s for 4 damage and takes 600 blows; every watchtower of yours shoots 40% faster again.'],
-  ['', '', 'Plantations, quarries and copper mines side by side join in pairs: 3 a 30 s instead of 2 apart.', 'Four in a square join into one: 8 a 30 s instead of 4 apart.'],
-  ['', '', 'Hospitals (urban development): 8% of the soldiers who fall are only wounded, and doctors carry them to a bed and heal them.', 'Better care: 12% of the soldiers who fall are only wounded.', 'Best care: 20% of the soldiers who fall are only wounded.'],
+  ['', '', 'Stone houses: 2 beds. Needs a guild.', 'Manors: 3 beds.'],
+  ['', '', '+15% tax.', '+30% tax.'],
+  ['', '', 'Reinforced armour. Needs a blacksmith.', 'Heavy armour.'],
+  ['', '', '', ''],
+  ['', '', 'Fortress. Towers fire 40% faster.', 'Citadel. Towers fire 80% faster.'],
+  ['', '', 'Resource buildings join in pairs.', 'Resource buildings join in fours.'],
+  ['', '', 'Hospitals: save 8% of the fallen.', 'Save 12% of the fallen.', 'Save 20% of the fallen.'],
 ];
 const ROWS: Record<number, string> = { [R_HOUSING]:'rHousing', [R_INFANTRY]:'rInfantry', [R_TOWERS]:'rTowers', [R_CASTLE]:'rCastle', [R_GATHER]:'rGather', [R_TAXES]:'rTaxes', [R_MEDICS]:'rMedics' };
 const topics=[R_HOUSING, R_INFANTRY, R_CASTLE, R_GATHER, R_TAXES, R_MEDICS].map(   // (no watchtowers topic since v125: the castle's research speeds them)
@@ -45,7 +45,7 @@ $('rClose').addEventListener('click', closeResearch);
 export function refreshResearch(){
   const me=W.nations[PLAYER]; if (panel.hidden || !me) return;
   const pts=me.labs*XP_PER_STATION*GAME_SPEED;   // (per real second)
-  rate.textContent = me.labs ? `${me.labs} station${me.labs>1?'s':''} · ${pts} point${pts>1?'s':''} a second` : 'No research station standing: research has stopped';
+  rate.textContent = me.labs ? `${pts}/s` : 'Build a research station';
   for (const o of topics){
     const done=maxed(me,o.t), need=xpNeeded(me,o.t), have=me.xp[o.t]/10, on=me.study===o.t && !done;
     o.root.classList.toggle('on', on); o.root.classList.toggle('done', done);

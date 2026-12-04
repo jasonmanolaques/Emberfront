@@ -62,7 +62,7 @@ describe('trade agreements', () => {
     world();
     expect(proposeTreaty(1,2,T_TRADE)).toBe(true);   // (equal kingdoms: the bot agrees)
     expect(tradeOf(1,2)).toBeTruthy();
-    expect(treatyProblem(1,2,T_TRADE)).toMatch(/trade with them already/);
+    expect(treatyProblem(1,2,T_TRADE)).toMatch(/Already trading/);
     const s1=N(1).stock.slice(), s2=N(2).stock.slice();
     deliver(N(1),0,100); deliver(N(2),2,40);   // (the player makes 100 wood, the bot 40 copper)
     const e=tradeFor(1,2)!;
@@ -106,7 +106,7 @@ describe('trade agreements', () => {
     expect(embassyFor(1,2)).toBe(e); expect(mine.filter(q => pEmb[q]).length).toBe(1);   // (the same embassy serves both treaties)
     // every embassy taken: no treaty with a fourth country till one more is built
     for (const q of mine) if (!pEmb[q]) pEmb[q]=3;
-    expect(treatyProblem(1,4,T_TRADE)).toMatch(/serves another country/);
+    expect(treatyProblem(1,4,T_TRADE)).toMatch(/Build an embassy for/);
     for (const q of theirs) toRuins(q);
     expect(treatyProblem(1,2,T_ALLY)).toMatch(/has no embassy/);
   });
@@ -137,8 +137,8 @@ describe('non-aggression pacts', () => {
     const r=border(1,2,0);
     N(2).strength=N(1).strength;
     expect(proposeTreaty(1,2,T_NAP)).toBe(true);
-    expect(declareProblem(1,2)).toMatch(/non-aggression pact/);
-    expect(declareProblem(2,1)).toMatch(/non-aggression pact/);
+    expect(declareProblem(1,2)).toMatch(/Pact for/);
+    expect(declareProblem(2,1)).toMatch(/Pact for/);
     expect(cancelProblem(1,2,T_NAP)).toMatch(/can't be broken/);
     expect(NAP_TICKS).toBe(180*SEC);
     W.tickN+=NAP_TICKS;
@@ -232,7 +232,7 @@ describe('federations', () => {
     N(3).strength=8000;
     expect(treatyAnswer(1,2,T_FED)).toBeNull();
     N(1).strength=1500;
-    expect(treatyAnswer(1,2,T_FED)).toMatch(/twice its own/);
+    expect(treatyAnswer(1,2,T_FED)).toMatch(/won't bow/);
   });
 
   it('the leader\'s wars are its protectorate\'s; a protectorate\'s declarations of war wait for the leader\'s approval, silence a refusal', () => {
@@ -246,7 +246,7 @@ describe('federations', () => {
     border(2,4,2);
     expect(declareWar(2,4)).toBe(false);   // (waiting for the leader)
     expect(W.approvals.length).toBe(1);
-    expect(declareProblem(2,4)).toMatch(/yet to approve/);
+    expect(declareProblem(2,4)).toMatch(/Waiting for your overlord/);
     expect(approveWar(1,2,true)).toBe(true);
     expect(inCrisis(2,4)).toBe(true);
     W.aggr.fill(0); W.joins=[]; W.calls=[];
@@ -277,7 +277,7 @@ describe('federations', () => {
     expect(proposeTreaty(2,1,T_FED)).toBe(true);
     answerTreaty(1,2,T_FED,true);
     expect(leaderOf(1)).toBe(2);
-    expect(cancelProblem(1,2,T_FED)).toMatch(/only its leader/);
+    expect(cancelProblem(1,2,T_FED)).toMatch(/Only your overlord/);
     expect(cancelTreaty(2,1,T_FED)).toBe(true);
     expect(leaderOf(1)).toBe(0);
     void CRISIS_TICKS; void RG;

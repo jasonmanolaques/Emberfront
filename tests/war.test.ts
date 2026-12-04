@@ -131,7 +131,7 @@ describe('regions', () => {
     updateRegions(); expect(W.rOwner[r]).toBe(0);   // (the bot's tenth: still nobody's)
     for (let i=0;i<tiles.length*0.1;i++) setOwner(tiles[i],1);
     updateRegions(); expect(W.rOwner[r]).toBe(1); expect(W.rFlag[r]).toBe(1);   // (all of it)
-    expect(settleProblem(2,r)).toMatch(/only a war/);
+    expect(settleProblem(2,r)).toMatch(/Owned by/);
   });
 
   it('may be outbid (since v107): settling a region nobody controls pushes into another kingdom\'s ground there, until one holds it all', () => {
@@ -185,7 +185,7 @@ describe('settling', () => {
     const [bx,by]=blockOf(N(1).capTile), home=regionAt(bx,by); cedeRegion(home,1); census();
     const east=regionAt(bx+1,by), far=regionAt(bx+3,by);
     if (region[N(2).capTile]===east || region[N(2).capTile]===far) return;
-    expect(settleProblem(1,far)).toMatch(/doesn't border your land/);
+    expect(settleProblem(1,far)).toMatch(/Not next to your land/);
     expect(settleProblem(1,east)).toBeNull();
     const me=N(1); me.gold=5000; const before=me.tiles, had=new Uint8Array(NT); for (let t=0;t<NT;t++) if (owner[t]===1) had[t]=1;
     queueCommand({ type:'attack', nation:1, tile:RG.tiles[RG.start[east]+5], ratio:1 }); tick();
@@ -210,7 +210,7 @@ describe('declaring war', () => {
     expect(declareProblem(1,2)).toMatch(/allies/);
     W.ally[1*M()+2]=W.ally[2*M()+1]=0;
     expect(declareWar(1,2)).toBe(true);
-    expect(declareProblem(1,2)).toMatch(/declared war on them already/);
+    expect(declareProblem(1,2)).toMatch(/War already declared/);
     expect(declareProblem(2,1)).toMatch(/declared war on you/);
   });
 
@@ -252,7 +252,7 @@ describe('armies', () => {
     war(1,2,theirs);
     expect(armyProblem(1,a.id,'attack',theirs[1])).toBeNull();   // (not beside anything we hold: it may still be attacked)
     expect(armyProblem(1,a.id,'station',home)).toBeNull();                  // (a region of our own: always)
-    expect(armyProblem(1,a.id,'station',theirs[0])).toMatch(/stationed only in regions of yours/);
+    expect(armyProblem(1,a.id,'station',theirs[0])).toMatch(/Not your region/);
     expect(armyProblem(1,a.id,'attack',theirs[0])).toBeNull();
     expect(armyOrder(1,a.id,'attack',theirs[0])).toBe(true);
     expect(armyProblem(1,b.id,'attack',theirs[0])).toBeNull();   // (a second army may follow it there: in a battle there it joins the first's ranks)
@@ -741,7 +741,7 @@ describe('orders', () => {
     war(1,2,[theirs[0],theirs[1]]);
     occupyRegion(theirs[0],1);
     expect(armyProblem(1,a.id,'station',theirs[0])).toBeNull();
-    expect(armyProblem(1,a.id,'attack',theirs[0])).toMatch(/hold it already/);
+    expect(armyProblem(1,a.id,'attack',theirs[0])).toMatch(/Already yours/);
     expect(armyOrder(1,a.id,'station',theirs[0])).toBe(true);
     expect(a.enemy).toBe(2);
     until(() => a.mode===A_HOLD, 4000);
@@ -887,7 +887,7 @@ describe('occupations shared (since v105)', () => {
     const a3=army(3,10,h3);
     war(1,2); war(3,2);
     occupyRegion(r,1); expect(W.rOcc[r]).toBe(1);
-    expect(armyProblem(3,a3.id,'attack',r)).toMatch(/occupies it/);   // (no order for it)
+    expect(armyProblem(3,a3.id,'attack',r)).toMatch(/Held by/);   // (no order for it)
     const [fx,fy]=flagXY(r); expect(moveArmy(3,a3.id,fx,fy)).toBe(true);
     until(() => a3.mode===A_HOLD && region[((a3.y/2)|0)*TW+((a3.x/2)|0)]===r, 4000);
     run(CAPTURE_TICKS*3);
