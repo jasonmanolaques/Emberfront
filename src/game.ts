@@ -240,7 +240,7 @@ export function newGame(seed?: number, map?: string){
   ui.banner.textContent = W.map==='gen' ? 'Tap open land to found your capital' : 'Tap open land to found your capital: you play the country whose capital is nearest';
   resetStyles(); resetLabels(); resetEffects(); resetGhosts(); resetPeople(); resetSpeech();
   toggleBuildPanel(false); resetDiplomacy(); resetArmyNames(); closeResearch(); closeArmy(); closeNaval(); deselect();
-  client.overShown=false; client.lastVillageLog=-99; client.paused=false;
+  client.overShown=false; client.lastVillageLog=-99;
   setSoldierShare(0);
   sizeTerrain();   // (the real-world maps are bigger: the picture's tiles are let go and made again as they come into view)
   buildBase(); paintAll();
@@ -258,14 +258,14 @@ export function step(){
 
 /** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
     (kingdoms 1, 2, ...), the bots after them; the 15 seconds of choosing, moved by the server's turns like the rest of the match. */
-export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], rivals: number){
+export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], styles: string[], rivals: number){
   const i=MAPS.findIndex(m => m.map===map); if (i>=0) client.mapIndex=i;
   client.online=true;
   newGame(seed,map);
   setPlayer(me);
-  beginPick(humans,rivals,nicks);
+  beginPick(humans,rivals,nicks,styles);
   client.me=W.nations[me]?.code ?? client.me;
-  $('intro').hidden=true; $('scrim').hidden=true; $('pause').hidden=true; $('leaveMatch').hidden=false;
+  $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
   client.state='pick'; ui.banner.hidden=false; pickBanner();
   showHUD(false); fitCam();
 }
@@ -274,7 +274,7 @@ export function startGame(){
   if (!client.me){ toast('Choose your country first'); return; }
   $('intro').hidden=true; $('scrim').hidden=true;
   if (!handPicked()) client.rivals=randomRivals();   // (the standard match: the rivals drawn at random, afresh for each game)
-  beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name]);
+  beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name], [client.style]);
   client.state='pick'; ui.banner.hidden=false; pickBanner();
   showHUD(false); fitCam();
 }
@@ -357,4 +357,3 @@ export function setSoldierShare(v: number){
 const soldiersEl=$('soldiers') as HTMLInputElement;
 
 export function centerHome(){ const me=W.nations[PLAYER]; if (!me) return; const t=me.capTile>=0?me.capTile:(me.lty*TW+me.ltx); focusOn(t,Math.max(cam.zoom,cam.fitZ*2.2)); }
-export function setPaused(p: boolean){ client.paused=p; $('pause').innerHTML = p ? '<svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h1v1h1v1h1v1h1v1H5v1H4v1H3v1H2z"/></svg>' : '<svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h2v7H2zM5 1h2v7H5z"/></svg>'; $('pause').setAttribute('aria-label',p?'Resume':'Pause'); if (p) toast('Paused'); }

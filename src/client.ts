@@ -4,7 +4,6 @@ export type Phase = 'intro' | 'spawn' | 'pick' | 'play';   // (pick: the 15 seco
 
 export const client = {
   state: 'intro' as Phase,
-  paused: false,
   online: false,         // in an online match: the game moves by the server's turns, nobody can pause it (ui/online.ts)
   speed: GAME_SPEED,
   overShown: false,
@@ -16,6 +15,7 @@ export const client = {
   settling: 0,           // a naval settlement is chosen (1; 0 when not choosing): the next click on land picks where the ship lands
   mapIndex: 0,           // which of MAPS (game.ts) is being played
   me: '',                // the country the player chose (core/countries.ts code): his flag
+  style: '',             // the culture he builds in ('' for his flag's; core/cultures.ts; since v119)
   name: '',              // the name he gives his kingdom ('' keeps the country's; since v117)
   placement: 'real' as 'real' | 'random' | 'near',   // where the rivals are founded on a real map: at their capitals, at random, or at random but near each other
   rivals: [] as string[],   // the countries chosen to play against

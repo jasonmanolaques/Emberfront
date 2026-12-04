@@ -14,6 +14,7 @@
 import { GAME_SPEED, TW, PW, PH, B_EMPTY, T_MOUNT, T_SNOW } from '../core/constants';
 import { W, isLand, terr, owner, pType } from './state';
 import { REALMS, countryByCode, type Country } from '../core/countries';
+import { styleFor } from '../core/cultures';
 import { setOwner } from './territory';
 import { RG, region, resetRegions, cedeRegion } from './regions';
 import { makeNation, tellApart, placeCastle } from './sim';
@@ -59,8 +60,8 @@ function castleSpot(r: number): [number, number] | null {
 /** The choosing begins: the kingdoms are made (the player's `me`, or online every player's, in order: kingdoms 1, 2, ...; and the rivals
     named, or `rivals` of them drawn at random), none of them founded yet. A player whose country is no country or already taken plays one
     drawn at random (online, two players may ask for the same). `nicks`: the names the players gave their kingdoms ('' keeps the
-    country's). Returns false if no player has a kingdom. */
-export function beginPick(me: string | string[], rivals: string[] | number, nicks: string[] = []): boolean {
+    country's); `styles`: the cultures they build in ('' or none: their flag's; since v119). Returns false if no player has a kingdom. */
+export function beginPick(me: string | string[], rivals: string[] | number, nicks: string[] = [], styles: string[] = []): boolean {
   const people=Array.isArray(me) ? me : [me];
   if (!people.length || (!Array.isArray(me) && !countryByCode.get(me))) return false;
   const N=W.nations, taken: Country[]=[];
@@ -69,7 +70,7 @@ export function beginPick(me: string | string[], rivals: string[] | number, nick
   people.forEach((code,i) => {
     let k=countryByCode.get(code);
     if (!k || N.some(n => n.code===k!.code)){ const free=REALMS.filter(c => !taken.includes(c)); k=free[(W.srand()*free.length)|0]; taken.push(k); }
-    const n=makeNation(N.length,k,true); n.nick=nicks[i] ?? ''; if (n.nick) n.name=n.nick; N.push(n);   // (a player's own name for his kingdom, since v117)
+    const n=makeNation(N.length,k,true); n.nick=nicks[i] ?? ''; if (n.nick) n.name=n.nick; n.style=styleFor(styles[i],k.code); N.push(n);   // (a player's own name for his kingdom, since v117)
   });
   const H=people.length;
   const named=Array.isArray(rivals) ? rivals.map(c => countryByCode.get(c)).filter((k): k is Country => !!k && !taken.includes(k)) : [];

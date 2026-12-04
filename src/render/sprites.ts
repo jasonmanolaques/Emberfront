@@ -9,8 +9,9 @@ import { PW, PH, NP, PS, B_HOUSE, B_FARM, B_TOWER, B_MINE, B_CASTLE, B_CPART, B_
 import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCenter, pElite } from '../sim/state';
 import { region, RG } from '../sim/regions';
 import { paintSmallFlag } from './flags';
-import { cultureOf, drawCapital, wearCapital } from './capitals';
-import { styleOf, type NationStyle } from './style';
+import { drawCapital, wearCapital } from './capitals';
+import { drawCultureHouse, cultureChimney } from './houses';
+import { styleOf, makeStyle, type NationStyle } from './style';
 import { towerTier, castleTier, wear } from '../sim/defense';
 import { dims } from '../sim/buildings';
 import { rows, outline, type Pal } from './pixel';
@@ -90,14 +91,16 @@ const TIERS = [STONE_HOUSE, mirror(STONE_HOUSE), MANOR, mirror(MANOR)];
 // where cooking smoke rises from each kind of hovel, in plot pixels
 const CHIMNEY = [[8,3],[8,3],[6,5]];
 /** Where smoke rises from a house of `tier` and variant v, in plot pixels. */
-export function chimneyOf(tier: number, v: number){
+export function chimneyOf(tier: number, v: number, style='west'){
+  const c=cultureChimney(style,tier,v); if (c) return c;   // (a house of another culture: render/houses.ts)
   if (tier<=1) return CHIMNEY[v%3];
   const [x,y] = tier===2 ? [10,1] : [12,0];
   return v&1 ? [14-x,y] : [x,y];
 }
 // holes in an abandoned house's roof
 const HOLES = [[[6,6],[10,7],[5,8]],[[7,5],[10,8],[5,8]],[[5,6],[9,8],[7,7]]];
-function drawHouse(ox: number, oy: number, n: NationStyle, v: number, empty: boolean, tier=1){
+function drawHouse(ox: number, oy: number, n: NationStyle, v: number, empty: boolean, tier=1, style='west'){
+  if (style!=='west'){ drawCultureHouse(G,ox,oy,style,n,v,empty,tier); return; }   // (since v119 each culture builds its own: render/houses.ts)
   if (tier>=2){ drawStoneHouse(ox,oy,n,v,empty,tier); return; }
   const shape=v%3, look=((v/3)|0)%3;   // (three shapes, each in one of three colourings)
   const walls=[[K_MUD_L,C.mud,C.mudD],['#f1ead8','#e2d8c0','#bfb294'],['#8a6a44','#6f5233','#52391f']][look];
@@ -573,6 +576,9 @@ function drawRuins(ox: number, oy: number, v: number){
   for (let k=0;k<2;k++){ const x=3+rnd()%8, y=6+rnd()%5; for (let i=0;i<4;i++) P(ox+x+i,oy+y+(i>>1),'#2a1e16'); }   // charred beams
 }
 
+/** The culture kingdom o builds in (its look only: core/cultures.ts). */
+export const styleAt = (o: number) => W.nations[o]?.style ?? 'west';
+
 /** Redraws whatever stands on building plot q. */
 export function drawPlot(q: number){
   if (!only) ovPlot(q);   // (the overview shows towns too)
@@ -586,13 +592,13 @@ export function drawPlot(q: number){
   if (ty===B_SMITHY){ const [w,h]=dims(q); stamp(ox,oy,w*PS,h*PS,()=>drawSmithyBig(0,0,n,w,h)); return; }
   if (ty===B_CASTLE){
     // each country builds its capital in its own tradition (render/capitals.ts); the West, a keep
-    const t=castleTier(pOwner[q]), w=wear(q), code=W.nations[pOwner[q]]?.code ?? '';
-    if (cultureOf(code)==='west') stamp(ox,oy,2*PS,2*PS,()=>drawCastle(0,0,n,t,w));
-    else stamp(ox,oy,2*PS,2*PS,()=>{ drawCapital(G,0,0,n,code,t); wearCapital(G,0,0,w,q+t*7); });
+    const t=castleTier(pOwner[q]), w=wear(q), code=W.nations[pOwner[q]]?.code ?? '', st=styleAt(pOwner[q]);
+    if (st==='west') stamp(ox,oy,2*PS,2*PS,()=>drawCastle(0,0,n,t,w));
+    else stamp(ox,oy,2*PS,2*PS,()=>{ drawCapital(G,0,0,n,code,t,st); wearCapital(G,0,0,w,q+t*7); });
     return;
   }
   const v=pVar[q]%3;
-  if (ty===B_HOUSE){ const t=pTier[q]; stamp(ox,oy,PS,PS,()=>drawHouse(0,0,n,pVar[q],!!pAband[q],t)); }
+  if (ty===B_HOUSE){ const t=pTier[q], st=styleAt(pOwner[q]); stamp(ox,oy,PS,PS,()=>drawHouse(0,0,n,pVar[q],!!pAband[q],t,st)); }
   else if (ty===B_SITE) stamp(ox,oy,PS,PS,()=>drawSite(0,0,n));
   else if (ty===B_FARM){ const m=joins(q); stamp(ox,oy,PS,PS,()=>drawFarm(0,0,n,pOwner[q]%3,m)); }   // one crop per kingdom, so joined fields match
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
@@ -611,11 +617,11 @@ export function drawPlotAndNeighbours(q: number){
 }
 
 /** Draws a building's sprite into an icon (one plot is 16×16, unjoined) in the given kingdom colours. */
-export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationStyle, orient=0){
+export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationStyle, orient=0, style='west'){
   const prev=G; G=ctx; ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
   if (type===B_FARM) drawFarm(0,0,n,1,0); else if (type===B_BARRACKS) drawBarracks(0,0,n,0); else if (type===B_ARCHERY) drawBarracks(0,0,n,0,true);
   else if (type===B_TOWER) drawTower(0,0,n,0);
-  else if (type===B_HOUSE) drawHouse(0,0,n,0,false);
+  else if (type===B_HOUSE) drawHouse(0,0,n,0,false,1,style);
   else if (type===B_SMITHY) drawSmithy(0,0,n);
   else if (type===B_NAVAL) drawNaval(0,0,n,orient ? 2 : 4,orient ? 4 : 2,-1);
   else if (BIG[type]){ drawBig(0,0,type,n); drawWorking(ctx,type,0,0,0.99,0); }
@@ -1001,5 +1007,15 @@ export function drawWorksLive(ctx: CanvasRenderingContext2D, res: number, ox: nu
     const x=ox+30, y=oy+1; ctx.fillStyle=EDGE; ctx.fillRect(x-1,y-8,3,10); ctx.fillStyle='#7a5634'; ctx.fillRect(x,y-7,1,9);
     ctx.fillStyle=EDGE; ctx.fillRect(x-7,y-8,7,6); paintSmallFlag(ctx,W.nations[occ].code,x-6,y-7,true);
   }
+  G=prev;
+}
+
+/** A culture's look, for the title's style menu (since v119): its grand capital above its three tiers of house, on a 64×48 canvas, in the
+    colours of the flag `code` (hex). */
+export function drawStylePreview(ctx: CanvasRenderingContext2D, style: string, code: string, hex: string){
+  const prev=G, n=makeStyle(hex); G=ctx; ctx.clearRect(0,0,64,48);
+  if (style==='west') drawCastle(16,0,n,3,0); else drawCapital(ctx,16,0,n,code,3,style);
+  for (let t=1;t<=3;t++) drawHouse(8+(t-1)*16,32,n,0,false,t,style);
+  outline(ctx,0,0,64,48,EDGE);
   G=prev;
 }

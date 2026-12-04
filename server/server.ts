@@ -27,7 +27,7 @@ const CMDS_PER_TURN = 20;         // commands a player may send in one turn (mor
 const MAX_TURNS = 4*3600*10;      // a match ends after four hours whatever happens
 const COMMANDS = new Set(['ally','approve','army','attack','build','call','colonize','cutTies','declare','deescalate','draftAll','endWar','merge','peace','pick','reinforceAll','research','ship','soldiers','treaty','treatyAnswer','treatyCancel','unmerge']);
 
-interface Player { ws: WebSocket; name: string; code: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number; }
+interface Player { ws: WebSocket; name: string; code: string; style: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number; }
 interface Lobby { id: string; map: string; endsAt: number; players: Player[]; }
 interface Match { id: number; players: Player[]; turn: number; pending: unknown[]; timer: NodeJS.Timeout; hashes: Map<number, number>; desynced: boolean; started: number; }
 
@@ -59,8 +59,8 @@ function startMatch(l: Lobby){
   const ps=l.players.slice(0,MAX_PLAYERS); if (!ps.length) return;
   const m: Match={ id: ++matchSeq, players: ps, turn: 0, pending: [], timer: setInterval(() => step(m),TURN_MS), hashes: new Map(), desynced: false, started: Date.now() };
   matches.add(m);
-  const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name);
-  ps.forEach((p,i) => { p.lobby=null; p.match=m; p.nation=i+1; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, rivals: KINGDOMS-ps.length, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
+  const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name), styles=ps.map(p => p.style);
+  ps.forEach((p,i) => { p.lobby=null; p.match=m; p.nation=i+1; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, rivals: KINGDOMS-ps.length, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
   console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map}, seed ${seed}`);
 }
 /** One turn: the commands gathered since the last, to everyone. */
@@ -108,7 +108,7 @@ function onMessage(p: Player, raw: string){
       if (p.match) return;
       const l=publicLobby;
       if (p.lobby!==l && l.players.length>=MAX_PLAYERS){ send(p,{ type:'error', text:'The next match is full: wait for the one after' }); return; }
-      p.name=clean(msg.name,16); p.code=clean(msg.code,3).toUpperCase();
+      p.name=clean(msg.name,16); p.code=clean(msg.code,3).toUpperCase(); p.style=String(msg.style ?? '').replace(/[^a-z]/g,'').slice(0,16);
       if (p.lobby!==l){ p.lobby=l; l.players.push(p); }
       broadcastLobbies(); break;
     }
@@ -145,7 +145,7 @@ async function serveFile(req: IncomingMessage, res: ServerResponse){
 const http=createServer((req,res) => { serveFile(req,res).catch(() => { res.writeHead(500); res.end(); }); });
 const wss=new WebSocketServer({ server: http, path: '/ws', maxPayload: MAX_MSG });
 wss.on('connection',ws => {
-  const p: Player={ ws, name: '', code: '', lobby: null, match: null, nation: 0, sent: 0 };
+  const p: Player={ ws, name: '', code: '', style: '', lobby: null, match: null, nation: 0, sent: 0 };
   players.add(p);
   send(p,{ type:'welcome', v: PROTOCOL, online: players.size, playing: playing() });
   ws.on('message',data => onMessage(p,String(data)));

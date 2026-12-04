@@ -11,7 +11,7 @@ import { view, cam, clampCam, zoomAt, tileAt } from '../render/camera';
 import { hover } from '../render/render';
 import { ui, showHUD } from './hud';
 import { $ } from './dom';
-import { newGame, nextMap, startGame, trySpawn, pickClick, setSoldierShare, centerHome, setPaused } from '../game';
+import { newGame, nextMap, startGame, trySpawn, pickClick, setSoldierShare, centerHome } from '../game';
 import { openExpand, closeExpand, expandOpen } from './expand';
 import { placeAt, clickOwnBuilding, stopPlacing, toggleBuildPanel } from './build';
 import { openDiplomacy, closeDiplomacy, diplomacyOpen, closePop } from './diplomacy';
@@ -161,7 +161,6 @@ export function bindInput(){
   { const cell=$('meJobsCell'), tog=()=>cell.setAttribute('aria-expanded',String(cell.getAttribute('aria-expanded')!=='true')); cell.addEventListener('click',tog); cell.addEventListener('keydown',e => { if (e.key==='Enter' || e.key===' '){ e.preventDefault(); tog(); } }); }
   $('soldierLock').addEventListener('click',()=>{ const me=W.nations[PLAYER]; if (me) queueCommand({ type:'draftAll', nation:PLAYER, on:!me.draftAll }); });
 
-  $('pause').onclick=()=>{ if (!client.online) setPaused(!client.paused); };   // (online nobody can pause: the match goes on for everyone)
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
   $('newMap').onclick=nextMap;
@@ -173,7 +172,6 @@ export function bindInput(){
     if (tag==='SELECT' || (tag==='INPUT' && e.key!=='Escape') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (expandOpen() && e.key>='1' && e.key<='4'){ (document.querySelectorAll<HTMLButtonElement>('#expand button')[+e.key-1])?.click(); }   // 1-4: 25% to 100%
     else if (e.key===' ' && client.state==='play'){ e.preventDefault(); centerHome(); }
-    else if (e.key==='p' || e.key==='P'){ if (client.state==='play' && !client.online) setPaused(!client.paused); }
     else if (e.key==='b' || e.key==='B'){ if (client.state==='play') toggleBuildPanel(); }
     else if (e.key==='Escape' && client.settling) cancelNavalSettle();
     else if (e.key==='Escape' && nationsOpen()) closeNations();

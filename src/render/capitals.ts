@@ -7,48 +7,16 @@
    Sahel's mud mosques, Ethiopia's Gondar castles, the stone enclosures of southern Africa,
    Chinese gate towers, Japanese keeps, the temples of Southeast Asia and Java, the steppe's gers,
    Mesoamerican pyramids, Inca stonework, Spanish colonial cathedrals, the Capitol, and Gothic
-   parliaments.
+   parliaments; and since v119 Rome, High Gothic, Byzantium, Babylon, the Crusaders, Tibet and the Celts, and eight of legend: Elves,
+   Dwarves, a Crystal citadel, an Infernal fortress, a Frost palace, a Mushroom grove, a Sylvan tree and a Celestial sanctum.
    Each grows with the castle's tier: bigger and taller at tier 2, grand and gilded at tier 3.
    Every one flies its country's flag. Battle damage (wearCapital) is worked out from the
    drawing itself, so it fits any shape: battlements and roofs knocked off, cracks, soot,
    breaches, fires and rubble. */
 import { flagSmall } from '../core/countries';
+export { cultureOf, CULTURE } from '../core/cultures';
 import type { NationStyle } from './style';
 
-/** Which tradition each country builds in (west: the Western keep, the default). */
-export const CULTURE: Record<string, string> = {
-  // the kingdoms of the past and of legend (since v118)
-  BYZ:'greek', HRE:'central', VEN:'med', GEN:'med', CAS:'med', ARA:'med', TEU:'hansa', HOS:'med', MGL:'steppe', OTT:'ottoman', FRA:'west', ENG:'west',
-  SCO:'west', BUR:'west', KAL:'nordic', PRU:'central', PLC:'central', JER:'med', WES:'west', ROM:'greek', MAC:'greek', QIN:'chinese', USR:'kremlin',
-  YUG:'orthodox', AUH:'central',
-  ASH:'nordic', DRG:'japanese', FRS:'nordic', SUN:'persian', NIG:'mughal', IRN:'central', EMB:'ottoman', TID:'colonial', STG:'hansa', RAV:'nordic',
-  GRF:'west', SRP:'arab', STM:'kremlin', ROS:'west', OBS:'ziggurat', WLF:'steppe', AMB:'siam', SKY:'candi', BLD:'zimbabwe', CRY:'greek', THR:'sahel',
-  GLD:'egypt', VOI:'gondar', LIO:'med', SAL:'maghreb',
-  GB:'west', FR:'west', DE:'west', BE:'west', LU:'west', IE:'west', CH:'west',
-  AT:'central', CZ:'central', SK:'central', HU:'central', PL:'central', SI:'central', HR:'central',
-  NL:'hansa', EE:'hansa', LV:'hansa', LT:'hansa', LI:'central',
-  AD:'med', MC:'med', SM:'med', VA:'med', LY:'maghreb', IL:'arab', PS:'arab', JO:'arab', KW:'arab',
-  TM:'persian', UZ:'persian', TJ:'persian', KG:'steppe',
-  NO:'nordic', SE:'nordic', FI:'nordic', IS:'nordic', DK:'nordic',
-  ES:'med', PT:'med', IT:'med', MT:'med',
-  BG:'orthodox', RS:'orthodox', ME:'orthodox', MK:'orthodox', RO:'orthodox', MD:'orthodox', GE:'orthodox', AM:'orthodox',
-  GR:'greek', CY:'greek',
-  RU:'kremlin', UA:'kremlin', BY:'kremlin',
-  TR:'ottoman', AL:'ottoman', XK:'ottoman', BA:'ottoman', AZ:'ottoman',
-  MA:'maghreb', DZ:'maghreb', TN:'maghreb',
-  SA:'arab', SY:'arab', LB:'arab', IQ:'ziggurat',
-  EG:'egypt', SD:'egypt',
-  IR:'persian', AF:'persian', KZ:'steppe', MN:'steppe',
-  IN:'mughal', PK:'mughal',
-  ML:'sahel', NG:'sahel', ET:'gondar',
-  ZA:'zimbabwe', KE:'zimbabwe', CD:'zimbabwe', AO:'zimbabwe',
-  CN:'chinese', VN:'chinese', KR:'chinese', JP:'japanese',
-  TH:'siam', MM:'siam', ID:'candi', PH:'colonial',
-  MX:'meso', PE:'inca', BO:'inca',
-  CO:'colonial', VE:'colonial', CU:'colonial', AR:'colonial', CL:'colonial', BR:'colonial',
-  US:'capitol', CA:'parliament', AU:'parliament', NZ:'parliament',
-};
-export const cultureOf = (code: string) => CULTURE[code] ?? 'west';
 
 let g: CanvasRenderingContext2D, X=0, Y=0, flagCode='';
 const R = (x: number, y: number, w: number, h: number, c: string) => {   // (snapped to whole pixels)
@@ -415,16 +383,190 @@ const STYLES: Record<string, Draw> = {
     door(14,4,29,6,'#3a2a1e');
     flag(t>=2 ? 24 : 4,t>=2 ? 2 : 10);
   },
+  /* ---------- new in v119: seven more of history's, eight of legend's ---------- */
+  // Rome: a temple front of marble columns under a tiled pediment, arcaded brick walls; at the last the Pantheon's dome and a gilded eagle
+  roman(t){
+    const marble=pal('#e8e0cc'), tile=pal('#b5553a'), brick=pal('#c98a5c');
+    if (t===3){ dome(16,13,7,pal('#d6cdb8')); R(15,5,2,2,GOLD); P(16,4,GOLDL); }
+    block(1,20,30,10,brick); R(1,20,30,1,marble[0]); for (let x=2;x<30;x+=4) if (x<8 || x>22) door(x,2,28,5,'#5a3a26');
+    if (t>=2){ block(1,14,6,6,brick); R(0,13,8,1,tile[0]); block(25,14,6,6,brick); R(24,13,8,1,tile[0]); }
+    block(9,14,14,16,marble); for (let x=10;x<22;x+=3) R(x,16,1,13,marble[2]);
+    R(8,14,16,1,marble[1]); cone(8,16,13,5,tile);
+    if (t===3) R(9,14,14,1,GOLD);
+    door(14,4,29,5,DARK);
+    flag(t>=2 ? 2 : 3,t>=2 ? 7 : 14);
+  },
+  // High Gothic: a cathedral front of grey stone, a rose window of stained glass, twin towers whose spires rise with each tier
+  gothic(t){
+    const st=pal('#a9a39a'), sl=pal('#4b5260');
+    const top=t===1 ? 14 : t===2 ? 10 : 8, sh=t===1 ? 4 : t===2 ? 6 : 8;
+    block(8,12,16,18,st); cone(8,16,11,6,sl);
+    R(14,15,4,4,'#30407a'); P(15,16,'#c84040'); P(16,17,'#e8c040'); P(15,17,'#4080d0'); P(16,16,'#40a060');
+    for (const x of [3,23]){ block(x,top,6,30-top,st); cone(x,6,top-1,sh,sl); win(x+2,top+3,'#ffe7a0',3); win(x+3,top+3,'#ffe7a0',3); win(x+2,top+9,'#ffe7a0',2); }
+    door(13,6,29,8,DARK,true);
+    if (t===3){ P(5,top-sh-1,GOLD); P(26,top-sh-1,GOLD); R(8,12,16,1,GOLD); R(3,top+1,6,1,GOLD); R(23,top+1,6,1,GOLD); }
+    flag(15,0);
+  },
+  // Byzantium: plaster banded with brick, a ring of windows under a great shallow dome, half-domes about it, gold at the last
+  byzantine(t){
+    const brick=pal('#b8735a'), plaster=pal('#e2c9a0'), lead=t===3 ? pal(GOLD) : pal('#8a9aa0');
+    block(3,18,26,12,plaster); for (let y=20;y<29;y+=3) R(3,y,26,1,brick[0]);
+    if (t>=2){ dome(7,17,4,lead); dome(25,17,4,lead); }
+    block(8,13,16,5,plaster); for (let x=9;x<23;x+=2) win(x,14,'#ffe7a0',2);
+    const r=t===1 ? 5 : 7; dome(16,12,r,lead);
+    R(16,12-r-3,1,3,GOLD); R(15,12-r-2,3,1,GOLD);   // the cross
+    if (t===3) R(3,18,26,1,GOLD);
+    door(13,6,29,6,DARK); win(6,22); win(25,22);
+    flag(t>=2 ? 26 : 5,t>=2 ? 7 : 12);
+  },
+  // Babylon: the Ishtar gate, walls of blue glazed brick with gold beasts in rows, crenellated towers; a ziggurat rises behind
+  babylon(t){
+    const blue=pal('#2c5fb0'), gold='#e8c45a';
+    if (t===3){ R(9,6,14,8,'#c09a6a'); R(11,3,10,3,'#cfa878'); R(13,1,6,2,'#dcb888'); R(13,1,6,1,GOLD); }
+    block(2,14,28,16,blue); crenels(2,13,28,blue[1]);
+    for (const x of [2,24]){ block(x,10,6,20,blue); crenels(x,9,6,blue[1]); }
+    if (t>=2) for (const x of [9,19]){ block(x,8,4,22,blue); crenels(x,7,4,blue[1]); }
+    for (const y of [17,23]) for (let x=3;x<29;x+=5){ if (x>9 && x<21) continue; R(x,y,3,1,gold); P(x,y+1,gold); P(x+2,y+1,gold); }
+    door(12,8,29,12,'#1a1410'); R(12,16,8,1,gold);
+    flag(4,3);
+  },
+  // the Crusaders: a sandstone castle of concentric walls, towers at the corners, a keep at the heart
+  crusader(t){
+    const sand=pal('#cfae7a');
+    if (t===3){ block(13,4,6,8,sand); crenels(13,3,6,sand[0]); R(13,9,6,1,GOLD); }
+    if (t>=2){ block(7,11,18,9,sand); crenels(7,10,18,sand[0]); for (const x of [7,21]){ block(x,7,4,13,sand); crenels(x,6,4,sand[0]); } win(15,14); }
+    block(1,20,30,10,sand); crenels(1,19,30,sand[0]);
+    for (const x of [1,26]){ block(x,15,5,15,sand); crenels(x,14,5,sand[0]); win(x+2,18); }
+    door(14,4,29,6,DARK);
+    if (t===1) flag(3,8); else flag(8,0);
+  },
+  // Tibet: a white palace climbing its hill in battered walls, a red palace at its heart, gilded roofs at the last
+  tibetan(t){
+    const white=pal('#efeae0'), red=pal('#9a2a2a');
+    R(0,27,32,3,'#8a7a5a'); R(2,25,28,2,'#9a8a6a');
+    const top=t===1 ? 16 : 13;
+    for (let y=top;y<25;y++){ const k=Math.floor((y-top)/4); R(3-k,y,26+2*k,1,white[0]); P(3-k,y,white[1]); P(28+k,y,white[2]); }
+    R(3,top,26,1,'#5a2a1e');
+    for (const y of [top+3,top+7]) for (let x=5;x<28;x+=3) if (x<12 || x>19) R(x,y,1,2,'#2a1e18');
+    const rt=t===1 ? 11 : 8; block(11,rt,10,25-rt,red); R(11,rt,10,1,'#5a1a1a'); for (let x=12;x<20;x+=2){ win(x,rt+3,'#2a1e18'); win(x,rt+7,'#2a1e18'); }
+    if (t===3){ R(12,rt-2,8,2,GOLD); R(13,rt-3,6,1,GOLDL); P(16,rt-4,GOLD); }
+    door(14,4,27,4,'#3a1a14');
+    flag(t===3 ? 3 : 4,top-6);
+  },
+  // the Celts: thatched roundhouses within a palisade, a round stone broch that rises with each tier
+  celtic(t){
+    const stone=pal('#8f8a80'), thatch=pal('#b08a4a'), wood='#6a4a2a';
+    for (let x=0;x<32;x+=2){ R(x,24,1,6,wood); P(x,23,'#8a6a42'); }
+    const top=t===1 ? 14 : t===2 ? 10 : 7;
+    block(12,top,8,30-top,stone); for (let y=top+2;y<29;y+=3) R(12,y,8,1,stone[2]); crenels(12,top-1,8,stone[0]);
+    for (const [cx,w] of t>=2 ? [[5,8],[26,8]] : [[6,8]]){ block(cx-w/2,25,w,5,pal('#a08060')); cone(cx-w/2-1,w+2,24,5,thatch); }
+    if (t===3){ R(12,top+3,8,1,GOLD); P(5,19,GOLD); P(26,19,GOLD); }
+    door(14,4,29,5,DARK); win(15,top+3,'#ffcf6a');
+    flag(15,top-7);
+  },
+  // the Elves: slender white spires capped in green leaf, an arcaded hall
+  elven(t){
+    const white=pal('#f0f2ee'), leaf=pal('#4aa86a'), arch='#2a5a4a';
+    const spire=(x: number, top: number, w: number) => { block(x,top,w,30-top,white); cone(x-1,w+2,top-1,w+3,leaf); };
+    if (t===3){ spire(2,16,2); spire(28,16,2); }
+    if (t>=2){ spire(7,11,3); spire(22,11,3); }
+    block(4,22,24,8,white); R(4,22,24,1,leaf[0]); for (let x=6;x<27;x+=4) if (x<13 || x>18) door(x,2,28,4,arch,true);
+    spire(14,t===1 ? 9 : t===2 ? 6 : 5,4);
+    if (t===3){ R(14,14,4,1,GOLD); R(4,23,24,1,GOLD); }
+    door(14,4,29,5,arch,true); win(15,t===1 ? 13 : 10,'#bff0c8',2);
+    flag(26,16);
+  },
+  // the Dwarves: a hall carved into the mountain's face, a great gate glowing with the forge, snow on the peak
+  dwarven(t){
+    const rock=pal('#6e6a66'), stone=pal('#9a948a'), glow='#ff9a3c';
+    const peak=t===1 ? 11 : t===2 ? 8 : 6;
+    for (let y=peak;y<30;y++){ const hw=Math.min(16,Math.round((y-peak)*1.3)+2); R(16-hw,y,hw*2,1,y<peak+3 ? '#f2f4f6' : rock[0]); P(16-hw,y,rock[1]); P(16+hw-1,y,rock[2]); }
+    block(9,17,14,13,stone); R(9,17,14,1,stone[1]); R(10,19,2,10,stone[2]); R(20,19,2,10,stone[2]);
+    door(12,8,29,9,'#1a1410'); R(13,27,6,2,glow); P(15,25,'#ffd27a'); P(16,26,'#ffd27a');
+    if (t>=2){ win(4,24,glow); win(27,24,glow); win(6,20,glow); win(25,20,glow); }
+    if (t===3){ R(9,17,14,1,GOLD); for (let x=12;x<20;x+=2) P(x,18,GOLD); }
+    flag(16,peak-6);
+  },
+  // the Crystal citadel: shards of cyan and violet crystal on a dark platform, catching the light
+  crystal(t){
+    const c1=pal('#6fe0f0'), c2=pal('#b08cff');
+    R(3,28,26,2,'#4a4a6a'); R(4,27,24,1,'#6a6a8a');
+    const shard=(x: number, top: number, w: number, p: Pal) => { block(x,top,w,27-top,p); cone(x,w,top-1,Math.ceil(w/2)+2,p); R(x+1,top+1,1,Math.max(1,27-top-3),'#ffffff'); };
+    if (t>=2){ shard(4,16,4,c2); shard(24,16,4,c2); }
+    if (t===3){ shard(9,12,3,c1); shard(20,12,3,c1); }
+    shard(12,t===1 ? 11 : 7,8,c1);
+    if (t===3){ R(15,0,2,2,'#ffffff'); P(14,1,'#e0f8ff'); P(17,1,'#e0f8ff'); }
+    door(14,4,27,5,'#203048');
+    flag(t>=2 ? 25 : 4,t>=2 ? 6 : 20);
+  },
+  // the Infernal fortress: black obsidian walls bristling with spikes, windows and a moat of lava
+  infernal(t){
+    const ob=pal('#2a2430'), lava='#ff5a1a', glow='#ffb03a';
+    if (t>=2){ block(12,7,8,23,ob); cone(11,10,6,6,ob); win(15,11,lava); win(16,11,lava); }
+    if (t===3){ P(11,4,ob[1]); P(10,3,ob[1]); P(20,4,ob[1]); P(21,3,ob[1]); P(16,0,'#ff3a1a'); }
+    block(3,16,26,14,ob); for (let x=3;x<29;x+=3){ P(x,15,ob[1]); P(x,14,ob[1]); }
+    for (const x of [2,25]){ block(x,10,5,20,ob); cone(x,5,9,4,ob); win(x+2,14,lava,2); }
+    for (const x of [8,22]) win(x,20,lava,2);
+    door(13,6,29,7,'#3a0a0a'); R(14,26,4,3,lava); R(15,27,2,2,glow);
+    R(0,30,32,1,lava);
+    flag(t>=2 ? 4 : 13,t>=2 ? 0 : 9);
+  },
+  // the Frost palace: walls of pale ice hung with icicles, spires of clear ice capped with snow
+  frost(t){
+    const ice=pal('#bfe6f5'), deep=pal('#7cc0e0'), snow='#ffffff';
+    const spire=(x: number, top: number, w: number) => { block(x,top,w,30-top,deep); cone(x,w,top-1,w+2,ice); P(x+(w>>1),top-w-2,snow); R(x+1,top+2,1,30-top-4,'#e8f8ff'); };
+    if (t>=2){ spire(3,12,4); spire(25,12,4); }
+    block(5,19,22,11,ice); R(5,18,22,1,snow); for (let x=6;x<26;x+=2) P(x,19+(x%4===0 ? 2 : 1),deep[0]);
+    spire(13,t===1 ? 9 : t===2 ? 6 : 4,6);
+    if (t===3){ spire(8,13,3); spire(21,13,3); R(13,10,6,1,'#a0e8ff'); }
+    door(14,4,29,6,'#3a6a8a');
+    flag(t>=2 ? 24 : 22,t>=2 ? 4 : 12);
+  },
+  // the Mushroom grove: a great red-capped mushroom with a door in its stem, smaller ones about it
+  mushroom(t){
+    const stem=pal('#efe2c8'), cap=pal('#d23a3a'), dots='#fff6e8';
+    if (t>=2){ block(3,22,3,8,stem); dome(4,22,4,pal('#b0603a')); block(26,22,3,8,stem); dome(27,22,4,pal('#b0603a')); }
+    const r=t===1 ? 8 : t===2 ? 10 : 11, cy=t===1 ? 15 : 13;
+    block(12,cy,8,30-cy,stem);
+    dome(16,cy,r,cap); for (const [x,y] of [[10,cy-3],[15,cy-6],[20,cy-2],[13,cy-1],[22,cy-4],[18,cy-7]]) P(x,y,dots);
+    R(16-r,cy,r*2,1,'#a82a2a');
+    door(14,4,29,6,'#5a3a22'); win(13,cy+3,LIT); win(18,cy+3,LIT);
+    if (t===3){ R(12,cy+1,8,1,GOLD); R(15,cy-r-1,2,1,GOLD); }
+    flag(16,cy-r-6);
+  },
+  // the Sylvan tree: a great tree whose trunk is the hall, houses on platforms among its leaves
+  sylvan(t, n){
+    const bark=pal('#6b4a2c'), leaf=pal('#3f8f3a'), leaf2=pal('#5aaa4a');
+    block(13,13,6,17,bark); R(11,28,10,2,bark[2]); P(12,27,bark[2]); P(19,27,bark[2]);
+    const r=t===1 ? 9 : t===2 ? 11 : 12;
+    dome(16,14,r,leaf); dome(10,13,5,leaf2); dome(22,12,5,leaf2); if (t>=2) dome(16,7,6,leaf2);
+    R(7,17,18,1,'#8a6a42');
+    for (const x of t>=2 ? [8,20] : [9]){ block(x,14,4,3,pal('#c2915c')); R(x-1,13,6,1,n.roof); P(x+1,15,LIT); }
+    door(15,3,29,5,'#2a1a10'); win(14,22,LIT); win(17,22,LIT);
+    if (t===3){ for (const [x,y] of [[6,10],[26,9],[12,4],[21,5]]) P(x,y,'#ffe27a'); }
+    flag(16,14-r-6 < 0 ? 0 : 14-r-6);
+  },
+  // the Celestial sanctum: white marble and gold upon its stair, a golden dome, halos of light at the last
+  celestial(t){
+    const white=pal('#f6f4ff'), gold=pal('#e8c45a'), sky='#9fd0ff';
+    R(4,28,24,2,white[2]); R(6,26,20,2,white[0]);
+    if (t>=2) for (const x of [4,23]){ block(x,15,5,11,white); dome(x+2,14,3,gold); }
+    block(9,15,14,11,white); for (let x=10;x<22;x+=3) R(x,17,1,9,gold[0]);
+    dome(16,14,6,gold); R(16,4,1,4,gold[1]);
+    if (t===3){ for (const [x,y] of [[10,6],[22,6],[8,9],[24,9],[12,4],[20,4]]) P(x,y,sky); P(3,4,'#ffffff'); P(28,5,'#ffffff'); R(9,15,14,1,GOLDL); }
+    door(14,4,26,6,'#b89a4a');
+    flag(t>=2 ? 25 : 22,t>=2 ? 2 : 9);
+  },
 };
 
 /** The traditions drawn here (besides the Western keep). */
 export const TRADITIONS = Object.keys(STYLES);
 
-/** Draws country `code`'s capital (not in the Western style) of tier t at (ox,oy) on ctx. */
-export function drawCapital(ctx: CanvasRenderingContext2D, ox: number, oy: number, n: NationStyle, code: string, t: number){
+/** Draws the capital of a kingdom flying `code`'s flag in the tradition `style` (not the Western keep: sprites.ts) of tier t at (ox,oy). */
+export function drawCapital(ctx: CanvasRenderingContext2D, ox: number, oy: number, n: NationStyle, code: string, t: number, style: string){
   g=ctx; X=ox; Y=oy; flagCode=code;
   R(1,30,30,1,SH);
-  (STYLES[cultureOf(code)] ?? STYLES.central)(Math.max(1,Math.min(3,t)),n);
+  (STYLES[style] ?? STYLES.central)(Math.max(1,Math.min(3,t)),n);
 }
 
 /** Battle damage on whatever capital is drawn at (ox,oy): from the top of its outline down,

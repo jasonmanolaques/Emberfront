@@ -47,8 +47,8 @@ export function setupBuildPanel(){
     b.dataset.cat=CATEGORIES.find(c => c.types.includes(s.type))?.id ?? 'urban';
     const [fw,fh]=SIZE[s.type] ?? [1,1], c=document.createElement('canvas'); c.width=fw*PS*(four ? 2 : 1); c.height=fh*PS*(four ? 2 : 1);
     const cx=c.getContext('2d')!;
-    if (four){ for (let i=0;i<4;i++){ const t=document.createElement('canvas'); t.width=PS; t.height=PS; drawIcon(t.getContext('2d')!,s.type,styleOf(PLAYER)); cx.drawImage(t,(i%2)*PS,((i/2)|0)*PS); } }
-    else drawIcon(cx,s.type,styleOf(PLAYER));
+    if (four){ for (let i=0;i<4;i++){ const t=document.createElement('canvas'); t.width=PS; t.height=PS; drawIcon(t.getContext('2d')!,s.type,styleOf(PLAYER),0,W.nations[PLAYER]?.style); cx.drawImage(t,(i%2)*PS,((i/2)|0)*PS); } }
+    else drawIcon(cx,s.type,styleOf(PLAYER),0,W.nations[PLAYER]?.style);
     if (fh<fw) c.style.height='16px';   // keep the pixels square for a 2x1 building
     const body=document.createElement('span'); body.style.display='grid'; body.style.gap='3px'; body.style.minWidth='0';
     body.innerHTML=`<span class="bn"><span></span><i></i></span><span class="costs"></span>`;

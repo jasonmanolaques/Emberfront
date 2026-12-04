@@ -8,6 +8,7 @@ import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
 import { VIEWS } from './mapview';
 import { COUNTRIES, MAJOR, countryByCode, colourGap, type Country } from '../core/countries';
+import { cultureOf } from '../core/cultures';
 import { setOwner, stepAttack, stepBoats, launch, touches, settleRegion } from './territory';
 import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildFort, produce, resetHomes, PRODUCE_TICKS } from './buildings';
@@ -29,7 +30,7 @@ import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } 
 
 /* ---------- nations ---------- */
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
-  return { id, name, hex, isPlayer, nick:'', left:false, code, made:[0,0,0],
+  return { id, name, hex, isPlayer, style:cultureOf(code), nick:'', left:false, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
     plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, sleepers:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, foundAt:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,

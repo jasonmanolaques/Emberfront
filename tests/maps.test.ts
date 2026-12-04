@@ -5,6 +5,9 @@ import { W, isLand, terr } from '../src/sim/state';
 import { newWorld, startMatch } from '../src/sim/sim';
 import { capitalsOn, REAL_MAPS } from '../src/sim/realmap';
 import { VIEWS, tileXY } from '../src/sim/mapview';
+import { STYLE_LIST } from '../src/core/cultures';
+import { hasCultureHouse } from '../src/render/houses';
+import { beginPick } from '../src/sim/pick';
 import { COUNTRIES, HISTORICAL, FANTASY, REALMS, countryByCode, flagPixels, flagSmall, colourGap } from '../src/core/countries';
 import { cultureOf, TRADITIONS } from '../src/render/capitals';
 import { EUROPE } from '../src/sim/maps';
@@ -140,9 +143,9 @@ describe('countries', () => {
   });
 
   it('each build their capital in their own tradition, from two dozen', () => {
-    const used=new Set(COUNTRIES.map(k => cultureOf(k.code)));
+    const used=new Set(REALMS.map(k => cultureOf(k.code)));
     for (const c of used) expect(c==='west' || TRADITIONS.includes(c)).toBe(true);
-    expect(TRADITIONS.length).toBeGreaterThanOrEqual(24);
+    expect(TRADITIONS.length).toBeGreaterThanOrEqual(42);   // (27, and 15 more since v119)
     expect(TRADITIONS.every(t => used.has(t))).toBe(true);   // every tradition has a country
     expect([cultureOf('TR'), cultureOf('GR'), cultureOf('RU'), cultureOf('CN'), cultureOf('JP'), cultureOf('US'), cultureOf('FR')]).toEqual(['ottoman','greek','kremlin','chinese','japanese','capitol','west']);
   });
@@ -157,6 +160,17 @@ describe('countries', () => {
       expect(Math.abs(k.cap[0])).toBeLessThan(70);
     }
     expect(new Set(COUNTRIES.map(k => k.code)).size).toBe(COUNTRIES.length);
+  });
+
+  it('choose the culture they build in, or build in their flag\'s (since v119)', () => {
+    expect(STYLE_LIST.length).toBe(43);
+    expect(STYLE_LIST.filter(s => s.kind==='fantasy').length).toBe(8);
+    for (const s of STYLE_LIST) expect(s.id==='west' || TRADITIONS.includes(s.id)).toBe(true);   // (every one has a capital drawn)
+    for (const s of STYLE_LIST) expect(s.id==='west' || hasCultureHouse(s.id)).toBe(true);       // (and houses of its own)
+    newWorld(5,'europe-s'); beginPick(['FR','DE','XX'],5,['','',''],['elven','','nonsense']);
+    const N=W.nations;
+    expect(N[1].style).toBe('elven'); expect(N[2].style).toBe(cultureOf('DE')); expect(N[3].style).toBe(cultureOf(N[3].code));
+    expect(N.slice(4).every(n => n.style===cultureOf(n.code))).toBe(true);
   });
 
   it('fly beside 50 kingdoms of the past and of legend, each with its own flag (since v118)', () => {

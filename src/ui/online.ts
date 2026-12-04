@@ -14,6 +14,7 @@ import { startOnline, finishPick, step as afterStep } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
 import { openFlags, chooseFlag } from './nations';
+import { setupStyles, styleSlot } from './styles';
 
 interface Turn { n: number; c: unknown[] }
 export const net = {
@@ -64,7 +65,7 @@ function onMessage(m: ToClient){
   else if (m.type==='start'){
     net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null;
     commandSink.send=c => send({ type:'cmd', c });
-    startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.rivals);
+    startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals);
   }
   else if (m.type==='turn') net.turns.push({ n:m.n, c:m.c });
   else if (m.type==='desync'){ net.desync=true; toast('This match went out of step between players: what you see may differ from what they see'); }
@@ -134,7 +135,7 @@ function flagSlot(){
   $('olFlagImg').classList.toggle('none',!k);
   $('olFlagName').textContent=k?.name ?? 'Choose a flag';
 }
-const me = () => ({ name: client.name, code: client.me });
+const me = () => ({ name: client.name, code: client.me, style: client.style });
 /** Joined, a new name or flag is sent at once (the list shows it). */
 const resend = () => { if (net.inLobby) send({ type:'join', ...me() }); };
 
@@ -151,6 +152,7 @@ export function setupOnline(){
   $('soloBtn').onclick=() => { soloOpen=!soloOpen; panel(); };
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
+  setupStyles(resend);
   flagSlot(); panel(); connect();
-  setInterval(() => { if (client.state==='intro'){ panel(); flagSlot(); } },250);
+  setInterval(() => { if (client.state==='intro'){ panel(); flagSlot(); styleSlot(); } },250);
 }

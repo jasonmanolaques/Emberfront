@@ -46,7 +46,7 @@ window.addEventListener('unhandledrejection',e => fault('promise',e.reason));
 function frame(now: number){
   requestAnimationFrame(frame);   // (first: whatever fails below, the next frame comes)
   const dt=Math.min(0.25,(now-last)/1000); last=now;
-  const running = client.state==='play' && !client.paused;
+  const running = client.state==='play';
   if (client.online){
     // online: the game moves only by the server's turns (ui/online.ts), all of those that came in, faster when far behind
     try { playTurns(behind()>20 ? 40 : 12); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
@@ -57,7 +57,7 @@ function frame(now: number){
     const t0=performance.now(); let n=0;
     try { while (acc>=TICK && n<12 && (n===0 || performance.now()-t0<STEP_BUDGET)){ step(); acc-=TICK; n++; } } catch (e){ acc=0; fault('simulation',e); }
     if (acc>=TICK*2) acc=TICK*2;
-  } else if (client.state==='pick' && !client.paused){
+  } else if (client.state==='pick'){
     // the regions are being chosen: the bots look again as the seconds run (the game's own clock has not started)
     acc+=dt*client.speed;
     try { while (acc>=TICK){ acc-=TICK; if (advance()){ acc=0; finishPick(); break; } } pickBanner(); } catch (e){ acc=0; fault('choosing',e); }

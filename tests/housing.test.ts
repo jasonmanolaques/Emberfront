@@ -322,7 +322,7 @@ describe('a new settlement (since v115)', () => {
       const t0=me().foundAt; me().farms=0; me().fields=0; me().beds=0;
       expect(foundBonus(me())).toBe(FOUND_BONUS); expect(FOUND_BONUS).toBe(1);
       expect(humanRate(me(),0)).toBeCloseTo(2,9);
-      expect(FOUND_TICKS).toBe(60*GAME_SPEED*10);
+      expect(FOUND_TICKS).toBe(90*GAME_SPEED*10);
       W.tickN=t0+FOUND_TICKS-1; expect(foundBonus(me())).toBe(FOUND_BONUS);
       W.tickN=t0+FOUND_TICKS; expect(foundBonus(me())).toBe(0); expect(humanRate(me(),0)).toBeCloseTo(1,9);
     } finally { foundRule.on=false; }

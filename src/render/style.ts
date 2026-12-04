@@ -12,7 +12,7 @@ export interface NationStyle {
 const UNCLAIMED: NationStyle = { roof:'#888', roofD:'#888', roofL:'#888', light:'#ffffff', bp:0, bpIn:0, bpD:0, outline:'#222', ia:1, fr:0, fg:0, fb:0 };
 let styles: NationStyle[] = [];
 
-function makeStyle(hex: string): NationStyle {
+export function makeStyle(hex: string): NationStyle {
   const c=hexRGB(hex), A=0.3, lt=shade(c,0.45), dk=shade(c,-0.62);
   return { roof:hex, roofD:css(shade(c,-0.3)), roofL:css(shade(c,0.28)), light:css(shade(c,0.5)),
     bp:pack(c[0],c[1],c[2]), bpIn:pack(lt[0],lt[1],lt[2]), bpD:pack(dk[0],dk[1],dk[2]), outline:css(shade(c,-0.72)), ia:1-A, fr:c[0]*A, fg:c[1]*A, fb:c[2]*A };

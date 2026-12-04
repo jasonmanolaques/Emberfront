@@ -89,6 +89,14 @@ input[type=range]:disabled{opacity:.35;cursor:not-allowed}
 .bld[aria-disabled=true]{filter:grayscale(1);opacity:.55}
 .bld[aria-disabled=true]:active{transform:none;box-shadow:2px 2px 0 var(--ink)}
 .bld.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-d),2px 2px 0 var(--ink)}
+/* the resource buildings tinted by what they bring in (since v119): wood brown, stone grey, copper */
+.bld[data-type="11"]{background:linear-gradient(#5a3f26,#3f2b18);border-color:#7a5634}
+.bld[data-type="11"] canvas{background:#4a3220}
+.bld[data-type="12"]{background:linear-gradient(#5d6268,#43474c);border-color:#80868e}
+.bld[data-type="12"] canvas{background:#4b5056}
+.bld[data-type="13"]{background:linear-gradient(#8a4f26,#63361a);border-color:#b8703a}
+.bld[data-type="13"] canvas{background:#6e3e1e}
+.bld[data-type="11"][aria-disabled=true],.bld[data-type="12"][aria-disabled=true],.bld[data-type="13"][aria-disabled=true]{filter:saturate(.7) brightness(.85);opacity:.75}   /* (their colour kept when they can't be afforded) */
 #btip{position:absolute;right:calc(100% + 10px);width:230px;padding:8px 10px;display:grid;gap:4px;font-size:13px;pointer-events:none}
 #btip .t1{font-weight:600;color:var(--gold)}
 #btip .t3{color:var(--muted)}
@@ -628,7 +636,22 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .flagslot:hover{border-color:var(--gold)}
 .flagslot .flag{width:33px;height:22px;flex:none;box-shadow:0 0 0 1px var(--ink)}
 .flagslot .flag.none{background:repeating-linear-gradient(45deg,#3a4652 0 4px,#2a3642 4px 8px)}
-.flagslot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flagslot>span{display:grid;min-width:0;text-align:left;line-height:1.1}
+.flagslot>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flagslot em{font:400 10px var(--f-tag);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.idrow .flagslot{flex:1;max-width:none;min-width:0;height:46px}
+.flagslot canvas{width:32px;height:32px;flex:none;image-rendering:pixelated}
+/* the kingdom style window (since v119) */
+#styles{width:min(620px,calc(100% - 32px));gap:10px;z-index:5;max-height:calc(100% - 32px);display:grid;grid-template-rows:auto auto auto minmax(0,1fr)}
+#styles:not([hidden]){display:grid}
+#styles .dhead{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#styles .x{width:32px;height:32px;padding:0;font-size:19px;line-height:1}
+#sList{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;overflow:auto;padding:2px;max-height:min(58vh,520px)}
+.scard{display:grid;justify-items:center;gap:4px;padding:6px 4px;background:var(--plate-2);border:2px solid var(--edge);cursor:pointer;color:var(--text);font:600 13px var(--f-ui)}
+.scard canvas{width:128px;height:96px;image-rendering:pixelated;background:radial-gradient(ellipse at 50% 70%,#4f7a3a,#2e4a22)}
+.scard:hover{border-color:var(--edge-hi)}
+.scard.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-d)}
+@media (max-width:520px){ #sList{grid-template-columns:repeat(2,1fr)} .scard canvas{width:100%;height:auto;aspect-ratio:4/3} }
 .matchcard{position:relative;display:block;width:100%;aspect-ratio:16/10;padding:0;overflow:hidden;background:#0e1620;border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink),4px 4px 0 2px rgba(0,0,0,.32);cursor:pointer;color:#fff;font-family:var(--f-ui)}
 .matchcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .3s ease}
 .matchcard:hover:not(:disabled) img{transform:scale(1.03)}

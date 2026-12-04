@@ -70,7 +70,6 @@
   <div id="tools">
     <button id="boardBtn" type="button" title="Kingdoms" aria-label="Kingdoms" aria-controls="board" aria-expanded="false">🏆</button>
     <button id="leaveMatch" title="Leave the match (for good)" aria-label="Leave the match" hidden><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 1h4v1H2v5h3v1H1zM6 3h1v1h1v1H7v1H6V5H4V4h2z"/></svg></button>
-    <button id="pause" title="Pause (P)" aria-label="Pause"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h2v7H2zM5 1h2v7H5z"/></svg></button>
   </div>
 
   <section id="buildPanel" class="plate" hidden aria-label="Buildings">
@@ -201,7 +200,10 @@
       <div class="idrow">
         <span class="idlabel">Name</span>
         <input id="olName" maxlength="16" placeholder="Your kingdom's name" aria-label="Your kingdom's name" autocomplete="nickname" spellcheck="false">
-        <button id="olFlag" class="flagslot" type="button" title="Choose your flag" aria-label="Choose your flag"><i class="flag" id="olFlagImg"></i><span id="olFlagName">Flag</span></button>
+      </div>
+      <div class="idrow">
+        <button id="olFlag" class="flagslot" type="button" title="Choose your flag" aria-label="Choose your flag"><i class="flag" id="olFlagImg"></i><span><em>Flag</em><span id="olFlagName">Flag</span></span></button>
+        <button id="olStyle" class="flagslot" type="button" title="Choose the style your kingdom builds in" aria-label="Choose your kingdom's style"><canvas id="olStyleImg" width="32" height="32"></canvas><span><em>Style</em><span id="olStyleName">Style</span></span></button>
       </div>
       <button id="olCard" class="matchcard" type="button" hidden aria-label="Join the next match">
         <img id="olMap" alt="">
@@ -233,6 +235,13 @@
     <div class="nquick"><button data-k="5">Random 5</button><button data-k="10">Random 10</button><button data-k="20">Random 20</button><button data-q="standard">Standard</button><button data-q="full" title="You and the rest of a full game, at random if more countries could play">Full game · 64</button><button data-q="none">None</button></div>
     <ul id="nList"></ul>
     <button id="nDone" class="primary">Done</button>
+  </section>
+
+  <section id="styles" class="plate card" hidden aria-label="Choose your kingdom's style">
+    <div class="dhead"><h2>Kingdom style</h2><button id="sClose" class="x" aria-label="Close">×</button></div>
+    <p class="dnote">The look your kingdom builds in: its capital and its houses. Purely the look: they work the same.</p>
+    <div class="nkind" id="sKind" role="group" aria-label="Which styles"><button data-kind="historical" class="on" aria-pressed="true">Historical</button><button data-kind="fantasy" aria-pressed="false">Fantasy</button></div>
+    <div id="sList"></div>
   </section>
 
   <section id="over" class="plate card" hidden aria-label="Match over">

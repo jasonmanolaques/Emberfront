@@ -17,6 +17,7 @@ export interface Proposal { from: number; to: number; kind: number; at: number }
 export interface Approval { p: number; d: number; at: number }
 export interface Nation {
   id: number; name: string; hex: string; isPlayer: boolean;
+  style: string;                     // the culture it builds in (core/cultures.ts; purely its look; since v119)
   nick: string;                      // the name a player gave his kingdom (also its `name`; '' for a bot, or a player who gave none)
   left: boolean;                     // an online player who has left the match: his kingdom stays, doing nothing (since v116)
   code: string;                      // the real country it is (core/countries.ts): its name, flag and colour
@@ -34,7 +35,7 @@ export interface Nation {
   beds: number;                      // people the houses can hold: a hovel 1, a stone house 2, a manor 3
   sumX: number; sumY: number; ltx: number; lty: number; peak: number;   // ltx/lty: where the kingdom's label sits
   expandAt: number; attackAt: number; ratio: number; nextThink: number;  // bot personality
-  foundAt: number;                   // tick its castle was placed: the first minute after it raises people twice as fast (FOUND_TICKS; since v115)
+  foundAt: number;                   // tick its castle was placed: the first minute and a half after it raises people twice as fast (FOUND_TICKS; since v115)
   nextCall: number;                  // bots: sim time before which they don't call up their militia again (so that a call is no spam)
   nextWar: number; nextOffer: number;   // bots: sim time before which they start no campaign, offer no peace
   mass: Map<number, { t: number; men: number }>;   // bots: the fronts they hold at the border to mass a second wave (by enemy): when, and the men left
