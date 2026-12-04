@@ -21,5 +21,8 @@
   },
   "dependencies": {
     "ws": "^8.18.3"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }
