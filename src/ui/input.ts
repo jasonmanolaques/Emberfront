@@ -26,7 +26,7 @@ import { region, regionName, RG } from '../sim/regions';
 const regionLand = (r: number) => RG.land[r];
 import { transferable } from '../sim/war';
 import { settleProblem, touchesOpen } from '../sim/territory';
-import { fortTier, capitalIn, PRODUCE_TICKS } from '../sim/buildings';
+import { towersOf, fortSlots, capitalIn, PRODUCE_TICKS } from '../sim/buildings';
 import { garrisonOf, WORKS_YIELD } from '../sim/war';
 import { GAME_SPEED } from '../core/constants';
 import { isTraitor } from '../sim/goods';
@@ -77,8 +77,8 @@ function updateTip(e: PointerEvent){
   const r=region[t];
   if (r){
     const c=W.rOwner[r], cl=W.rOcc[r] ? (transferable(r) ? ' · would change hands in a war-goals peace' : ' · cut off from its occupier: goes back in any peace') : '';
-    const ft=fortTier(r), cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
-    const fort=cap ? ` · capital: no flag; its garrison ${gar!.men}/${gar!.cap}${gar!.next ? ` (one more in ${Math.ceil(gar!.next/(GAME_SPEED*10))} s)` : ''}, then its castle, must be beaten` : !ft ? '' : ` · fort, tier ${ft}`;
+    const ft=towersOf(r).length, room=fortSlots(r).filter(k => k>=0).length, cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
+    const fort=cap ? ` · capital: no flag; its garrison ${gar!.men}/${gar!.cap}${gar!.next ? ` (one more in ${Math.ceil(gar!.next/(GAME_SPEED*10))} s)` : ''}, then its castle, must be beaten` : !ft ? '' : ` · watchtowers ${ft}/${room}${W.rOcc[r] ? ' (silent while occupied)' : ''}`;
     const good=['wood','stone','copper'][RG.res[r]], mill=['sawmill','quarry','copper mine'][RG.res[r]], holder=W.rOcc[r] || W.rOwner[r];
     const worksLine=RG.site[r]<0 ? '' : RG.res[r]===3 ? ` · farmland: as good as 4 farms to whoever holds it (people come sooner)${holder ? ` · held by ${holder===PLAYER ? 'you' : W.nations[holder].name}` : ''}` : ` · ${mill}: +${WORKS_YIELD} ${good} every ${PRODUCE_TICKS/10} s${!holder ? ' (idle: nobody holds the region)' : W.rBusy[r] ? ' (stopped: fighting here)' : W.rOcc[r] ? ` (working for ${W.rOcc[r]===PLAYER ? 'you' : W.nations[W.rOcc[r]].name}, the occupier)` : ''}`;
     l2=`${regionName(r)} · ${c ? (c===PLAYER ? 'your region' : W.nations[c].name+'\'s region') : `no flag yet (${Math.round(W.rCount[r*W.M+(o||0)]/Math.max(1,regionLand(r))*100)}% ${o ? 'theirs' : 'settled'}: all of it takes it)`}${cl}${fort}${worksLine}`;
@@ -163,7 +163,6 @@ export function bindInput(){
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
-  $('newMap').onclick=nextMap;
   $('again').onclick=()=>{ if (client.online){ quitMatch(); return; } $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // (online: out of the match, for good)
   $('leaveMatch').onclick=()=>{ if (client.online && confirm('Leave the match? You can\'t come back to it.')) quitMatch(); };   // back to the start card, to choose again
   $('watch').onclick=()=>{ $('over').hidden=true; $('scrim').hidden=true; };

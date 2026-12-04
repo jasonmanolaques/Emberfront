@@ -13,7 +13,7 @@ import { openResearch } from './research';
 import { openArmy } from './army';
 import { openNaval, closeNaval } from './naval';
 import { queueCommand } from '../sim/sim';
-import { eliteStructure, STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, fortProblem, fortSpot, type Structure } from '../sim/buildings';
+import { eliteStructure, STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, towerProblem, slotNear, fortSlots, type Structure } from '../sim/buildings';
 import { GOOD_NAME } from '../sim/resources';
 import { client } from '../client';
 import { drawIcon } from '../render/sprites';
@@ -185,10 +185,12 @@ export function toggleBuildPanel(open?: boolean, cat=category){
 export function placeAt(t: number){
   const me=W.nations[PLAYER], s=structureOf(client.placing); if (!me || !s || t<0) return;
   const q=((t/TW|0)>>2)*PW+((t%TW)>>2);
-  if (s.type===B_TOWER){   // a watchtower: the fort of the region clicked, round its flag
-    const r=region[t], why=fortProblem(me,r);
+  if (s.type===B_TOWER){   // a watchtower: at the place of the four round the region's works nearest the pointer (the hologram shows which)
+    const r=region[t], q=r ? slotNear(r,t) : -1;
+    if (q<0){ toast(!r ? 'Pick a region' : fortSlots(r).some(k => k>=0) ? 'All four watchtowers of this region stand' : 'No room for watchtowers in this region'); return; }
+    const why=towerProblem(me,q);
     if (why){ toast(why); if (why.startsWith('Not enough')) stopPlacing(); return; }
-    queueCommand({ type:'build', nation:PLAYER, plot:fortSpot(r), kind:B_TOWER });
+    queueCommand({ type:'build', nation:PLAYER, plot:q, kind:B_TOWER });
     return;
   }
   if (client.block){

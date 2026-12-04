@@ -8,7 +8,7 @@ import { clamp, fmt, hexRGB } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
 import { W, owner, landVer, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
 import { findBlock } from '../sim/sim';
-import { placeProblem, structureOf, canAfford, navalSite, blockPlan, fortProblem, fortSpot, capitalIn, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
+import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, capitalIn, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
 import { view, ctx, cam, stepCamAnim } from './camera';
@@ -644,12 +644,15 @@ export function render(now: number, dt: number){
       const q=(hy>>2)*PW+(hx>>2), me=W.nations[PLAYER], s=structureOf(client.placing);
       const ok=!!me && !!s && canAfford(me,s) && !placeProblem(me,q,client.placing,'any');
       const turned=client.placing===B_NAVAL && !!me && navalSite(me,q,'any').orient===1, [fw,fh]=turned ? [2,4] : SIZE[client.placing] ?? [1,1];   // (a naval base turns to fit)
-      if (client.placing===B_TOWER && me){   // a watchtower: the fort round the flag of the region under the pointer
-        const r=region[hover.tile], fq=r ? fortSpot(r) : -1, good=fq>=0 && !fortProblem(me,r);
+      if (client.placing===B_TOWER && me){   // a watchtower: the four places round the works of the region under the pointer, the nearest free one snapped to
+        const r=region[hover.tile], slots=r ? fortSlots(r) : [], fq=r ? slotNear(r,hover.tile) : -1, good=fq>=0 && !towerProblem(me,fq);
+        ctx.lineWidth=1.5*dpr/zoom; ctx.setLineDash([3*dpr/zoom,2*dpr/zoom]);
+        for (const k of slots){ if (k<0 || k===fq) continue; ctx.strokeStyle=pType[k]===B_TOWER ? 'rgba(255,255,255,.35)' : 'rgba(255,236,170,.8)'; ctx.strokeRect((k%PW)*PS+1,((k/PW)|0)*PS+1,PS-2,PS-2); }
+        ctx.setLineDash([]);
         if (fq>=0){
           const px=(fq%PW)*PS, py=((fq/PW)|0)*PS;
-          ctx.globalAlpha=0.7; for (let i=0;i<4;i++) ctx.drawImage(ghostOf(B_TOWER),px+(i%2)*PS,py+((i/2)|0)*PS); ctx.globalAlpha=1;
-          ctx.strokeStyle=good?'rgba(143,227,155,.95)':'rgba(255,90,70,.9)'; ctx.lineWidth=2*dpr/zoom; ctx.strokeRect(px,py,2*PS,2*PS);
+          ctx.globalAlpha=0.75; ctx.drawImage(ghostOf(B_TOWER),px,py); ctx.globalAlpha=1;
+          ctx.strokeStyle=good?'rgba(143,227,155,.95)':'rgba(255,90,70,.9)'; ctx.lineWidth=2*dpr/zoom; ctx.strokeRect(px,py,PS,PS);
         }
       } else if (client.block && me){   // four at a time: a square of 2 by 2 plots
         const plan=blockPlan(me,q,client.placing,'any'), good=!plan.problem;

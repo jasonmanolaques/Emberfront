@@ -39,9 +39,10 @@ describe('prices', () => {
     n.farms=0;
     for (const s of STRUCTURES) if (RISE[s.type]) expect(costFor(n,s).every(c => Number.isInteger(c))).toBe(true);
   });
-  it('round to the nearest whole good: a 20 wood fort is 23 wood after one', () => {
+  it('round to the nearest whole good: a 10 wood watchtower is 12 wood after four, 11 after two', () => {
     const n=me(), t=structureOf(B_TOWER)!;
-    n.towers=4; expect(costFor(n,t)).toEqual(t.cost.map(c => Math.round(c*1.15))); expect(costFor(n,t)[0]).toBe(23);   // (a fort is four towers)
+    n.towers=4; expect(costFor(n,t)).toEqual(t.cost.map(c => Math.round(c*1.15))); expect(costFor(n,t)[0]).toBe(12);   // (15% dearer every four towers)
+    n.towers=2; expect(costFor(n,t)[0]).toBe(11);
     n.towers=0;
   });
 });

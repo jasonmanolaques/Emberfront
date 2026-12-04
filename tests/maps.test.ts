@@ -147,7 +147,7 @@ describe('countries', () => {
     for (const c of used) expect(c==='west' || TRADITIONS.includes(c)).toBe(true);
     expect(TRADITIONS.length).toBeGreaterThanOrEqual(42);   // (27, and 15 more since v119)
     expect(TRADITIONS.every(t => used.has(t))).toBe(true);   // every tradition has a country
-    expect([cultureOf('TR'), cultureOf('GR'), cultureOf('RU'), cultureOf('CN'), cultureOf('JP'), cultureOf('US'), cultureOf('FR')]).toEqual(['ottoman','greek','kremlin','chinese','japanese','capitol','west']);
+    expect([cultureOf('TR'), cultureOf('GR'), cultureOf('RU'), cultureOf('CN'), cultureOf('JP'), cultureOf('US'), cultureOf('FR'), cultureOf('DE'), cultureOf('IE')]).toEqual(['ottoman','greek','kremlin','chinese','japanese','capitol','gothic','west','celtic']);
   });
 
   it('each have a 12 by 8 flag (6 by 4 for a standard) and a capital', () => {

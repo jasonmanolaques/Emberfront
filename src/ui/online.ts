@@ -103,15 +103,14 @@ export function quitMatch(){ if (net.ws){ net.ws.onclose=null; net.ws.close(1000
 
 /* ---------- the title screen (since v117, after OpenFront's) ----------
    The player's name (his kingdom's) and flag on top, the next match below as a big card with its map, the countdown and how many people
-   joined it: a click joins it (or leaves it). Who joined is listed under it, with their flags. Solo opens the game alone. Without a server
-   (a page opened from a file, the preview on claude.ai) only the game alone is offered. */
-let soloOpen=false;
+   joined it: a click joins it (or leaves it). Who joined is listed under it, with their flags. Every player plays online, in the next match
+   (since v121 there is no Solo button); only without a server (a page opened from a file, the preview on claude.ai) is the game alone
+   offered, as the one way to play there. */
 function panel(){
   const url=serverUrl(), none=!url || (!net.everUp && net.retry>=3);   // (no server here: this page is only for playing alone)
   const card=$('olCard') as HTMLButtonElement, L=net.lobby, inIt=net.inLobby;
-  card.hidden=none; $('olLine').hidden=none; $('soloBtn').hidden=none;
-  $('solo').hidden=!none && !soloOpen;
-  $('soloBtn').classList.toggle('on',soloOpen);
+  card.hidden=none; $('olLine').hidden=none;
+  $('solo').hidden=!none;
   if (none){ $('olPlayers').hidden=true; return; }
   const img=$('olMap') as HTMLImageElement; if (!img.getAttribute('src')) img.src='maps/europe.webp';
   card.disabled=!net.up || !L;
@@ -149,7 +148,6 @@ export function setupOnline(){
   name.addEventListener('keydown',e => { if (e.key==='Enter') name.blur(); });
   $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); });
   $('olCard').onclick=() => { typed(); if (net.inLobby) send({ type:'leave' }); else send({ type:'join', ...me() }); };
-  $('soloBtn').onclick=() => { soloOpen=!soloOpen; panel(); };
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
   setupStyles(resend);

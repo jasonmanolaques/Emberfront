@@ -224,9 +224,9 @@ const TIER_NEWS=[['','','your builders guild can raise stone houses','your build
 const nm = (id: number) => W.nations[id]?.name ?? 'Someone';
 let starvedAt=-1e9;   // when the log last told of beggars dying of want
 const men = (k: number) => `${k} soldier${k===1 ? '' : 's'}`;
-/** The maps, in the order New map goes through them. */
+/** The maps a match is played on (since v121 Europe alone: the generated Emberland, a testing ground, is gone from the game; the tests
+    still build small generated worlds, sim/mapgen.ts). */
 export const MAPS: { name: string; map: string; seed?: number }[] = [
-  { name:'Emberland', map:'gen', seed:4242 },   // one landmass, small
   { name:'Europe', map:'europe-s' },            // the real continent (the smaller of the two drawn)
 ];
 /** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it (or on `map`, from that seed: online). */
@@ -235,9 +235,8 @@ export function newGame(seed?: number, map?: string){
   cancelPick();
   if (seed!==undefined) newWorld(seed,map);
   else newWorld(m.seed ?? (Math.random()*2147483647)|0, m.map);
-  $('mapName').textContent=`${m.name} · ${client.mapIndex+1}/${MAPS.length}`;
   fitChoice();
-  ui.banner.textContent = W.map==='gen' ? 'Tap open land to found your capital' : 'Tap open land to found your capital: you play the country whose capital is nearest';
+  ui.banner.textContent = 'Tap open land to found your capital: you play the country whose capital is nearest';
   resetStyles(); resetLabels(); resetEffects(); resetGhosts(); resetPeople(); resetSpeech();
   toggleBuildPanel(false); resetDiplomacy(); resetArmyNames(); closeResearch(); closeArmy(); closeNaval(); deselect();
   client.overShown=false; client.lastVillageLog=-99;

@@ -7,12 +7,12 @@
 export const CULTURE: Record<string, string> = {
   // the kingdoms of the past and of legend (since v118)
   BYZ:'byzantine', HRE:'central', VEN:'med', GEN:'med', CAS:'med', ARA:'med', TEU:'hansa', HOS:'crusader', MGL:'steppe', OTT:'ottoman', FRA:'gothic', ENG:'gothic',
-  SCO:'celtic', BUR:'gothic', KAL:'nordic', PRU:'central', PLC:'central', JER:'crusader', WES:'celtic', ROM:'roman', MAC:'greek', QIN:'chinese', USR:'kremlin',
+  SCO:'celtic', BUR:'gothic', KAL:'nordic', PRU:'central', PLC:'central', JER:'crusader', WES:'nordic', ROM:'roman', MAC:'greek', QIN:'chinese', USR:'kremlin',
   YUG:'orthodox', AUH:'central',
-  ASH:'elven', DRG:'infernal', FRS:'frost', SUN:'babylon', NIG:'mughal', IRN:'dwarven', EMB:'infernal', TID:'colonial', STG:'sylvan', RAV:'nordic',
-  GRF:'west', SRP:'arab', STM:'kremlin', ROS:'west', OBS:'infernal', WLF:'frost', AMB:'mushroom', SKY:'celestial', BLD:'zimbabwe', CRY:'crystal', THR:'sylvan',
-  GLD:'tibetan', VOI:'gondar', LIO:'med', SAL:'maghreb',
-  GB:'west', FR:'west', DE:'west', BE:'west', LU:'west', IE:'west', CH:'west',
+  ASH:'elven', DRG:'infernal', FRS:'frost', SUN:'babylon', NIG:'elven', IRN:'dwarven', EMB:'infernal', TID:'colonial', STG:'sylvan', RAV:'nordic',
+  GRF:'west', SRP:'arab', STM:'nordic', ROS:'west', OBS:'infernal', WLF:'frost', AMB:'mushroom', SKY:'celestial', BLD:'zimbabwe', CRY:'crystal', THR:'sylvan',
+  GLD:'tibetan', VOI:'crystal', LIO:'gothic', SAL:'maghreb',
+  GB:'parliament', FR:'gothic', DE:'west', BE:'hansa', LU:'central', IE:'celtic', CH:'central',   // (since v121 each its own: Westminster, Notre-Dame, Flemish gables, Irish round towers, Alpine baroque)
   AT:'central', CZ:'central', SK:'central', HU:'central', PL:'central', SI:'central', HR:'central',
   NL:'hansa', EE:'hansa', LV:'hansa', LT:'hansa', LI:'central',
   AD:'med', MC:'med', SM:'med', VA:'med', LY:'maghreb', IL:'arab', PS:'arab', JO:'arab', KW:'arab',
@@ -36,6 +36,7 @@ export const CULTURE: Record<string, string> = {
   CO:'colonial', VE:'colonial', CU:'colonial', AR:'colonial', CL:'colonial', BR:'colonial',
   US:'capitol', CA:'parliament', AU:'parliament', NZ:'parliament',
 };
+/** The culture a kingdom of flag `code` builds in, bots and players alike (the Western keep for a flag with none listed: every flag is). */
 export const cultureOf = (code: string) => CULTURE[code] ?? 'west';
 
 export interface StyleInfo { id: string; name: string; kind: 'historical' | 'fantasy'; }

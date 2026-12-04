@@ -14,7 +14,7 @@ import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
 import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
-import { buildFort, fortTier, fortSpot } from '../src/sim/buildings';
+import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
 import { annex, besideHeld, riderPace, RIDE_SP, ARMY_SP, moveArmy, contested, RECAPTURE } from '../src/sim/war';
 import { capitalIn } from '../src/sim/buildings';
@@ -740,27 +740,35 @@ describe('orders', () => {
   });
 });
 
-describe('forts', () => {
-  it('stand round a region\'s flag, four watchtowers for 20 wood, 100 stone and 60 copper, one a region; 2 gold a second a tier (since v107, doubled in v108)', () => {
+describe('watchtowers (since v121: four places a region, built one at a time)', () => {
+  it('stand at four places round a region\'s works, one at a time for 10 wood, 50 stone and 30 copper (15% dearer every four), 1 gold a second a tier each', () => {
     world(); const { home: castle }=lands(1);
-    const n=N(1); n.stock=[20,100,60];
-    expect(buildFort(n,castle)).toBe(false);   // (a capital's region defends itself as a tier 4 fort)
+    const n=N(1); n.stock=[10,50,30];
+    expect(towerProblem(n,fortSlots(castle).find(k => k>=0) ?? -1)).toBeTruthy();   // (a capital's region defends itself: its castle)
     const [bx,by]=blockOf(n.capTile), home=regionAt(bx,by+1); cedeRegion(home,1); census();
-    expect(buildFort(n,home)).toBe(true);
+    const slots=fortSlots(home).filter(k => k>=0);
+    expect(slots.length).toBeGreaterThanOrEqual(2); expect(new Set(slots).size).toBe(slots.length);
+    const site=RG.site[home];
+    if (site>=0) for (const q of slots){ const sx=site%PW, sy=(site/PW)|0, x=q%PW, y=(q/PW)|0; expect(x<sx || x>sx+1 || y<sy || y>sy+1).toBe(true); expect(Math.max(Math.abs(x-sx-0.5),Math.abs(y-sy-0.5))).toBeLessThan(5); }   // (round the works, never on them)
+    expect(buildTower(n,slots[0])).toBe(true);
     expect(n.stock).toEqual([0,0,0]);
-    expect(fortTier(home)).toBe(1);
-    const q=fortSpot(home); expect([q,q+1,q+PW,q+PW+1].every(k => pType[k]===B_TOWER)).toBe(true);
-    n.stock=[100,100,100]; expect(buildFort(n,home)).toBe(false);   // (one a region)
+    expect(pType[slots[0]]).toBe(B_TOWER); expect(towersOf(home)).toEqual([slots[0]]); expect(fortTier(home)).toBe(0.25);
+    n.stock=[100,100,100];
+    expect(buildTower(n,slots[0])).toBe(false);   // (one a place)
+    const off=slots[0]+PW*6; if (!slots.includes(off)) expect(buildTower(n,off)).toBe(false);   // (only at the four places)
+    census(); expect(costFor(n,structureOf(B_TOWER)!)[1]).toBeGreaterThan(50);
+    expect(buildTower(n,slots[1])).toBe(true); expect(towersOf(home).length).toBe(2);
     run(12); expect(fortUpkeep(1)).toBeCloseTo(2); expect(incomeParts(n).towers).toBeCloseTo(2);
-    for (const k of [q,q+1,q+PW,q+PW+1]) pTier[k]=3; run(12);
-    expect(fortTier(home)).toBe(3); expect(fortUpkeep(1)).toBeCloseTo(6);
+    for (const k of slots.slice(0,2)) pTier[k]=3; run(12);
+    expect(fortTier(home)).toBe(1.5); expect(fortUpkeep(1)).toBeCloseTo(6);
   });
 
-  it('slow the capture of their region by 40% a tier, and shoot its attackers for 2, 4 and 8 every 3 seconds; they work for the occupier too', () => {
+  it('slow the capture of their region by 40% a tier of the four, and each shoot an invader for 2, 4 or 8 every 3 seconds', () => {
     for (const tier of [1,3]){
       world(); const { home, theirs }=lands(1);
-      const n2=N(2); n2.stock=[100,100,100]; expect(buildFort(n2,theirs[0])).toBe(true);
-      const q=fortSpot(theirs[0]); for (const k of [q,q+1,q+PW,q+PW+1]) pTier[k]=tier;
+      const n2=N(2), slots=fortSlots(theirs[0]).filter(k => k>=0);
+      for (const q of slots){ n2.stock=[100,100,100]; expect(buildTower(n2,q)).toBe(true); pTier[q]=tier; }
+      const ft=fortTier(theirs[0]); expect(ft).toBe(tier*slots.length/4);
       const a=army(1,30,home);
       for (const h of W.humans) if (h.war===a.id || h.o===1) h.hp=1e6;   // (they don't die of the shots: the time is what is measured)
       war(1,2,theirs);
@@ -769,32 +777,33 @@ describe('forts', () => {
       until(() => a.mode===A_HOLD, 3000);
       const t=until(() => W.rOcc[theirs[0]]===1 || W.rOwner[theirs[0]]===1, CAPTURE_TICKS*4);
       listen({ towerShot: () => {} });
-      expect(t).toBeGreaterThan(CAPTURE_TICKS*(1+0.4*tier)*0.9); expect(t).toBeLessThan(CAPTURE_TICKS*(1+0.4*tier)*1.1);
-      expect(shots.length).toBeGreaterThan(3);
-      for (let i=1;i<shots.length;i++) expect(shots[i]-shots[i-1]).toBe(ROLL_TICKS);
+      expect(t).toBeGreaterThan(CAPTURE_TICKS*(1+0.4*ft)*0.9); expect(t).toBeLessThan(CAPTURE_TICKS*(1+0.4*ft)*1.1);
+      const volleys=[...new Set(shots)];
+      expect(volleys.length).toBeGreaterThan(3);
+      for (const v of volleys) expect(shots.filter(s => s===v).length).toBe(slots.length);   // (every tower by itself)
+      for (let i=1;i<volleys.length;i++) expect(volleys[i]-volleys[i-1]).toBe(ROLL_TICKS);
       expect(FORT_DMG[tier]).toBe(tier===1 ? 2 : 8);
     }
   });
 });
 
-describe('forts held by the occupier', () => {
-  it('slow the defender who comes to take its region back, and shoot at him', () => {
+describe('watchtowers of an occupied region', () => {
+  it('neither shoot its occupier nor slow its owner who comes to take it back', () => {
     world(); const { home, theirs }=lands(2);
-    const n2=N(2); n2.stock=[100,100,100]; expect(buildFort(n2,theirs[0])).toBe(true);
-    const q=fortSpot(theirs[0]); for (const k of [q,q+1,q+PW,q+PW+1]) pTier[k]=2;
+    const n2=N(2); for (const q of fortSlots(theirs[0]).filter(k => k>=0)){ n2.stock=[100,100,100]; expect(buildTower(n2,q)).toBe(true); pTier[q]=2; }
     const a=army(1,30,home), d=army(2,20,theirs[1]);
     for (const h of W.humans) if (h.o===1 || h.o===2) h.hp=1e6;
     war(1,2,theirs);
     armyOrder(1,a.id,'attack',theirs[0]);
     until(() => W.rOcc[theirs[0]]===1, CAPTURE_TICKS*5);
     armyOrder(1,a.id,'return'); until(() => a.mode===A_HOME, 4000);
-    const shots: number[]=[]; listen({ towerShot: (_x,_y,_x1,_y1,_k,v) => { const h=W.humans.find(h => h.id===v); if (h && h.o===2) shots.push(W.tickN); } });
+    const shots: number[]=[]; listen({ towerShot: () => shots.push(W.tickN) });
     armyOrder(2,d.id,'defend',theirs[0]);
     until(() => d.mode===A_HOLD, 3000);
     const t=until(() => !W.rOcc[theirs[0]], CAPTURE_TICKS*5);
     listen({ towerShot: () => {} });
-    expect(t).toBeGreaterThan(CAPTURE_TICKS*1.8/RECAPTURE*0.9);   // (a tier 2 fort: 80% slower, now against its builder; its owner takes it back 30% faster, since v111)
-    expect(shots.length).toBeGreaterThan(3);
+    expect(t).toBeLessThan(CAPTURE_TICKS/RECAPTURE*1.1);   // (no fort against its owner: 30% faster, as any retaking)
+    expect(shots.length).toBe(0);
   });
 });
 

@@ -158,7 +158,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_BARRACKS, name: 'Barracks',    cost: [3,2,5], info: '5 spearmen. Side by side: one army.' },
   { type: B_ELITE,    name: 'Elite barracks', cost: [5,5,10], info: '5 elites, 30 s each, while you hold their provinces.' },
   { type: B_ARCHERY,  name: 'Archer barracks', cost: [5,2,5], info: '5 archers, behind the spearmen.' },
-  { type: B_TOWER,    name: 'Watchtower',  cost: [10,50,30], info: 'Region fort: slows capture, shoots attackers. 2 gold/s a tier.' },
+  { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Up to 4 a region, round its works: each shoots invaders and slows capture. 1 gold/s a tier.' },
   { type: B_MINTER,   name: 'Coin minter', cost: [15,20,5], info: '2×1. +5% gold.' },
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. +2 wood / 30 s. Join them for more.' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. +2 stone / 30 s. Join them for more.' },
@@ -182,7 +182,7 @@ export const RISE: Record<number, number> = { [B_FARM]: 0.05, [B_TOWER]: 0.15, [
 function ownedFor(n: Nation, type: number){
   if (type===B_FARM) return n.farms;
   if (type===B_MINTER) return n.minters;
-  if (type===B_TOWER) return Math.floor(n.towers/4);   // (a fort is four towers)
+  if (type===B_TOWER) return n.towers/4;   // (15% dearer for every four towers, as for every fort of four before v121)
   if (type===B_GUILD) return n.guilds;
   if (type===B_NAVAL) return n.navals;
   if (type===B_BARRACKS) return n.barracks-n.archeries-n.elites;
@@ -327,7 +327,7 @@ export function build(n: Nation, q: number, type: number, over: Over='none', eli
 /* ---------- four at a time ----------
    A farm or a watchtower can be placed as a block of four: a square of 2 by 2 plots, built as four single ones in turn (each dearer than the last by
    the usual rise), all or none. */
-export const BLOCKABLE=[B_FARM];   // (watchtowers go only as a region's fort: buildFort)
+export const BLOCKABLE=[B_FARM];   // (watchtowers go only at their region's four places: buildTower)
 export const blockPlots = (q: number) => [q, q+1, q+PW, q+PW+1];
 /** What four of `type` cost one after the other (each farm or tower owned makes the next dearer), and why not, if they can't go on the block of plots at q. */
 export function blockPlan(n: Nation, q: number, type: number, over: Over='any'): { cost: number[]; problem: string | null } {
@@ -413,27 +413,39 @@ export function joinGatherers(n: Nation){
 }
 
 
-/* ---------- forts: four watchtowers round a region's flag ----------
-   A watchtower is built only as a fort: a square of four towers (2 by 2 plots) round the flag of a region of its kingdom's, one fort a
-   region. It is never burned down by an army and stands in nobody's way; it fortifies the region (sim/war.ts: slower capture, and it
-   shoots the region's attackers), working for whoever holds the region, its occupier too. */
-const spots=new Map<number, number>(); let spotsFor: Int32Array | null=null;
-/** The top-left plot of the fort of region r: the 2×2 block of plots nearest its flag that lies on buildable land of the region (-1 if none). */
-export function fortSpot(r: number){
-  if (spotsFor!==RG.tiles){ spots.clear(); spotsFor=RG.tiles; }
-  const known=spots.get(r); if (known!==undefined) return known;
-  const f=RG.flag[r]; let best=-1;
-  if (f>=0){
-    const fx=f%TW, fy=(f/TW)|0, bx0=Math.round(fx/4)-1, by0=Math.round(fy/4)-1;
-    let bd=Infinity;
-    for (let dy=-3;dy<=3;dy++) for (let dx=-3;dx<=3;dx++){
-      const bx=bx0+dx, by=by0+dy; if (bx<0 || by<0 || bx+1>=PW || by+1>=PH) continue;
-      const q=by*PW+bx;
-      if (!blockPlots(q).every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]!==B_WORKS)) continue;
-      const d=dx*dx+dy*dy; if (d<bd){ bd=d; best=q; }
-    }
+/* ---------- watchtowers: four places round a region's works (since v121) ----------
+   A region has four places for watchtowers, one at each corner round its works (its resource point: the sawmill, quarry, copper mine or
+   farmland round its flag; round the flag itself if it has none). A kingdom builds them one at a time, in a region of its own (flag up, not
+   occupied): one, two, or all four, as it thinks fit. Each tower shoots by itself, at a man of an army inside the region at war with its
+   owner, and each slows the region's capture by a quarter of a fort of its tier (sim/war.ts). They work only while the region is in their
+   owner's hands: an occupied region's towers neither shoot its occupier nor its owner come to take it back. A watchtower is never burned
+   down by an army and stands in nobody's way. (Before v121 the four were built together, as one fort of a region.) */
+const slotsOf=new Map<number, number[]>(); let slotsFor: Int32Array | null=null;
+/** The four watchtower places of region r (plots: north-west, north-east, south-west, south-east of its works; -1 where none fits). */
+export function fortSlots(r: number): number[] {
+  if (slotsFor!==RG.tiles){ slotsOf.clear(); slotsFor=RG.tiles; }
+  const known=slotsOf.get(r); if (known) return known;
+  const out=[-1,-1,-1,-1];
+  if (r>0 && r<RG.n){
+    const site=RG.site[r], f=RG.flag[r];
+    let x0: number, y0: number, w: number;   // the block the towers stand round: the 2×2 works, else the flag's plot
+    if (site>=0){ x0=site%PW; y0=(site/PW)|0; w=2; }
+    else if (f>=0){ x0=(f%TW)>>2; y0=((f/TW)|0)>>2; w=1; }
+    else { slotsOf.set(r,out); return out; }
+    const inside=(x: number, y: number) => x>=x0 && x<x0+w && y>=y0 && y<y0+w;
+    const fits=(x: number, y: number) => { if (x<0 || y<0 || x>=PW || y>=PH || inside(x,y)) return false; const k=y*PW+x; return !!pBuild[k] && region[pCenter[k]]===r && !out.includes(k); };
+    const corners: [number, number, number, number][] = [[x0-1,y0-1,-1,-1],[x0+w,y0-1,1,-1],[x0-1,y0+w,-1,1],[x0+w,y0+w,1,1]];
+    corners.forEach(([cx,cy,sx,sy],i) => {
+      // the corner itself, else the nearest place on its side of the works (no further than 3 plots)
+      let best=-1, bd=Infinity;
+      for (let dy=-3;dy<=3;dy++) for (let dx=-3;dx<=3;dx++){
+        const x=cx+dx, y=cy+dy; if ((x-x0-(w-1)/2)*sx<0 || (y-y0-(w-1)/2)*sy<0 || !fits(x,y)) continue;
+        const d=dx*dx+dy*dy; if (d<bd){ bd=d; best=y*PW+x; }
+      }
+      out[i]=best;
+    });
   }
-  spots.set(r,best); return best;
+  slotsOf.set(r,out); return out;
 }
 /** The kingdom whose castle stands in region r (its capital's region), or 0. */
 export function capitalIn(r: number){
@@ -441,36 +453,47 @@ export function capitalIn(r: number){
   for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && n.capTile>=0 && region[n.capTile]===r) return i; }
   return 0;
 }
-export const CAPITAL_TIER = 4;   // a capital's region defends itself like a fort of tier 4 (no upkeep: the castle is its fort)
-/** How region r defends itself: a capital's region as a fort of tier 4, else the tier of its fort (0 if none). */
-export const fortTier = (r: number) => capitalIn(r) ? CAPITAL_TIER : builtTier(r);
-/** The tier of region r's built fort (the best of its four towers), 0 if it has none standing. */
-export function builtTier(r: number){
-  const q=fortSpot(r); if (q<0) return 0;
-  let t=0;
-  for (const k of blockPlots(q)){ if (pType[k]!==B_TOWER || pBurn[k]>0) return 0; t=Math.max(t,pTier[k] || 1); }
-  return t;
+export const CAPITAL_TIER = 4;   // a capital's region defends itself like four towers of tier 4 (no upkeep: the castle is its fort)
+/** The watchtowers standing in region r's places that belong to its owner (none while nobody owns it). */
+export function towersOf(r: number): number[] {
+  const o=W.rOwner[r]; if (!o) return [];
+  return fortSlots(r).filter(q => q>=0 && pType[q]===B_TOWER && pOwner[q]===o && pBurn[q]<=0);
 }
-/** Why kingdom n can't build a fort in region r, or null. */
-export function fortProblem(n: Nation, r: number): string | null {
+/** How strongly region r defends itself, as a fort of that tier: a capital's 4; else its towers' tiers over 4 (four of tier 1: 1). */
+export const fortTier = (r: number) => capitalIn(r) ? CAPITAL_TIER : builtTier(r);
+/** Region r's watchtowers, as a fort: the sum of their tiers over 4 (0 with none standing). */
+export function builtTier(r: number){ let t=0; for (const q of towersOf(r)) t+=pTier[q] || 1; return t/4; }
+/** The free place of region r nearest tile t (or -1 if all four are built or none fits); `any`: the nearest place, built or not. */
+export function slotNear(r: number, t: number, any=false){
+  const tx=(t%TW)>>2, ty=((t/TW)|0)>>2; let best=-1, bd=Infinity;
+  for (const q of fortSlots(r)){
+    if (q<0 || (!any && pType[q]===B_TOWER)) continue;
+    const d=(q%PW-tx)**2+(((q/PW)|0)-ty)**2; if (d<bd){ bd=d; best=q; }
+  }
+  return best;
+}
+/** Why kingdom n can't build a watchtower on plot q (one of its region's four places), or null. */
+export function towerProblem(n: Nation, q: number): string | null {
+  if (q<0 || q>=NP) return 'Pick a region';
+  const r=region[pCenter[q]];
   if (!r) return 'Pick a region';
   if (W.rOwner[r]!==n.id || W.rOcc[r]) return 'Only in a region of yours (flag up, not occupied)';
-  if (capitalIn(r)) return 'A capital\'s region needs no fort: it defends itself like a fort of tier 4';
-  if (builtTier(r)) return 'This region has its fort';
-  const q=fortSpot(r); if (q<0) return 'No room round its flag for a fort';
-  for (const k of blockPlots(q)){ const ty=pType[k===pMain[k] || pType[k]!==B_PART ? k : pMain[k]]; if (ty===B_CASTLE || ty===B_CPART) return 'The castle stands there'; if (owner[pCenter[k]]!==n.id) return 'The ground there is not yours'; }
+  if (capitalIn(r)) return 'A capital\'s region needs no watchtowers: its castle defends it';
+  if (!fortSlots(r).includes(q)) return 'Watchtowers stand at the four corners round the region\'s works';
+  if (pType[q]===B_TOWER) return 'A watchtower stands there';
+  const m=pType[q]===B_PART ? pMain[q] : q;
+  if (pType[m]===B_CASTLE || pType[q]===B_CPART) return 'The castle stands there';
+  if (owner[pCenter[q]]!==n.id) return 'The ground there is not yours';
   const s=structureOf(B_TOWER)!; if (!canAfford(n,s)) return 'Not enough materials';
   return null;
 }
-/** Kingdom n builds the fort of region r: four watchtowers round its flag, over whatever of its own stands there. */
-export function buildFort(n: Nation, r: number){
-  if (fortProblem(n,r)) return false;
-  const s=structureOf(B_TOWER)!, q=fortSpot(r);
+/** Kingdom n builds a watchtower on plot q, one of its region's four places, over whatever of its own stands there. */
+export function buildTower(n: Nation, q: number){
+  if (towerProblem(n,q)) return false;
+  const s=structureOf(B_TOWER)!;
   costFor(n,s).forEach((c,g) => n.stock[g]-=c);
-  for (const k of blockPlots(q)){
-    for (const m of underneath(k,B_TOWER)) demolish(m);
-    placeBuilding(k,n.id,B_TOWER,false);
-    countUp(n,B_TOWER);
-  }
+  for (const m of underneath(q,B_TOWER)) demolish(m);
+  placeBuilding(q,n.id,B_TOWER,false);
+  countUp(n,B_TOWER);
   return true;
 }

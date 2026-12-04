@@ -291,7 +291,8 @@ export function cultureChimney(style: string, t: number, _v: number): [number, n
 }
 
 /* ---------- the village between houses (since v120) ----------
-   Houses of one kingdom side by side are joined by a little village: a fence, hedge or wall between east–west neighbours, a garden bed
+   Houses of one kingdom side by side are joined by a little village: an alley between east–west neighbours with village life in it
+   (hens, ducks, sheep, goats, a pig, a dog or cat, flowers, a bench, a cart, pots, barrels ...; since v121, no fences), a garden bed
    and a footpath before a house with another below it, and where four homes meet in a square, something in the middle of them (a well,
    a tree, a lantern, a fountain, a brazier ...), each in the culture's own kind. Purely the look; it is drawn only when a plot is redrawn
    (behind the houses, inside their 16×16 plots), so it costs nothing per frame. Break the square and the piece goes. */
@@ -314,52 +315,68 @@ const PIECES: Record<string, Piece> = {
   barrel:  { rows:['bBBb','kkkk','bBBb','bBBb','kkkk'], c:{ b:'#8a5a34', B:'#a87444', k:'#3a2a1a' } },
   stupa:   { rows:['.yy.','.ww.','wwww','wwww','SSSS'], c:{ y:'#e8c45a', w:'#f2eee6', S:'#a8a298' } },
 };
-type Fence = 'wood' | 'hedge' | 'stone' | 'mud' | 'white' | 'bamboo' | 'crystal' | 'iron';
-interface Kit { fence: Fence; flowers: string[]; pieces: string[]; }
-const KIT = (fence: Fence, flowers: string[], pieces: string[]): Kit => ({ fence, flowers, pieces });
-const KITS: Record<Form | 'west', Kit> = {
-  west:  KIT('wood',  ['#e04a4a','#f0d050'], ['well','oak','haystack']),
-  gable: KIT('wood',  ['#e04a4a','#f0d050','#c070e0'], ['well','oak','lamp']),
-  step:  KIT('stone', ['#e04a4a','#f0f0f0'], ['lamp','oak','well']),
-  long:  KIT('wood',  ['#f0d050','#8ac0ff'], ['pine','haystack','well']),
-  izba:  KIT('wood',  ['#e04a4a','#ffffff'], ['well','pine','haystack']),
-  flat:  KIT('mud',   ['#e08ac0','#f0d050'], ['palm','urn','fountain']),
-  domed: KIT('white', ['#e04a4a','#ffffff'], ['fountain','palm','urn']),
-  round: KIT('hedge', ['#f0d050','#e08a3a'], ['oak','haystack','urn']),
-  eave:  KIT('bamboo',['#f0a0c0','#ffffff'], ['lantern','pine','stupa']),
-  spire: KIT('crystal',['#bfe8ff','#f0f0ff'], ['crystal','statue','lamp']),
-  mush:  KIT('hedge', ['#d23a3a','#fff6e8'], ['shroom','oak','shroom']),
-  tree:  KIT('hedge', ['#f0d050','#c070e0'], ['oak','lantern','pine']),
-  hill:  KIT('stone', ['#f0d050','#e08a3a'], ['barrel','brazier','pine']),
-  spiked:KIT('iron',  ['#ff7a2a','#8a3a3a'], ['brazier','crystal','brazier']),
+/** What stands in the alley between two homes side by side: 6 wide (the left home draws its 3 columns, the right one its 3), on row 14. */
+const ITEMS: Record<string, Piece> = {
+  chickens:{ rows:['r...r.','ww..ww','.y...y'], c:{ r:'#d23a3a', w:'#f4f0e6', y:'#e8a030' } },
+  ducks:   { rows:['o...o.','yy..yy','.yy..y'], c:{ o:'#e88a2a', y:'#f0d050' } },
+  sheep:   { rows:['.www..','kwwww.','.wwww.','.k..k.'], c:{ w:'#f2f0ea', k:'#3a3230' } },
+  goat:    { rows:['h.....','kbbbb.','.bbbb.','.k..k.'], c:{ h:'#d8d0c0', b:'#a8845a', k:'#4a3426' } },
+  pig:     { rows:['.ppp..','Spppp.','.k..k.'], c:{ p:'#f0b0b8', S:'#e08890', k:'#9a5a5a' } },
+  dog:     { rows:['dd...d','ddddd.','.d..d.'], c:{ d:'#8a5a34' } },
+  cat:     { rows:['c.c...','cccc.c','.cccc.'], c:{ c:'#5a5a5e' } },
+  rabbit:  { rows:['w.w...','www...','wwww..'], c:{ w:'#e8e2d8' } },
+  flowers: { rows:['p.y.p.','gggggg','.gggg.'], c:{ p:'#e86a9a', y:'#f0d050', g:'#4f8f3a' } },
+  bench:   { rows:['BBBBBB','bbbbbb','k....k'], c:{ B:'#6a4428', b:'#8a5a34', k:'#4a3020' } },
+  cart:    { rows:['.hhhh.','hHhhhh','wwwwww','.o..o.'], c:{ h:'#d8b060', H:'#f0d080', w:'#7a5a34', o:'#3a2a1a' } },
+  pots:    { rows:['g....g','oo..oo','OO..OO'], c:{ g:'#4f8f3a', o:'#c0603a', O:'#9a4a2a' } },
+  barrels: { rows:['bb..bb','kk..kk','bb..bb'], c:{ b:'#8a5a34', k:'#3a2a1a' } },
+  shrooms: { rows:['rr..rr','rW..Wr','.s..s.'], c:{ r:'#d23a3a', W:'#fff6e8', s:'#efe2c8' } },
+  crystals:{ rows:['.c..c.','cC..Cc','cc..cc'], c:{ c:'#7fd8ec', C:'#e0f8ff' } },
+  rocks:   { rows:['..ss..','.sSss.','ssssss'], c:{ s:'#6e6a66', S:'#9a948a' } },
+  embers:  { rows:['f....f','F....F','kk..kk'], c:{ f:'#ff7a2a', F:'#ffd86b', k:'#3a3036' } },
 };
-/** A culture's yard kit (west for the Western houses of sprites.ts). */
+interface Kit { lane: [string, string]; flowers: string[]; pieces: string[]; items: string[]; }
+const KIT = (lane: [string, string], flowers: string[], pieces: string[], items: string[]): Kit => ({ lane, flowers, pieces, items });
+const COBBLE: [string, string]=['#b8ac90','#9a8e74'], SAND: [string, string]=['#dcc492','#c2a674'], EARTH: [string, string]=['#a8885a','#8a6c44'], MOSS: [string, string]=['#8aa86a','#6e8c52'], ASH: [string, string]=['#4a4250','#3a3440'];
+const KITS: Record<Form | 'west', Kit> = {
+  west:  KIT(COBBLE,['#e04a4a','#f0d050'], ['well','oak','haystack'],   ['chickens','sheep','pig','flowers','cart','dog']),
+  gable: KIT(COBBLE,['#e04a4a','#f0d050','#c070e0'], ['well','oak','lamp'], ['chickens','flowers','bench','cat','pig','cart']),
+  step:  KIT(COBBLE,['#e04a4a','#f0f0f0'], ['lamp','oak','well'],      ['flowers','bench','barrels','cat','ducks']),
+  long:  KIT(EARTH, ['#f0d050','#8ac0ff'], ['pine','haystack','well'],  ['sheep','goat','barrels','chickens','dog']),
+  izba:  KIT(EARTH, ['#e04a4a','#ffffff'], ['well','pine','haystack'],  ['chickens','goat','cart','dog','flowers']),
+  flat:  KIT(SAND,  ['#e08ac0','#f0d050'], ['palm','urn','fountain'],   ['goat','pots','chickens','cat']),
+  domed: KIT(SAND,  ['#e04a4a','#ffffff'], ['fountain','palm','urn'],   ['pots','cat','flowers','chickens']),
+  round: KIT(EARTH, ['#f0d050','#e08a3a'], ['oak','haystack','urn'],    ['goat','chickens','pots','dog']),
+  eave:  KIT(COBBLE,['#f0a0c0','#ffffff'], ['lantern','pine','stupa'],  ['ducks','flowers','bench','cat']),
+  spire: KIT(MOSS,  ['#bfe8ff','#f0f0ff'], ['crystal','statue','lamp'], ['flowers','crystals','bench','rabbit']),
+  mush:  KIT(MOSS,  ['#d23a3a','#fff6e8'], ['shroom','oak','shroom'],   ['shrooms','flowers','ducks','rabbit']),
+  tree:  KIT(MOSS,  ['#f0d050','#c070e0'], ['oak','lantern','pine'],    ['flowers','rabbit','shrooms','bench']),
+  hill:  KIT(EARTH, ['#f0d050','#e08a3a'], ['barrel','brazier','pine'], ['barrels','rocks','goat','cart']),
+  spiked:KIT(ASH,   ['#ff7a2a','#8a3a3a'], ['brazier','crystal','brazier'], ['rocks','embers','cat']),
+};
+/** A culture's yard kit (west for the Western houses). */
 function kitOf(style: string){ const l=LOOKS[style]; const k=l ? KITS[l.form] : KITS.west;
   return style==='crystal' || style==='frost' ? { ...k, pieces:['crystal','statue','crystal'] } : style==='babylon' || style==='egypt' || style==='persian' ? { ...k, pieces:['palm','fountain','palm'] } : k; }
-/** A fence segment 3 wide at x0 (rows 9–13): the post sits 1.5 px from the plot's edge, so two halves meet as one. */
-function fence(x0: number, post: number, f: Fence){
-  switch (f){
-    case 'wood':    R(x0,11,3,1,'#8a6a42'); R(x0,13,3,1,'#7a5a36'); R(post,10,1,4,'#5a3a22'); break;
-    case 'hedge':   R(x0,11,3,3,'#3f7f32'); R(x0,11,3,1,'#5a9a44'); P(x0,10,'#5a9a44'); P(x0+2,10,'#5a9a44'); P(post,12,'#6ab04a'); break;
-    case 'stone':   R(x0,11,3,3,'#9a948a'); R(x0,11,3,1,'#b8b2a8'); P(post,12,'#7f7a70'); break;
-    case 'mud':     R(x0,11,3,3,'#b98b5a'); R(x0,11,3,1,'#d8b080'); P(post,10,'#d8b080'); P(post,13,'#9a7044'); break;
-    case 'white':   R(x0,11,3,3,'#e8e4da'); R(x0,11,3,1,'#ffffff'); P(post,13,'#c8c2b4'); break;
-    case 'bamboo':  R(x0,10,3,4,'#a8b060'); R(x0,12,3,1,'#6a7a3a'); R(post,9,1,1,'#a8b060'); break;
-    case 'crystal': R(x0,12,3,1,'#bfe8ff'); R(post,10,1,4,'#7fd8ec'); P(post,9,'#e0f8ff'); break;
-    case 'iron':    R(x0,11,3,1,'#4a4250'); R(post,9,1,5,'#2a2430'); P(post,8,'#ff7a2a'); break;
-  }
+/** The alley between two homes side by side, as the left one (x 13–15) or the right one (x 0–2) draws its half: a lane of the culture's
+    ground running between them, and in it, unless the square's piece stands there, something of village life (h picks which). */
+function alley(left: boolean, k: Kit, h: number, piece: boolean){
+  const [c,d]=k.lane, x=left ? 14 : 0;
+  R(x,10,2,6,c); for (let y=11;y<16;y+=2) P(left ? 15 : 0,y,d); P(left ? 14 : 1,12+(h&1)*2,d);   // (cobbles, the same pattern from both sides)
+  if (piece) return;
+  const it=ITEMS[k.items[(h>>3)%k.items.length]], top=15-it.rows.length;
+  it.rows.forEach((row,j) => { for (let i=0;i<3;i++){ const ch=row[left ? i : i+3]; if (ch!=='.') P(left ? 13+i : i,top+j,it.c[ch]); } });
 }
-/** Draws the yard of a house at (ox,oy) on ctx, of culture `style`, with neighbour mask m (Y_* bits) and a hash per corner square
-    (hE for the square to its south-east, hW for the one to its south-west: the two houses that share a square pass it the same). */
+/** Draws the yard of a house at (ox,oy) on ctx, of culture `style`, with neighbour mask m (Y_* bits) and a hash per neighbour (hE for the
+    one to its east and the square to its south-east, hW for the west and south-west: the two houses that share them pass the same). */
 export function drawYard(ctx: CanvasRenderingContext2D, ox: number, oy: number, style: string, m: number, hE: number, hW: number){
   if (!m) return;
   g=ctx; X=ox; Y=oy; const k=kitOf(style);
-  if (m&Y_E) fence(13,14,k.fence);
-  if (m&Y_W) fence(0,1,k.fence);
+  if (m&Y_E) alley(true,k,hE,!!(m&Y_CE));
+  if (m&Y_W) alley(false,k,hW,!!(m&Y_CW));
   if (m&Y_S){
     for (let x=3;x<=12;x++){ if (x===7 || x===8) continue; P(x,15,'#3f7f32'); }
     M(3,15,1,1,k.flowers[0]); M(5,15,1,1,k.flowers[1%k.flowers.length]); M(4,14,1,1,'#3f7f32'); M(6,14,1,1,'#3f7f32');
-    R(7,14,2,2,'#b8ac90'); P(7,15,'#a89c80');   // the footpath from the door
+    R(7,14,2,2,k.lane[0]); P(7,15,k.lane[1]);   // the footpath from the door
   }
   const piece=(h: number, left: boolean) => {
     const pc=PIECES[k.pieces[h%k.pieces.length]], top=16-pc.rows.length;

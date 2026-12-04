@@ -17,13 +17,13 @@
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, isStructure } from '../core/constants';
-import { W, owner, occ, terr, isLand, isle, pType, pOwner, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
+import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, type Unit } from './army';
 import { RES_FARM, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
-import { ignite, fortTier, fortSpot, builtTier, capitalIn, PRODUCE_TICKS } from './buildings';
+import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS } from './buildings';
 import { findWay, rideWay } from './roads';
 export { findWay };
 import { census } from './census';
@@ -67,11 +67,11 @@ export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4
 export const CRISIS_TICKS = 40*GAME_SPEED*10;     // a declaration of war is a crisis for 40 s on the clock, then it is war
 export const RECAPTURE = 1.3;                     // an owner (or its ally) takes back its occupied region this much faster (since v111)
 export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in a region brings its flag down in 10 s on the clock; its owner's army raises it as fast (a capital's region has no flag: it is besieged)
-export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock a region's fort shoots (a battle's dice are rolled each phase, PHASE_TICKS)
+export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock each watchtower of a region shoots (a battle's dice are rolled each phase, PHASE_TICKS)
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
-export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture (and its retaking) 40% slower
-export const FORT_DMG = [0, 2, 4, 8];             // what a fort's shot does, by tier (one every ROLL_TICKS, at a man of an army attacking the region)
-export const FORT_UPKEEP = 2;                     // gold a second a fort costs, a tier
+export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture 40% slower (four towers of tier 1 are a fort of tier 1: one, a quarter of that)
+export const FORT_DMG = [0, 2, 4, 8];             // what a watchtower's shot does, by its tier (one every ROLL_TICKS, at a man of an army invading the region)
+export const FORT_UPKEEP = 1;                     // gold a second a watchtower costs, a tier (since v121; a fort of four cost 2 a tier)
 export const P_WHITE = 1, P_GOALS = 2, P_INDEP = 3, P_SUBJ = 4;   // (an independence war's own terms: the protectorate's demand for independence, the overlord's subjugation)
 // (P_WHITE, P_GOALS: peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it))
 export const OFFER_TICKS = 300;                   // a peace offer stands 30 s
@@ -137,11 +137,11 @@ const led = new Set<number>();                  // soldiers moved by their army 
 let soldiersOf: Human[][] = [];                 // per nation: soldiers out of doors and alive
 export const armyOf = (id: number) => armyById.get(id);
 let upkeep=new Float64Array(1);                 // per nation: what its forts cost a second (worked out every 10 ticks)
-/** What kingdom o's forts cost it a second: FORT_UPKEEP a tier. */
+/** What kingdom o's watchtowers cost it a second: FORT_UPKEEP a tier, each. */
 export const fortUpkeep = (o: number) => upkeep[o] ?? 0;
 function countForts(){
   if (upkeep.length!==W.M) upkeep=new Float64Array(W.M); else upkeep.fill(0);
-  for (let r=1;r<RG.n;r++){ const t=builtTier(r); if (!t) continue; const o=pOwner[fortSpot(r)]; if (o) upkeep[o]+=FORT_UPKEEP*t; }   // (a capital's defence costs nothing)
+  for (let r=1;r<RG.n;r++) for (const q of towersOf(r)) upkeep[pOwner[q]]+=FORT_UPKEEP*(pTier[q] || 1);   // (a capital's defence costs nothing)
 }
 /** Is h moved by his army (in its phalanx), not on his own? */
 export const inPhalanx = (h: Human) => led.has(h.id);
@@ -1284,8 +1284,8 @@ function flags(){
     }
     const held0=W.rOcc[r], own=list.filter(x => x.o===d || (held0 && allied(x.o,d) && W.atWar[x.o*W.M+held0])), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);   // (an ally at war with the occupier helps take it back)
     if (own.length && foes.length) continue;
-    const tier=fortTier(r), holder=W.rOcc[r] || d;   // (a fort works for whoever holds the region: its occupier too)
-    const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==holder ? 1+FORT_SLOW*tier : 1);
+    const tier=W.rOcc[r] ? 0 : fortTier(r);   // (since v121 the towers work only while the region is in its owner's hands: not for an occupier, nor against the owner taking it back)
+    const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==d ? 1+FORT_SLOW*tier : 1);
     const held=W.rOcc[r];
     if (foes.length && held){
       // occupied already: nobody else takes it from its occupier unless at war with it (since v105: co-belligerents share the land, they
@@ -1337,22 +1337,26 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
     }
   }
 }
-/** Every ROLL_TICKS each region's fort shoots a man, picked at random, of the armies in the region at war with whoever holds it. */
+/** Every ROLL_TICKS each watchtower of a region in its owner's hands (not occupied) shoots a man, picked at random, of the armies inside the
+    region at war with that owner (since v121 each tower by itself; a capital's castle has its own archers: castleFire). */
 function fortsFire(){
   const M=W.M, targets=new Map<number, Human[]>();
   for (const x of W.armies){
     if (x.mode===A_HOME || !x.men) continue;
-    const r=region[tileOf(x.x,x.y)]; if (!r) continue;
-    const holder=W.rOcc[r] || W.rOwner[r]; if (!holder || !W.atWar[x.o*M+holder] || !fortTier(r) || capitalIn(r)) continue;   // (a capital's castle has its own archers: castleFire)
+    const r=region[tileOf(x.x,x.y)]; if (!r || W.rOcc[r] || capitalIn(r)) continue;
+    const d=W.rOwner[r]; if (!d || !W.atWar[x.o*M+d]) continue;
     let t=targets.get(r); if (!t){ t=[]; targets.set(r,t); }
     for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h && h.hp>0) t.push(h); }
   }
   for (const [r,t] of targets){
-    if (!t.length) continue;
-    const e=t[(W.prand()*t.length)|0], tier=fortTier(r), cap=capitalIn(r), q=cap ? W.nations[cap].capPlot : fortSpot(r), holder=W.rOcc[r] || W.rOwner[r];   // (a capital's arrows fly from its castle)
-    const was=e.hp; e.hp-=FORT_DMG[tier] ?? 2; e.by=holder;
-    if (was>0 && e.hp<=0) W.kills[holder*M+e.o]++;
-    on.towerShot((q%PW)*8+8,((q/PW)|0)*8+4,e.x,e.y-2,e.hp<=0,e.id);
+    const d=W.rOwner[r];
+    for (const q of towersOf(r)){
+      const live=t.filter(h => h.hp>0); if (!live.length) break;
+      const e=live[(W.prand()*live.length)|0], was=e.hp;
+      e.hp-=FORT_DMG[pTier[q] || 1] ?? 2; e.by=d;
+      if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
+      on.towerShot((q%PW)*8+4,((q/PW)|0)*8+2,e.x,e.y-2,e.hp<=0,e.id);
+    }
   }
 }
 /* ---------- sieges: a capital's region has no flag; its castle is stormed ----------

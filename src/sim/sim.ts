@@ -11,7 +11,7 @@ import { COUNTRIES, MAJOR, countryByCode, colourGap, type Country } from '../cor
 import { cultureOf } from '../core/cultures';
 import { setOwner, stepAttack, stepBoats, launch, touches, settleRegion } from './territory';
 import { mergeArmies, unmergeArmies } from './army';
-import { toRuins, build, buildBlock, buildFort, produce, resetHomes, PRODUCE_TICKS } from './buildings';
+import { toRuins, build, buildBlock, buildTower, produce, resetHomes, PRODUCE_TICKS } from './buildings';
 import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
 import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
@@ -270,7 +270,7 @@ function applyCommand(c: Command){
     const n=W.nations[c.nation]; if (!n || !n.alive) return;
     n.draftAll=c.on; if (!c.on) n.soldierShare=Math.min(n.soldierShare,soldierMax(n));   // (locked again: the limit slides back to the free villagers)
   } else if (c.type==='build'){
-    const n=W.nations[c.nation]; if (n){ if (c.kind===B_TOWER) buildFort(n,region[pCenter[c.plot]] ?? 0); else if (c.block) buildBlock(n,c.plot,c.kind,'any'); else build(n,c.plot,c.kind,'any',c.elite ?? 0); }   // (a watchtower: the fort of the region clicked)   // the player may build over his own buildings
+    const n=W.nations[c.nation]; if (n){ if (c.kind===B_TOWER) buildTower(n,c.plot); else if (c.block) buildBlock(n,c.plot,c.kind,'any'); else build(n,c.plot,c.kind,'any',c.elite ?? 0); }   // (a watchtower: at one of its region's four places)   // the player may build over his own buildings
   } else if (c.type==='ally'){
     proposeTreaty(c.nation,c.target,T_ALLY);
   } else if (c.type==='treaty'){

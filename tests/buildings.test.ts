@@ -54,8 +54,8 @@ describe('building costs and placement', () => {
     // since v107 copper pays mostly for the military, wood and stone for the rest
     expect(structureOf(B_BARRACKS)!.cost).toEqual([6,4,10]);
     expect(structureOf(B_ARCHERY)!.cost).toEqual([10,4,10]);
-    expect(structureOf(B_TOWER)!.cost).toEqual([20,100,60]);   // (a region's fort)
-    expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(2);
+    expect(structureOf(B_TOWER)!.cost).toEqual([10,50,30]);   // (one watchtower since v121: half of what the four of a fort cost)
+    expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(1);
     expect(structureOf(B_MINTER)!.cost).toEqual([30,40,10]);
     expect(RISE[B_MINTER]).toBe(0.2);   // (each one 20% dearer than the last: 10% before v98)
     expect(structureOf(B_PLANTATION)!.cost).toEqual([20,0,0]);

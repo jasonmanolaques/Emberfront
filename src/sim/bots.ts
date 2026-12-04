@@ -5,7 +5,7 @@ import { settleRegion, freeIn, settleProblem, touchesOpen } from './territory';
 import { grossIncome, incomeParts } from './sim';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS, TOPICS, MAX_TIER, setStudy, maxed, hasMedics } from './research';
 import { UNIT_SIZE, units } from './army';
-import { eliteStructure, STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortTier, fortProblem, buildFort, type Over } from './buildings';
+import { eliteStructure, STRUCTURES, GATHERERS, dims, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortSlots, towersOf, towerProblem, buildTower, capitalIn, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
 import { waiting, FORT_UPKEEP, contested } from './war';
 import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeace, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrder, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
@@ -568,25 +568,31 @@ function botWar(n: Nation){
   else if (W.approvals.some(q => q.p===id)) n.nextWar=W.simTime+60;   // (a protectorate: its leader must approve first)
 }
 void O_NONE;
-/** A bot fortifies its border: now and then, with the stone and the income for it, a fort in a region of its own beside a neighbour that is not its ally
-    (one facing an enemy first, then those facing the strongest neighbour), one region in four at most. */
+/** A bot fortifies its border: now and then, with the stone and the income for it, a watchtower in a region of its own beside a neighbour that
+    is not its ally (one facing an enemy first, then those facing the strongest neighbour). Two towers a region, all four in one facing an enemy
+    at war; it finishes a region it began before it starts another, and fortifies one region in four at most (since v121, a tower at a time). */
 function fortify(n: Nation){
   const id=n.id, M=W.M;
   if (W.tickN%300!==(id*11)%300) return;
   const s=structureOf(B_TOWER)!, cost=costFor(n,s);
   if (!canAfford(n,s) || n.stock[1]<cost[1]+10 || n.income<FORT_UPKEEP*2) return;
-  let mine=0, forts=0; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===id){ mine++; if (fortTier(r)) forts++; }
-  if (forts>=Math.max(1,Math.floor(mine/4))) return;
+  let mine=0, forts=0; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===id){ mine++; if (towersOf(r).length) forts++; }
   const foes=new Set<number>(); for (let o=1;o<M;o++) if (W.wars[id*M+o] || W.aggr[o*M+id]) foes.add(o);
-  let best=0, bs=-1;
+  let best=-1, bs=-1;
   for (let r=1;r<RG.n;r++){
-    if (W.rOwner[r]!==id || W.rOcc[r] || fortTier(r) || fortProblem(n,r)) continue;
+    if (W.rOwner[r]!==id || W.rOcc[r] || capitalIn(r)) continue;
     let s2=0; for (const q of RG.adj[r]){ const o=W.rOwner[q]; if (o && o!==id && !allied(id,o)) s2=Math.max(s2,1+W.nations[o].strength/Math.max(1,n.strength)); }
     if (!s2) continue;
-    if (RG.adj[r].some(q => foes.has(W.rOwner[q]))) s2+=10;   // (facing an enemy at war, or one that declared war)
-    if (s2>bs){ bs=s2; best=r; }
+    const front=RG.adj[r].some(q => foes.has(W.rOwner[q])), have=towersOf(r).length;
+    if (have>=(front ? 4 : 2)) continue;
+    if (!have && forts>=Math.max(1,Math.floor(mine/4))) continue;
+    if (front) s2+=10;   // (facing an enemy at war, or one that declared war)
+    if (have) s2+=5;     // (finish the region begun)
+    if (s2<=bs) continue;
+    const q=fortSlots(r).find(k => k>=0 && !towerProblem(n,k)); if (q===undefined) continue;
+    bs=s2; best=q;
   }
-  if (best) buildFort(n,best);
+  if (best>=0) buildTower(n,best);
 }
 /** In peace a bot with two armies or more stations those beyond the first in its regions on the border with the strongest neighbour, a region each, for a quick answer
     to a war there (they march in as a second wave when a region beside them is attacked). */
