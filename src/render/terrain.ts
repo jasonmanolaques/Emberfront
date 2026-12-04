@@ -179,7 +179,7 @@ function bldColour(q: number){
   if (ty===B_TOWER || ty===B_CASTLE) return pack(207,200,187);
   if (ty===B_RUINS) return pack(74,64,56);
   if (ty===B_SITE) return pack(154,122,80);
-  if (ty===B_WORKS){ const g=RG.res[region[pCenter[m]]]; return g===0 ? pack(120,88,52) : g===1 ? pack(182,178,168) : g===3 ? pack(196,170,72) : pack(200,112,58); }   // a region's works: by what it makes
+  if (ty===B_WORKS){ const g=RG.res[region[pCenter[m]]]; return g===0 ? pack(120,88,52) : g===1 ? pack(182,178,168) : g===3 ? pack(196,170,72) : g===4 ? pack(176,120,150) : pack(200,112,58); }   // a region's works: by what it makes
   const n=styleOf(pOwner[m]), r=hexRGB(ty===B_HOUSE ? n.roof : n.roofD);
   return pack(r[0],r[1],r[2]);
 }

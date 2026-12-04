@@ -17,8 +17,9 @@ import { DATA, decodeRaw, capitalsOn } from './realmap';
 import { REGION_DATA } from './regiondata';
 import { on } from './events';
 
-/** A region's works that make no good: farmland (since v111). The others make wood (0), stone (1) or copper (2). */
-export const RES_FARM = 3;
+/** A region's works that make no good: farmland (since v111), and the market (since v122: its holder's gold income 7.5% higher). The others
+    make wood (0), stone (1) or copper (2). */
+export const RES_FARM = 3, RES_MARKET = 4;
 export const CONTROL = 0.51;   // share of a castle's region its kingdom must own (more than this) to take the whole of it (any other region: all of it, since v107)
 
 export let region = new Uint16Array(NT);   // the region of each tile (0: none)
@@ -40,6 +41,7 @@ export const RG = {
   isle: new Int32Array(1),                // the landmass each region's flag stands on
   res: new Uint8Array(1),                 // the good each region's works make: 0 wood (a sawmill), 1 stone (a quarry), 2 copper (a copper mine)
   site: new Int32Array(1),                // the top-left plot of each region's works (2×2 plots round its flag), -1 if it has no room for them
+  one: new Uint8Array(1),                 // 1 if its works fill one plot only (a market in a region too narrow for 2×2: since v122)
 };
 
 /* ---------- the map of the regions ---------- */
@@ -175,7 +177,7 @@ function finishRegions(names: string[], flags: Int32Array){
   }
   // the works: a 2×2 block of plots of the region's own buildable ground, empty, nearest its flag; the flag then stands in their middle
   for (let q=0;q<NP;q++) if (pType[q]===B_WORKS){ pType[q]=B_EMPTY; pMain[q]=0; }
-  const site=new Int32Array(n).fill(-1);
+  const site=new Int32Array(n).fill(-1), one=new Uint8Array(n);
   // (kept off the real capitals of a real map, where a kingdom's castle will stand: a small island's may have room for no more than that)
   const caps=W.map!=='gen' && VIEWS[W.map] ? capitalsOn(W.map).map(c => [(c.tile%TW)>>2, ((c.tile/TW)|0)>>2]) : [];
   for (let r=1;r<n;r++){
@@ -192,14 +194,27 @@ function finishRegions(names: string[], flags: Int32Array){
         const d=(bx-bx0)**2+(by-by0)**2; if (d>=bd || caps.some(([cx,cy]) => Math.max(Math.abs(cx-bx-0.5),Math.abs(cy-by-0.5))<4)) continue;
         if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)){ bd=d; best=q; } }
     }
-    if (best<0) continue;
+    if (best<0){   // (no room for 2×2 anywhere: a market on one plot, the nearest its flag, off the castles; land that can't be built on at the last; since v122)
+      let bd1=Infinity;
+      for (const any of [false,true]){
+        for (let i=start[r];i<start[r+1];i++){ const t=tiles[i];   // (every plot with its middle in the region)
+          const bx=(t%TW)>>2, by=((t/TW)|0)>>2, q=by*PW+bx; if (region[pCenter[q]]!==r || pType[q]!==B_EMPTY || (!any && !pBuild[q])) continue;
+          const d=(bx-bx0-0.5)**2+(by-by0-0.5)**2; if (d>=bd1 || caps.some(([cx,cy]) => Math.max(Math.abs(cx-0.5-bx),Math.abs(cy-0.5-by))<3)) continue;
+          bd1=d; best=q; }
+        if (best>=0) break;
+      }
+      if (best<0) continue;
+      site[r]=best; one[r]=1; pType[best]=B_WORKS; pMain[best]=best;
+      const t=(((best/PW)|0)*4+2)*TW+(best%PW)*4+2; if (region[t]===r) flag[r]=t;
+      continue;
+    }
     site[r]=best;
     for (const k of [best,best+1,best+PW,best+PW+1]){ pType[k]=B_WORKS; pMain[k]=best; }
     const mx=(best%PW)*4+4, my=((best/PW)|0)*4+4;
     for (const [ox,oy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){ const t=(my+oy)*TW+mx+ox; if (region[t]===r){ flag[r]=t; break; } }
   }
   // what each region's works make: a fifth of the regions copper, two in five wood, two in five stone, well mixed (below)
-  const res=new Uint8Array(n), wood=new Float64Array(n), rough=new Float64Array(n), high=new Float64Array(n);
+  const res=new Uint8Array(n), wood=new Float64Array(n), rough=new Float64Array(n), high=new Float64Array(n), done=new Uint8Array(n);
   let lo=Infinity, hi=-Infinity;
   for (let r=1;r<n;r++){
     for (let i=start[r];i<start[r+1];i++){ const t=tiles[i], ty=terr[t]; if (ty===T_FOREST) wood[r]++; else if (ty===T_HILLS) rough[r]+=1; else if (ty===T_MOUNT || ty===T_SNOW) rough[r]+=2; high[r]+=elev[t]; }
@@ -212,21 +227,27 @@ function finishRegions(names: string[], flags: Int32Array){
   // (copper likelier where it is rugged and high, wood where it is wooded), so every corner of the map has all three within reach
   const spot=(r: number) => flag[r]>=0 ? flag[r] : tiles[start[r]];
   const order=ids.slice().sort((a,b) => (((spot(a)/TW)|0)>>4)-(((spot(b)/TW)|0)>>4) || ((((spot(a)/TW)|0)>>4)&1 ? spot(b)%TW-spot(a)%TW : spot(a)%TW-spot(b)%TW) || a-b);   // (bands 16 tiles high, back and forth)
-  // since v111 a fifth of them are farmland (a farm of four plots: its holder's people come faster, as with 4 farms), and the goods 30/30/20
-  const want=[Math.round(ids.length*0.3), ids.length-Math.round(ids.length*0.3)-Math.round(ids.length*0.2)*2, Math.round(ids.length*0.2), Math.round(ids.length*0.2)], got=[0,0,0,0], done=new Uint8Array(n);
+  // since v111 some are farmland (a farm of four plots: its holder's people come faster, as with 4 farms), and since v122 some a market (its
+  // holder's gold income 7.5% higher): every region too narrow for 2×2 works (it has a stall on one plot, or none, but the market all the
+  // same), and enough besides to make a tenth; the goods 30/30/20, farmland the rest
+  const narrow=ids.filter(r => site[r]<0 || one[r]);
+  for (const r of narrow){ res[r]=RES_MARKET; done[r]=1; }
+  const nm=Math.max(0,Math.round(ids.length*0.1)-narrow.length), nw=Math.round(ids.length*0.3), ns=Math.round(ids.length*0.3), nc=Math.round(ids.length*0.2);
+  const want=[nw, ns, nc, ids.length-narrow.length-nm-nw-ns-nc, nm], got=[0,0,0,0,0];
   for (const r of order){
-    const nb=[0,0,0,0];
+    if (done[r]) continue;
+    const nb=[0,0,0,0,0];
     for (const q of adj[r]) if (done[q]){ nb[res[q]]+=2; for (const q2 of adj[q]) if (done[q2] && q2!==r) nb[res[q2]]+=0.5; }   // (its neighbours, and theirs a little)
     let best=0, bs=Infinity;
-    for (let g=0;g<4;g++){
+    for (let g=0;g<5;g++){
       if (got[g]>=want[g]) continue;
-      const lean=g===2 ? rough[r]+0.5*lift(r) : g===0 ? wood[r] : g===3 ? Math.max(0,0.5-rough[r]-wood[r]) : 0.25;   // (farmland likelier on open lowland)
+      const lean=g===2 ? rough[r]+0.5*lift(r) : g===0 ? wood[r] : g===3 ? Math.max(0,0.5-rough[r]-wood[r]) : g===4 ? Math.max(0,0.4-rough[r]) : 0.25;   // (farmland likelier on open lowland, a market off the mountains)
       const sc=nb[g]/(want[g]/ids.length*1.5)+got[g]/Math.max(1,want[g])*2-lean*0.8;
       if (sc<bs){ bs=sc; best=g; }
     }
     res[r]=best; got[best]++; done[r]=1;
   }
-  RG.n=n; RG.names=['',...g.names]; RG.flag=flag; RG.land=land; RG.start=start; RG.tiles=tiles; RG.res=res; RG.site=site;
+  RG.n=n; RG.names=['',...g.names]; RG.flag=flag; RG.land=land; RG.start=start; RG.tiles=tiles; RG.res=res; RG.site=site; RG.one=one;
   RG.adj=adj.map(s => [...s].sort((a,b) => a-b));
   RG.isle=new Int32Array(n); for (let r=1;r<n;r++) if (flag[r]>=0) RG.isle[r]=isle[flag[r]];
   seaZones();

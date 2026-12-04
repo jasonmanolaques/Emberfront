@@ -47,6 +47,7 @@ export const GOODS_START = [10, 10, 10];  // wood, stone and copper each kingdom
 export const BASE_GOODS = 1;              // and each kingdom makes 1 of each every 30 s by itself, buildings or not (since v111)
 export const FIELD_FARMS = 4;             // a region of farmland held counts as this many farms (since v111)
 export const MINTER_BONUS = 0.05;         // each coin minter adds this share to the taxes
+export const MARKET_BONUS = 0.075;        // each region market its holder holds adds this share to them (since v122)
 export const WAGE = 0.22;                 // gold a second each soldier is paid: a flat fee, at home, on the march or in a battle (since v115; it rose to 0.3 and 0.4 in the field before)
 export const WAGE_IDLE = WAGE;            // (the same: kept for the bots' sums)
 export const MIL_WAGE = 0.1;              // a militiaman called up and out on a border or defending (at home he is unpaid)

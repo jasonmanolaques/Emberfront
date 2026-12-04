@@ -39,6 +39,10 @@ import { bldHp } from '../src/sim/defense';
 import { unitAt, SOLDIER_HP, SOLDIER_DMG } from '../src/sim/army';
 import { pArch, pArmor } from '../src/sim/state';
 import { incomeParts } from '../src/sim/sim';
+import { goalsOpen, P_WHITE } from '../src/sim/war';
+import { RES_MARKET } from '../src/sim/regions';
+import { MARKET_BONUS } from '../src/core/constants';
+import { bids } from '../src/sim/territory';
 
 const N = (i: number) => W.nations[i];
 const M = () => W.M;
@@ -1073,20 +1077,20 @@ describe('region works', () => {
     const st=[...n.stock], t0=W.tickN; run(PRODUCE_TICKS+5);
     expect(n.stock).toEqual(st.map(k => k+Math.floor(W.tickN/300)-Math.floor(t0/300)));   // (no goods from it: only the kingdom's own)
   });
-  it('stand round each region\'s flag, 2×2 plots of nobody\'s; on Europe 30% make wood, 30% stone, 20% copper, and 20% are farmland (since v111)', () => {
+  it('stand round each region\'s flag, 2×2 plots of nobody\'s; on Europe 30% make wood, 30% stone, 20% copper, 10% are farmland and 10% markets (since v122)', () => {
     newWorld(1,'europe');
-    const share=[0,0,0,0]; let land=0, sites=0;
+    const share=[0,0,0,0,0]; let land=0, sites=0;
     for (let r=1;r<RG.n;r++){
       if (!RG.land[r]) continue;
       land++; share[RG.res[r]]++;
       const q=RG.site[r]; if (q<0) continue;
-      sites++;
+      sites++; if (RG.one[r]) continue;   // (a market's one stall)
       expect([q,q+1,q+PW,q+PW+1].every(k => pType[k]===B_WORKS && pMain[k]===q && !pOwner[k])).toBe(true);
       const f=RG.flag[r], [fx,fy]=[f%TW,(f/TW)|0], [mx,my]=[(q%PW)*4+4,((q/PW)|0)*4+4];
       expect(Math.max(Math.abs(fx-mx),Math.abs(fy-my))).toBeLessThanOrEqual(1);   // (the flag in their middle)
     }
     expect(sites/land).toBeGreaterThan(0.99);   // (every region but the odd one with no room at all: since v111)
-    expect(share.map(k => Math.round(k/land*100))).toEqual([30,30,20,20]);   // (wood, stone, copper, farmland: since v111)
+    expect(share.map(k => Math.round(k/land*100))).toEqual([30,30,20,10,10]);   // (wood, stone, copper, farmland, markets: since v122)
     // well mixed (since v107): next to no region has only its own good about it, and three in four or more have all three goods within one step
     let all3=0, alone=0;
     for (let r=1;r<RG.n;r++){ if (!RG.land[r] || RG.adj[r].length<2) continue; const g=new Set([RG.res[r], ...RG.adj[r].map(q => RG.res[q])]); if (g.has(0) && g.has(1) && g.has(2)) all3++; if (g.size===1) alone++; }
@@ -1097,6 +1101,7 @@ describe('region works', () => {
     expect(WORKS_YIELD).toBe(1);
     world(); const { home, theirs }=lands(2);
     for (const r of [home,...theirs]) expect(RG.site[r]).toBeGreaterThanOrEqual(0);
+    for (const r of [home,...theirs]) if (RG.res[r]>2) RG.res[r]=0;   // (a sawmill where there was farmland or a market: they make nothing)
     const made: [number, number, number][]=[]; listen({ produced: (q,o,g,k) => { if (pType[q]===B_WORKS) made.push([q,o,g*100+k]); } });
     W.rProd.fill(0);
     run(PRODUCE_TICKS+4);
@@ -1269,5 +1274,91 @@ describe('peace', () => {
     expect(N(2).alive).toBe(false);
     expect(owner[N(2).capTile]===1 || N(2).capTile<0).toBe(true);
     void pType; void (null as unknown as Human);
+  });
+});
+
+describe('v122', () => {
+  it('war goals are on offer only once one side has occupied something: before that, white peace alone', () => {
+    world(); const { theirs }=lands(1);
+    war(1,2,theirs);
+    expect(goalsOpen(1,2)).toBe(false);
+    offerPeace(1,2,P_GOALS); expect(W.offerKind[1*M()+2]).toBe(P_WHITE);   // (asked for the war goals: it is white peace that is offered)
+    W.offers[1*M()+2]=0; W.offerKind[1*M()+2]=0;
+    occupyRegion(theirs[0],1);
+    expect(goalsOpen(1,2)).toBe(true); expect(goalsOpen(2,1)).toBe(true);   // (either side may now ask: what it occupies, or what is occupied of its)
+    offerPeace(1,2,P_GOALS); expect(W.offerKind[1*M()+2]).toBe(P_GOALS);
+  });
+
+  it('every region has a resource: markets (+7.5% gold to their holder) in every region too narrow for works, and a tenth in all', () => {
+    newWorld(1,'europe-s');
+    let land=0, mk=0, none=0;
+    for (let r=1;r<RG.n;r++){
+      if (!RG.land[r]) continue; land++;
+      expect(RG.res[r]).toBeLessThanOrEqual(RES_MARKET);
+      if (RG.res[r]===RES_MARKET) mk++;
+      if (RG.site[r]<0){ none++; expect(RG.names[r]).toBe('Malta'); }
+      if (RG.site[r]<0 || RG.one[r]) expect(RG.res[r]).toBe(RES_MARKET);   // (a stall on one plot, or none)
+      if (RG.one[r]){ const q=RG.site[r]; expect(pType[q]).toBe(B_WORKS); expect(pMain[q]).toBe(q); expect(region[RG.flag[r]]).toBe(r); }
+    }
+    expect(none).toBeLessThanOrEqual(1);   // (Malta alone, its one plot kept for a castle: a market all the same, with no stall)
+    expect(Math.round(mk/land*100)).toBe(10);
+    expect(MARKET_BONUS).toBe(0.075);
+    world(); const { theirs }=lands(1); const r=theirs[0];
+    RG.res.fill(0); RG.res[r]=RES_MARKET; N(1).minters=0; run(6);   // (no other market about)
+    const before=incomeParts(N(1));
+    cedeRegion(r,1); run(6);
+    expect(N(1).markets).toBe(1);
+    const after=incomeParts(N(1)); expect(after.boost).toBeCloseTo((after.tax+after.land)*MARKET_BONUS,9); expect(before.boost).toBe(0);
+  });
+
+  /** Region r east of the player's home: the player holds the strip along its side, the bot all the rest. */
+  function split(){
+    world();
+    const [bx,by]=blockOf(N(1).capTile), home=regionAt(bx,by), r=regionAt(bx+1,by); cedeRegion(home,1);
+    if (region[N(2).capTile]===r) throw new Error('bot castle in the way');
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    for (const t of tiles) setOwner(t,2);
+    for (const t of tiles.filter(t => touches(t,1))) setOwner(t,1);
+    census(); updateRegions(); expect(W.rOwner[r]).toBe(0);
+    N(1).gold=N(2).gold=1e5;
+    return { r, tiles };
+  }
+  const push = (o: number) => W.attacks.find(A => !A.done && A.att===o);
+
+  it('gold meets gold: a push of 500 answered with 400 goes on with 100; answered with 600 more, it stops and the answer pushes back', () => {
+    const { r }=split(), met: number[]=[]; listen({ bidsMet: (_a,_b,_r,g) => met.push(g) });
+    expect(settleRegion(1,r,500)).toBe(true);
+    until(() => !!push(1)?.eat, 50);
+    expect(bids().map(b => b.o)).toEqual([1]);   // (the counter over the border: the player's push)
+    const g1=push(1)!.gold;
+    expect(settleRegion(2,r,400)).toBe(true); tick();
+    expect(met).toEqual([400]); expect(push(2)).toBeUndefined();
+    expect(push(1)!.gold).toBeGreaterThan(g1-400-5); expect(push(1)!.gold).toBeLessThanOrEqual(g1-400);   // (100, less what it bought this tick)
+    const g2=push(1)!.gold;
+    expect(settleRegion(2,r,600)).toBe(true); tick();
+    expect(push(1)).toBeUndefined();
+    const b=push(2)!; expect(b.gold).toBeGreaterThan(600-g2-5);
+    until(() => !!push(2)?.eat, 50);
+    expect(b.front.some(t => owner[t]===1)).toBe(true);   // (now it eats into the player's ground)
+    expect(bids().map(x => x.o)).toEqual([2]);
+    listen({ bidsMet: () => {} });
+  });
+
+  it('the border moves over as one even line: every tile of theirs along it goes before any behind it', () => {
+    const { r, tiles }=split();
+    // how far each of the bot's tiles lies from the player's strip, in steps through the bot's ground
+    const dist=new Map<number, number>(), q: number[]=[];
+    for (const t of tiles) if (owner[t]===2 && touches(t,1)){ dist.set(t,1); q.push(t); }
+    for (let i=0;i<q.length;i++){ const t=q[i], x=t%TW; for (const u of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t-TW, t+TW]) if (u>=0 && region[u]===r && owner[u]===2 && !dist.has(u)){ dist.set(u,dist.get(t)!+1); q.push(u); } }
+    expect(settleRegion(1,r,150)).toBe(true);
+    let taken=0, worst=0;
+    for (let i=0;i<4000 && push(1);i++){
+      tick();
+      let maxT=0, minL=Infinity; for (const [t,d] of dist){ if (owner[t]===1) maxT=Math.max(maxT,d); else minL=Math.min(minL,d); }
+      if (minL<Infinity) worst=Math.max(worst,maxT-minL);
+    }
+    for (const [t] of dist) if (owner[t]===1) taken++;
+    expect(taken).toBeGreaterThan(200);
+    expect(worst).toBeLessThanOrEqual(1);   // (never more than one row ahead of the last tile left behind it)
   });
 });

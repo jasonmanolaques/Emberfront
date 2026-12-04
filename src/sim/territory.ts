@@ -129,13 +129,16 @@ export function stepAttack(A: Attack){
 }
 
 /** Settling a region nobody controls (since v108): its free land first, as ever; only once none of it is left beside the border does the push
-    eat into the other kingdoms' ground there, at half the pace (time for them to answer, by settling back or by war) and the same price. It
-    takes the tile with most of its border about it, so the front goes straight and leaves no pockets, and an enemy tile it cuts off goes too. */
+    eat into the other kingdoms' ground there, at half the pace (time for them to answer) and the same price. Since v122 it eats it a layer at
+    a time: every tile of theirs along the whole border before any behind them, so the border moves over as one even line, its own width,
+    and doesn't wind in; and an enemy tile it cuts off goes too, so it leaves no pockets. (An answer in gold meets it head on: stepBids.) */
 function stepOutbid(A: Attack){
-  const F=A.front, srand=W.srand, a=A.att;
+  const F=A.front, srand=W.srand, a=A.att, nx=A.next ?? (A.next=[]);
   for (let i=F.length-1;i>=0;i--){ const t=F[i]; if (!takes(A,t) || !touches(t,a)){ F[i]=F[F.length-1]; F.pop(); frontMark[t]=0; } }
+  if (!F.length && nx.length){ for (const t of nx) if (takes(A,t) && touches(t,a)) F.push(t); else frontMark[t]=0; nx.length=0; }   // (the next layer)
   if (!F.length){ finishAttack(A); return; }
   const free=F.some(t => !owner[t]);
+  A.eat=free ? 0 : 1;
   if (!free && (W.tickN+A.id)%2) return;   // (eating into another's ground: half the pace)
   let tries=Math.ceil(2+F.length*0.07);
   while (tries-- > 0 && F.length){
@@ -144,21 +147,22 @@ function stepOutbid(A: Attack){
     if (bi<0){ for (let j=0;j<F.length;j++){ const t=F[j]; if (free && owner[t]) continue; const k=nCount(t,a); if (k>bk){ bk=k; bi=j; } } }
     if (bi<0) break;
     const t=F[bi];
-    if (bk<2 && !free && F.some(u => owner[u] && nCount(u,a)>=2)) continue;   // (a lone spike into their ground waits: the straight front first)
     const tm=TMULT[terr[t]]; if (tm>1.05 && srand()>1.15/tm) continue;   // (rough ground slows it, as ever)
-    if (!grab(A,t,bi)) return;
+    if (!grab(A,t,bi,!free)) return;
     // an enemy tile it cut off (none of its own kind beside it) goes with it: no pockets
     const x=t%TW;
     for (const u of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]){
       if (u<0 || !owner[u] || owner[u]===a || !openTo(a,A.reg!,u)) continue;
       const o=owner[u], ux=u%TW;
       const kin=+(ux>0 && owner[u-1]===o)+ +(ux<TW-1 && owner[u+1]===o)+ +(u>=TW && owner[u-TW]===o)+ +(u<NT-TW && owner[u+TW]===o);
-      if (!kin){ const j=F.indexOf(u); if (!grab(A,u,j)) return; }
+      if (!kin){ const j=F.indexOf(u); if (j<0){ const k=nx.indexOf(u); if (k>=0){ nx[k]=nx[nx.length-1]; nx.pop(); } } if (!grab(A,u,j,!free)) return; }
     }
   }
+  if (!free && !F.length && nx.length){ for (const t of nx) F.push(t); nx.length=0; }
 }
-/** The push takes tile t (at F[i], or -1 if it is not on the front) for what it costs; false once the gold has run out. */
-function grab(A: Attack, t: number, i: number){
+/** The push takes tile t (at F[i], or -1 if it is not on the front) for what it costs; false once the gold has run out. The ground it opens
+    joins the front, or with `layer` another kingdom's joins the next layer (A.next). */
+function grab(A: Attack, t: number, i: number, layer=false){
   const c=tileCost(A.att,A.def,t);
   if (A.gold<c){ finishAttack(A); return false; }
   A.gold-=c;
@@ -166,8 +170,40 @@ function grab(A: Attack, t: number, i: number){
   setOwner(t,A.att);
   if (A.done) return false;
   const x=t%TW;
-  if (x>0) pushF(A,t-1); if (x<TW-1) pushF(A,t+1); if (t>=TW) pushF(A,t-TW); if (t<NT-TW) pushF(A,t+TW);
+  for (const u of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]) if (u>=0 && takes(A,u) && frontMark[u]!==A.id && region[u]===A.reg){ frontMark[u]=A.id; (layer && owner[u] ? A.next! : F).push(u); }   // (free land it opens is taken first, whatever the layer)
   return true;
+}
+/** Does settling A push into kingdom b's ground now? */
+const pushesOn = (A: Attack, b: number) => !!A.eat && A.front.some(t => owner[t]===b);
+/** Gold against gold (since v122), as armies meet in the field: where two kingdoms both spend on one region nobody controls and either is
+    pushing into the other's ground there, their purses cancel out, the smaller wholly and as much of the larger, at once. What is left of the
+    larger goes on pushing (into the other's ground, if it is the one that answered); the smaller is spent. So a push of 500 gold met with
+    400 goes on with 100; met with 600, it stops, and the answer pushes back with 100. Every tick, before the pushes move. */
+export function stepBids(){
+  let by: Map<number, Attack[]> | null=null;
+  for (const A of W.attacks){ if (A.done || !A.reg || W.rOwner[A.reg]) continue; by??=new Map(); const l=by.get(A.reg); if (l) l.push(A); else by.set(A.reg,[A]); }
+  if (!by) return;
+  for (const l of by.values()){
+    if (l.length<2) continue;
+    for (let i=0;i<l.length;i++) for (let j=i+1;j<l.length;j++){
+      const X=l[i], Y=l[j]; if (X.done || Y.done || X.att===Y.att) continue;
+      if (!pushesOn(X,Y.att) && !pushesOn(Y,X.att)) continue;
+      const m=Math.min(X.gold,Y.gold); X.gold-=m; Y.gold-=m;
+      for (const Z of [X,Y]) if (Z.gold<=1e-9){ Z.gold=0; Z.done=true; }
+      on.bidsMet(X.att,Y.att,X.reg!,m);
+    }
+  }
+}
+/** The pushes into another kingdom's ground under way (since v122): who pushes, the gold it has left, and the middle of its front (tiles),
+    for the counter the map shows over each. */
+export function bids(){
+  const out: { o: number; gold: number; x: number; y: number; r: number }[]=[];
+  for (const A of W.attacks){
+    if (A.done || !A.reg || !A.eat || !A.front.length || W.rOwner[A.reg]) continue;
+    let sx=0, sy=0; for (const t of A.front){ sx+=t%TW; sy+=(t/TW)|0; }
+    out.push({ o:A.att, gold:A.gold, x:sx/A.front.length, y:sy/A.front.length, r:A.reg });
+  }
+  return out;
 }
 
 /** A landing's gold, already paid, spent spreading the border from tile `seed` of landmass `onIsle`. */

@@ -1,6 +1,6 @@
 /* ---------- bots ---------- */
 import { B_EMPTY, B_RUINS, B_PART, B_FARM, B_TOWER, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_RESEARCH, B_EMBASSY, B_GUILD, B_SMITHY, B_HOSPITAL, B_HOUSE, B_ARCHERY, B_ELITE, PW, PH, NP, TW, WAGE, WAGE_IDLE, NAVAL, GAME_SPEED } from '../core/constants';
-import { W, isle, pType, pOwner, pAband, pMain, type Nation, pElite } from './state';
+import { W, owner, isle, pType, pOwner, pAband, pMain, type Nation, pElite } from './state';
 import { settleRegion, freeIn, settleProblem, touchesOpen } from './territory';
 import { grossIncome, incomeParts } from './sim';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS, TOPICS, MAX_TIER, setStudy, maxed, hasMedics } from './research';
@@ -646,6 +646,13 @@ export function botThink(n: Nation){
   botBuild(n,exposed);
   botWar(n);
   if (NAVAL) botSea(n);
+  // a rival's gold pushing into its ground in a region nobody controls is answered with more (since v122: the purses cancel, stepBids), if it
+  // can spare it and thinks it worth it
+  for (const X of W.attacks){
+    if (X.done || !X.reg || !X.eat || X.att===n.id || W.rOwner[X.reg] || !X.front.some(t => owner[t]===n.id)) continue;
+    const want=X.gold*1.25+10, spare=n.gold-(saving(n) ? warChest(n)*0.5 : 0);
+    if (spare>=want && srand()<0.5){ settleRegion(n.id,X.reg,want); break; }
+  }
   let active=0; for (const A of W.attacks) if (!A.done && A.att===n.id) active++;
   if (active>=2) return;
   // personality: how much gold it lets pile up before settling more land (little, with beggars to find room for)

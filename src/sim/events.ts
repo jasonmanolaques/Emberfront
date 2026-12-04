@@ -24,6 +24,7 @@ export interface SimEvents {
   armyGone(a: number, d: number, why: string): void;           // the last of it is home or dead ('lost': all fell)
   peaceOffered(from: number, to: number): void;
   peaceRefused(from: number, to: number): void;
+  bidsMet(a: number, b: number, r: number, gold: number): void;   // (two kingdoms' gold for one contested region met, and cancelled `gold` of each: since v122)
   peaceMade(a: number, b: number): void;
   allied(a: number, b: number): void;
   allyRefused(a: number, b: number, why: string): void;
@@ -84,7 +85,7 @@ export const on: SimEvents = {
   tileChanged: noop, plotChanged: noop, roadBuilt: noop, plotIgnited: noop,
   buildingPlaced: noop, capitalFell: noop, eliminated: noop, roleChanged: noop,
   towerShot: noop, arrowShot: noop, produced: noop,
-  warBegan: noop, crisis: noop, escalated: noop, siege: noop, deescalated: noop, defending: noop, reserves: noop, armyHome: noop, armyGone: noop, peaceOffered: noop, peaceRefused: noop, peaceMade: noop,
+  warBegan: noop, crisis: noop, escalated: noop, siege: noop, deescalated: noop, defending: noop, reserves: noop, armyHome: noop, armyGone: noop, peaceOffered: noop, peaceRefused: noop, bidsMet: noop, peaceMade: noop,
   allied: noop, allyRefused: noop, allianceBroken: noop, annexed: noop, hit: noop, bldHit: noop,
   died: noop, occupied: noop, counterReady: noop, swing: noop, story: noop, researched: noop, upgraded: noop, builderHired: noop, invasionSails: noop, shipBuilt: noop, colonyBound: noop, colonyFounded: noop, forged: noop, armored: noop, deserted: noop, order: noop,
 };

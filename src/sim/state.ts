@@ -27,7 +27,7 @@ export interface Nation {
   might: number;                     // that, summed over its people once a tick (sim/population.ts)
   tiles: number; alive: boolean; capTile: number; capPlot: number;
   plots: number[]; blds: number[]; bCount: number;
-  houses: number; farms: number; fields: number; sleepers: number; towers: number; mines: number; barracks: number; minters: number;
+  houses: number; farms: number; fields: number; markets: number; sleepers: number; towers: number; mines: number; barracks: number; minters: number;
   elites: number;                    // of its barracks plots, the elite barracks (pElite)
   archeries: number;                 // of its barracks plots, those that are archer barracks (pArch)
   plantations: number; quarries: number; copperMines: number; labs: number; embassies: number; guilds: number; smithies: number; hospitals: number; navals: number; jobs: number[]; studying: number; unhoused: number; draftAll: boolean;   // labs: research stations; navals: naval bases
@@ -153,7 +153,7 @@ export interface Army {
 /** A boat carrying settlers (and their gold) over the sea to an island region beside a province of its kingdom's: it lands on the region's
     shore at `seed` and the border spreads from there (sim/territory.ts). x, y: pixels; path: the way still to go, pixel pairs. */
 export interface Boat { o: number; r: number; gold: number; seed: number; x: number; y: number; path: number[] }
-export interface Attack { id: number; att: number; def: number; gold: number; front: number[]; done: boolean; isle?: number; seed?: number; reg?: number; }   // (reg: settling that region only)   // gold still to spend on this front (isle: a colony's, spent on that island's land only)
+export interface Attack { id: number; att: number; def: number; gold: number; front: number[]; done: boolean; isle?: number; seed?: number; reg?: number; eat?: number; next?: number[]; }   // (eat: 1 while it pushes into another kingdom's ground, its front a layer of it, `next` the layer behind; since v122)   // (reg: settling that region only)   // gold still to spend on this front (isle: a colony's, spent on that island's land only)
 /** A ship at sea (sim/naval.ts): sailing out, waiting off a coast, or sailing home to its naval base. */
 export interface Ship {
   id: number; o: number; base: number;   // its kingdom, and the main plot of the naval base it sails from and returns to

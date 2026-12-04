@@ -27,7 +27,7 @@ import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
 import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
 import { isTraitor } from '../sim/goods';
-import { settleProblem } from '../sim/territory';
+import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
@@ -564,7 +564,7 @@ export function render(now: number, dt: number){
       if (ty===B_WORKS){   // a region's works: at work while somebody holds the region and nobody fights there
         if (pMain[q]!==q) continue;
         const r=region[pCenter[q]], p=W.rOcc[r] || W.rOwner[r];
-        drawWorksLive(ctx,RG.res[r],x*PS,y*PS,W.rProd[r]/PRODUCE_TICKS,reduceMotion ? 0 : now,!!p && !W.rBusy[r],W.rOcc[r]);
+        drawWorksLive(ctx,RG.res[r],x*PS,y*PS,W.rProd[r]/PRODUCE_TICKS,reduceMotion ? 0 : now,!!p && !W.rBusy[r],W.rOcc[r],RG.one[r] ? PS : 2*PS);
         continue;
       }
       if (!BIG[ty] || pBurn[q]>0) continue;
@@ -701,6 +701,25 @@ export function render(now: number, dt: number){
     const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
     ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
+  }
+  // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
+  // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
+  if (client.state==='play'){
+    const fs=Math.round(Math.min(18,Math.max(12,zs*3.2))*dpr);
+    ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.22);
+    for (const b of bids()){
+      const sx=((b.x*RS+RS/2)-camX)*zoom, sy=((b.y*RS+RS/2)-camY)*zoom-fs*1.4;
+      if (sx<-100||sy<-40||sx>w+100||sy>h+40) continue;
+      const text=`${fmt(b.gold)} gold`, tw=ctx.measureText(text).width, fh=Math.round(fs*0.72), fw=Math.round(fh*1.5), pad=Math.round(fs*0.35);
+      const bw=fw+pad*3+tw, x0=sx-bw/2, y0=sy-fs*0.6;
+      ctx.fillStyle='rgba(8,14,22,.78)'; ctx.fillRect(x0,y0,bw,fs*1.2);
+      ctx.fillStyle=b.o===PLAYER ? '#5fd36a' : '#d0661c'; ctx.fillRect(x0,y0+fs*1.2-2*dpr,bw,2*dpr);
+      ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(W.nations[b.o].code),x0+pad,sy-fh/2,fw,fh);
+      ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=b.o===PLAYER ? '#6fe07a' : '#e0761f';
+      const tx=x0+pad*2+fw+tw/2; ctx.strokeText(text,tx,sy); ctx.fillText(text,tx,sy);
+      // a little arrow under it, pointing down at the border
+      ctx.fillStyle='rgba(8,14,22,.78)'; ctx.beginPath(); ctx.moveTo(sx-5*dpr,y0+fs*1.2); ctx.lineTo(sx+5*dpr,y0+fs*1.2); ctx.lineTo(sx,y0+fs*1.2+6*dpr); ctx.fill();
+    }
   }
   // each barracks' army over its roof: soldiers there over its room, and the army by tier
   if (zs>=1.5){

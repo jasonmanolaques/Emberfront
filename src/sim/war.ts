@@ -22,7 +22,7 @@ import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, type Unit } from './army';
-import { RES_FARM, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
+import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS } from './buildings';
 import { findWay, rideWay } from './roads';
 export { findWay };
@@ -267,6 +267,13 @@ function startWar(a: number, d: number){
 
 /* ---------- occupation, and what a peace hands over ---------- */
 /** The regions of d's that a occupies. */
+/** Has either of a and b occupied anything of the other's (or of a region they both hold land in) in their war? Until one has, there is nothing for
+    war goals to hand over, and only white peace is on offer (since v122). */
+export function goalsOpen(a: number, b: number){
+  const M=W.M;
+  for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o!==a && o!==b) continue; const w=W.rOwner[r], e=o===a ? b : a; if (w===e || (!w && W.rCount[r*M+e]>0)) return true; }
+  return false;
+}
 export function occupiedBy(a: number, d: number){ const out: number[]=[]; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d) out.push(r); return out; }
 /** Which occupied regions could change hands in a peace (W.rLegal[r]=1), worked out afresh: a region occupied by a is handed over only if it
     is not landlocked from a, that is if it borders a region a controls, or has a coast on the open sea, or is joined (over land, through other
@@ -290,6 +297,7 @@ export function offerPeace(from: number, to: number, kind=P_WHITE){
   const M=W.M; if (!W.wars[from*M+to]) return;
   const p=risingOf(from,to);
   if (kind!==P_WHITE) kind=p ? (from===p ? P_INDEP : P_SUBJ) : P_GOALS;   // (a rising's terms: independence for the protectorate, subjugation for the overlord)
+  if (kind===P_GOALS && !goalsOpen(from,to)) kind=P_WHITE;   // (nothing occupied on either side yet: the war goals would hand over nothing; since v122)
   if (W.offers[from*M+to] && W.offerKind[from*M+to]===kind) return;
   W.offers[from*M+to]=Math.max(1,W.tickN); W.offerKind[from*M+to]=kind; on.peaceOffered(from,to);
 }
@@ -1320,9 +1328,11 @@ function flags(){
 function works(at: Map<number, Army[]>, fighting: Set<number>){
   const M=W.M, besieged=new Set<number>();
   for (let c=1;c<W.nations.length;c++){ const n=W.nations[c]; if (W.siege[c] && n.alive && n.capTile>=0) besieged.add(region[n.capTile]); }
-  for (const n of W.nations) if (n) n.fields=0;
+  for (const n of W.nations) if (n){ n.fields=0; n.markets=0; }
   for (let r=1;r<RG.n;r++){
-    const p=W.rOcc[r] || W.rOwner[r]; if (!p || RG.site[r]<0){ W.rBusy[r]=0; continue; }   // (nobody's, or a region with no room for works)
+    const p=W.rOcc[r] || W.rOwner[r];
+    if (p && RG.res[r]===RES_MARKET){ W.nations[p].markets++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (a market makes no goods: its holder's gold income is 7.5% higher; with a stall or none, since v122)
+    if (!p || RG.site[r]<0){ W.rBusy[r]=0; continue; }   // (nobody's, or a region with no room for works)
     if (RG.res[r]===RES_FARM){ W.nations[p].fields++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (farmland makes no goods: its holder's people come faster, as with 4 farms; since v111)
     let busy=fighting.has(r) || besieged.has(r);
     if (!busy){ const l=at.get(r); if (l) for (const x of l) if (W.atWar[x.o*M+p]){ busy=true; break; } }

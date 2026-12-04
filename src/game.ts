@@ -138,6 +138,7 @@ listen({
     else if (W.offerKind[from*W.M+to]===2){ log(`${nm(from)} demands its war goals: give them up from the war bar, or fight on`,'bad'); toast(`${nm(from)} demands its war goals`); }
     else { log(`${nm(from)} offers white peace: accept it from the war bar`,'good'); toast(`${nm(from)} offers white peace`); }
   },
+  bidsMet: (a,b,r,g) => { if (a!==PLAYER && b!==PLAYER) return; const o=a===PLAYER ? b : a; log(`${fmt(g)} gold of yours met ${fmt(g)} of ${nm(o)}'s for ${RG.names[r]}: the bigger purse pushes on with what is left`); },
   peaceRefused: (from,to) => { if (from===PLAYER) toast(`${nm(to)} refuses peace: they think they can win`); },
   peaceMade: (a,b) => { if (a===PLAYER || b===PLAYER) log(`Peace with ${nm(a===PLAYER?b:a)}`,'good'); else log(`${nm(a)} and ${nm(b)} make peace`); },
   allied: (a,b) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER?b:a; log(`${nm(o)} is now your ally: your soldiers may cross each other's land`,'good'); toast(`Alliance with ${nm(o)}`); } },

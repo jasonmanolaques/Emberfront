@@ -6,7 +6,7 @@ import { fmt } from '../core/util';
 import { W } from '../sim/state';
 import { client } from '../client';
 import { queueCommand } from '../sim/sim';
-import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
+import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, goalsOpen, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
@@ -177,7 +177,8 @@ export function updateWarChips(){
       } else {
         const offer=f.theyOffer ? (f.theyGoals ? b(f.o,'peace','Accept: war goals',`Peace: ${goals}`,'go') : b(f.o,'peace','Accept: white peace','Peace as it was before the war: every occupied region goes back','go')) : '';
         const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
-        acts=offer+(offered || (b(f.o,'goals','Demand war goals',`Peace with ${N.name}: ${goals}`)+b(f.o,'white','White peace',`Peace with ${N.name} as it was before the war: every occupied region goes back`)));
+        const open=goalsOpen(PLAYER,f.o), demand=open ? b(f.o,'goals','Demand war goals',`Peace with ${N.name}: ${goals}`) : `<button class="fword" disabled title="Nobody has occupied anything yet: there is nothing for war goals to hand over, only white peace">Demand war goals</button>`;
+        acts=offer+(offered || (demand+b(f.o,'white','White peace',`Peace with ${N.name} as it was before the war: every occupied region goes back`)));
       }
       return `<div class="wfront"><span class="wfl"><i class="flag" style="${flagCSS(N.code)}"></i><span class="wn">${esc(N.name)}</span> · held ${sum(mine)} : ${sum(theirs)}</span><div class="fwords">${acts}</div></div>`;
     }).join('');

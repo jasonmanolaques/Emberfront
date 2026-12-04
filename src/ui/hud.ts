@@ -35,7 +35,8 @@ export function updateHUD(now: number){
   // what the income is made of
   const parts=incomeParts(me), signed=(v: number) => (v<0 ? '−' : '+')+Math.abs(v*GAME_SPEED).toFixed(1);   // (per real second)
   ui.meTax.textContent=signed(parts.tax); ui.meLandTax.textContent=signed(parts.land);
-  ui.meBoostRow.hidden=!me.minters; ui.meBoost.textContent=signed(parts.boost);
+  ui.meBoostRow.hidden=!me.minters && !me.markets; ui.meBoost.textContent=signed(parts.boost);
+  { const nm=document.getElementById('meBoostName'); if (nm) nm.textContent=me.minters && me.markets ? 'Minters, markets' : me.markets ? `Markets (${me.markets})` : 'Minters'; }
   ui.meSoldCost.textContent=signed(-parts.soldiers); ui.meSoldCost.classList.toggle('neg',parts.soldiers>0);
   { const row=document.getElementById('meDraftRow'), dd=document.getElementById('meDraft'); if (row && dd){ row.hidden=parts.draft<=0; dd.textContent=signed(-parts.draft); dd.classList.toggle('neg',parts.draft>0); } }
   { const row=document.getElementById('meTowerCostRow'), dd=document.getElementById('meTowerCost'); if (row && dd){ row.hidden=!parts.towers; dd.textContent=signed(-parts.towers); dd.classList.toggle('neg',parts.towers>0); } }
