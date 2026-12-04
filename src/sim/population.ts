@@ -781,7 +781,6 @@ const jitter = (q: number) => 0.8+0.4*((Math.imul(q,2654435761)>>>0)%1000)/1000;
 function improvable(n: Nation, q: number){
   if (q<0 || occ[pCenter[q]]) return false;
   if (standing(q,B_HOUSE,n.id)) return pTier[q]<Math.min(n.tier[R_HOUSING],MAX_TIER);
-  if (standing(q,B_TOWER,n.id)) return pTier[q]<Math.min(n.tier[R_TOWERS],MAX_TIER);
   return false;
 }
 /** The buildings kingdom n's builders can still raise a tier: its watchtowers and houses short of

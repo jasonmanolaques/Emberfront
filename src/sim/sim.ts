@@ -274,7 +274,7 @@ function applyCommand(c: Command){
   } else if (c.type==='ally'){
     proposeTreaty(c.nation,c.target,T_ALLY);
   } else if (c.type==='treaty'){
-    proposeTreaty(c.nation,c.target,c.kind);
+    proposeTreaty(c.nation,c.target,c.kind,c.name);
   } else if (c.type==='treatyCancel'){
     cancelTreaty(c.nation,c.target,c.kind);
   } else if (c.type==='treatyAnswer'){

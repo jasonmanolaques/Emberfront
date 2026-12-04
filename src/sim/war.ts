@@ -16,7 +16,8 @@
    the regions it occupies, but those cut off from it: landlocked, with no coast on the open sea and no
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
-import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, isStructure } from '../core/constants';
+import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, isStructure } from '../core/constants';
+import { R_CASTLE } from './research';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
@@ -152,11 +153,11 @@ export const warringNow = (o: number) => warring[o]===1;
 
 export function resetWar(M: number){
   const MM=M*M;
-  W.ally=new Uint8Array(MM); W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
+  W.ally=new Uint8Array(MM); W.allyAt=new Int32Array(MM); W.allyName={}; W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
   W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
-  warring=new Uint8Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
+  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
 }
 
 /** May h stand on ground owned by o? People keep to their own land and unclaimed ground; an army in the field goes anywhere. */
@@ -829,7 +830,7 @@ export function updateWar(){
   for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))) afterBattle(x);
   releaseGuests();
   if (W.tickN%5===0){ flags(); updateLegal(); }
-  if (W.tickN%ROLL_TICKS===11) fortsFire();
+  if (W.tickN%5===1) fortsFire();
   castleFire();
   if (W.tickN%20===7) secondWave();
 }
@@ -1145,18 +1146,14 @@ export function garrisonOf(c: number): { men: number; cap: number; next: number 
   return { men, cap, next: men<cap ? Math.max(0,GARRISON_TICKS[castleTier(c)]-(W.garTimer[c] ?? 0)) : 0 };
 }
 
-/** An army at home with an enemy army upon its barracks marches out where it stands to meet it (a battle then begins as any other). */
+/** An army at home stays in its barracks (since v125), its new recruits too, whatever enemy comes near (they came out one by one and were cut
+    down): it comes out only when ordered, or when the region of its barracks is occupied by an enemy, which forces it out to fight for it. */
 function homeDefence(){
-  const M=W.M, R=(ENGAGE_R*1.6)**2;
+  const M=W.M;
   for (const x of W.armies){
     if (x.mode!==A_HOME || x.garrison || x.host>=0 || !membersOf(x).some(h => fit(h) && h.war<0)) continue;
-    for (const y of W.armies){
-      if (y.mode===A_HOME || !y.men || !W.atWar[x.o*M+y.o] || (x.x-y.x)**2+(x.y-y.y)**2>R) continue;
-      const r=region[tileOf(x.x,x.y)]; if (!r) break;
-      const sc=siegeTarget(y); if (sc){ if (sc===x.o && W.siege[sc] && r===region[W.nations[sc].capTile]) toDefence(x,sc); break; }   // (a besieger is met only before the castle: since v123)
-      sendOut(x,r,O_DEFEND,y.o); x.mode=A_HOLD; x.path=[]; on.armyOrdered(x.o,x.id,'defend',r);
-      break;
-    }
+    const r=region[tileOf(x.x,x.y)], k=r ? W.rOcc[r] : 0; if (!k || !W.atWar[x.o*M+k]) continue;
+    sendOut(x,r,O_DEFEND,k); x.mode=A_HOLD; x.path=[]; on.armyOrdered(x.o,x.id,'defend',r);
   }
 }
 /** Hostile armies close enough take each other on (one fight each: an army already fighting is left to it). */
@@ -1409,10 +1406,24 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
     }
   }
 }
-/** Every ROLL_TICKS each watchtower of a region in its owner's hands (not occupied) shoots a man, picked at random, of the armies inside the
-    region at war with that owner (since v121 each tower by itself; a capital's castle has its own archers: castleFire). */
+/** How much faster kingdom d's watchtowers shoot (since v125): 40% more for each tier of the castle's research past the first. */
+export const towerRate = (d: number) => 1+TOWER_RATE_UP*Math.max(0,(W.nations[d]?.tier[R_CASTLE] ?? 1)-1);
+export const TOWER_RATE_UP = 0.4;
+/** How far a watchtower reaches a battle of its kingdom's (or an ally's) beyond its region, in pixels (since v125). */
+export const TOWER_REACH = 48;
+let towerCharge=new Float64Array(1);   // per kingdom: its towers' next volley, building up in tenths of a tick's share (a volley at ROLL_TICKS*10)
+/** Each watchtower of a region in its owner's hands (not occupied) shoots a man, picked at random, of the armies inside the region at war
+    with that owner, once every ROLL_TICKS (since v125 faster with the castle's research: towerRate); with none there, one of an enemy army
+    fighting a battle against the owner's or an ally's army within TOWER_REACH of it, in support (since v125). Since v121 each tower by
+    itself; a capital's castle has its own archers: castleFire. Called every 5 ticks. */
 function fortsFire(){
   const M=W.M, targets=new Map<number, Human[]>();
+  if (towerCharge.length!==M) towerCharge=new Float64Array(M);
+  const due=new Uint8Array(M);
+  for (let d=1;d<M;d++){ if (!W.nations[d]?.alive) continue; towerCharge[d]+=Math.round(50*towerRate(d)); if (towerCharge[d]>=ROLL_TICKS*10){ towerCharge[d]-=ROLL_TICKS*10; due[d]=1; } }   // (in whole tenths: exact)
+  // the battles a tower may help: an enemy army fighting one of the owner's or an ally's
+  const fights: Army[]=[];
+  for (const x of W.armies){ if (x.mode!==A_BATTLE || !x.men || x.foe<0) continue; const y=armyById.get(x.foe); if (y) fights.push(x); }
   for (const x of W.armies){
     if (x.mode===A_HOME || !x.men) continue;
     const r=region[tileOf(x.x,x.y)]; if (!r || W.rOcc[r] || capitalIn(r)) continue;
@@ -1420,14 +1431,37 @@ function fortsFire(){
     let t=targets.get(r); if (!t){ t=[]; targets.set(r,t); }
     for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h && h.hp>0) t.push(h); }
   }
+  const shot=new Set<number>();
   for (const [r,t] of targets){
-    const d=W.rOwner[r];
+    const d=W.rOwner[r]; if (!due[d]) continue;
     for (const q of towersOf(r)){
       const live=t.filter(h => h.hp>0); if (!live.length) break;
+      shot.add(q);
       const e=live[(W.prand()*live.length)|0], was=e.hp;
       e.hp-=FORT_DMG[pTier[q] || 1] ?? 2; e.by=d;
       if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
       on.towerShot((q%PW)*8+4,((q/PW)|0)*8+2,e.x,e.y-2,e.hp<=0,e.id);
+    }
+  }
+  if (!fights.length) return;
+  for (let r=1;r<RG.n;r++){
+    const d=W.rOwner[r]; if (!d || !due[d] || W.rOcc[r] || capitalIn(r)) continue;
+    for (const q of towersOf(r)){
+      if (shot.has(q) || pType[q]!==B_TOWER || pOwner[q]!==d || pBurn[q]>0) continue;
+      const tx=(q%PW)*8+4, ty=((q/PW)|0)*8+4;
+      let best: Army | undefined;
+      for (const x of fights){
+        if (!W.atWar[x.o*M+d] || hypot(x.x-tx,x.y-ty)>TOWER_REACH) continue;
+        const y=armyById.get(x.foe)!; if (y.o!==d && !allied(d,y.o)) continue;
+        best=x; break;
+      }
+      if (!best) continue;
+      const live: Human[]=[]; for (const row of best.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h && h.hp>0) live.push(h); }
+      if (!live.length) continue;
+      const e=live[(W.prand()*live.length)|0], was=e.hp;
+      e.hp-=FORT_DMG[pTier[q] || 1] ?? 2; e.by=d;
+      if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
+      on.towerShot(tx,ty-2,e.x,e.y-2,e.hp<=0,e.id);
     }
   }
 }

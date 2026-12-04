@@ -99,6 +99,7 @@ function endPointer(e: PointerEvent){
   if (pointers.size===1){ const p=[...pointers.values()][0]; drag={sx:p.x,sy:p.y,lx:p.x,ly:p.y,moved:true,button:0}; }
   if (pointers.size===0){
     if (drag && !drag.moved && drag.button===2 && e.type==='pointerup' && client.state==='play'){ const [sx,sy]=devXY(e); rightClick(sx,sy); }
+    else if (drag && !drag.moved && drag.button===0 && e.type==='pointerup' && client.coalView){ client.coalView=0; }   // (a click on the map lets go of the coalition shown: since v125)
     else if (drag && !drag.moved && drag.button===0 && e.type==='pointerup'){
       const [sx,sy]=devXY(e), t=tileAt(sx,sy);
       if (client.state==='spawn') trySpawn(t);
@@ -175,6 +176,7 @@ export function bindInput(){
     else if (e.key==='b' || e.key==='B'){ if (client.state==='play') toggleBuildPanel(); }
     else if (e.key==='Escape' && client.settling) cancelNavalSettle();
     else if (e.key==='Escape' && nationsOpen()) closeNations();
+    else if (e.key==='Escape' && client.coalView) client.coalView=0;   // (the coalition shown on the map let go: since v125)
     else if (e.key==='Escape' && client.selected>=0) deselect();   // let go of the army first
     else if (e.key==='Escape'){ closePop(); closeExpand(); if (client.placing) stopPlacing(); else if (researchOpen()) closeResearch(); else if (diplomacyOpen()) closeDiplomacy(); else toggleBuildPanel(false); }
     else if (e.key==='+' || e.key==='='){ zoomAt(1.3,view.width/2,view.height/2); }

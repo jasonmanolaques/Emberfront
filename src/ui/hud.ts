@@ -17,11 +17,12 @@ import { refreshCommand } from './command';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
 import { paid, incomeParts } from '../sim/sim';
+import { coalitions } from '../sim/pacts';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
   meVillagers:$('meVillagers'), meTax:$('meTax'), meLandTax:$('meLandTax'), meBoost:$('meBoost'), meBoostRow:$('meBoostRow'), meSoldCost:$('meSoldCost'), meMilCost:$('meMilCost'), meMilCostRow:$('meMilCostRow'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
   soldiers:$('soldiers') as HTMLInputElement, soldiersHint:$('soldiersHint'),
-  clock:$('clock'), boardList:$('boardList'), attacks:$('attacks'), log:$('log'), toast:$('toast'), tip:$('tip'), banner:$('banner') };
+  clock:$('clock'), board:$('board'), boardList:$('boardList'), coalHead:$('coalHead'), coalList:$('coalList'), attacks:$('attacks'), log:$('log'), toast:$('toast'), tip:$('tip'), banner:$('banner') };
 
 let lastBoard=0;
 export function updateHUD(now: number){
@@ -72,15 +73,35 @@ export function updateHUD(now: number){
   if (now-lastBoard>450){
     lastBoard=now;
     const list=W.nations.slice(1).sort((a,b)=>(+b.alive - +a.alive)||(b.tiles-a.tiles));
+    // (since v125 the overview map widens the board: more kingdoms, by land, and the coalitions)
+    const wide=client.overview>=0.5 && client.state==='play', top=wide ? 10 : 6;
+    ui.board.classList.toggle('wide',wide);
     let html='', shown=0;
     for (const n of list){
       const you=n.id===PLAYER;
-      if (shown>=6 && !you) continue; if (!n.alive && !you) continue;
+      if (shown>=top && !you) continue; if (!n.alive && !you) continue;
       shown++;
       const rel=allied(PLAYER,n.id) ? ' ally' : atWar(PLAYER,n.id) ? ' war' : '';
       html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${you ? ' (you)' : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
     }
     ui.boardList.innerHTML=html;
+    let ch='';
+    if (wide){
+      const C=coalitions();
+      if (client.coalView && !C.some(c => c.key===client.coalView)) client.coalView=0;
+      for (const c of C){
+        const on=c.key===client.coalView, mine=c.members.includes(PLAYER);
+        const flags=c.members.slice(0,8).map(o => `<i class="flag" style="${flagCSS(W.nations[o].code)}" title="${esc(W.nations[o].name)}"></i>`).join('')+(c.members.length>8 ? `<em>+${c.members.length-8}</em>` : '');
+        ch+=`<li><button type="button" class="coal${on ? ' on' : ''}${mine ? ' you' : ''}" data-coal="${c.key}" aria-pressed="${on}" title="${on ? 'Back to the map' : 'Show this coalition on the map'}"><span class="cn">${esc(c.name)}</span><span class="cf">${flags}</span><span class="tr">⚔ ${fmt(c.strength)}</span></button></li>`;
+      }
+      if (!ch) ch='<li class="none">No alliances yet</li>';
+    }
+    ui.coalHead.hidden=!wide; ui.coalList.hidden=!wide;
+    if (ui.coalList.dataset.h!==ch){ ui.coalList.dataset.h=ch; ui.coalList.innerHTML=ch; }
+    // (the armies panel below the board moves down while the board is wide, on a wide screen; on a phone both sit elsewhere)
+    const cmd=$('command'), deskTop=!matchMedia('(max-width:640px)').matches && !document.body.classList.contains('phone');
+    if (wide && deskTop && !ui.board.hidden){ const top=ui.board.offsetTop+ui.board.offsetHeight+10; cmd.style.top=`${top}px`; cmd.style.maxHeight=`calc(100% - ${top}px - 220px)`; }
+    else if (cmd.style.top){ cmd.style.top=''; cmd.style.maxHeight=''; }
     let ah='';
     for (const A of W.attacks){ if (A.done || A.att!==PLAYER) continue; const d=W.nations[A.def];
       ah+=`<span class="chip"><i ${A.def ? `class="flag" style="${flagCSS(d.code)}"` : 'style="background:#cfc6a8"'}></i>${A.def?d.name:A.reg ? `Settling ${RG.names[A.reg]}` : 'Unclaimed land'} · ${fmt(A.gold)} gold</span>`; }
@@ -160,3 +181,9 @@ export function onBuildingPlaced(_q: number, id: number, isNew: boolean){
   const n=W.nations[id];
   if (isNew && id===PLAYER && n.bCount>4 && W.simTime-client.lastVillageLog>25){ client.lastVillageLog=W.simTime; log('Your people founded a new village','good'); }
 }
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
+/** A coalition on the board clicked: shown on the map, or let go if it was (since v125). */
+$('coalList').addEventListener('click', e => {
+  const b=(e.target as HTMLElement).closest('button[data-coal]') as HTMLButtonElement | null; if (!b) return;
+  const k=+b.dataset.coal!; client.coalView=client.coalView===k ? 0 : k; lastBoard=0;
+});

@@ -30,7 +30,7 @@ import { isTraitor } from '../sim/goods';
 import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
-import { updateNames, nameLay } from './overview';
+import { updateNames, nameLay, coalitionMap } from './overview';
 import { unitAt } from '../sim/army';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
@@ -616,13 +616,18 @@ export function render(now: number, dt: number){
   const ov=detail ? clamp((DETAIL_CSS+OV_BLEND-css)/OV_BLEND,0,1) : 1;
   updateEffects(dt, vx0,vy0,vx1,vy1, zs);
   if (client.state!=='intro') updateNames();
+  client.overview=ov;
+  if (detail && client.coalView) client.coalView=0;   // (zoomed in to the map close up: the coalition view is let go; since v125)
 
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle=SEA; ctx.fillRect(0,0,w,h);
   ctx.imageSmoothingEnabled=false;
   ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
   const shown=detail ? tilesOnScreen(vx0,vy0,vx1,vy1) : [];
-  if (!detail) ctx.drawImage(ovC,0,0,TW,TH,0,0,RW,RH);
+  if (!detail){
+    const cm=client.coalView ? coalitionMap(client.coalView,now) : null; if (client.coalView && !cm) client.coalView=0;   // (a coalition shown: the map grey, its members blue)
+    ctx.drawImage(cm ?? ovC,0,0,TW,TH,0,0,RW,RH);
+  }
   else for (const { cx, cy, t } of shown){
     if (t) ctx.drawImage(t.ground,t.x0,t.y0);
     else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); ctx.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }   // not made yet: the overview meanwhile

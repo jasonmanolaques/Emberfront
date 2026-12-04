@@ -16,6 +16,9 @@ import { declareWar, declareProblem, deescalate, bordering, updateLegal, transfe
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
+import { towerRate, TOWER_REACH } from '../src/sim/war';
+import { coalitions, coalitionName } from '../src/sim/pacts';
+import { room, roomy } from '../src/sim/bots';
 import { siegeTarget, attackPos, defencePos, CLAIM_TICKS, annex, besideHeld, riderPace, RIDE_SP, ARMY_SP, moveArmy, contested, RECAPTURE } from '../src/sim/war';
 import { capitalIn } from '../src/sim/buildings';
 import { flagXY } from '../src/sim/regions';
@@ -825,7 +828,7 @@ describe('taking regions', () => {
     expect(armyOf(b.id)).toBeDefined();
     D.soldierShare=1; D.gold=1e5; run(200);
     expect(W.humans.some(h => h.o===2 && h.site===bq && h.task!==0 && h.kind===0)).toBe(false);   // (nobody walks there to train)
-    if (pq>=0){ const w1=N(1).stock[0], w2=D.stock[0]; run(PRODUCE_TICKS+5); expect(N(1).stock[0]).toBeGreaterThan(w1); expect(D.stock[0]).toBeLessThanOrEqual(w2+1+1e-9); }   // (its plantation works for the occupier; the owner gets only its own 1 every 30 s)
+    if (pq>=0){ const w1=N(1).stock[0]; let toOwner=0; listen({ produced: (q,o) => { if (q===pq && o===2 && W.rOcc[theirs[0]]===1) toOwner++; } }); run(PRODUCE_TICKS+5); listen({ produced: () => {} }); expect(N(1).stock[0]).toBeGreaterThan(w1); expect(toOwner).toBe(0); }   // (its plantation works for the occupier, never its owner)
     void a;
   });
 
@@ -1445,5 +1448,82 @@ describe('v124', () => {
     expect(a.mode).toBe(A_HOLD); expect(a.order).toBe(O_NONE);
     expect(Math.hypot(a.x-x0,a.y-y0)).toBeLessThan(1);
     void theirs;
+  });
+});
+
+describe('v125', () => {
+  it('the castle\'s research makes every watchtower shoot 40% faster a tier, those built before too', () => {
+    const count=(tier: number) => {
+      world(); const { home, theirs }=lands(1);
+      const n2=N(2), slots=fortSlots(theirs[0]).filter(k => k>=0).slice(0,1);
+      for (const q of slots){ n2.stock=[100,100,100]; expect(buildTower(n2,q)).toBe(true); }   // (built before the research)
+      n2.tier[R_CASTLE]=tier;
+      const a=army(1,30,home);
+      for (const h of W.humans) if (h.war===a.id || h.o===1) h.hp=1e6;
+      war(1,2,theirs);
+      armyOrder(1,a.id,'attack',theirs[0]);
+      until(() => a.mode===A_HOLD, 3000);
+      const at: number[]=[]; listen({ towerShot: () => { if (!W.rOcc[theirs[0]]) at.push(W.tickN); } }); run(ROLL_TICKS*3); listen({ towerShot: () => {} });
+      expect(at.length).toBeGreaterThanOrEqual(2);
+      return Math.min(...at.slice(1).map((t,i) => t-at[i]));   // (the shortest gap between two volleys)
+    };
+    expect(towerRate(2)).toBeGreaterThan(0);
+    const one=count(1); expect(towerRate(2)).toBeCloseTo(1);
+    const two=count(2); expect(towerRate(2)).toBeCloseTo(1.4);
+    const three=count(3); expect(towerRate(2)).toBeCloseTo(1.8);
+    expect(one).toBe(ROLL_TICKS);
+    expect(two).toBeLessThanOrEqual(Math.ceil(ROLL_TICKS/1.4/5)*5); expect(two).toBeGreaterThanOrEqual(Math.floor(ROLL_TICKS/1.4/5)*5);
+    expect(three).toBeLessThanOrEqual(Math.ceil(ROLL_TICKS/1.8/5)*5); expect(three).toBeGreaterThanOrEqual(Math.floor(ROLL_TICKS/1.8/5)*5);
+  });
+  it('a watchtower shoots, in support, the enemy of a battle its kingdom fights nearby, even outside its region', () => {
+    world(); const { home, theirs }=lands(1);
+    const n2=N(2), at=(q: number) => [(q%PW)*8+4,((q/PW)|0)*8+4];
+    // a tower of kingdom 2's by the border, and the spot across it, in kingdom 1's region, where the battle will be
+    let best=-1, bx=0, by=0, bd=Infinity;
+    for (const q of fortSlots(theirs[0]).filter(k => k>=0)){ const [tx,ty]=at(q);
+      for (let i=RG.start[home];i<RG.start[home+1];i++){ const t=RG.tiles[i], x=(t%TW)*2+1, y=((t/TW)|0)*2+1, e=Math.hypot(x-tx,y-ty); if (e>=16 && e<bd){ bd=e; best=q; bx=x; by=y; } } }
+    expect(bd).toBeLessThan(TOWER_REACH*0.75);
+    n2.stock=[100,100,100]; expect(buildTower(n2,best)).toBe(true);
+    const a=army(1,20,home), d=army(2,20,theirs[0]);
+    for (const h of W.humans) if (h.o===1 || h.o===2) h.hp=1e6;
+    expect(moveArmy(1,a.id,bx,by)).toBe(true); until(() => a.mode===A_HOLD, 3000);   // (kingdom 1's army waits by the border)
+    war(1,2,theirs);
+    expect(moveArmy(2,d.id,a.x,a.y)).toBe(true);
+    until(() => a.mode===A_BATTLE && d.mode===A_BATTLE, 4000);
+    expect(region[tileOf(a.x,a.y)]).not.toBe(theirs[0]);   // (the battle is outside the tower's region)
+    const [tx,ty]=at(best); expect(Math.hypot(a.x-tx,a.y-ty)).toBeLessThanOrEqual(TOWER_REACH);
+    let hits=0, wrong=0; const mine=new Set(W.humans.filter(h => h.o===1).map(h => h.id));
+    listen({ towerShot: (_x0,_y0,_x1,_y1,_k,v) => { if (mine.has(v)) hits++; else wrong++; } });
+    run(ROLL_TICKS*3);
+    listen({ towerShot: () => {} });
+    expect(hits).toBeGreaterThanOrEqual(2); expect(wrong).toBe(0);
+  });
+  it('recruits stay in their barracks with an enemy near, and come out only when their region is occupied', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home), d=army(2,20,theirs[0]);
+    for (const h of W.humans) if (h.o===1 || h.o===2) h.hp=1e6;
+    war(1,2,theirs);
+    expect(moveArmy(2,d.id,a.x+6,a.y+6)).toBe(true);
+    until(() => d.mode===A_HOLD, 3000);
+    run(60);
+    expect(a.mode).toBe(A_HOME);   // (with an enemy upon its barracks: it stays in)
+    occupyRegion(home,2); run(10);
+    expect(a.mode).not.toBe(A_HOME);   // (its region occupied: forced out)
+  });
+  it('coalitions: the kingdoms joined by alliances, under the name given with the oldest named alliance, or their founders\' names', () => {
+    world(3);
+    const M=W.M, ally=(a: number, b: number, at: number, name='') => { W.ally[a*M+b]=W.ally[b*M+a]=1; W.allyAt[a*M+b]=W.allyAt[b*M+a]=at; if (name) W.allyName[Math.min(a,b)*M+Math.max(a,b)]=name; };
+    ally(1,2,10);
+    let C=coalitions(); expect(C).toHaveLength(1); expect(C[0].members.sort()).toEqual([1,2]);
+    expect(C[0].name).toBe(`${N(1).name}–${N(2).name} Coalition`);
+    expect(C[0].strength).toBe(N(1).strength+N(2).strength);
+    ally(2,3,20,'The Killers');
+    C=coalitions(); expect(C).toHaveLength(1); expect(C[0].members.sort()).toEqual([1,2,3]); expect(C[0].name).toBe('The Killers');
+    expect(coalitionName('  <b>The\u0007  Killers</b>  ')).toBe('bThe Killers/b');
+    expect(coalitionName('x'.repeat(40))).toHaveLength(28);
+  });
+  it('a bot with free land round it to settle has room to grow, and wants no war for land', () => {
+    world();
+    const n=N(2); expect(room(n)).toBeGreaterThan(0); expect(roomy(n)).toBe(true);
   });
 });

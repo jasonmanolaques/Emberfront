@@ -105,12 +105,19 @@ function refreshTreaties(){
     row(T_TRADE,!!t,'Trade agreement', t ? `Next exchange in ${secs(t.left)} s.` : `Each gets ${pct}% of the other's goods every 60 s.`,
       t ? `<div class="tgoods"><span>You get</span><b>${goods(t.get)}</b><span>They get</span><b>${goods(t.give)}</b></div>` : ''),
     row(T_NAP,!!nap,'Non-aggression pact', nap ? `${mmss(nap)} left.` : 'No war on each other for 3 min.'),
-    row(T_ALLY,ally && !mine && !theirs,'Alliance', 'No wars on each other. Calls to arms: refusing to defend makes a traitor.'),
+    row(T_ALLY,ally && !mine && !theirs,'Alliance', 'No wars on each other. Calls to arms: refusing to defend makes a traitor.',
+      !ally && !treatyProblem(PLAYER,o,T_ALLY) ? `<input id="dCoalName" class="cname" maxlength="28" placeholder="Coalition name (optional)" aria-label="Name of the coalition this alliance founds" title="Shown on the overview map's board. Left empty: ${esc(W.nations[PLAYER].name)}–${esc(N.name)} Coalition">` : ''),
     row(T_FED,mine || theirs,'Federation', mine ? 'Your protectorate: 25% of its goods, 10% of its income. Defend it.'
       : theirs ? 'You are their protectorate. Cut ties at your embassy to rise.'
       : 'You lead, they pay: 25% goods, 10% income. Only the desperate accept.'),
   ].join('');
-  if (html!==lastTreaties){ lastTreaties=html; box.innerHTML=html; }
+  if (html!==lastTreaties){
+    // (the coalition name being typed survives the panel being drawn again: since v125)
+    const was=$('dCoalName') as HTMLInputElement | null, val=was?.value ?? '', focus=!!was && document.activeElement===was, at=was?.selectionStart ?? null;
+    lastTreaties=html; box.innerHTML=html;
+    const now=$('dCoalName') as HTMLInputElement | null;
+    if (now && val){ now.value=val; } if (now && focus){ now.focus(); if (at!==null) now.setSelectionRange(at,at); }
+  }
 }
 
 /* ---------- the war bar: one chip per crisis or war ---------- */
@@ -253,7 +260,10 @@ export function setupDiplomacy(){
   $('dTreaties').addEventListener('click',e=>{
     const b=(e.target as HTMLElement).closest('button[data-act]') as HTMLButtonElement | null; if (!b || b.disabled || !target) return;
     const kind=+b.dataset.k!;
-    if (b.dataset.act==='propose') queueCommand({ type:'treaty', nation:PLAYER, target, kind });
+    if (b.dataset.act==='propose'){
+      const nm=kind===T_ALLY ? (($('dCoalName') as HTMLInputElement | null)?.value ?? '').trim() : '';
+      queueCommand({ type:'treaty', nation:PLAYER, target, kind, ...(nm ? { name:nm } : {}) });
+    }
     else queueCommand({ type:'treatyCancel', nation:PLAYER, target, kind });
     b.disabled=true; lastTreaties='';
   });

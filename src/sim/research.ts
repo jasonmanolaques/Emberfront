@@ -14,7 +14,7 @@ import { W, type Nation } from './state';
 import { on } from './events';
 
 export const R_HOUSING = 0, R_TAXES = 1, R_INFANTRY = 2, R_TOWERS = 3, R_CASTLE = 4, R_GATHER = 5, R_MEDICS = 6;
-export const TOPICS = [R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS];
+export const TOPICS = [R_HOUSING, R_TAXES, R_INFANTRY, R_CASTLE, R_GATHER, R_MEDICS];   // (R_TOWERS is no topic since v125: the castle's research makes the watchtowers shoot faster)
 export const TOPIC_NAME = ['Housing', 'Taxation', 'Infantry', 'Watchtowers', 'Castle', 'Resource gathering', 'Field medics'];
 export const MAX_TIER = 3;
 export const TOPIC_MAX = [3, 3, 3, 3, 3, 3, 4];   // the top tier of each topic: field medics has three steps (tiers 2 to 4: learned, better, best)

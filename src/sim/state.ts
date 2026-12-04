@@ -12,7 +12,7 @@ export interface Call { to: number; from: number; a: number; d: number; defend: 
 /** `who` joined the quarrel of a with d, on the side of `side` (a or d). */
 export interface Join { who: number; side: number; a: number; d: number; started: boolean }   // (started: its own war with the other side is on)
 /** A treaty `from` proposed to the player, waiting for an answer (T_* in sim/pacts.ts). */
-export interface Proposal { from: number; to: number; kind: number; at: number }
+export interface Proposal { from: number; to: number; kind: number; at: number; name?: string }   // (name: an alliance's coalition name, since v125)
 /** Protectorate p wants to declare war on d: its federation leader must approve first. */
 export interface Approval { p: number; d: number; at: number }
 export interface Nation {
@@ -195,7 +195,7 @@ export type Command =
   | { type: 'colonize'; nation: number; tile: number; ratio: number }   // send a ship to colonize the landmass of this unclaimed tile, with this share of the treasury
   | { type: 'ship'; nation: number; plot: number }                   // build a ship at this naval base
   | { type: 'ally'; nation: number; target: number }                  // propose an alliance
-  | { type: 'treaty'; nation: number; target: number; kind: number }   // propose a treaty (T_* in sim/pacts.ts)
+  | { type: 'treaty'; nation: number; target: number; kind: number; name?: string }   // propose a treaty (T_* in sim/pacts.ts); name: an alliance's coalition name (since v125)
   | { type: 'treatyCancel'; nation: number; target: number; kind: number }
   | { type: 'treatyAnswer'; nation: number; target: number; kind: number; accept: boolean }   // the answer to a treaty target proposed
   | { type: 'call'; nation: number; a: number; d: number; accept: boolean }   // the answer to a call to arms in the quarrel of a with d
@@ -276,6 +276,8 @@ export const W = {
   proposals: [] as Proposal[],       // treaties proposed to the player, waiting for its answer
   dipNext: new Int32Array(1),        // [o] the tick bot o next looks for a treaty to propose
   ally: new Uint8Array(1),           // [a*M+b] 1 if allied (both ways)
+  allyAt: new Int32Array(1),         // [a*M+b] the tick their alliance was made (since v125: the oldest named one names a coalition)
+  allyName: {} as Record<number, string>,   // [min*M+max] the coalition name given when that alliance was made (since v125), if any
   atWar: new Uint8Array(1),          // [a*M+b] 1 while any campaign runs between them, rebuilt each tick
   grudge: new Int32Array(1),         // [a*M+b] tick b last went to war against a
   offers: new Int32Array(1),         // [a*M+b] tick a offered b peace (0 = none)

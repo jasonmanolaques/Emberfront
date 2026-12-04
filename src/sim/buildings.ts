@@ -165,7 +165,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. +1 copper / 30 s. Join them for more.' },
   { type: B_EMBASSY,    name: 'Embassy', cost: [15,25,0], info: '2×1. Serves one country: needed for treaties.' },
   { type: B_RESEARCH,   name: 'Research station', cost: [15,15,3], info: '2×1. +1 research point / s.' },
-  { type: B_GUILD,      name: 'Builders guild', cost: [30,50,3], info: 'Upgrades houses (more beds) and towers.' },
+  { type: B_GUILD,      name: 'Builders guild', cost: [30,50,3], info: 'Upgrades houses (more beds).' },
   { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships to settle islands and invade. Needs a coast.' },
   { type: B_SMITHY,     name: 'Blacksmith', cost: [5,15,15], info: 'Forges armour (1 copper each; padded armour, +1 hit point, free before infantry research).' },
 ];

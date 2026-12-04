@@ -204,26 +204,33 @@ export function treatyAnswer(a: number, b: number, kind: number): string | null 
   return 'Unknown treaty';
 }
 /** a proposes a treaty to b: a bot answers at once; the player is asked (W.proposals). */
-export function proposeTreaty(a: number, b: number, kind: number){
+export function proposeTreaty(a: number, b: number, kind: number, name?: string){
   if (treatyProblem(a,b,kind)) return false;
-  if (W.nations[b].isPlayer){ W.proposals.push({ from:a, to:b, kind, at:W.tickN }); on.treatyProposed(a,b,kind); return true; }
+  const nm=kind===T_ALLY ? coalitionName(name) : '';
+  if (W.nations[b].isPlayer){ W.proposals.push({ from:a, to:b, kind, at:W.tickN, ...(nm ? { name:nm } : {}) }); on.treatyProposed(a,b,kind); return true; }
   const no=treatyAnswer(a,b,kind);
   if (no){ on.treatyRefused(a,b,kind,no); return false; }
-  makeTreaty(a,b,kind); return true;
+  makeTreaty(a,b,kind,nm); return true;
 }
+/** A coalition name as given (since v125): trimmed, no control characters, 28 characters at most; '' for none. */
+export function coalitionName(s?: string){ return (s ?? '').replace(/[\u0000-\u001f\u007f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,28); }
 /** The player answers a treaty `from` proposed. */
 export function answerTreaty(to: number, from: number, kind: number, accept: boolean){
   const i=W.proposals.findIndex(p => p.from===from && p.to===to && p.kind===kind); if (i<0) return false;
-  W.proposals.splice(i,1);
+  const p=W.proposals[i]; W.proposals.splice(i,1);
   if (!accept || treatyProblem(from,to,kind)){ on.treatyRefused(from,to,kind,`${W.nations[to].name} declined`); return false; }
-  makeTreaty(from,to,kind); return true;
+  makeTreaty(from,to,kind,p.name ?? ''); return true;
 }
-function makeTreaty(a: number, b: number, kind: number){
+function makeTreaty(a: number, b: number, kind: number, name=''){
   const M=W.M, A=W.nations[a], B=W.nations[b];
   tie(a,b); tie(b,a);   // (the embassies that serve them)
   if (kind===T_TRADE) W.trades.push({ a, b, at:W.tickN, sa:A.made.slice(), sb:B.made.slice() });
   else if (kind===T_NAP){ W.napUntil[a*M+b]=W.napUntil[b*M+a]=W.tickN+NAP_TICKS; }
   else if (kind===T_ALLY || kind===T_FED){
+    if (!W.ally[a*M+b]){
+      W.allyAt[a*M+b]=W.allyAt[b*M+a]=W.tickN;
+      const key=Math.min(a,b)*M+Math.max(a,b); if (name) W.allyName[key]=name; else delete W.allyName[key];
+    }
     W.ally[a*M+b]=W.ally[b*M+a]=1;
     if (kind===T_FED) W.leader[b]=a;
   }
@@ -245,6 +252,7 @@ export function cancelTreaty(a: number, b: number, kind: number){
   if (kind===T_TRADE) W.trades=W.trades.filter(t => t!==tradeOf(a,b));
   else if (kind===T_ALLY) W.ally[a*M+b]=W.ally[b*M+a]=0;
   else if (kind===T_FED){ W.leader[b]=0; W.ally[a*M+b]=W.ally[b*M+a]=0; }
+  if (kind===T_ALLY || kind===T_FED) delete W.allyName[Math.min(a,b)*M+Math.max(a,b)];
   W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
   on.treatyEnded(a,b,kind);
   return true;
@@ -430,3 +438,28 @@ warHooks.crisis=callAllies;
 warHooks.askLeader=askLeader;
 buildingHooks.embassyLost=embassyLost;
 warHooks.peace=peaceJoined;
+
+/* ---------- coalitions (since v125): kingdoms joined by alliances, each group one coalition ---------- */
+export interface Coalition { key: number; name: string; members: number[]; strength: number }
+/** Every coalition: the kingdoms linked by alliances (a federation is an alliance too), strongest first. Its name is the one given with its
+    oldest named alliance; with none, its two founders' names ("Greece–Turkey Coalition"). Its key is its oldest member's id. */
+export function coalitions(): Coalition[] {
+  const M=W.M, seen=new Uint8Array(M), out: Coalition[]=[];
+  for (let s=1;s<M;s++){
+    if (seen[s] || !W.nations[s]?.alive) continue;
+    const g=[s]; seen[s]=1;
+    for (let i=0;i<g.length;i++){ const a=g[i]; for (let b=1;b<M;b++) if (!seen[b] && W.ally[a*M+b] && W.nations[b]?.alive){ seen[b]=1; g.push(b); } }
+    if (g.length<2) continue;
+    let named='', namedAt=Infinity, fa=0, fb=0, firstAt=Infinity;
+    for (const a of g) for (const b of g){
+      if (a>=b || !W.ally[a*M+b]) continue;
+      const at=W.allyAt[a*M+b], nm=W.allyName[a*M+b];
+      if (at<firstAt || (at===firstAt && a*M+b<fa*M+fb)){ firstAt=at; fa=a; fb=b; }
+      if (nm && at<namedAt){ namedAt=at; named=nm; }
+    }
+    g.sort((p,q) => W.nations[q].strength-W.nations[p].strength || p-q);
+    const strength=g.reduce((k,o) => k+W.nations[o].strength,0);
+    out.push({ key:Math.min(...g), name:named || `${W.nations[fa].name}–${W.nations[fb].name} Coalition`, members:g, strength });
+  }
+  return out.sort((p,q) => q.strength-p.strength || p.key-q.key);
+}

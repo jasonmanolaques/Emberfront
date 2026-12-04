@@ -17,12 +17,13 @@ const NEXT = [
   ['', '', 'Villagers pay 15% more tax.', 'Villagers pay 30% more tax.'],
   ['', '', 'Reinforced soldiers: 10 hit points, 1.5 damage. Needs a blacksmith.', 'Heavy armour: 15 hit points, 2 damage.'],
   ['', '', 'Builders can rebuild watchtowers to shoot every 3.5 s for 3 damage and take 30 blows (20 stone, 8 wood).', 'Builders can rebuild them to shoot every 3 s for 4 damage and take 40 blows (40 stone, 16 wood).'],
-  ['', '', 'The castle shoots twice every 3.5 s for 3 damage and takes 400 blows.', 'The castle shoots twice every 3 s for 4 damage and takes 600 blows.'],
+  ['', '', 'The castle shoots twice every 3.5 s for 3 damage and takes 400 blows; every watchtower of yours shoots 40% faster.', 'The castle shoots twice every 3 s for 4 damage and takes 600 blows; every watchtower of yours shoots 40% faster again.'],
   ['', '', 'Plantations, quarries and copper mines side by side join in pairs: 3 a 30 s instead of 2 apart.', 'Four in a square join into one: 8 a 30 s instead of 4 apart.'],
   ['', '', 'Hospitals (urban development): 8% of the soldiers who fall are only wounded, and doctors carry them to a bed and heal them.', 'Better care: 12% of the soldiers who fall are only wounded.', 'Best care: 20% of the soldiers who fall are only wounded.'],
 ];
 const ROWS: Record<number, string> = { [R_HOUSING]:'rHousing', [R_INFANTRY]:'rInfantry', [R_TOWERS]:'rTowers', [R_CASTLE]:'rCastle', [R_GATHER]:'rGather', [R_TAXES]:'rTaxes', [R_MEDICS]:'rMedics' };
-const topics=[R_HOUSING, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_TAXES, R_MEDICS].map(t => {
+const topics=[R_HOUSING, R_INFANTRY, R_CASTLE, R_GATHER, R_TAXES, R_MEDICS].map(   // (no watchtowers topic since v125: the castle's research speeds them)
+  t => {
   const root=$(ROWS[t]);
   const button=root.querySelector('button')!, tier=root.querySelector('.ttier') as HTMLElement, bar=root.querySelector('.tbar i') as HTMLElement,
     count=root.querySelector('.tbar span') as HTMLElement, note=root.querySelector('.tnote') as HTMLElement;

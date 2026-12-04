@@ -1,10 +1,11 @@
 /* ---------- the overview map's kingdom names (since v124) ----------
    Zoomed out, each kingdom's name is written across its land, as on a painted map (or a grand strategy game): along the long axis of the
-   biggest block of the regions it holds whole (occupied ground is contested, so it doesn't count), on a gentle curve, its letters spread over
+   biggest block of the regions it holds whole, over land or a narrow sea (occupied ground is contested, so it doesn't count), on a gentle curve, its letters spread over
    it, the kingdom's flag above. The lay of each name is worked out again only when the set of regions a kingdom holds changes (at most two
    kingdoms a frame), from moments of each region's tiles taken once per map: never a look over the tiles while playing. */
-import { TW } from '../core/constants';
-import { W } from '../sim/state';
+import { TW, TH } from '../core/constants';
+import { W, owner, isLand, landVer } from '../sim/state';
+import { coalitions } from '../sim/pacts';
 import { RG } from '../sim/regions';
 
 export interface NameLay {
@@ -47,6 +48,9 @@ export function updateNames(){
 }
 export const nameLay = (o: number) => lays.get(o) ?? null;
 
+/** Are regions a and b near enough over the water for one name to span them (their middles within SEA_HOP tiles)? */
+const SEA_HOP = 50;
+const hop = (a: number, b: number) => (rx[a]/rc[a]-rx[b]/rc[b])**2+(ry[a]/rc[a]-ry[b]/rc[b])**2<=SEA_HOP*SEA_HOP;
 /** Kingdom o's name laid over the biggest block of the regions it holds whole, or null when it holds none. */
 function lay(o: number): NameLay | null {
   const n=W.nations[o]; if (!n) return null;
@@ -58,7 +62,12 @@ function lay(o: number): NameLay | null {
   for (let r=1;r<RG.n;r++){
     if (!mine[r] || seen[r]) continue;
     const part=[r]; seen[r]=1; let tiles=0;
-    for (let i=0;i<part.length;i++){ const q=part[i]; tiles+=rc[q]; for (const a of RG.adj[q]) if (mine[a] && !seen[a]){ seen[a]=1; part.push(a); } }
+    for (let i=0;i<part.length;i++){
+      const q=part[i]; tiles+=rc[q];
+      for (const a of RG.adj[q]) if (mine[a] && !seen[a]){ seen[a]=1; part.push(a); }
+      // (since v125 over a narrow sea too: the name may float over the water between a kingdom's shores, not across a whole sea)
+      for (const a of RG.near[q]) if (mine[a] && !seen[a] && hop(q,a)){ seen[a]=1; part.push(a); }
+    }
     if (tiles>bestN){ bestN=tiles; best=part; }
   }
   // its middle and its spread: the long axis
@@ -92,4 +101,36 @@ function lay(o: number): NameLay | null {
   const h=Math.max(1.2,Math.min(thick*1.25,L*0.84/(chars*0.62)));
   const natural=h*chars*0.62, span=Math.max(natural,Math.min(L*0.84,natural*2.2));
   return { name, code:n.code, mx, my, ux, uy, a0:mid-span/2, a1:mid+span/2, c0, c1, c2, h };
+}
+
+/* ---------- a coalition shown on the overview map (since v125) ----------
+   The map turns grey (the sea darker) and the coalition's members blue, each a shade of its own, their borders drawn; one pixel a map tile,
+   drawn over the overview in its place. Made again when the coalition, or anyone's land, changes, a second apart at most. */
+let coalC: HTMLCanvasElement | null=null, coalKey='', coalAt=0;
+const BLUES: [number, number, number][]=[[58,120,216],[40,94,180],[86,146,232],[30,76,156],[110,164,240],[52,108,196]];
+/** The coalition picture for the coalition with key `key`, or null if there is none such any more. */
+export function coalitionMap(key: number, now: number): HTMLCanvasElement | null {
+  const c=coalitions().find(x => x.key===key); if (!c) return null;
+  let v=0; for (const o of c.members) v+=landVer[o]*31+o; for (let o=1;o<W.M;o++) v+=landVer[o];
+  const want=`${key}:${c.members.join(',')}:${v}`;
+  if (coalC && (want===coalKey || now-coalAt<1000)) return coalC;
+  coalKey=want; coalAt=now;
+  if (!coalC){ coalC=document.createElement('canvas'); }
+  if (coalC.width!==TW || coalC.height!==TH){ coalC.width=TW; coalC.height=TH; }
+  const g=coalC.getContext('2d')!, img=g.createImageData(TW,TH), d=img.data, shade=new Int16Array(W.M).fill(-1);
+  c.members.forEach((o,i) => { shade[o]=i%BLUES.length; });
+  for (let t=0;t<TW*TH;t++){
+    const i=t*4; let r: number, gg: number, b: number;
+    if (!isLand[t]){ r=46; gg=50; b=56; }
+    else {
+      const o=owner[t], s=o ? shade[o] : -1;
+      if (s>=0){ [r,gg,b]=BLUES[s]; }
+      else if (o){ r=gg=b=128; } else { r=gg=b=150; }
+      const x=t%TW;   // (a kingdom's border a little darker)
+      if ((x>0 && isLand[t-1] && owner[t-1]!==o) || (t>=TW && isLand[t-TW] && owner[t-TW]!==o)){ r*=0.72; gg*=0.72; b*=0.72; }
+    }
+    d[i]=r; d[i+1]=gg; d[i+2]=b; d[i+3]=255;
+  }
+  g.putImageData(img,0,0);
+  return coalC;
 }

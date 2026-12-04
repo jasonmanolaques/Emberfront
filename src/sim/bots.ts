@@ -191,7 +191,16 @@ function barracksPlot(n: Nation){
 }
 /** What a bot's new building of `type` may go over: workshops and towers a house, and anything a
     house while the kingdom has more homes than people; otherwise only bare ground. */
-const over = (n: Nation, type: number): Over => TOWN.includes(type) || type===B_TOWER || spareHomes(n) ? 'houses' : 'none';
+const over = (n: Nation, type: number): Over => TOWN.includes(type) || type===B_TOWER || spareHomes(n) || (type!==B_HOUSE && houseBound(n)) ? 'houses' : 'none';
+/** Hemmed in by its own houses (since v125): next to no bare ground left and most of its plots houses, so a building worth having may go
+    over a house (its people find room elsewhere, or the kingdom looks for more land, by war if need be). Worked out once a tick. */
+const hbTick=new Int32Array(256).fill(-1), hbVal=new Uint8Array(256);
+function houseBound(n: Nation){
+  if (hbTick[n.id]===W.tickN) return hbVal[n.id]===1;
+  let houses=0, bare=0; for (const q of n.plots){ const t=pType[q]; if (t===B_HOUSE) houses++; else if (t===B_EMPTY || t===B_RUINS) bare++; }
+  const v=bare<=2 && houses>n.plots.length*0.55 && n.plots.length>=20;
+  hbTick[n.id]=W.tickN; hbVal[n.id]=v ? 1 : 0; return v;
+}
 /** How many of plot q's neighbours (corners counting less) are farms of n's: fields grow together. */
 function fieldNeighbours(q: number, id: number){
   const x=q%PW, y=(q/PW)|0; let s=0;
@@ -214,7 +223,7 @@ function gathererPlot(n: Nation, type: number){
     for (const [dx,dy] of [[-2,0],[w,0],[0,-2],[0,h],[w-2,-2],[w-2,h],[-2,h-2],[w,h-2]]){
       const x=x0+dx, y=y0+dy; if (x<0 || y<0 || x+1>=PW || y+1>=PH) continue;
       const q=y*PW+x;
-      if (placeProblem(n,q,type,'none') || plannedWall(n,q)) continue;   // (the line of the wall is kept clear)
+      if (placeProblem(n,q,type,over(n,type)) || plannedWall(n,q)) continue;   // (the line of the wall is kept clear; over a house only when hemmed in by them)
       const [sq,pair]=gathererFit(q,type,n.id);
       const s=sq*10 + (pair ? 6 : 0) - hypot(x-cap%PW,y-((cap/PW)|0))*0.05;
       if (s>bs){ bs=s; best=q; }
@@ -296,6 +305,18 @@ function botBuild(n: Nation, exposed: boolean){
   }
 }
 
+/** How much free land n could still settle (since v125): the free tiles of the regions it has land in and of those beside them on land, where
+    it may settle. A kingdom with room to grow has no need of a war. */
+export function room(n: Nation){
+  const id=n.id, M=W.M, seen=new Uint8Array(RG.n); let k=0;
+  const look=(r: number) => { if (seen[r]) return; seen[r]=1; const f=freeIn(r); if (f>0 && !settleProblem(id,r)) k+=f; };
+  for (let r=1;r<RG.n;r++){ if (!W.rCount[r*M+id]) continue; look(r); for (const q of RG.adj[r]) look(q); }
+  return k;
+}
+/** Room enough to grow by settling: a war for land would make little sense. */
+export const roomy = (n: Nation) => room(n)>=Math.max(120,n.tiles*0.15);
+/** Out of room and crowded: its people want land it can only take (homeless, beggars, or houses over everything). */
+const cramped = (n: Nation) => n.homeless>2 || beggarProblem(n) || houseBound(n);
 /** What stands against an army: soldiers (some of them away or elsewhere), and watchtowers that shoot. */
 const defence = (D: Nation) => 0.7*D.soldiers + 2*D.towers + 2;
 
@@ -546,11 +567,18 @@ function botWar(n: Nation){
   const desperate=stuck(n);
   if (busy){ n.nextWar=Math.max(n.nextWar, W.simTime+(desperate ? 20 : 50+(0.8-n.attackAt)*150)); return; }
   if (W.simTime<n.nextWar || outnumbered(n)) return;
+  // (since v125) a war only for room to grow: with free land to settle round it, it settles that instead and looks again later
+  if (!desperate && roomy(n)){ n.nextWar=W.simTime+30+srand()*30; return; }
+  const tight=desperate || cramped(n);   // (out of room and crowded: it wants land the more)
   const pool=ready(n); if (pool<5) return;
-  if (n.gold<warChest(n)*(desperate ? 0.5 : 1)) return;   // not before there is money to pay for it
-  const need=(1.4-(n.attackAt-0.5)*2)*(desperate ? 0.6 : 1);   // 1.4 for the cautious, 0.8 for the bold
+  if (n.gold<warChest(n)*(desperate ? 0.5 : tight ? 0.75 : 1)) return;   // not before there is money to pay for it
+  const need=(1.4-(n.attackAt-0.5)*2)*(desperate ? 0.6 : tight ? 0.8 : 1);   // 1.4 for the cautious, 0.8 for the bold
   const near=neighboursOf(id);
-  let best=0, bs=need;
+  // where it would grow (since v125): toward a neighbour it shares much border with and that lies near, so it grows round its middle with a
+  // compact border rather than out in a long arm; the edge in strength decides first (which it would fight at all, and an easy win draws it)
+  let edge=0; for (const o of near) edge=Math.max(edge,W.contact[id*M+o]);
+  const [mx,my]=n.capTile>=0 ? [n.capTile%TW,(n.capTile/TW)|0] : [n.ltx,n.lty];
+  let best=0, bs=0;
   for (const o of near){
     const D=W.nations[o]; if (!D.alive || allied(id,o) || declareProblem(id,o)) continue;
     // the whole of what it would face: the target and the allies it would call (its protectorates surely, the others likely), against its own and its allies'
@@ -560,8 +588,11 @@ function botWar(n: Nation){
     // much of the border already in another's hands (it would go to them in a peace): little point; but a kingdom bled by another war, with
     // ground still free to take, is worth jumping on
     const taken=takenByOthers(id,o), bled=warringNow(o) && taken<0.8 ? 1.35 : 1;
-    const s=us/them*(0.8+srand()*0.4)*keyPull(id,o)*(1-0.8*taken)*bled;
-    if (s>bs){ bs=s; best=o; }
+    const s=us/them*(0.95+srand()*0.1)*keyPull(id,o)*(1-0.8*taken)*bled; if (s<need) continue;
+    const O=W.nations[o], [ox,oy]=O.capTile>=0 ? [O.capTile%TW,(O.capTile/TW)|0] : [O.ltx,O.lty];
+    const share=edge ? W.contact[id*M+o]/edge : 0, far=hypot(ox-mx,oy-my);
+    const g=s*(0.7+0.3*share)*(1/Math.sqrt(1+far/80));   // (a long shared border and a near middle: a compact kingdom)
+    if (g>bs){ bs=g; best=o; }
   }
   if (!best){ n.nextWar=W.simTime+60+srand()*60; return; }
   if (declareWar(id,best)) n.nextWar=W.simTime+120;
