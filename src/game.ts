@@ -200,7 +200,7 @@ listen({
     if (a===PLAYER){ const [text,mood]=t.mine(r,nm(d)); log(text,mood); if (kind==='fell' || kind==='slain' || kind==='ready') toast(text.split(':')[0]); }
     else if (d===PLAYER && t.theirs){ const [text,mood]=t.theirs(r,nm(a)); log(text,mood); }
   },
-  annexed: (loser,winner) => { if (winner===PLAYER){ log(`You took the castle of ${nm(loser)}: its land and people are yours`,'good'); toast(`${nm(loser)} is yours`); } },
+  annexed: (loser,winner) => { if (winner===PLAYER){ log(`${nm(loser)} has fallen: you keep what you occupied, and its free land is your rightful claim (dark green): half price to settle for 1 minute`,'good'); toast(`${nm(loser)} has fallen: rightful claims for 1 minute`); } },
 });
 const GOOD_COL=['#e9b26a','#dcd6cc','#ffa060'];
 type Mood = 'good' | 'bad' | undefined;

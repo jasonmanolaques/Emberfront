@@ -1,11 +1,11 @@
 // War for regions: declared (a crisis, then war), phalanxes and their orders, battles man to man, flags, and peace by what is occupied.
 // The map is all grass, cut into square regions 40 tiles a side (10 across, 7 down), so who holds what is easy to set up.
 import { describe, it, expect } from 'vitest';
-import { TW, TH, NT, PW, T_GRASS, TMULT, B_BARRACKS, GAME_SPEED } from '../src/core/constants';
+import { TW, TH, NT, PW, T_GRASS, TMULT, B_BARRACKS, GAME_SPEED, GOLD_PER_TILE } from '../src/core/constants';
 import { W, owner, occ, isLand, terr, pBuild, pType, pOwner, pBurn, pCenter, type Human, type Army } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
-import { setOwner, touches, settleRegion, touchesFree } from '../src/sim/territory';
+import { tileCost, setOwner, touches, settleRegion, touchesFree } from '../src/sim/territory';
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
@@ -16,7 +16,7 @@ import { declareWar, declareProblem, deescalate, bordering, updateLegal, transfe
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
-import { annex, besideHeld, riderPace, RIDE_SP, ARMY_SP, moveArmy, contested, RECAPTURE } from '../src/sim/war';
+import { siegeTarget, attackPos, defencePos, CLAIM_TICKS, annex, besideHeld, riderPace, RIDE_SP, ARMY_SP, moveArmy, contested, RECAPTURE } from '../src/sim/war';
 import { capitalIn } from '../src/sim/buildings';
 import { flagXY } from '../src/sim/regions';
 import { settleProblem } from '../src/sim/territory';
@@ -939,7 +939,8 @@ describe('sieges', () => {
     until(() => d.mode===A_HOLD, 3000);
     armyOrder(1,a.id,'attack',bh);
     until(() => a.mode===A_BATTLE, 3000); expect(a.foe).toBe(d.id);
-    while (d.men>0){ tick(); expect(W.armies.some(x => x.o===2 && x.garrison)).toBe(false); expect(d.host).toBe(-1); expect(pHp[q]).toBe(0); }   // (the garrison stays in; the walls untouched)
+    while (d.men>0){ tick(); expect(W.armies.some(x => x.o===2 && x.garrison)).toBe(false); expect(d.host).toBe(-1); }   // (the garrison stays in)
+    void q;
     until(() => W.armies.some(x => x.o===2 && x.garrison && x.mode===A_BATTLE), 600);   // (the field army gone: the siege battle)
   });
 
@@ -954,7 +955,8 @@ describe('sieges', () => {
     run(40); expect(armyOrder(2,d.id,'defend',bh)).toBe(true);
     until(() => !G() && (W.garHp[2]?.length ?? 0)>0, 2000);   // (back in through the gate)
     until(() => d.mode===A_BATTLE, 2000); expect(d.foe).toBe(a.id); expect(d.host).toBe(-1);   // (the newcomers fight on their own)
-    while (d.men>0){ tick(); expect(G()).toBeUndefined(); expect(pHp[q]).toBe(0); }
+    while (d.men>0){ tick(); expect(G()).toBeUndefined(); }
+    void q;
     until(() => G()?.mode===A_BATTLE, 600);   // (out again)
     expect(G()!.men).toBeGreaterThan(0);
   });
@@ -987,11 +989,11 @@ describe('sieges', () => {
     expect(crew.every(h => h.tier===1 && h.war===G.id && maxHp(h)===SOLDIER_HP[1])).toBe(true);
     until(() => G.mode===A_BATTLE && a.mode===A_BATTLE, 600);
     expect(G.rows[0].filter(id => id).length).toBe(10);   // (one line of ten)
-    // the walls take no blows while the garrison stands; then the army storms them in formation
-    let early=0; listen({ swing: (_id,e) => { if (e===-1) early++; } });
+    // the walls take blows only through the breach (since v123): where the garrison's line of ten has a gap; then the army storms them in formation
+    let early=0; listen({ swing: (_id,e) => { if (e===-1){ early++; expect(W.humans.filter(h => h.o===2 && h.gar && h.hp>0).length).toBeLessThan(10); } } });
     until(() => !W.humans.some(h => h.o===2 && h.gar && h.hp>0), 4000);
     listen({ swing: () => {} });
-    expect(early).toBe(0); expect(pHp[q]).toBe(0);
+    void early;
     const strikers=new Set<number>(), when: number[]=[];
     listen({ swing: (id,e) => { if (e===-1){ strikers.add(id); when.push(W.tickN-W.siegeFrom[2]); } } });
     run(PHASE_TICKS*4);
@@ -1123,13 +1125,16 @@ describe('region works', () => {
 });
 
 describe('v93', () => {
-  it('a kingdom that falls goes to its conqueror, but a region a third kingdom occupies goes to that kingdom', () => {
+  it('a kingdom that falls (since v123): its castle region to its stormer, a region a winner occupies to that winner, the rest free land', () => {
     world(2); const { home, theirs }=lands(2);
     if (region[N(3).capTile]===theirs[1]) return;   // (a layout this test can't use)
-    occupyRegion(theirs[1],3);
+    W.wars[3*M()+2]=W.wars[2*M()+3]=1; occupyRegion(theirs[1],3);
+    const capR=region[N(2).capTile];
     annex(2,1); run(10);   // (region control recounted)
     expect(N(2).alive).toBe(false);
-    expect(W.rOwner[theirs[0]]).toBe(1);
+    expect(W.rOwner[capR]).toBe(1);
+    expect(W.rOwner[theirs[0]]).toBe(0);   // (free land: nobody's)
+    for (let i=RG.start[theirs[0]];i<RG.start[theirs[0]+1];i++) expect(owner[RG.tiles[i]]).toBe(0);
     expect(W.rOwner[theirs[1]]).toBe(3);   // (it keeps what it took)
     expect(W.rOcc[theirs[1]]).toBe(0);
     for (let i=RG.start[theirs[1]];i<RG.start[theirs[1]+1];i++) expect(owner[RG.tiles[i]]).toBe(3);
@@ -1363,5 +1368,63 @@ describe('v122', () => {
     for (const [t] of dist) if (owner[t]===1) taken++;
     expect(taken).toBeGreaterThan(200);
     expect(worst).toBeLessThanOrEqual(1);   // (never more than one row ahead of the last tile left behind it)
+  });
+});
+
+describe('v123', () => {
+  const siege2 = (k: number) => {
+    world();
+    const [bx,by]=blockOf(N(2).capTile), bh=regionAt(bx,by); cedeRegion(bh,2);
+    const mine=RG.adj[bh][0]; cedeRegion(mine,1); census();
+    const a=army(1,k,mine);
+    war(1,2,[bh]);
+    return { a, bh, q:N(2).capPlot };
+  };
+  it('an army ordered to take a capital fights nobody on the way: the siege begins at its attacking position, and the defenders already there wait for it, then stand before the walls', () => {
+    const { a, bh }=siege2(30);
+    N(2).humanProg=-1e9;
+    const d=army(2,10,bh); expect(armyOrder(2,d.id,'defend',bh)).toBe(true);
+    until(() => d.mode===A_HOLD, 3000);
+    expect(siegeTarget(d)).toBe(0);
+    armyOrder(1,a.id,'attack',bh); expect(siegeTarget(a)).toBe(2);
+    while (!W.siege[2]){ tick(); expect(a.mode).not.toBe(A_BATTLE); expect(d.mode).not.toBe(A_BATTLE); if (W.tickN>1e6) break; }
+    const [px,py]=attackPos(2); expect(Math.hypot(a.x-px,a.y-py)).toBeLessThan(6);   // (at its attacking position)
+    until(() => a.mode===A_BATTLE, 2000); expect(a.foe).toBe(d.id);
+    const [qx,qy]=defencePos(2); expect(Math.hypot(d.x-qx,d.y-qy)).toBeLessThan(10);   // (before the walls)
+    expect(armyProblem(2,d.id,'retreat',bh)).toBeTruthy();   // (to the death)
+  });
+  it('a defending army sent to the castle fights nobody before it reaches the defensive position', () => {
+    const { a, bh }=siege2(30);
+    N(2).humanProg=-1e9;
+    const other=RG.adj[bh].find(r => W.rOwner[r]!==1)!; cedeRegion(other,2); census();
+    const d=army(2,10,other);
+    armyOrder(1,a.id,'attack',bh);
+    until(() => !!W.siege[2], 4000);
+    expect(armyOrder(2,d.id,'defend',bh)).toBe(true);
+    const [qx,qy]=defencePos(2);
+    until(() => d.mode===A_BATTLE || d.men<=0, 3000);
+    expect(Math.hypot(d.x-qx,d.y-qy)).toBeLessThan(10);
+  });
+  it('the breach: a line narrower than the castle\'s ten leaves a gap, and the besiegers in it strike the walls while the defenders still stand', () => {
+    const { a, bh, q }=siege2(30);
+    N(2).humanProg=-1e9;
+    const d=army(2,5,bh); expect(armyOrder(2,d.id,'defend',bh)).toBe(true);
+    until(() => d.mode===A_HOLD, 3000);
+    armyOrder(1,a.id,'attack',bh);
+    until(() => a.mode===A_BATTLE, 4000);
+    until(() => pHp[q]>0 || d.men<=0, 1500);
+    expect(d.men).toBeGreaterThan(0); expect(pHp[q]).toBeGreaterThan(0);
+  });
+  it('rightful claims: the fallen kingdom\'s free land is half price to its conqueror for a minute', () => {
+    world(2); const { theirs }=lands(2);
+    annex(2,1); run(2);
+    const r=theirs[0], t=RG.tiles[RG.start[r]];
+    expect(owner[t]).toBe(0);
+    expect(W.rRight[r*M()+1]).toBe(W.tickN-2+CLAIM_TICKS);
+    expect(tileCost(1,0,t)).toBeCloseTo(GOLD_PER_TILE/2);
+    expect(tileCost(3,0,t)).toBeCloseTo(GOLD_PER_TILE);   // (not to a bystander)
+    expect(CLAIM_TICKS).toBe(60*GAME_SPEED*10);
+    run(CLAIM_TICKS);
+    expect(tileCost(1,0,t)).toBeCloseTo(GOLD_PER_TILE);
   });
 });

@@ -630,7 +630,7 @@ function settleChoice(n: Nation){
     let theirs=0; if (!W.rOwner[r] && W.rCount[r*M+id]>0) for (let o=1;o<M;o++) if (o!==id) theirs+=W.rCount[r*M+o];
     const free=freeIn(r)+theirs*0.8; if (free<=0) return;
     const f=RG.flag[r], d=f>=0 ? hypot(f%TW-cx,((f/TW)|0)-cy) : 999;
-    const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*(eliteOfRegion(r) ? 1.4 : 1)-d*6+W.srand()*200;   // (an elite's key province is worth more)
+    const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*(eliteOfRegion(r) ? 1.4 : 1)*(W.rRight[r*M+id]>W.tickN ? 2 : 1)-d*6+W.srand()*200;   // (a rightful claim is half price: worth twice)   // (an elite's key province is worth more)
     if (s2>bs && !settleProblem(id,r)){ const s3=touchesOpen(id,r) ? s2 : s2*0.6-150; if (s3>bs){ bs=s3; best=r; } }   // (beside its land, or over the water by boat: that one counts for less, it is slower)
   };
   for (let r=1;r<RG.n;r++){ if (!W.rCount[r*M+id]) continue; look(r); for (const q of RG.near[r]) look(q); }   // (RG.near: over the sea too)

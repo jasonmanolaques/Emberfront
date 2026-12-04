@@ -69,7 +69,7 @@ function updateTip(e: PointerEvent){
   if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${countryByCode.get(n.code)?.name ?? 'player'})` : ''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
   else { l1='Unclaimed land'; l2=''; }
   let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
-  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesOpen(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; }
+  if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesOpen(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; if (rr && W.rRight[rr*W.M+PLAYER]>W.tickN) l3=`Rightful claim: half price to settle, ${Math.ceil((W.rRight[rr*W.M+PLAYER]-W.tickN)/(GAME_SPEED*10))}s left · `+l3; }
   else if (openOwn(t)){ const rr=region[t], rival=W.nations.some((n,k) => k && k!==PLAYER && W.rCount[rr*W.M+k]>0); l3=(rival ? 'Contested: click to settle on and outbid them' : 'Click to settle the rest of it')+' · '+l3; }
   if (o && o!==PLAYER) l3+=allied(PLAYER,o) ? ' · your ally' : atWar(PLAYER,o) ? ' · at war with you' : ' · click for diplomacy';
   if (o && isTraitor(o)) l3+=' · faction traitor';

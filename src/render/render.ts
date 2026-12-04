@@ -334,6 +334,14 @@ function drawStakes(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     if (w===PLAYER && W.wars[PLAYER*M+o]) lightRegion(r,'#ff5a46',pulse,vx0,vy0,vx1,vy1);
     else if (o===PLAYER) lightRegion(r,W.rLegal[r] ? '#ffd23f' : '#c9c9c9',0.7,vx0,vy0,vx1,vy1);
   }
+  // the player's rightful claims (since v123): the free land of a kingdom whose castle it broke, dark green while it is half price to settle
+  if (W.rRight.length>1) for (let r=1;r<RG.n;r++){
+    if (W.rRight[r*M+PLAYER]<=W.tickN) continue;
+    ctx.fillStyle='#1f6b2e'; ctx.globalAlpha=0.42;
+    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]) continue; const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x,y,RS,RS); }
+    ctx.globalAlpha=1;
+    lightRegion(r,'#2e8b3e',0.9,vx0,vy0,vx1,vy1);
+  }
   const t=hover.tile; if (t<0 || owner[t] || !isLand[t] || client.settling || client.placing) return;
   const r=region[t]; if (!r) return;
   lightRegion(r, settleProblem(PLAYER,r) ? '#ff8a7a' : '#ffffff', settleProblem(PLAYER,r) ? 0.35 : 0.75, vx0,vy0,vx1,vy1);

@@ -18,7 +18,7 @@ export function towerCover(d: number, t: number){
 /** Gold it costs nation a to take tile t from d. Unclaimed land is a flat price; another
     kingdom's land is dearer the stronger that kingdom is for its size, and near its watchtowers. */
 export function tileCost(a: number, d: number, t: number){
-  if (!d) return GOLD_PER_TILE;
+  if (!d) return W.rRight[region[t]*W.M+a]>W.tickN ? GOLD_PER_TILE/2 : GOLD_PER_TILE;   // (a rightful claim settles at half price: since v123)
   const D=W.nations[d], dens=D.strength/Math.max(1,D.tiles);
   let c=TMULT[terr[t]]*(1+0.5*dens);
   if (towerCover(d,t)) c*=1.5;

@@ -381,37 +381,53 @@ export function proposeAlliance(a: number, b: number){
 
 /* ---------- a kingdom falls ---------- */
 /** The loser's castle is lost: its land, buildings and people go to the winner; its gold and goods are lost. */
+/** How long the winners of a war that broke a kingdom's castle hold their rightful claim to its unoccupied land: a real minute (since v123). */
+export const CLAIM_TICKS=60*GAME_SPEED*10;
+/** Kingdom `loser`'s castle is broken by `winner` (since v123): every kingdom at war with it wins with it. Each takes at once the regions it
+    occupies (the winner its castle's region too); the rest of its land goes free (its buildings there burn), and for CLAIM_TICKS the winners
+    hold a rightful claim to it: half price to settle. Its people on a winner's ground are that winner's; the rest are gone. */
 export function annex(loser: number, winner: number){
-  const L=W.nations[loser], cap=L.capTile>=0 ? L.capPlot : -1;
+  const L=W.nations[loser], M=W.M, cap=L.capTile>=0 ? L.capPlot : -1, capR=L.capTile>=0 ? region[L.capTile] : 0;
+  const winners=[winner]; for (let o=1;o<M;o++) if (o!==winner && W.nations[o]?.alive && (W.wars[loser*M+o] || W.wars[o*M+loser])) winners.push(o);
   L.capTile=-1;   // so taking the ground below doesn't count as an ordinary sack
   W.humans=W.humans.filter(h => !(h.o===loser && h.gar)); W.garHp[loser]=[];   // (its castle's garrison is no more)
   wakeAll(loser);   // (its sleepers wake: they change hands as people, with the rest)
-  for (const h of W.humans){
-    if (h.o!==loser) continue;
-    release(h); h.o=winner; h.post=-1; h.site=-1; h.war=-1; h.boat=-1; h.foe=-1; h.aim=-1; h.brave=-1; h.calm=0; h.work=-1; h.base=-1; h.duel=-1;
-    h.task=TASK_ROAM; h.path=[]; h.wait=0; h.tx=h.x; h.ty=h.y;
-  }
-  for (let q=0;q<NP;q++){
-    if (pOwner[q]!==loser) continue;
-    if (pType[q]===B_CASTLE || pType[q]===B_CPART) continue;
-    if (pType[q]===B_BARRACKS){ ignite(q); continue; }   // (its barracks burn: the winner's army is only what its own barracks raise)
-    if (isStructure(pType[q])){ pOwner[q]=winner; pEmb[q]=0; }   // (an embassy taken starts empty)
-    on.plotChanged(q);
-  }
+  for (let q=0;q<NP;q++) if (pOwner[q]===loser && pType[q]===B_BARRACKS) ignite(q);   // (its barracks burn: a kingdom's army is only what its own barracks raise)
   if (cap>=0) for (const k of [cap,cap+1,cap+PW,cap+PW+1]) ignite(k);
   W.armies=W.armies.filter(x => x.o!==loser);
   for (const x of W.armies) if (x.enemy===loser) sendHome(x);
   W.ships=W.ships.filter(s => s.o!==loser); W.invasions=W.invasions.filter(i => i.a!==loser);
   L.gold=0; L.stock=[0,0,0];
   for (let r=1;r<RG.n;r++) if (W.rOcc[r]===loser) freeRegion(r);
-  for (let r=1;r<RG.n;r++){ const x=W.rOcc[r]; if (W.rOwner[r]===loser && x && x!==winner && W.nations[x]?.alive) cedeRegion(r,x); }   // (regions a third kingdom occupies are that kingdom's: it keeps what it took)
-  const M=W.M;
+  // the winners take what they occupy (and the castle's region its stormer); the rest is free land, rightfully theirs to settle for a while
+  const held=new Set<number>();
+  for (let r=1;r<RG.n;r++){
+    if (W.rOwner[r]!==loser) continue;
+    const x=r===capR ? winner : W.rOcc[r];
+    if (x && winners.includes(x)){ cedeRegion(r,x); held.add(r); }
+  }
+  if (capR && !held.has(capR)){ cedeRegion(capR,winner); held.add(capR); }
   for (let o=1;o<M;o++){ const i=loser*M+o, j=o*M+loser; W.ally[i]=W.ally[j]=W.offers[i]=W.offers[j]=W.atWar[i]=W.atWar[j]=W.wars[i]=W.wars[j]=W.aggr[i]=W.aggr[j]=W.lost[i]=W.lost[j]=W.ready[i]=W.ready[j]=0; }
-  for (let t=0;t<NT;t++) if (owner[t]===loser) setOwner(t,winner,true);   // the last tile eliminates it
+  // its people: on a winner's ground they are that winner's, the rest are gone
+  W.humans=W.humans.filter(h => {
+    if (h.o!==loser) return true;
+    const o=owner[tileOf(h.x,h.y)]; if (!winners.includes(o)) return false;
+    release(h); h.o=o; h.post=-1; h.site=-1; h.war=-1; h.boat=-1; h.foe=-1; h.aim=-1; h.brave=-1; h.calm=0; h.work=-1; h.base=-1; h.duel=-1;
+    h.task=TASK_ROAM; h.path=[]; h.wait=0; h.tx=h.x; h.ty=h.y;
+    return true;
+  });
+  if (L.alive){ L.alive=false; for (const A of W.attacks) if (A.att===loser) A.done=true; on.eliminated(loser,winner); }
+  const freed=new Set<number>();
+  for (let t=0;t<NT;t++) if (owner[t]===loser){ if (region[t]) freed.add(region[t]); setOwner(t,0); }
+  const until=W.tickN+CLAIM_TICKS;
+  for (const r of freed) if (!held.has(r)) for (const w of winners) W.rRight[r*M+w]=until;
   for (let o=1;o<M;o++){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
   census();
   on.annexed(loser,winner);
+  for (const w of winners) if (w!==winner) on.annexed(loser,w);
 }
+/** Has kingdom a a rightful claim to region r (it broke the castle of the kingdom that held it, under a minute ago)? */
+export const rightful=(r: number, a: number) => W.rRight.length>1 && W.rRight[r*W.M+a]>W.tickN;
 
 /* ---------- the armies ---------- */
 /** Where army x stands at home, and the way it faces: beside its lead barracks, on the first side (south, north, east, west) where the
@@ -670,7 +686,7 @@ function afterBattle(x: Army){
   x.foe=-1; x.phase=0; x.roll=0;
   if (x.order===O_RETURN || x.order===O_RETREAT || x.garrison){ x.mode=x.path.length ? A_MARCH : A_HOLD; return; }
   const r=region[tileOf(x.x,x.y)], c=r ? capitalIn(r) : 0, M=W.M;
-  if (c && c!==x.o && W.atWar[x.o*M+c]){ x.order=O_ATTACK; x.goal=r; x.enemy=c; const [gx,gy]=siteOf(r); planWay(x,gx,gy); startMarch(x); return; }
+  if (c && c!==x.o && W.atWar[x.o*M+c]){ x.order=O_ATTACK; x.goal=r; x.enemy=c; const [cx,cy]=castleXY(W.nations[c]); if (hypot(x.x-cx,x.y-cy)<SIEGE_R){ x.path=[]; x.pend.length=0; x.mode=A_HOLD; return; } const [gx,gy]=attackPos(c); planWay(x,gx,gy); startMarch(x); return; }   // (before the castle: it storms the walls from where it stands)
   if (!W.nations[x.o]?.isPlayer){   // (a bot's army carries on where it was going, so it keeps pushing; with nowhere to go, out at sea, home: since v113)
     if (x.goal && x.goal!==r && (x.order===O_ATTACK || x.order===O_DEFEND)){ const [gx,gy]=siteOf(x.goal); planWay(x,gx,gy); startMarch(x); return; }
     if (!r){ sendHome(x); return; }
@@ -692,7 +708,7 @@ function seekFoes(){
   for (const y of W.armies){ if (y.mode!==A_HOLD || !y.men || y.host>=0 || y.garrison) continue; const p=placeAt(y.x,y.y); if (p<0){ let l=held.get(p); if (!l){ l=[]; held.set(p,l); } l.push(y); } }
   if (held.size) for (const x of W.armies){
     if (x.mode!==A_MARCH || !x.men || x.host>=0 || x.garrison || x.order===O_RETURN) continue;
-    const l=held.get(placeAt(x.x,x.y)); if (!l || !l.some(y => W.atWar[x.o*M+y.o] && !((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)))) continue;
+    const l=held.get(placeAt(x.x,x.y)); if (!l || !l.some(y => W.atWar[x.o*M+y.o] && mayFight(x,y) && !((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)))) continue;
     x.mode=A_HOLD;   // (and goes for them: after the battle a bot's army sails on to its goal, the player's holds where it fought)
   }
   for (const x of W.armies){
@@ -700,7 +716,7 @@ function seekFoes(){
     const r=placeAt(x.x,x.y); if (!r) continue;
     let best: Army | undefined, bd=Infinity;
     for (const y of W.armies){
-      if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || y.host>=0 || !W.atWar[x.o*M+y.o] || keptIn(y) || placeAt(y.x,y.y)!==r) continue;
+      if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || y.host>=0 || !W.atWar[x.o*M+y.o] || keptIn(y) || placeAt(y.x,y.y)!==r || !mayFight(x,y)) continue;
       if ((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)) continue;
       const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
     }
@@ -732,7 +748,8 @@ function sendOut(x: Army, r: number, order: number, enemy: number){
     x.men=k;
   }
   x.order=order; x.goal=r; x.enemy=enemy; x.foe=-1; x.safe=0;
-  const [fx,fy]=siteOf(r);
+  const c=capitalIn(r);
+  const [fx,fy]=siegeOf(x.o,order,r) ? attackPos(c) : c && order===O_DEFEND && (c===x.o || allied(x.o,c)) ? defencePos(c) : siteOf(r);   // (a siege: its attacking position; a capital's defence: its defensive position; since v123)
   planWay(x,fx,fy); startMarch(x);
 }
 /** x sets off along its new way: a column, its trail begun where it stands. */
@@ -783,6 +800,7 @@ export function updateWar(){
   for (const x of W.armies) stepArmy(x);
   if (W.tickN%5===0){ homeDefence(); seekFoes(); engage(); joinBattles(); }
   for (const x of W.armies) if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y) fight(x,y); }
+  if (fallen.length){ const f=fallen; fallen=[]; for (const [c,a] of f) if (W.nations[c].alive && W.nations[c].capTile>=0) castleFalls(c,a); }   // (stormed through the breach)
   for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))) afterBattle(x);
   releaseGuests();
   if (W.tickN%5===0){ flags(); updateLegal(); }
@@ -935,6 +953,8 @@ function arrive(x: Army){
   }
   x.mode=A_HOLD;
   if (x.order===O_RETREAT){ x.order=O_NONE; x.goal=0; }
+  const c=x.goal ? capitalIn(x.goal) : 0;   // (at a castle: the besiegers face it, its defenders face out from it)
+  if (c && (siegeTarget(x) || atDefence(x,c))){ const [ux,uy]=siegeSide(c), k=siegeTarget(x) ? -1 : 1; x.fx=ux*k; x.fy=uy*k; }
 }
 /** An army with nobody left in the field: it has lost (its men at home stay its depot). */
 function lost(x: Army){
@@ -968,6 +988,7 @@ function joinBattles(){
       if (h===g || h.mode!==A_BATTLE || h.host>=0 || h.garrison) continue;   // (and nobody joins the garrison's: the siege battle is the castle's alone, since v108)
       if (h.o!==g.o){ const f=armyById.get(h.foe); if (!allied(g.o,h.o) || !f || !W.atWar[g.o*W.M+f.o]) continue; }   // (an ally's battle with an enemy of both: its ranks take them in for the battle)
       const rh=region[tileOf(h.x,h.y)]; if (!(g.garrison || g.goal===rh || rg===rh)) continue;
+      { const sg=siegeTarget(g), dc=toCastle(g); if (sg && siegeTarget(h)!==sg) continue; if (dc && !atDefence(h,dc)) continue; }   // (a besieger joins only its siege's battle, a capital's defence only the battle at the castle)
       const d=(g.x-h.x)**2+(g.y-h.y)**2; if (d<bd){ bd=d; best=h; }
     }
     if (best) joinBattle(g,best);
@@ -1025,7 +1046,7 @@ function garrisons(){
     if (G) G.crew=G.crew.filter(id => { const h=byId.get(id); return !!h && h.hp>0; });
     // the castle is the last line of its kingdom's: its garrison comes out only once no army of its kingdom's stands before it, and goes back in
     // (to heal) when one comes
-    const sally=W.siege[c] && !defendersNear(c);
+    const sally=W.siege[c] && !defendersAt(c);
     if (sally){
       W.garTimer[c]=0;
       if (!G && inside.length) deployGarrison(c);
@@ -1076,8 +1097,9 @@ function deployGarrison(c: number){
   const C=W.nations[c], a=W.siege[c], [cx,cy]=castleXY(C), [gx,gy]=doorOf(C);
   let foe: Army | undefined, bd=Infinity;
   for (const x of W.armies){ if (x.o!==a || x.mode===A_HOME || !x.men) continue; const d=(x.x-cx)**2+(x.y-cy)**2; if (d<bd){ bd=d; foe=x; } }
-  let fx=0, fy=1; if (foe){ const d=hypot(foe.x-cx,foe.y-cy)||1; fx=(foe.x-cx)/d; fy=(foe.y-cy)/d; }
-  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:cx+fx*14, y:cy+fy*14, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], pend:[] };
+  void foe; const [fx,fy]=siegeSide(c), [px,py]=defencePos(c);   // (at the defensive position, facing out: since v123)
+  void cx; void cy;
+  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], pend:[] };
   for (const hp of W.garHp[c]){
     const h=makeHuman(C,H_SOLDIER,gx+(W.prand()-0.5)*3,gy+0.5); h.gar=true; h.hp=hp; h.tier=1; h.war=G.id; h.task=TASK_ROAM;
     W.humans.push(h); byId.set(h.id,h); (soldiersOf[c] ??= []).push(h); G.crew.push(h.id);
@@ -1106,6 +1128,7 @@ function homeDefence(){
     for (const y of W.armies){
       if (y.mode===A_HOME || !y.men || !W.atWar[x.o*M+y.o] || (x.x-y.x)**2+(x.y-y.y)**2>R) continue;
       const r=region[tileOf(x.x,x.y)]; if (!r) break;
+      const sc=siegeTarget(y); if (sc){ if (sc===x.o && W.siege[sc] && r===region[W.nations[sc].capTile]) toDefence(x,sc); break; }   // (a besieger is met only before the castle: since v123)
       sendOut(x,r,O_DEFEND,y.o); x.mode=A_HOLD; x.path=[]; on.armyOrdered(x.o,x.id,'defend',r);
       break;
     }
@@ -1114,7 +1137,7 @@ function homeDefence(){
 /** Hostile armies close enough take each other on (one fight each: an army already fighting is left to it). */
 /** A garrison that takes no part in a fight: on its way back in, or with an army of its kingdom's before the castle (a field battle is the
     armies' own; the siege battle comes after it, since v108). */
-const keptIn = (x: Army) => x.garrison && (x.order===O_RETURN || defendersNear(x.o));
+const keptIn = (x: Army) => x.garrison && (x.order===O_RETURN || defendersAt(x.o));
 function engage(){
   const A=W.armies, M=W.M, now=W.tickN;
   for (let i=0;i<A.length;i++){
@@ -1123,6 +1146,7 @@ function engage(){
     for (let j=0;j<A.length;j++){
       const y=A[j]; if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || !W.atWar[x.o*M+y.o] || keptIn(y)) continue;
       if ((x.safe>now && x.lastFoe===y.id) || (y.safe>now && y.lastFoe===x.id)) continue;   // (an army that broke off is let go by that enemy a while; any other takes it on)
+      if (!mayFight(x,y)) continue;   // (a siege, and a capital's defence on its way: since v123)
       const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
     }
     if (!best) continue;
@@ -1144,20 +1168,27 @@ function engage(){
     fighting row with room about him (a man can be struck by three at once: from the front and from each side). The rows behind wait; archers
     whose row is the fighting row, with the enemy upon them, fight hand to hand and do not shoot. A fighting row fights until its last man is
     down; only then does the next row move up (tidyRows). */
-interface Fighter { h: Human; px: number; py: number; s: number; own: Army; foe: Army; to: Fighter | null; gx: number; gy: number; set: boolean; front: boolean; load: number; side: number[] }
+interface Fighter { h: Human; px: number; py: number; s: number; own: Army; foe: Army; to: Fighter | null; gx: number; gy: number; set: boolean; front: boolean; load: number; side: number[]; wall?: boolean }
+/** The castles whose walls fell in a siege battle this tick: [kingdom, stormer] (their fall is dealt with once the fights are over). */
+let fallen: [number, number][]=[];
 function fight(x: Army, y: Army){
+  // a siege battle (since v123): the besieger and the castle's defenders, square before its walls on the side of its siege
+  const sc=siegeTarget(x) || siegeTarget(y), S=sc ? (siegeTarget(x)===sc ? x : y) : null, Dn=S ? (S===x ? y : x) : null;
+  const siege=!!S && !!Dn && (Dn.o===sc || allied(Dn.o,sc)), [ux,uy]=siege ? siegeSide(sc) : [0,0];
   let dx=y.x-x.x, dy=y.y-x.y; const d=hypot(dx,dy)||1; dx/=d; dy/=d;
+  if (siege){ dx=Dn===x ? ux : -ux; dy=Dn===x ? uy : -uy; }   // (x to y: out from the castle, or in to it)
   x.fx=dx; x.fy=dy; y.fx=-dx; y.fy=-dy;
   const ax=x.rows.length>0 && !x.spearRows, ay=y.rows.length>0 && !y.spearRows;   // its front row is archers
   const step=ARMY_SP*0.1;
   const close=(m: Army, tx: number, ty: number) => { const ex=tx-m.x, ey=ty-m.y, e=hypot(ex,ey); if (e<=step){ m.x=tx; m.y=ty; } else { m.x+=ex/e*step; m.y+=ey/e*step; } };
-  if (!(ax && ay)){
+  if (siege){ const [px,py]=defencePos(sc); close(Dn!,px,py); close(S!,Dn!.x+ux*GAP,Dn!.y+uy*GAP); }   // (the defenders hold before the walls, the besiegers come up to them)
+  else if (!(ax && ay)){
     const hx=ax || (!ay && x.stand), hy=ay || (!ax && y.stand);
     if (hx && !hy) close(y,x.x+dx*GAP,x.y+dy*GAP);
     else if (hy && !hx) close(x,y.x-dx*GAP,y.y-dy*GAP);
     else { const mx=(x.x+y.x)/2, my=(x.y+y.y)/2; close(x,mx-dx*GAP/2,my-dy*GAP/2); close(y,mx+dx*GAP/2,my+dy*GAP/2); }
   }
-  const contact=!(ax && ay) && hypot(y.x-x.x,y.y-x.y)<=GAP+0.9;
+  const contact=(siege || !(ax && ay)) && hypot(y.x-x.x,y.y-x.y)<=GAP+0.9;
   // the phase, and each side's die for it
   const t=W.tickN-x.since, ph=((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, beat=t%BATTLE_TICK;
   if (t%PHASE_TICKS===0 || !x.roll || !y.roll) for (const m of [x,y]){ m.roll=1+((W.prand()*6)|0); m.rollAt=W.tickN; m.phase=ph; on.battleRoll(m.o,m.id,m.roll); }
@@ -1178,7 +1209,9 @@ function fight(x: Army, y: Army){
     for (const [own,E] of [[A,B],[B,A]] as [Fighter[], Fighter[]][]) for (const f of own){ const [e,dd]=near(f,E); if (e && dd<=FILE_GAP*0.51){ f.to=e; f.set=true; e.load++; e.front=true; } }
     // then the men with nobody opposite, the nearest to an enemy first: each goes for the nearest enemy with room about him. That man holds
     // his place (and takes him on, if he had nobody); the one who comes stands before him, or at his side if another is there already
-    const free=[...A,...B].filter(f => !f.to).map(f => ({ f, d:near(f,f.own===x ? B : A)[1] })).sort((p,q) => p.d-q.d || p.f.h.id-q.f.h.id);
+    // a besieger with no defender opposite is in the breach: past the end of their line, to the wall (since v123)
+    if (siege){ const [cx,cy]=castleXY(W.nations[sc]); for (const f of S===x ? A : B) if (!f.to){ const along=(f.px-cx)*ux+(f.py-cy)*uy; f.wall=true; f.set=true; f.gx=f.px-ux*(along-WALL_AT); f.gy=f.py-uy*(along-WALL_AT); } }
+    const free=[...A,...B].filter(f => !f.to && !f.wall).map(f => ({ f, d:near(f,f.own===x ? B : A)[1] })).sort((p,q) => p.d-q.d || p.f.h.id-q.f.h.id);
     for (const { f } of free){
       if (f.to) continue;   // (taken on meanwhile by a man who came for him: he holds his place)
       const [e]=near(f,f.own===x ? B : A); if (!e) continue;
@@ -1196,6 +1229,10 @@ function fight(x: Army, y: Army){
     h.foe=e ? e.h.id : -1;
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);
     if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }
+    else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
+      const q=W.nations[sc].capPlot; on.swing(h.id,-1);
+      if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }
+    }
   }
   // the pikes: in a melee phase the men of the second row who carry pikes strike over the front row's shoulders, at the enemy before it
   if (contact && ph===PH_MELEE && beat===STRIKE_BEAT) for (const [m,foeRow,foe] of [[x,B,y],[y,A,x]] as [Army, Fighter[], Army][]){
@@ -1378,11 +1415,70 @@ function fortsFire(){
    with it, to the besieger. */
 export const SIEGE_R = 30;   // pixels from the castle's middle within which an attacker counts as besieging it
 const castleXY = (n: Nation): [number, number] => { const q=n.capPlot; return [(q%PW)*8+8, ((q/PW)|0)*8+8]; };
+/* Since v123 a siege is an order of its own. An army sent to attack a capital's region marches for the castle's attacking position and
+   heeds nobody on the way: it fights only the defenders who stand at the castle's defensive position, and only once it has come to the
+   attacking position (the siege has begun). An army sent to defend its capital marches for the defensive position and fights nobody before
+   it stands there either, so no handful of reinforcements breaks into the siege on the way. When the siege begins the armies of the castle's
+   kingdom holding in its region go to the defensive position, before the castle, where the castle's archers shoot for them; there they fight
+   to the end (no army in battle can be called off). The siege battle is fought ten wide, the castle's width: the besiegers' front row facing
+   no defender (a gap in a narrower line) goes past to the wall and strikes it, so a thin line of defenders leaves a breach, and once the
+   defenders are down the whole row strikes the walls. */
+const ATTACK_AT = 26, DEFEND_AT = 14, WALL_AT = 9.6;   // pixels from the castle's middle: the besiegers' place, the defenders' front row, the wall
+/** The side of kingdom c's castle its siege is fought on: a step along an axis from the castle's middle toward where armies sent to its region
+    stand (before the gate, unless that is the sea). */
+export function siegeSide(c: number): [number, number] {
+  const C=W.nations[c], [cx,cy]=castleXY(C), [sx,sy]=siteOf(region[C.capTile]), dx=sx-cx, dy=sy-cy;
+  return Math.abs(dx)>Math.abs(dy) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy) || 1];
+}
+/** Where an army besieging kingdom c's castle stands (the attacking position), or its defenders (the defensive position: their front row). */
+function posAt(c: number, k: number): [number, number] {
+  const C=W.nations[c], [cx,cy]=castleXY(C), [ux,uy]=siegeSide(c), px=cx+ux*k, py=cy+uy*k, t=tileOf(px,py);
+  return isLand[t] && region[t]===region[C.capTile] ? [px,py] : siteOf(region[C.capTile]);
+}
+export const attackPos = (c: number) => posAt(c,ATTACK_AT);
+export const defencePos = (c: number) => posAt(c,DEFEND_AT);
+/** The kingdom whose castle army x is sent to storm, or 0: an attack on a capital's region, at war with its kingdom, is a siege. */
+export function siegeTarget(x: Army){
+  if (x.mode===A_HOME || x.garrison) return 0;
+  return siegeOf(x.o,x.order,x.goal);
+}
+/** The kingdom whose castle an army of o's sent to region r with `order` would besiege, or 0. */
+function siegeOf(o: number, order: number, r: number){
+  if (order!==O_ATTACK || !r) return 0;
+  const c=capitalIn(r); return c && c!==o && (W.atWar[o*W.M+c] || W.wars[o*W.M+c] || W.wars[c*W.M+o]) && W.nations[c]?.alive && W.nations[c].capTile>=0 ? c : 0;
+}
+/** The kingdom whose capital army x is on its way to defend (its own, or an ally's), or 0. */
+function toCastle(x: Army){ if (x.mode!==A_MARCH || x.order!==O_DEFEND || !x.goal) return 0; const c=capitalIn(x.goal); return c && (c===x.o || allied(x.o,c)) ? c : 0; }
+/** Does army x (of kingdom c's, or an ally's) stand at the defensive position of c's castle, holding or fighting there? A garrison out does. */
+function atDefence(x: Army, c: number){
+  if (x.garrison) return x.o===c && x.order!==O_RETURN && x.crew.length>0;
+  if (x.mode===A_HOME || x.mode===A_MARCH || !x.men || x.host>=0 || (x.o!==c && !allied(x.o,c))) return false;
+  const [dx,dy]=defencePos(c); return hypot(x.x-dx,x.y-dy)<10;
+}
+/** Is an army of c's (or an ally's), not its garrison, at the defensive position of c's castle? */
+function defendersAt(c: number){ for (const x of W.armies) if (!x.garrison && atDefence(x,c)) return true; return false; }
+/** May x and y begin a battle? A besieger only with the castle's defenders at its defensive position, the siege begun; an army on its way to
+    defend a capital with nobody. */
+function mayFight(x: Army, y: Army){
+  const sx=siegeTarget(x), sy=siegeTarget(y);
+  if (sx || sy){
+    if (sx && sy) return false;
+    const c=sx || sy, D=sx ? y : x;
+    return !!W.siege[c] && atDefence(D,c);
+  }
+  return !toCastle(x) && !toCastle(y);
+}
+/** Army x of kingdom c's (or an ally's) goes to the defensive position of c's castle. */
+function toDefence(x: Army, c: number){
+  const [dx,dy]=defencePos(c);
+  x.order=O_DEFEND; x.goal=region[W.nations[c].capTile]; x.enemy=W.siege[c]; x.foe=-1; x.safe=0;
+  planWay(x,dx,dy); startMarch(x); on.armyOrdered(x.o,x.id,'defend',x.goal);
+}
 /** Is army x storming a castle: attacking a capital's region, standing before its castle, with no battle on? */
 function besieging(x: Army){
   if (x.mode!==A_HOLD || x.order!==O_ATTACK || !x.men) return false;
   const c=capitalIn(x.goal); if (!c || !W.atWar[x.o*W.M+c]) return false;
-  if (defendersNear(c) || garrisonOut(c)) return false;   // (the castle is the last line: its walls are struck only once no defender stands before it)
+  if (defendersAt(c) || garrisonOut(c)) return false;   // (its walls are struck from here only once no defender stands before it: in the siege battle, through the breach)
   const [cx,cy]=castleXY(W.nations[c]); return hypot(x.x-cx,x.y-cy)<SIEGE_R;
 }
 /** Which kingdoms' capitals are under siege this tick, and by whom (W.siege: the besieger's id, 0 none): an army at war with a kingdom,
@@ -1390,11 +1486,17 @@ function besieging(x: Army){
 function findSieges(){
   const was=W.siege.slice(); W.siege.fill(0);
   for (const x of W.armies){
-    if (x.mode===A_HOME || x.mode===A_MARCH || !x.men) continue;
-    const r=region[tileOf(x.x,x.y)], c=capitalIn(r); if (!c || c===x.o || !W.atWar[x.o*W.M+c]) continue;
+    if (x.mode===A_HOME || x.mode===A_MARCH || !x.men || x.host>=0) continue;
+    const c=siegeTarget(x); if (!c) continue;   // (since v123 only an army sent to besiege it: one sent there with that order)
     const [cx,cy]=castleXY(W.nations[c]); if (hypot(x.x-cx,x.y-cy)<SIEGE_R*1.5) W.siege[c]=x.o;
   }
-  for (let c=1;c<W.siege.length;c++) if (W.siege[c] && !was[c]) W.siegeFrom[c]=W.tickN;   // (a siege begins: its phases count from now, fire first)
+  for (let c=1;c<W.siege.length;c++) if (W.siege[c] && !was[c]){ W.siegeFrom[c]=W.tickN; on.siege(W.siege[c],c,true); }   // (a siege begins: its phases count from now, fire first)
+  // the armies of the castle's kingdom holding in its region go before it, to the defensive position (since v123)
+  if (W.tickN%5===0) for (const x of W.armies){
+    const c=x.o; if (!W.siege[c] || x.garrison || x.host>=0 || x.mode!==A_HOLD || !x.men || x.order===O_RETURN) continue;
+    if (region[tileOf(x.x,x.y)]!==region[W.nations[c].capTile] || atDefence(x,c)) continue;
+    toDefence(x,c);
+  }
 }
 /** The phase of the siege of kingdom c's castle (fire or melee, three ticks each, from the siege's start, as in a battle), and the beat of the tick. */
 function siegePhase(c: number): [number, number] {
@@ -1416,9 +1518,9 @@ function siegeBlow(h: Human, e: Human){
     near the castle if there is one, else at the walls. A man a militiaman has taken on fights him instead. */
 function siegeStep(x: Army){
   const c=capitalIn(x.goal), C=W.nations[c], q=C.capPlot, [cx,cy]=castleXY(C), [ph,beat]=siegePhase(c);
-  const ax=Math.abs(cx-x.x)>=Math.abs(cy-x.y), fx=ax ? Math.sign(cx-x.x) || 1 : 0, fy=ax ? 0 : Math.sign(cy-x.y) || 1;
+  const [ux,uy]=siegeSide(c), fx=-ux, fy=-uy;   // (on its siege's side, facing the wall: since v123)
   x.fx=fx; x.fy=fy;
-  const tx=cx-fx*9.6, ty=cy-fy*9.6, step=ARMY_SP*0.1, e=hypot(tx-x.x,ty-x.y);
+  const tx=cx-fx*WALL_AT, ty=cy-fy*WALL_AT, step=ARMY_SP*0.1, e=hypot(tx-x.x,ty-x.y);
   if (e<=step){ x.x=tx; x.y=ty; } else { x.x+=(tx-x.x)/e*step; x.y+=(ty-x.y)/e*step; }
   const foes=(soldiersOf[c] ?? []).filter(m => m.hp>0 && m.war<0 && hypot(m.x-cx,m.y-cy)<SIEGE_R*1.5);
   for (let r=0;r<x.rows.length;r++){
@@ -1455,7 +1557,7 @@ function castleFire(){
   const M=W.M;
   for (let c=1;c<W.nations.length;c++){
     const a=W.siege[c], C=W.nations[c]; if (!a || !C.alive || C.capTile<0) continue;
-    if (defendersNear(c)) continue;   // (a field battle before the castle is not the siege: its archers shoot once the defending armies are gone; since v106)
+    // (since v123 they shoot all through the siege, for the defenders before the walls too)
     const [ph,beat]=siegePhase(c); if (ph!==PH_FIRE) continue;
     const [cx,cy]=castleXY(C), dmg=CASTLE_ARROW[castleTier(c)] ?? CASTLE_ARROW[1];
     let pool: Human[] | null=null;
