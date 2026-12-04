@@ -204,6 +204,12 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
 #nList .play{flex:1;min-width:0;display:flex;align-items:center;gap:9px;background:transparent;border-color:transparent;padding:5px 6px;text-align:left;font-size:15px}
 #nList .play:hover{border-color:var(--edge-hi)}
 #nList .play span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nList .play .era{margin-left:auto;flex:none;font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap}
+/* the Historical / Fantasy switch over the list (since v118) */
+.nkind{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink)}
+.nkind button{padding:7px 8px;border:0;background:var(--plate-2);color:var(--muted);font:700 14px var(--f-tag);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.nkind button.on{background:linear-gradient(#3a5068,#2a3a4c);color:var(--gold)}
+.nkind button:not(.on):hover{color:var(--text)}
 #nList .flag{width:24px;height:16px;flex:none;border:1px solid var(--ink)}
 #nList .riv{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);cursor:pointer;padding:4px}
 #nList .riv input{width:18px;height:18px;accent-color:var(--bad)}

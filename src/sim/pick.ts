@@ -13,7 +13,7 @@
    (the player who let the time run out) is given the best free region left. */
 import { GAME_SPEED, TW, PW, PH, B_EMPTY, T_MOUNT, T_SNOW } from '../core/constants';
 import { W, isLand, terr, owner, pType } from './state';
-import { COUNTRIES, countryByCode, type Country } from '../core/countries';
+import { REALMS, countryByCode, type Country } from '../core/countries';
 import { setOwner } from './territory';
 import { RG, region, resetRegions, cedeRegion } from './regions';
 import { makeNation, tellApart, placeCastle } from './sim';
@@ -68,13 +68,13 @@ export function beginPick(me: string | string[], rivals: string[] | number, nick
   for (const code of people){ const k=countryByCode.get(code); if (k && !taken.includes(k)) taken.push(k); }
   people.forEach((code,i) => {
     let k=countryByCode.get(code);
-    if (!k || N.some(n => n.code===k!.code)){ const free=COUNTRIES.filter(c => !taken.includes(c)); k=free[(W.srand()*free.length)|0]; taken.push(k); }
+    if (!k || N.some(n => n.code===k!.code)){ const free=REALMS.filter(c => !taken.includes(c)); k=free[(W.srand()*free.length)|0]; taken.push(k); }
     const n=makeNation(N.length,k,true); n.nick=nicks[i] ?? ''; if (n.nick) n.name=n.nick; N.push(n);   // (a player's own name for his kingdom, since v117)
   });
   const H=people.length;
   const named=Array.isArray(rivals) ? rivals.map(c => countryByCode.get(c)).filter((k): k is Country => !!k && !taken.includes(k)) : [];
   if (!Array.isArray(rivals)){
-    const pool=COUNTRIES.filter(k => !taken.includes(k));
+    const pool=REALMS.filter(k => !taken.includes(k));   // (the bots: countries of today, kingdoms of the past and of legend; since v118)
     for (let i=pool.length-1;i>0;i--){ const j=(W.srand()*(i+1))|0; [pool[i],pool[j]]=[pool[j],pool[i]]; }
     named.push(...pool.slice(0,rivals));
   }

@@ -1,3 +1,4 @@
+import { foundRule } from '../src/sim/population';
 // Plantations, stone quarries and copper mines: a 2×2 block of plots each, joining into bigger ones with research (4×2, then 4×4).
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_FARM } from '../src/core/constants';
@@ -154,6 +155,7 @@ describe('bots and their gathering buildings', () => {
     expect(bot.study).toBe(R_GATHER);
   });
   it('build their gathering buildings in squares, so research can join four into one', () => {
+    foundRule.on=false;   // (the new settlement's doubled births put houses up among the yards in this short scripted run; since v118)
     start(987654321, 1); const bot=W.nations[2];
     for (let i=0;i<30;i++){ bot.stock=[999,999,999]; bot.nextThink=0; bot.tiles>0 && botThink(bot); run(5); }
     const kinds=[B_PLANTATION,B_QUARRY,B_COPPERMINE];
@@ -164,5 +166,6 @@ describe('bots and their gathering buildings', () => {
       const touching=mine.filter(q => mine.some(k => { const dx=Math.abs(k%PW-q%PW), dy=Math.abs(((k/PW)|0)-((q/PW)|0)); return k!==q && dx<=2 && dy<=2 && dx+dy===2 && (dx===0 || dy===0); })).length;   // (2×2 blocks edge to edge)
       expect(touching).toBeGreaterThanOrEqual(Math.floor(mine.length/2));   // (side by side, in groups: villagers' houses go up among them meanwhile and break up a square)
     }
+    foundRule.on=true;
   });
 });

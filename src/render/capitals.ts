@@ -17,6 +17,13 @@ import type { NationStyle } from './style';
 
 /** Which tradition each country builds in (west: the Western keep, the default). */
 export const CULTURE: Record<string, string> = {
+  // the kingdoms of the past and of legend (since v118)
+  BYZ:'greek', HRE:'central', VEN:'med', GEN:'med', CAS:'med', ARA:'med', TEU:'hansa', HOS:'med', MGL:'steppe', OTT:'ottoman', FRA:'west', ENG:'west',
+  SCO:'west', BUR:'west', KAL:'nordic', PRU:'central', PLC:'central', JER:'med', WES:'west', ROM:'greek', MAC:'greek', QIN:'chinese', USR:'kremlin',
+  YUG:'orthodox', AUH:'central',
+  ASH:'nordic', DRG:'japanese', FRS:'nordic', SUN:'persian', NIG:'mughal', IRN:'central', EMB:'ottoman', TID:'colonial', STG:'hansa', RAV:'nordic',
+  GRF:'west', SRP:'arab', STM:'kremlin', ROS:'west', OBS:'ziggurat', WLF:'steppe', AMB:'siam', SKY:'candi', BLD:'zimbabwe', CRY:'greek', THR:'sahel',
+  GLD:'egypt', VOI:'gondar', LIO:'med', SAL:'maghreb',
   GB:'west', FR:'west', DE:'west', BE:'west', LU:'west', IE:'west', CH:'west',
   AT:'central', CZ:'central', SK:'central', HU:'central', PL:'central', SI:'central', HR:'central',
   NL:'hansa', EE:'hansa', LV:'hansa', LT:'hansa', LI:'central',

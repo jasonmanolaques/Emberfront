@@ -34,7 +34,7 @@ export interface Nation {
   beds: number;                      // people the houses can hold: a hovel 1, a stone house 2, a manor 3
   sumX: number; sumY: number; ltx: number; lty: number; peak: number;   // ltx/lty: where the kingdom's label sits
   expandAt: number; attackAt: number; ratio: number; nextThink: number;  // bot personality
-  foundAt: number;                   // tick its castle was placed: the first minute after it raises people half as fast again (FOUND_TICKS; since v115)
+  foundAt: number;                   // tick its castle was placed: the first minute after it raises people twice as fast (FOUND_TICKS; since v115)
   nextCall: number;                  // bots: sim time before which they don't call up their militia again (so that a call is no spam)
   nextWar: number; nextOffer: number;   // bots: sim time before which they start no campaign, offer no peace
   mass: Map<number, { t: number; men: number }>;   // bots: the fronts they hold at the border to mass a second wave (by enemy): when, and the men left

@@ -85,7 +85,7 @@ export function soldierMax(n: Nation){
   return Math.max(0,Math.min(1,(people-professionals(n))/people));
 }
 /** How fast kingdom n's capital raises humans: 1 a tick, and a bonus for each farm and for the empty homes, `people` being everyone it has. */
-export const FOUND_BONUS = 0.5;                  // a new settlement raises people 50% faster...
+export const FOUND_BONUS = 1;                    // a new settlement raises people twice as fast (100% faster; 50% in v115-v117)...
 export const FOUND_TICKS = 60*GAME_SPEED*10;     // ...for the first minute on the clock after its castle is placed (since v115), to speed the early game
 /** The new settlement's bonus to raising people: FOUND_BONUS in its first minute, then nothing. */
 export const foundRule = { on: true };          // (tests that count births switch it off)

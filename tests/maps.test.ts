@@ -5,7 +5,7 @@ import { W, isLand, terr } from '../src/sim/state';
 import { newWorld, startMatch } from '../src/sim/sim';
 import { capitalsOn, REAL_MAPS } from '../src/sim/realmap';
 import { VIEWS, tileXY } from '../src/sim/mapview';
-import { COUNTRIES, countryByCode, flagPixels, flagSmall, colourGap } from '../src/core/countries';
+import { COUNTRIES, HISTORICAL, FANTASY, REALMS, countryByCode, flagPixels, flagSmall, colourGap } from '../src/core/countries';
 import { cultureOf, TRADITIONS } from '../src/render/capitals';
 import { EUROPE } from '../src/sim/maps';
 
@@ -157,6 +157,23 @@ describe('countries', () => {
       expect(Math.abs(k.cap[0])).toBeLessThan(70);
     }
     expect(new Set(COUNTRIES.map(k => k.code)).size).toBe(COUNTRIES.length);
+  });
+
+  it('fly beside 50 kingdoms of the past and of legend, each with its own flag (since v118)', () => {
+    expect(HISTORICAL.length+FANTASY.length).toBe(50);
+    expect(HISTORICAL.every(k => k.kind==='historical' && !!k.era)).toBe(true); expect(FANTASY.every(k => k.kind==='fantasy')).toBe(true);
+    expect(COUNTRIES.every(k => !k.kind)).toBe(true);
+    expect(new Set(REALMS.map(k => k.code)).size).toBe(REALMS.length);   // (no code taken twice)
+    expect(new Set(REALMS.map(k => k.name)).size).toBe(REALMS.length);
+    const looks=new Set<string>();
+    for (const k of [...HISTORICAL,...FANTASY]){
+      const p=flagPixels(k.code);
+      expect(p).toHaveLength(96); expect(new Set(p).size).toBeGreaterThan(1);
+      expect(p.every(c => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
+      looks.add(p.join(''));
+    }
+    expect(looks.size).toBe(50);   // (every flag different)
+    expect(countryByCode.get('BYZ')!.name).toBe('Byzantine Empire');
   });
 
   it('Europe holds 64 kingdoms: you and 63 rivals, however many are asked for, out of all the countries that could play', () => {

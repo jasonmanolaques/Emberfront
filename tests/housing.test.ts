@@ -315,13 +315,13 @@ describe('dearer by the number', () => {
 });
 
 describe('a new settlement (since v115)', () => {
-  it('raises people 50% faster for the first minute on the clock after its castle is placed', () => {
+  it('raises people twice as fast (100% faster, since v118) for the first minute on the clock after its castle is placed', () => {
     foundRule.on=true;
     try {
       start(12345, 0);
       const t0=me().foundAt; me().farms=0; me().fields=0; me().beds=0;
-      expect(foundBonus(me())).toBe(FOUND_BONUS); expect(FOUND_BONUS).toBe(0.5);
-      expect(humanRate(me(),0)).toBeCloseTo(1.5,9);
+      expect(foundBonus(me())).toBe(FOUND_BONUS); expect(FOUND_BONUS).toBe(1);
+      expect(humanRate(me(),0)).toBeCloseTo(2,9);
       expect(FOUND_TICKS).toBe(60*GAME_SPEED*10);
       W.tickN=t0+FOUND_TICKS-1; expect(foundBonus(me())).toBe(FOUND_BONUS);
       W.tickN=t0+FOUND_TICKS; expect(foundBonus(me())).toBe(0); expect(humanRate(me(),0)).toBeCloseTo(1,9);

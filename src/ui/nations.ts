@@ -4,7 +4,7 @@
    begins every kingdom has 15 seconds to choose the region it starts in (sim/pick.ts). Quick picks draw
    5, 10 or 20 at random, the standard match, a full game, or none. */
 import { TW, kingdomLimit, isEurope, standardKingdoms } from '../core/constants';
-import { COUNTRIES, MAJOR, countryByCode } from '../core/countries';
+import { REALMS, countryByCode, type Country } from '../core/countries';
 import { W } from '../sim/state';
 import { capitalsOn } from '../sim/realmap';
 import { client } from '../client';
@@ -18,7 +18,7 @@ const real = () => W.map!=='gen';
 /** The countries that can play on this map: all of them, with their capital's tile where it lies on a real-world map (-1 for those with none there, and on a generated map: they are founded at random places). */
 export function available(){
   const caps=real() ? new Map(capitalsOn(W.map).map(a => [a.country.code,a.tile])) : null;
-  return COUNTRIES.map(country => ({ country, tile: caps?.get(country.code) ?? -1 }));
+  return REALMS.map(country => ({ country, tile: caps?.get(country.code) ?? -1 }));
 }
 
 const maxKingdoms = () => kingdomLimit(W.map);   // (64 on Europe)
@@ -26,15 +26,15 @@ const maxRivals = () => maxKingdoms()-1;
 /** The rivals a quick pick chooses: the k capitals nearest yours (at random on a generated map), a
     full game (63, or 29 on Europe, at random if more could play), or none. */
 function quick(kind: string, k=0): string[] {
-  const av=available().filter(a => a.country.code!==client.me);
+  const av=shuffle(available().filter(a => a.country.code!==client.me).map(a => a.country.code));
   if (kind==='none') return [];
-  if (kind==='full') return av.map(a => a.country.code).sort(() => Math.random()-0.5).slice(0,maxRivals());
-  if (kind==='standard'){   // (64 kingdoms on Europe, 24 elsewhere, the rivals drawn at random from every country)
-    const pool=av.sort(() => Math.random()-0.5);
-    return pool.slice(0,Math.min(standardKingdoms(W.map),maxKingdoms())-1).map(a => a.country.code);
-  }
-  return av.map(a => a.country.code).sort(() => Math.random()-0.5).slice(0,k);
+  if (kind==='full') return av.slice(0,maxRivals());
+  if (kind==='standard') return av.slice(0,Math.min(standardKingdoms(W.map),maxKingdoms())-1);   // (64 kingdoms on Europe, 24 elsewhere, the rivals drawn at random from every flag)
+  return av.slice(0,k);
 }
+/** A fair shuffle (Fisher–Yates; sorting by a random comparison favours the head of the list, and the kingdoms of the past and of legend
+    are at its tail). The title's draw only: the browser's own randomness, not the game's. */
+function shuffle<T>(a: T[]){ for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
 /** A new random draw of the rivals for a standard game: 63 of the countries that could play on Europe, 23 elsewhere. */
 export function randomRivals(){ return quick('standard'); }
@@ -68,7 +68,7 @@ function summary(){
 }
 
 export const nationsOpen = () => !win.hidden;
-export function openNations(){ win.hidden=false; search.value=''; render(); $('intro').hidden=true; search.focus({ preventScroll:true }); }
+export function openNations(){ win.hidden=false; search.value=''; shown=countryByCode.get(client.me)?.kind==='fantasy' ? 'fantasy' : 'real'; render(); $('intro').hidden=true; search.focus({ preventScroll:true }); }
 export function closeNations(){ onFlag=null; win.classList.remove('flags'); win.hidden=true; $('intro').hidden=false; keep(); summary(); }
 
 /* The same window choosing only a flag (since v117: the title's flag slot, beside the player's name): a click on a country is the choice. */
@@ -80,22 +80,28 @@ export function chooseFlag(code: string){
   client.me=code; client.rivals=client.rivals.filter(c => c!==code); keep(); summary();
 }
 
+/* The list shows one kind of flag at a time (since v118): Historical (the countries of today and the kingdoms of the past) or Fantasy. */
+let shown: 'real' | 'fantasy' = 'real';
+const ofShown = (k: Country) => (k.kind==='fantasy')===(shown==='fantasy');
+/** The line under a kingdom's name in the list: a historical one's years, or that it is of legend. */
+const era = (k: Country) => k.kind==='historical' ? `<em class="era">${k.era}</em>` : k.kind==='fantasy' ? '<em class="era">legend</em>' : '';
 function render(){
   const q=search.value.trim().toLowerCase(), picked=new Set(client.rivals);
-  const rows=available().slice().sort((a,b) => a.country.name.localeCompare(b.country.name))
+  const rows=available().slice().filter(a => ofShown(a.country)).sort((a,b) => a.country.name.localeCompare(b.country.name))
     .filter(a => !q || a.country.name.toLowerCase().includes(q));
+  for (const b of $('nKind').querySelectorAll<HTMLButtonElement>('button')){ const on=b.dataset.kind===shown; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
   if (onFlag){
-    list.innerHTML=rows.map(({ country:k }) => `<li class="${k.code===client.me ? 'me' : ''}" data-code="${k.code}"><button class="play" title="${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span></button>${k.code===client.me ? '<span class="you">Yours</span>' : ''}</li>`).join('')
-      || '<li class="none">No country by that name</li>';
+    list.innerHTML=rows.map(({ country:k }) => `<li class="${k.code===client.me ? 'me' : ''}" data-code="${k.code}"><button class="play" title="${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span>${era(k)}</button>${k.code===client.me ? '<span class="you">Yours</span>' : ''}</li>`).join('')
+      || '<li class="none">No flag by that name</li>';
     $('nHint').textContent='Choose the flag your kingdom flies.';
     return;
   }
   list.innerHTML=rows.map(({ country:k }) => {
     const me=k.code===client.me;
     return `<li class="${me ? 'me' : picked.has(k.code) ? 'on' : ''}" data-code="${k.code}">`
-      +`<button class="play" title="Play as ${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span></button>`
+      +`<button class="play" title="Play as ${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span>${era(k)}</button>`
       +(me ? `<span class="you">You</span>` : `<label class="riv"><input type="checkbox" ${picked.has(k.code) ? 'checked' : ''}>Rival</label>`)+`</li>`;
-  }).join('') || '<li class="none">No country by that name on this map</li>';
+  }).join('') || '<li class="none">No flag by that name</li>';
   $('nCount').textContent=`${client.rivals.length} rival${client.rivals.length===1?'':'s'} · ${client.rivals.length+1} of ${maxKingdoms()} kingdoms`;
   $('nHint').textContent='Click a country to play it. Tick the countries you will face (or let the standard match draw them at random). When the game begins, everyone has 15 seconds to choose the region they start in.';
   const full=win.querySelector<HTMLButtonElement>('.nquick button[data-q="full"]')!, n=Math.min(maxKingdoms(), available().length);
@@ -120,6 +126,7 @@ list.addEventListener('click', e => {
   }
 });
 search.addEventListener('input', render);
+$('nKind').addEventListener('click', e => { const b=(e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b) return; shown=b.dataset.kind==='fantasy' ? 'fantasy' : 'real'; render(); });
 win.querySelector('.nquick')!.addEventListener('click', e => {
   const b=(e.target as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b) return;
   client.rivals = b.dataset.k ? quick('near',+b.dataset.k) : quick(b.dataset.q!);

@@ -5,7 +5,7 @@ import { W, owner } from '../src/sim/state';
 import { newWorld, tick } from '../src/sim/sim';
 import { RG, region } from '../src/sim/regions';
 import { beginPick, claimRegion, pickProblem, pickTick, endPick, picking, PICK_TICKS } from '../src/sim/pick';
-import { COUNTRIES } from '../src/core/countries';
+import { REALMS } from '../src/core/countries';
 
 const regionOwned = (r: number, o: number) => { for (let i=RG.start[r];i<RG.start[r+1];i++) if (owner[RG.tiles[i]]!==o) return false; return true; };
 const runPick = () => { while (!pickTick()); };
@@ -18,7 +18,7 @@ describe('choosing the starting region', () => {
     expect(W.nations.length-1).toBe(64);
     expect(W.nations[1].code).toBe('AU'); expect(W.nations[1].isPlayer).toBe(true);
     expect(new Set(W.nations.slice(1).map(n => n.code)).size).toBe(64);
-    expect(W.nations.slice(1).every(n => COUNTRIES.some(k => k.code===n.code))).toBe(true);
+    expect(W.nations.slice(1).every(n => REALMS.some(k => k.code===n.code))).toBe(true);
   });
 
   it('gives a kingdom the whole region it claims at once, and moves it when it claims another; a region claimed by another can\'t be taken', () => {

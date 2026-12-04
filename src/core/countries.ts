@@ -38,6 +38,8 @@ export class FlagGrid {
     if (star){ this.set(c,cx+2,cy-1); this.set(c,cx+2,cy); this.set(c,cx+3,cy-1); this.set(c,cx+3,cy); }
     return this;
   }
+  /** A picture drawn in letters, a row of 12 for each of the 8 rows: each letter a colour of `pal` (any other leaves the pixel as it is). */
+  art(pal: Record<string, string>, rows: string[]){ rows.forEach((r,y) => { for (let x=0;x<r.length;x++){ const c=pal[r[x]]; if (c) this.set(c,x,y); } }); return this; }
   /** The Union Jack, in a canton w×h (the whole flag by default). */
   union(w=FLAG_W, h=FLAG_H){
     const B='#012169', Wt='#ffffff', R='#c8102e';
@@ -53,6 +55,8 @@ export class FlagGrid {
 
 export interface Country {
   code: string; name: string;
+  kind?: 'historical' | 'fantasy';    // (since v118) a kingdom of the past, or of no world at all; none: a country of today
+  era?: string;                       // a historical one's years
   hex: string;                        // the kingdom's colour, from its flag
   cap: [number, number];              // its capital: latitude, longitude
   flag: (g: FlagGrid) => void;
@@ -169,7 +173,73 @@ export const COUNTRIES: Country[] = [
   c('BO','Bolivia','#d8a51a',-16.49,-68.12, g => g.h(['#d52b1e','#f9e300','#007934'])),
 ];
 
-export const countryByCode = new Map(COUNTRIES.map(c => [c.code, c]));
+/* ---------- kingdoms of the past and of legend (since v118) ----------
+   Flags to fly beside the countries of today: realms that were, and realms that never were. They have no capital on the real-world maps
+   (those are the countries': COUNTRIES), but they play like any country: a player may take one's flag, a bot may be one. */
+const x = (code: string, name: string, hex: string, kind: 'historical' | 'fantasy', era: string, flag: (g: FlagGrid) => void): Country => ({ code, name, hex, cap:[0,0], flag, kind, era });
+const H = (code: string, name: string, era: string, hex: string, pal: Record<string, string>, rows: string[]) => x(code,name,hex,'historical',era,g => g.art(pal,rows));
+const F = (code: string, name: string, hex: string, pal: Record<string, string>, rows: string[]) => x(code,name,hex,'fantasy','',g => g.art(pal,rows));
+const Au='#f2c12e', Rd='#c8102e', Wt='#ffffff', Bk='#161616';
+
+export const HISTORICAL: Country[] = [
+  H('BYZ','Byzantine Empire','330–1453','#9b2a4a',{ r:'#a4122c', y:Au },['rrrrryyrrrrr','ryyrryyrryyr','ryrrryyrrryr','yyyyyyyyyyyy','yyyyyyyyyyyy','ryrrryyrrryr','ryyrryyrryyr','rrrrryyrrrrr']),
+  H('HRE','Holy Roman Empire','962–1806','#e3b622',{ y:'#f6c900', k:Bk, r:Rd },['yyykyyyykyyy','yykkkyykkkyy','kyykkkkkkyyk','kkkkkkkkkkkk','ykkkkkkkkkky','yyykkkkkkyyy','yyyykyykyyyy','yyykryyrkyyy']),
+  H('VEN','Republic of Venice','697–1797','#a3142a',{ r:'#a3142a', y:Au },['rrrrrrrrrrrr','rryyrrrryrrr','ryyyyrryyyrr','rryyyyyyyrrr','rrryyyyyyyrr','rrryrryrryrr','rrryrryrryrr','ryryryryryry']),
+  H('GEN','Republic of Genoa','1005–1797','#d0404a',{ w:Wt, r:'#ce1126' },['wwwwwrrwwwww','wwwwwrrwwwww','wwwwwrrwwwww','rrrrrrrrrrrr','rrrrrrrrrrrr','wwwwwrrwwwww','wwwwwrrwwwww','wwwwwrrwwwww']),
+  H('CAS','Crown of Castile','1230–1715','#8e2a7e',{ r:'#c60b1e', y:Au, w:Wt, p:'#7b2d8e' },['rrrrrrwwwwww','ryryrrwwppww','ryyyrrwpppww','ryyyrrwwpwww','wwwwwwrrrrrr','wwppwwryryrr','wpppwwryyyrr','wwpwwwryyyrr']),
+  H('ARA','Crown of Aragon','1162–1716','#e9b416',{ y:'#fcdd09', r:'#da121a' },['yyyyyyyyyyyy','rrrrrrrrrrrr','yyyyyyyyyyyy','rrrrrrrrrrrr','yyyyyyyyyyyy','rrrrrrrrrrrr','yyyyyyyyyyyy','rrrrrrrrrrrr']),
+  H('TEU','Teutonic Order','1190–1525','#d9d4c7',{ w:'#f4f1e8', k:Bk },['wwwwwwwwwwww','wwwwkkkkwwww','wwwwwkkwwwww','wkkwwkkwwkkw','wkkkkkkkkkkw','wkkwwkkwwkkw','wwwwkkkkwwww','wwwwwwwwwwww']),
+  H('HOS','Knights Hospitaller','1099–1798','#b0202a',{ r:'#c8102e', w:Wt },['rrrrrwwrrrrr','rrrrrwwrrrrr','rrrrrwwrrrrr','wwwwwwwwwwww','wwwwwwwwwwww','rrrrrwwrrrrr','rrrrrwwrrrrr','rrrrrwwrrrrr']),
+  H('MGL','Mongol Empire','1206–1368','#2f6fb8',{ b:'#2f6fb8', y:Au },['bbbbbbbbbbbb','bbbbbyybbbbb','bbbbyyyybbbb','bbbbbyybbbbb','bbbyyyyyybbb','bbbbbyybbbbb','bbbbyyyybbbb','bbbbbbbbbbbb']),
+  H('OTT','Ottoman Empire','1299–1922','#9e1b25',{ r:'#b5121b', w:Wt },['rrrrrrrrrrrr','rrrwwwrrrrrr','rrwwrrrrrwrr','rrwwrrrrwwwr','rrwwrrrrrwrr','rrwwrrrrrrrr','rrrwwwrrrrrr','rrrrrrrrrrrr']),
+  H('FRA','Kingdom of France','987–1792','#2148a8',{ b:'#1c3d99', y:Au },['bbbbbbbbbbbb','bbybbbbbbybb','byyybbbbyyyb','bbybbbbbbybb','bbbbbybbbbbb','bbbbyyybbbbb','bbbbbybbbbbb','bbbbbbbbbbbb']),
+  H('ENG','Kingdom of England','927–1707','#cf142b',{ r:'#cf142b', y:Au },['ryyryyyyyyrr','rryrryrryrrr','rrrrrrrrrrrr','ryyryyyyyyrr','rryrryrryrrr','rrrrrrrrrrrr','ryyryyyyyyrr','rryrryrryrrr']),
+  H('SCO','Kingdom of Scotland','843–1707','#1f62b5',{ b:'#005eb8', w:Wt },['wwbbbbbbbbww','bwwbbbbbbwwb','bbbwwbbwwbbb','bbbbwwwwbbbb','bbbbwwwwbbbb','bbbwwbbwwbbb','bwwbbbbbbwwb','wwbbbbbbbbww']),
+  H('BUR','Duchy of Burgundy','1032–1482','#c23b3b',{ w:Wt, r:'#c8102e' },['rrwwwwwwwwrr','wrrwwwwwwrrw','wwrrrwwrrrww','wwwwrrrrwwww','wwwwrrrrwwww','wwrrrwwrrrww','wrrwwwwwwrrw','rrwwwwwwwwrr']),
+  H('KAL','Kalmar Union','1397–1523','#d8a417',{ y:'#fecb00', r:'#c8102e' },['yyyrrryyyyyy','yyyrrryyyyyy','rrrrrrrrrrrr','rrrrrrrrrrrr','rrrrrrrrrrrr','yyyrrryyyyyy','yyyrrryyyyyy','yyyrrryyyyyy']),
+  H('PRU','Kingdom of Prussia','1701–1918','#244a75',{ w:Wt, k:Bk },['kkkkkkkkkkkk','wwwwwkkwwwww','wkkwkkkkwkkw','wwkkkkkkkkww','wwwkkkkkkwww','wwwwkwwkwwww','wwwkkwwkkwww','kkkkkkkkkkkk']),
+  H('PLC','Polish–Lithuanian Commonwealth','1569–1795','#c8213f',{ r:'#dc143c', w:Wt, b:'#1e4bb5', y:Au },['rrrrrrrrrrrr','rrrrrrrrrrrr','rrrrrrrrrrrr','wwwwwyywwwww','wwwwwyywwwww','bbbbbbbbbbbb','bbbbbbbbbbbb','bbbbbbbbbbbb']),
+  H('JER','Kingdom of Jerusalem','1099–1291','#e0c25a',{ w:Wt, y:'#e8b923' },['wywwwyywwwyw','yyywwyywwyyy','wywwwyywwwyw','wyyyyyyyyyyw','wyyyyyyyyyyw','wywwwyywwwyw','yyywwyywwyyy','wywwwyywwwyw']),
+  H('WES','Kingdom of Wessex','519–927','#b8261d',{ r:'#b8261d', y:Au },['rrrrrrrrrrrr','ryyrrrrryyrr','rryyrrryyyyr','rrryyyyyyyrr','rrrryyyyyrrr','rrrryrryyyrr','rrryyrrrryyr','rrrrrrrrrrrr']),
+  H('ROM','Roman Empire','27 BC–476','#8e1b1b',{ r:'#8e1b1b', y:Au },['rrrrrrrrrrrr','ryyrrrrrryyr','ryyyryyryyyr','rryyyyyyyyrr','rrrryyyyrrrr','rrrrryyrrrrr','rrrryyyyrrrr','yryryryryryr']),
+  H('MAC','Kingdom of Macedon','808–168 BC','#c94f1e',{ r:'#c8102e', y:Au },['rrrryrryrrrr','rryrryyrryrr','rrryyyyyyrrr','ryyyyrryyyyr','ryyyyrryyyyr','rrryyyyyyrrr','rryrryyrryrr','rrrryrryrrrr']),
+  H('QIN','Qing Dynasty','1644–1912','#e8c41c',{ y:'#f5c400', b:'#1d4f9c', r:'#d0201c' },['yyyyyyyyyyyy','yrryyyybbyyy','yrryybbbbbyy','yyyybbyybbby','yybbbyyyybby','ybbyyybbbbyy','yyyybbbyyyyy','yyyyyyyyyyyy']),
+  H('USR','Soviet Union','1922–1991','#c00000',{ r:'#cc0000', y:'#ffd700' },['rrryrrrrrrrr','rrrrrrrrrrrr','rrryrrryrrrr','rryrrryyyrrr','ryrrrryyrrrr','ryrrryrryrrr','rryyyrrrrrrr','ryrrrrrrrrrr']),
+  H('YUG','Yugoslavia','1918–1992','#2f56a0',{ b:'#0c4076', w:Wt, r:'#de0000', y:Au },['bbbbbbbbbbbb','bbbbbyybbbbb','bbbbyrrybbbb','wwwwyrrywwww','wwwwyrrywwww','rrrrryyrrrrr','rrrrrrrrrrrr','rrrrrrrrrrrr']),
+  H('AUH','Austria-Hungary','1867–1918','#e0b43a',{ r:'#c8102e', w:Wt, g:'#477050' },['rrrrrrrrrrrr','rrrrrrrrrrrr','rrrrrrrrrrrr','wwwwwwwwwwww','wwwwwwwwwwww','rrrrrrgggggg','rrrrrrgggggg','rrrrrrgggggg']),
+];
+
+export const FANTASY: Country[] = [
+  F('ASH','Ashenvale Dominion','#2e6b3c',{ g:'#1f4d2b', s:'#d8dde2' },['gggggssggggg','ggggssssgggg','gggssssssggg','ggssssssssgg','gggggssggggg','gggggssggggg','gggssssssggg','gggggggggggg']),
+  F('DRG','Dragonspire Throne','#8b1010',{ k:'#141414', r:'#c41a1a' },['kkkkkkkkkkkk','krrkkkkkrrrk','kkrrkkkrrrkk','kkkrrrrrrkkk','kkrrrrrrkkkk','krrkkrrrrkkk','kkkkrrkkrrkk','kkkkkkkkkkkk']),
+  F('FRS','Frosthold','#7cc4e8',{ b:'#8fd0f0', w:Wt },['bbwbbwwbbwbb','bbbwbwwbwbbb','bbbbwwwwbbbb','bwwwwwwwwwwb','bwwwwwwwwwwb','bbbbwwwwbbbb','bbbwbwwbwbbb','bbwbbwwbbwbb']),
+  F('SUN','Solmere Sun Court','#f0a020',{ y:'#f4c430', o:'#e8601c' },['yyyyyooyyyyy','yyoyyooyyoyy','yyyooooooyyy','oooooooooooo','oooooooooooo','yyyooooooyyy','yyoyyooyyoyy','yyyyyooyyyyy']),
+  F('NIG','Nightveil Covenant','#5a2f8c',{ p:'#3a1f5c', s:'#dfe4ff' },['pppppppppspp','ppsssppppppp','psspppppppsp','pssppppspppp','psspppppppps','ppsssppppppp','pppppppsppsp','pppppppppppp']),
+  F('IRN','Ironmarch','#7d8590',{ g:'#6b7078', k:'#1d1f24', o:'#ff8a2b' },['gggggggggggg','gggggoggoggg','gkkkkkkkkkkg','ggkkkkkkkkgg','ggggkkkkgggg','ggggkkkkgggg','ggkkkkkkkkgg','gggggggggggg']),
+  F('EMB','Emberreach','#e0661a',{ k:'#141414', o:'#e8601c', y:'#ffd23f' },['kkkkkokkkkkk','kkkkookkkkkk','kkkoookokkkk','kkooyooookkk','kkoyyyyookkk','kkooyyyookkk','kkkoooookkkk','kkkkkkkkkkkk']),
+  F('TID','Tidecrown Isles','#1f9aa0',{ t:'#147a80', w:Wt, y:Au },['ttttytytyttt','ttttyyyyyttt','tttttttttttt','twwttwwttwwt','wttwwttwwttw','tttttttttttt','twwttwwttwwt','wttwwttwwttw']),
+  F('STG','Stagwood','#3f7a35',{ g:'#2d5a27', c:'#efe3c2' },['gcgcggggcgcg','gcgcggggcgcg','ggccggggccgg','gggccggccggg','ggggccccgggg','ggggccccgggg','gggggccggggg','gggggggggggg']),
+  F('RAV','Ravenhold','#4a4e57',{ s:'#9aa0a8', k:'#15161a' },['ssssssssssss','sskkssssssss','skkkksssssss','sskkkkkkkkss','sssskkkkkkks','sssskkkkssss','sssskskkssss','ssssssssssss']),
+  F('GRF','Griffon Vale','#2f5fb0',{ b:'#22488f', y:Au },['bbbbbbbbbbbb','bbyybbbyyybb','byyybbyyyybb','bbyyyyyyybbb','bbbyyyyyybbb','bbbyybbyybbb','bbyybbbbyybb','bbbbbbbbbbbb']),
+  F('SRP','Serpent Coil Sultanate','#13875c',{ g:'#0e6b4a', y:Au },['gggggggggggg','gggyyyyyyggg','ggyygggggggg','gggyyyyyyggg','ggggggggyygg','gggyyyyyyggg','gyyggggggggg','gggggggggggg']),
+  F('STM','Stormgard','#2b3a7a',{ n:'#18204a', y:'#ffe14a' },['nnnnnnnyynnn','nnnnnnyynnnn','nnnnnyynnnnn','nnnnyyyyynnn','nnnnnnyynnnn','nnnnnyynnnnn','nnnnyynnnnnn','nnnyynnnnnnn']),
+  F('ROS','Rosemarch','#d23a5a',{ w:Wt, r:'#d0213c', d:'#8a0f24', g:'#3c8a3a' },['wwwwwwwwwwww','wwwwrrrrwwww','wwwrrddrrwww','wwwrrrrrrwww','wwwwrrrrwwww','wwwgwggwwwww','wwwwwggggwww','wwwwwggwwwww']),
+  F('OBS','Obsidian Pact','#6a2fb8',{ k:'#0e0b14', p:'#7d3ad6', l:'#c79bff' },['kkkkkppkkkkk','kkkkpllpkkkk','kkkpllllpkkk','kkpllllllpkk','kkppppppppkk','kkkppppppkkk','kkkkppppkkkk','kkkkkppkkkkk']),
+  F('WLF','Wolfmark','#8a94a0',{ w:'#e8eef2', g:'#5b6470', k:'#111111' },['wgwwwwwwwwgw','wggwwwwwwggw','wggggggggggw','wgkggggggkgw','wwggggggggww','wwwggggggwww','wwwwgkkgwwww','wwwwwggwwwww']),
+  F('AMB','Amberfall','#c87a1a',{ a:'#d98a1e', b:'#6b3a12' },['aaaaaaaaabaa','aaaaaabbbaaa','aaaabbbbbaaa','aaabbbabbaaa','aabbbabbbaaa','aabbabbbaaaa','abbbbbaaaaaa','baaaaaaaaaaa']),
+  F('SKY','Skyreach Concord','#5aa8f0',{ s:'#6fb7ff', w:Wt },['ssssssssssss','wwssssssssww','swwwsssswwws','sswwwwwwwwss','ssswwwwwwsss','sssswwwwssss','ssssswwsssss','ssssssssssss']),
+  F('BLD','Bloodmoon Clans','#7a1018',{ d:'#3a0a0a', r:'#d4202a', k:'#0c0404' },['dddddddddddd','ddddrrrrdddd','dddrrrrrrddd','ddrrrrrrrrdd','ddrrrrrrrrdd','dddrrrrrrddd','ddddrrrrdddd','kkkkkkkkkkkk']),
+  F('CRY','Crystal Throne of Lumen','#a890e0',{ l:'#c9b8f0', c:'#5fd0e8', w:Wt },['lllllcclllll','llllcwwcllll','llllcwwcllll','lllcwwwwclll','lllcwwwwclll','llllcwwcllll','llllcwwcllll','lllllcclllll']),
+  F('THR','Thornwild','#6b8a2a',{ b:'#5a3b1f', g:'#4fa83a' },['ggbbgbbbbbbb','bgggbbbbbbbb','bbbgggbbgbbb','bgbbbgggbbbb','bbbbbbbgggbb','bbbbbgbbbggg','bbbbbbbbbbgg','bbbbbbbbgbbg']),
+  F('GLD','Goldspire','#d9b13a',{ w:'#f6f2e6', y:'#e2b41e', k:'#3a2a10' },['wwwwwyywwwww','wwwwwyywwwww','wwwwyyyywwww','wwwwyyyywwww','wwwyyyyyywww','wwwyyyyyywww','wwyyyyyyyyww','wwyyykkyyyww']),
+  F('VOI','Voidborn Reach','#2a1a3a',{ k:'#0a0810', w:'#f0f0f0', p:'#8a3ad6' },['kkkkkkkkkkkk','kkkkkkkkkkkk','kkkwwwwwwkkk','kkwwwppwwwkk','kkwwwppwwwkk','kkkwwwwwwkkk','kkkkkkkkkkkk','kkkkkkkkkkkk']),
+  F('LIO','Lionheart Realm','#e04050',{ w:Wt, r:'#c8102e', y:Au },['wwwwwwwwwwww','wwwrrwwwwwww','wwrrrrwwwwww','wwwrrrrrwwww','wwwwrrrrrwrw','wwwwrrrwwwrw','wwwrrwrrwrrw','yyyyyyyyyyyy']),
+  F('SAL','Saltmere League','#d8c08a',{ s:'#e8d6a8', b:'#1f4f8f' },['sssssbbsssss','ssssbssbssss','sssssbbsssss','sssbbbbbbsss','sssssbbsssss','sbsssbbsssbs','ssbbsbbsbbss','ssssbbbbssss']),
+];
+
+/** Every flag there is: the countries of today, then the kingdoms of the past and of legend (all of them can be played and drawn as bots). */
+export const REALMS: Country[] = [...COUNTRIES, ...HISTORICAL, ...FANTASY];
+export const countryByCode = new Map(REALMS.map(c => [c.code, c]));
 /** The great powers and the biggest countries of each continent: on the world map, bots are these first. */
 export const MAJOR = new Set(['US','CA','MX','BR','AR','CO','PE','CL','VE','GB','FR','ES','DE','IT','PL','SE','RU','UA','TR','EG','NG','ET','ZA','KE','CD','DZ','SA','IR','PK','IN','CN','MN','JP','KR','ID','AU','VN','TH','KZ','AF','SD','AO']);
 const flagCache = new Map<string, string[]>();
