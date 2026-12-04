@@ -34,6 +34,7 @@ interface PickState {
   spot: Map<number, [number, number]>;   // by region that can be chosen: its castle's block (top-left plot x, y)
   open: number[];                 // the regions that can be chosen
   next: Int32Array;               // by kingdom: the tick a bot looks again
+  humans: number;                 // kingdoms 1 to humans are people's (online, several; alone, one): the bots come after them
   ideal: number;                  // the spacing, in tiles, that would give every kingdom the same room
 }
 export let picking: PickState | null = null;
@@ -55,16 +56,24 @@ function castleSpot(r: number): [number, number] | null {
   return null;
 }
 
-/** The choosing begins: the kingdoms are made (the player's `me`, and the rivals named, or `rivals` of them drawn at random), none of them
-    founded yet. Returns false if `me` is no country. */
-export function beginPick(me: string, rivals: string[] | number): boolean {
-  const mine=countryByCode.get(me); if (!mine) return false;
-  const N=W.nations, taken: Country[]=[mine];
+/** The choosing begins: the kingdoms are made (the player's `me`, or online every player's, in order: kingdoms 1, 2, ...; and the rivals
+    named, or `rivals` of them drawn at random), none of them founded yet. A player whose country is no country or already taken plays one
+    drawn at random (online, two players may ask for the same). Returns false if no player has a kingdom. */
+export function beginPick(me: string | string[], rivals: string[] | number, nicks: string[] = []): boolean {
+  const people=Array.isArray(me) ? me : [me];
+  if (!people.length || (!Array.isArray(me) && !countryByCode.get(me))) return false;
+  const N=W.nations, taken: Country[]=[];
   N.length=1;   // (index 0 is unclaimed land: newWorld made it)
-  N.push(makeNation(1,mine,true));
-  const named=Array.isArray(rivals) ? rivals.map(c => countryByCode.get(c)).filter((k): k is Country => !!k && k.code!==me) : [];
+  for (const code of people){ const k=countryByCode.get(code); if (k && !taken.includes(k)) taken.push(k); }
+  people.forEach((code,i) => {
+    let k=countryByCode.get(code);
+    if (!k || N.some(n => n.code===k!.code)){ const free=COUNTRIES.filter(c => !taken.includes(c)); k=free[(W.srand()*free.length)|0]; taken.push(k); }
+    const n=makeNation(N.length,k,true); n.nick=nicks[i] ?? ''; N.push(n);
+  });
+  const H=people.length;
+  const named=Array.isArray(rivals) ? rivals.map(c => countryByCode.get(c)).filter((k): k is Country => !!k && !taken.includes(k)) : [];
   if (!Array.isArray(rivals)){
-    const pool=COUNTRIES.filter(k => k.code!==me);
+    const pool=COUNTRIES.filter(k => !taken.includes(k));
     for (let i=pool.length-1;i>0;i--){ const j=(W.srand()*(i+1))|0; [pool[i],pool[j]]=[pool[j],pool[i]]; }
     named.push(...pool.slice(0,rivals));
   }
@@ -75,8 +84,8 @@ export function beginPick(me: string, rivals: string[] | number): boolean {
   const spot=new Map<number, [number, number]>(), open: number[]=[];
   let land=0;
   for (let r=1;r<RG.n;r++){ if (!RG.land[r]) continue; land+=RG.land[r]; if (RG.land[r]<MIN_LAND) continue; const s=castleSpot(r); if (s){ spot.set(r,s); open.push(r); } }
-  const next=new Int32Array(W.M); for (let i=2;i<W.M;i++) next[i]=1+((W.srand()*60)|0);   // (the bots make their first choice in the first three seconds)
-  picking={ t:0, holder:new Int32Array(RG.n), of:new Int32Array(W.M), spot, open, next, ideal:Math.sqrt(land/Math.max(1,W.M-1)) };
+  const next=new Int32Array(W.M); for (let i=H+1;i<W.M;i++) next[i]=1+((W.srand()*60)|0);   // (the bots make their first choice in the first three seconds)
+  picking={ t:0, holder:new Int32Array(RG.n), of:new Int32Array(W.M), spot, open, next, humans:H, ideal:Math.sqrt(land/Math.max(1,W.M-1)) };
   return true;
 }
 
@@ -124,7 +133,7 @@ function botLook(o: number){
 export function pickTick(): boolean {
   const P=picking; if (!P) return true;
   P.t++;
-  for (let o=2;o<W.M;o++){
+  for (let o=P.humans+1;o<W.M;o++){
     if (P.t<P.next[o]) continue;
     botLook(o);
     P.next[o]=P.t+20+((W.srand()*40)|0);   // (again in one to three seconds)

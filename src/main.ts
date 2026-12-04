@@ -22,7 +22,8 @@ import { openDiplomacy } from './ui/diplomacy';
 import { ELITES } from './sim/elite';
 import { eliteSprite, horseSprite } from './render/people';
 import { setupPhone } from './ui/phone';
-import { pickTick } from './sim/pick';
+import { advance } from './sim/match';
+import { setupOnline, playTurns, behind, net } from './ui/online';
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
 let acc=0, last=performance.now(), hudAt=0;
@@ -46,7 +47,10 @@ function frame(now: number){
   requestAnimationFrame(frame);   // (first: whatever fails below, the next frame comes)
   const dt=Math.min(0.25,(now-last)/1000); last=now;
   const running = client.state==='play' && !client.paused;
-  if (running){
+  if (client.online){
+    // online: the game moves only by the server's turns (ui/online.ts), all of those that came in, faster when far behind
+    try { playTurns(behind()>20 ? 40 : 12); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
+  } else if (running){
     // the game's clock runs on as fast as the machine allows: ticks are run for at most STEP_BUDGET ms of the frame (always one, if one is due),
     // and a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture for a second
     acc+=dt*client.speed;
@@ -56,7 +60,7 @@ function frame(now: number){
   } else if (client.state==='pick' && !client.paused){
     // the regions are being chosen: the bots look again as the seconds run (the game's own clock has not started)
     acc+=dt*client.speed;
-    try { while (acc>=TICK){ acc-=TICK; if (pickTick()){ acc=0; finishPick(); break; } } pickBanner(); } catch (e){ acc=0; fault('choosing',e); }
+    try { while (acc>=TICK){ acc-=TICK; if (advance()){ acc=0; finishPick(); break; } } pickBanner(); } catch (e){ acc=0; fault('choosing',e); }
   }
   try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
   if (now>hudAt && client.state==='play'){ try { updateHUD(now); refreshBuildPanel(); } catch (e){ fault('panels',e); } hudAt=now+200; }
@@ -67,7 +71,7 @@ function frame(now: number){
 function recoverCanvases(){ recoverTerrain(); resetPeople(); resetGhosts(); resize(); }
 view.addEventListener('contextlost',e => { e.preventDefault(); });
 view.addEventListener('contextrestored',recoverCanvases);
-bindInput(); setupTitle(); setupPhone();
+bindInput(); setupTitle(); setupPhone(); setupOnline();
 new ResizeObserver(resize).observe(view);
 resize();
 newGame();
@@ -87,7 +91,7 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
       if (coat){ const hs=horseSprite(1,0,false,coat); g.drawImage(hs,x+0*k,y+8*k,hs.width*k,hs.height*k); fy-=4*k; }
       const sp=eliteSprite(1,e,(e*7)&15,e%3===0 ? 2 : 0,false); g.drawImage(sp,x+1*k,fy,sp.width*k,sp.height*k); }
     return c.toDataURL(); },
-  newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
+  get net(){return net;}, newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
   navalSites:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (navalSite(n,q).orient>=0) out.push(q); return out; },
   freePlots:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (!plotProblem(n,q)) out.push(q); return out; },
   dump:()=>({ owner, isLand, terr, road, pType, pOwner, pVar, pBurn, pTimer, pMain, pSpan, overview:ovBuf, attacks:W.attacks, armies:W.armies, tickN:W.tickN }) };

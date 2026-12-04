@@ -688,15 +688,15 @@ export function render(now: number, dt: number){
     ctx.font=`600 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
     // your name in gold, allies in green, kingdoms at war with you in red
     const st=client.state==='play' ? standing0(i) : null, rel=st==='ally' ? '#8fe39b' : st ? '#ff9a8a' : null;
-    const label=n.name;
+    const label=n.nick && i!==PLAYER ? `${n.name} · ${n.nick}` : n.name;   // (online, the other players' names with their kingdoms')
     const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
-    ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : n.isPlayer?'#ffe27a':rel ?? '#ffffff';
+    ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : i===PLAYER?'#ffe27a':rel ?? '#ffffff';
     ctx.strokeText(label,sx,sy-fs*0.35); ctx.fillText(label,sx,sy-fs*0.35);
     { const fh=Math.max(8,Math.round(fs*0.62)), fw=Math.round(fh*1.5), nw=ctx.measureText(label).width;   // the kingdom's flag, to the left of its name
       ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
       if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
     const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
-    ctx.fillStyle=n.isPlayer?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
+    ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
   // each barracks' army over its roof: soldiers there over its room, and the army by tier

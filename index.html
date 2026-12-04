@@ -69,6 +69,7 @@
 
   <div id="tools">
     <button id="boardBtn" type="button" title="Kingdoms" aria-label="Kingdoms" aria-controls="board" aria-expanded="false">🏆</button>
+    <button id="leaveMatch" title="Leave the match (for good)" aria-label="Leave the match" hidden><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 1h4v1H2v5h3v1H1zM6 3h1v1h1v1H7v1H6V5H4V4h2z"/></svg></button>
     <button id="pause" title="Pause (P)" aria-label="Pause"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h2v7H2zM5 1h2v7H5z"/></svg></button>
   </div>
 
@@ -203,6 +204,15 @@
         <button id="newMap" class="ghost">New map</button>
       </div>
       <button id="start" class="primary" disabled>Choose your country</button>
+    </div>
+    <div class="tcontrols online" id="online" hidden>
+      <div class="olhead"><span class="dot" id="olDot"></span><b>Online</b><span class="tag" id="olStatus">Connecting…</span></div>
+      <div class="ollobby" id="olLobby"></div>
+      <ul id="olPlayers" hidden></ul>
+      <div class="row"><input id="olName" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname"><button id="olJoin" class="primary" disabled>Play online</button></div>
+      <div class="row"><button id="olCreate" class="ghost" disabled>Private lobby</button><input id="olCode" maxlength="5" placeholder="Code" aria-label="Private lobby code" disabled><button id="olJoinCode" class="ghost" disabled>Join</button></div>
+      <button id="olStart" class="primary" hidden>Start the match</button>
+      <p class="olhint" id="olHint"></p>
     </div>
   </section>
 

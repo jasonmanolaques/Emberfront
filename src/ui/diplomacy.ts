@@ -6,7 +6,7 @@ import { fmt } from '../core/util';
 import { W } from '../sim/state';
 import { client } from '../client';
 import { queueCommand } from '../sim/sim';
-import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, began, menAgainst, updateLegal, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
+import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
@@ -139,7 +139,6 @@ export function updateWarChips(){
   for (const o of [...dismissed]) if (!all.some(f => f.o===o)) dismissed.delete(o);
   const b=(o: number, act: string, label: string, title: string, cls='') => `<button class="fword ${cls}" data-o="${o}" data-act="${act}" title="${esc(title)}">${label}</button>`;
   const x=(o: number) => `<button class="x fclose" data-o="${o}" aria-label="Close this bar" title="Close this bar (it comes back with the next war or crisis)">×</button>`;
-  if (all.some(f => f.war)) updateLegal();
   const shown=all.filter(f => !dismissed.has(f.o));
   const crises=shown.filter(f => f.crisis).map(f => {
     const N=W.nations[f.o], flag=`<i class="bigflag" style="${flagCSS(N.code)}"></i>`;

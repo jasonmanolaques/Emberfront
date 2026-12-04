@@ -13,6 +13,26 @@ npm run build      # type-check and build a static site into dist/
 
 `dist/` can be hosted anywhere that serves static files (GitHub Pages, Netlify, itch.io). It uses relative paths, so it works from a subfolder.
 
+```sh
+npm start          # build, then run the server: the site and online play on http://localhost:8080
+npm run server     # the server alone (PORT, default 8080; LOBBY_MS shortens the lobby countdown for testing)
+```
+
+## Playing online (since v116)
+
+**Matches are played in lockstep, as in OpenFront.** The server (`server/server.ts`, Node and WebSockets) runs no game: it keeps the lobbies and relays the matches. Every browser runs the whole simulation; the players' orders go to the server, which sends them back to everyone as one numbered **turn every 100 ms** (two steps of the game), so every browser applies the same orders on the same step and computes the same game. Everything that makes this possible: the orders were already commands (`queueCommand`; online they go to the server: `commandSink` in `sim/sim.ts`), the randomness is seeded, and the maths is the same in every browser (`core/dmath.ts`, v112). The messages are in `src/net/protocol.ts`.
+
+- **The public lobby.** A lobby on the small Europe is always counting down **60 seconds**. When it ends with nobody in it, it is dropped and a new one starts counting; when at least one player joined, **the match begins for them, the bots filling the other places up to 64 kingdoms**, and a new public lobby opens at once, so one is always counting down whatever matches are under way. At most 30 people a match.
+- **Private lobbies.** *Private lobby* opens one with a 5-letter code to give friends; *Join* takes a code; the host starts the match when he likes (bots fill the rest the same way). One nobody starts closes after half an hour.
+- **Your country** is the one chosen on the title card; with none, or one another player took first, you play one drawn at random. Your name (kept in the browser) shows beside your kingdom's for everyone else.
+- **The match** starts with the 15 seconds of choosing a region, as alone, then plays on; **nobody can pause it**. The pause button gives way to a **leave** button.
+- **Leaving is for good.** A player who leaves, closes the page or loses the connection is out of the match and can't come back: **his kingdom stays on the map, doing nothing** (`left`), for the others to take. A match with nobody left ends; any match ends after four hours.
+- **Fair play.** The server sets the kingdom on every order to the sender's own, so nobody can give orders for another; at most 20 orders a turn each.
+- **Staying in step.** Every 50 turns (5 s) each browser sends a fingerprint of its game (`stateHash` in `sim/match.ts`: the map's owners, the buildings, every kingdom's treasury, goods and people, every person and army); if one differs from the others the server reports it and the players are told. A browser left behind (a tab in the background) plays the waiting turns at speed when it comes back.
+- **Where the server is:** the page's own host by default (the server serves the built site too), or `?server=host:port`, or the build's `VITE_SERVER`. Opened from a file or on claude.ai, the page plays alone and the online panel is hidden.
+
+Tests: `tests/lockstep.test.ts` plays one match of three players twice from the same seed and the same orders and checks the two agree to the last bit, and that one changed order is told apart.
+
 ## How the code is organised
 
 ```

@@ -63,7 +63,8 @@ export const GOLD_PER_TILE = 0.36;        // cost of settling one unclaimed tile
 /* A kingdom's strength is its military might alone: each villager and each militiaman counts 100, a soldier 200, 300 or 500 by his armour tier (sim/population.ts). */
 export const STR_VILLAGER = 0, STR_MILITIA = 100, STR_SOLDIER = [0, 200, 300, 500];
 
-export const PLAYER = 1;                  // nation id of the local player
+export let PLAYER = 1;                    // nation id of this browser's player (online, the server gives each player his: setPlayer)
+export function setPlayer(id: number){ PLAYER=id; }
 export const UI_SCALE = 0.8;             // the interface is drawn at this share of its first size (CSS zoom on every panel: see --ui in style.css)
 export const MAX_KINGDOMS = 64;           // kingdoms in one game at most, the player's included (a full game)
 export const EUROPE_KINGDOMS = 64;        // ...on the Europe map: you and 63 rivals (every country with a capital on it, then others at random places), a size the late game runs smoothly at

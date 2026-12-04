@@ -1,3 +1,4 @@
+import { quitMatch } from './online';
 /* ---------- input: pointer, wheel, keys, buttons, tooltip ---------- */
 import { TNAME, TMULT, PLAYER, UI_SCALE } from '../core/constants';
 import { fmt } from '../core/util';
@@ -64,7 +65,7 @@ function updateTip(e: PointerEvent){
   if (!hover.mouse || client.state!=='play' || hover.tile<0 || !isLand[hover.tile] || drag?.moved){ ui.tip.hidden=true; return; }
   const t=hover.tile, o=owner[t], tr=terr[t], landCount=W.landCount;
   let l1, l2;
-  if (o){ const n=W.nations[o]; l1=n.name+(n.isPlayer?' (you)':''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
+  if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${n.nick})` : ''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
   else { l1='Unclaimed land'; l2=''; }
   let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
   if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesOpen(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; }
@@ -159,18 +160,19 @@ export function bindInput(){
   { const cell=$('meJobsCell'), tog=()=>cell.setAttribute('aria-expanded',String(cell.getAttribute('aria-expanded')!=='true')); cell.addEventListener('click',tog); cell.addEventListener('keydown',e => { if (e.key==='Enter' || e.key===' '){ e.preventDefault(); tog(); } }); }
   $('soldierLock').addEventListener('click',()=>{ const me=W.nations[PLAYER]; if (me) queueCommand({ type:'draftAll', nation:PLAYER, on:!me.draftAll }); });
 
-  $('pause').onclick=()=>setPaused(!client.paused);
+  $('pause').onclick=()=>{ if (!client.online) setPaused(!client.paused); };   // (online nobody can pause: the match goes on for everyone)
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
   $('newMap').onclick=nextMap;
-  $('again').onclick=()=>{ $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // back to the start card, to choose again
+  $('again').onclick=()=>{ if (client.online){ quitMatch(); return; } $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // (online: out of the match, for good)
+  $('leaveMatch').onclick=()=>{ if (client.online && confirm('Leave the match? You can\'t come back to it.')) quitMatch(); };   // back to the start card, to choose again
   $('watch').onclick=()=>{ $('over').hidden=true; $('scrim').hidden=true; };
   window.addEventListener('keydown',e=>{
     const tag=(e.target as HTMLElement).tagName;
     if (tag==='SELECT' || (tag==='INPUT' && e.key!=='Escape') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (expandOpen() && e.key>='1' && e.key<='4'){ (document.querySelectorAll<HTMLButtonElement>('#expand button')[+e.key-1])?.click(); }   // 1-4: 25% to 100%
     else if (e.key===' ' && client.state==='play'){ e.preventDefault(); centerHome(); }
-    else if (e.key==='p' || e.key==='P'){ if (client.state==='play') setPaused(!client.paused); }
+    else if (e.key==='p' || e.key==='P'){ if (client.state==='play' && !client.online) setPaused(!client.paused); }
     else if (e.key==='b' || e.key==='B'){ if (client.state==='play') toggleBuildPanel(); }
     else if (e.key==='Escape' && client.settling) cancelNavalSettle();
     else if (e.key==='Escape' && nationsOpen()) closeNations();

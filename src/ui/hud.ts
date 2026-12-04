@@ -73,10 +73,11 @@ export function updateHUD(now: number){
     const list=W.nations.slice(1).sort((a,b)=>(+b.alive - +a.alive)||(b.tiles-a.tiles));
     let html='', shown=0;
     for (const n of list){
-      if (shown>=6 && !n.isPlayer) continue; if (!n.alive && !n.isPlayer) continue;
+      const you=n.id===PLAYER;
+      if (shown>=6 && !you) continue; if (!n.alive && !you) continue;
       shown++;
       const rel=allied(PLAYER,n.id) ? ' ally' : atWar(PLAYER,n.id) ? ' war' : '';
-      html+=`<li class="${n.isPlayer?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${n.isPlayer?' (you)':''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
+      html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${you ? ' (you)' :n.nick ? ` · ${n.nick}` : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
     }
     ui.boardList.innerHTML=html;
     let ah='';

@@ -1,3 +1,4 @@
+import { PLAYER } from '../core/constants';
 /* ---------- armies in the UI: names and a one-line summary ----------
    Each barracks keeps its own army (sim/army.ts); an order group of them marches as one phalanx (sim/war.ts). */
 import { PW } from '../core/constants';
@@ -19,7 +20,7 @@ function numberOf(n: Nation, u: Unit){
 }
 /** "Army 3", or the name the player gave it. */
 export function armyName(n: Nation, u: Unit){
-  if (n.isPlayer){ for (const q of u.plots){ const c=names.get(q); if (c) return c; } }
+  if (n.id===PLAYER){ for (const q of u.plots){ const c=names.get(q); if (c) return c; } }
   return `Army ${numberOf(n,u)}`;
 }
 /** The player names (or, with an empty name, un-names) the army of barracks u. */

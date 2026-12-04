@@ -5,6 +5,7 @@ export type Phase = 'intro' | 'spawn' | 'pick' | 'play';   // (pick: the 15 seco
 export const client = {
   state: 'intro' as Phase,
   paused: false,
+  online: false,         // in an online match: the game moves by the server's turns, nobody can pause it (ui/online.ts)
   speed: GAME_SPEED,
   overShown: false,
   lastVillageLog: -99,

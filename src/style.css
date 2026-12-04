@@ -609,3 +609,20 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   #banner{top:var(--top)}
   body:has(#board[hidden]) #tools #boardBtn{display:none}   /* (no leaderboard yet: no button) */
 }
+
+/* ---------- the title's online panel (since v116) ---------- */
+.tcontrols.online{margin-top:0;text-align:left}
+.olhead{display:flex;align-items:center;gap:8px}
+.olhead b{font-family:'Barlow Condensed',var(--f-ui);letter-spacing:.06em;text-transform:uppercase}
+.olhead .tag{margin-left:auto}
+.olhead .dot{width:8px;height:8px;background:#7b8590;box-shadow:0 0 0 2px var(--ink)}
+.olhead .dot.on{background:#5fd068}
+.ollobby{font-weight:600}
+#olPlayers{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 10px;max-height:96px;overflow:auto}
+#olPlayers li{display:flex;align-items:center;gap:5px;font-size:13px}
+#olPlayers .flag{width:16px;height:11px;box-shadow:0 0 0 1px var(--ink)}
+#olPlayers .flag.none{background:#3a4652}
+.tcontrols.online .row{display:flex;gap:6px}
+.tcontrols.online input{flex:1;min-width:0;padding:6px 8px;background:#0e1620;color:inherit;border:2px solid var(--edge);font:inherit}
+.tcontrols.online input:disabled{opacity:.5}
+.olhint{margin:0;font-size:12px;opacity:.8}

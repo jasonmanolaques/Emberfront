@@ -1,5 +1,5 @@
 /* ---------- game flow: ties the simulation to this browser's screen ---------- */
-import { TW, PLAYER, B_SMITHY, B_TOWER } from './core/constants';
+import { TW, PLAYER, setPlayer, B_SMITHY, B_TOWER } from './core/constants';
 import { flagCSS } from './render/flags';
 import { fitChoice, available, randomRivals, handPicked } from './ui/nations';
 import { clamp, fmt } from './core/util';
@@ -20,7 +20,7 @@ import { onStory } from './ui/story';
 import { resetPeople } from './render/people';
 import { resetSpeech, say, pick, LINES } from './render/speech';
 import { regionName, RG, region } from './sim/regions';
-import { beginPick, claimRegion, pickProblem, endPick, picking, pickLeft, cancelPick } from './sim/pick';
+import { beginPick, pickProblem, picking, pickLeft, cancelPick } from './sim/pick';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 import { setupBuildPanel, toggleBuildPanel } from './ui/build';
 import { ui, log, toast, showHUD, checkEnd, onEliminated, onCapitalFell, onBuildingPlaced } from './ui/hud';
@@ -229,11 +229,11 @@ export const MAPS: { name: string; map: string; seed?: number }[] = [
   { name:'Emberland', map:'gen', seed:4242 },   // one landmass, small
   { name:'Europe', map:'europe-s' },            // the real continent (the smaller of the two drawn)
 ];
-/** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it. */
-export function newGame(seed?: number){
+/** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it (or on `map`, from that seed: online). */
+export function newGame(seed?: number, map?: string){
   const m=MAPS[client.mapIndex];
   cancelPick();
-  if (seed!==undefined) newWorld(seed);
+  if (seed!==undefined) newWorld(seed,map);
   else newWorld(m.seed ?? (Math.random()*2147483647)|0, m.map);
   $('mapName').textContent=`${m.name} · ${client.mapIndex+1}/${MAPS.length}`;
   fitChoice();
@@ -256,6 +256,19 @@ export function step(){
   if (W.tickN%10===5) checkEnd();
 }
 
+/** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
+    (kingdoms 1, 2, ...), the bots after them; the 15 seconds of choosing, moved by the server's turns like the rest of the match. */
+export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], rivals: number){
+  const i=MAPS.findIndex(m => m.map===map); if (i>=0) client.mapIndex=i;
+  client.online=true;
+  newGame(seed,map);
+  setPlayer(me);
+  beginPick(humans,rivals,nicks);
+  client.me=W.nations[me]?.code ?? client.me;
+  $('intro').hidden=true; $('scrim').hidden=true; $('pause').hidden=true; $('leaveMatch').hidden=false;
+  client.state='pick'; ui.banner.hidden=false; pickBanner();
+  showHUD(false); fitCam();
+}
 /** The start card's button: the 15 seconds of choosing a starting region begin (sim/pick.ts), every kingdom choosing at once. */
 export function startGame(){
   if (!client.me){ toast('Choose your country first'); return; }
@@ -276,11 +289,10 @@ export function pickClick(t: number){
   if (t<0) return;
   const r=region[t], why=pickProblem(PLAYER,r);
   if (why){ toast(why); return; }
-  claimRegion(PLAYER,r); pickBanner();
+  queueCommand({ type:'pick', nation:PLAYER, region:r });   // (taken on the next step: alone at once, online in the next turn, the same for everyone)
 }
-/** The time to choose is up: every kingdom is founded in its region, and the game begins. */
+/** The time to choose is up (sim/match.ts advance founded every kingdom in its region): the game begins. */
 export function finishPick(){
-  endPick();
   enterPlay();
 }
 

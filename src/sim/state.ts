@@ -17,6 +17,8 @@ export interface Proposal { from: number; to: number; kind: number; at: number }
 export interface Approval { p: number; d: number; at: number }
 export interface Nation {
   id: number; name: string; hex: string; isPlayer: boolean;
+  nick: string;                      // an online player's name ('' for a bot or the player at home)
+  left: boolean;                     // an online player who has left the match: his kingdom stays, doing nothing (since v116)
   code: string;                      // the real country it is (core/countries.ts): its name, flag and colour
   made: number[];                    // wood, stone and copper it has made in all (its buildings and its regions' works): trade agreements share it out
   gold: number; income: number;      // treasury and gold per second
@@ -206,6 +208,8 @@ export type Command =
   | { type: 'unmerge'; nation: number; key: number }          // army key's order group is dissolved
   | { type: 'cutTies'; nation: number; target: number }               // cut every diplomatic tie with target
   | { type: 'reinforceAll'; nation: number }                         // every army in the field sends for the men waiting at its barracks
+  | { type: 'pick'; nation: number; region: number }                  // the choosing at the start: claim this region (sim/pick.ts)
+  | { type: 'leave'; nation: number }                                 // an online player left the match (the server sends it)
   | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce' | 'sail'; region?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own)
 
 export let elev = new Float32Array(NT), moist = new Float32Array(NT);

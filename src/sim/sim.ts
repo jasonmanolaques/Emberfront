@@ -29,7 +29,7 @@ import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } 
 
 /* ---------- nations ---------- */
 function blankNation(id: number, name: string, hex: string, isPlayer: boolean, code=''): Nation {
-  return { id, name, hex, isPlayer, code, made:[0,0,0],
+  return { id, name, hex, isPlayer, nick:'', left:false, code, made:[0,0,0],
     gold:0, income:0, strength:0, might:0, tiles:0, alive:false, capTile:-1, capPlot:-1,
     plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, sleepers:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, foundAt:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
@@ -240,10 +240,14 @@ export function bordersOn(a: number, o: number){
 }
 
 /* ---------- commands ---------- */
-export function queueCommand(c: Command){ W.commands.push(c); }
+/** Where the interface's commands go: straight into the next tick (alone), or to the server (online: it hands them back to every player in
+    the same turn, so every browser applies them on the same tick). */
+export const commandSink = { send: null as ((c: Command) => void) | null };
+export function queueCommand(c: Command){ if (commandSink.send) commandSink.send(c); else W.commands.push(c); }
 
 // The simulation is the authority: a command is re-checked here, whatever the client saw.
 function applyCommand(c: Command){
+  if (W.nations[c.nation]?.left) return;   // (a player who left gives no more orders)
   if (c.type==='attack'){
     // gold settles unclaimed land, a region at a time; another kingdom's land is taken only by war (sim/war.ts)
     const n=W.nations[c.nation]; if (!n || !n.alive || c.tile<0 || !isLand[c.tile]) return;
@@ -299,6 +303,8 @@ function applyCommand(c: Command){
 
   } else if (c.type==='peace'){
     if (c.target>0 && c.target<W.M) acceptPeace(c.nation,c.target);
+  } else if (c.type==='leave'){
+    const n=W.nations[c.nation]; if (n && n.isPlayer) n.left=true;   // (his kingdom stays, doing nothing: nobody plays it)
   } else if (c.type==='research'){
     const n=W.nations[c.nation]; if (n && n.alive) setStudy(n,c.topic);
   }
