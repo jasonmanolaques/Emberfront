@@ -18,6 +18,7 @@ const L = (form: Form, p: HP, opt?: string): Look => ({ form, p, opt });
 
 /** Every culture's houses: their form and colours (west: sprites.ts). */
 const LOOKS: Record<string, Look> = {
+  west:      L('gable', hp('#e9dcc0','#cfa24c','#4a3424','#c8a050','#ffcf6a'), 'west'),   // half-timbered under thatch, then under tiles in the kingdom's colour
   central:   L('gable', hp('#e3c78a','#a5452e','#f6efe0','#5fa58a')),
   med:       L('gable', hp('#e2d2a8','#c0603a','#f2e8d0','#6a8a4a'), 'low'),
   parliament:L('gable', hp('#cdbb90','#4b5260','#f0e6cc','#5fa58a'), 'steep'),
@@ -64,169 +65,208 @@ const LOOKS: Record<string, Look> = {
 /** Is this culture's house drawn here (every one but the Western)? */
 export const hasCultureHouse = (style: string) => !!LOOKS[style];
 
-/* ---------- drawing: a 16×16 plot at (X,Y), mirrored for odd variants ---------- */
-let g: CanvasRenderingContext2D, X=0, Y=0, FL=false;
-const R = (x: number, y: number, w: number, h: number, c: string) => { if (w<=0 || h<=0) return; g.fillStyle=c; g.fillRect(X+(FL ? 16-x-w : x),Y+y,w,h); };
+/* ---------- drawing: a 16×16 plot at (X,Y) ----------
+   Since v120 every house is symmetric about the plot's middle (x ↔ 15−x) and each tier is the same building grown: tier 1 is 8 wide,
+   tier 2 is 10 wide and taller, tier 3 is 12 wide and crowned (a dormer, a cupola, a dome, a pagoda roof, corner turrets ...). The
+   helpers below centre everything on x 7.5, so nothing sits a pixel off. */
+let g: CanvasRenderingContext2D, X=0, Y=0;
+const R = (x: number, y: number, w: number, h: number, c: string) => { if (w<=0 || h<=0) return; g.fillStyle=c; g.fillRect(X+x,Y+y,w,h); };
 const P = (x: number, y: number, c: string) => R(x,y,1,1,c);
-const SH='rgba(14,24,8,.3)', DOOR='#33241a';
+/** A rectangle and its mirror image across the middle of the plot. */
+const M = (x: number, y: number, w: number, h: number, c: string) => { R(x,y,w,h,c); if (x+w<=8 || x>=8) R(16-x-w,y,w,h,c); };
+const SH='rgba(14,24,8,.3)', DARK='#2a1e18';
 /** A lit block: light on its left, shade on its right. */
 function block(x: number, y: number, w: number, h: number, [c,l,d]: Pal3){ R(x,y,w,h,c); R(x,y,1,h,l); R(x+w-1,y,1,h,d); }
-/** A pitched roof w wide at row `base`, rising h rows. */
-function tri(x: number, w: number, base: number, h: number, [c,l,d]: Pal3){
-  for (let i=0;i<h;i++){ const k=Math.round(i*(w/2)/h), ww=w-2*k; if (ww<=0) break; R(x+k,base-i,ww,1,c); P(x+k,base-i,l); P(x+k+ww-1,base-i,d); }
+/** A centred block w wide from row `top` down to row `bot`. */
+const body = (w: number, top: number, p: Pal3, bot=13) => block(8-w/2,top,w,bot-top+1,p);
+/** A centred pitched roof w wide at row `base`: slope 0 low, 1 even, 2 steep; at most `max` rows (a flat ridge if it stops early). Returns its top row. */
+function roof(w: number, base: number, s: 0|1|2, [c,l,d]: Pal3, max=99, cx=8): number {
+  const x0=cx-w/2, alt=shade(c,0.9); let top=base;
+  for (let i=0;i<max;i++){
+    const k=s===0 ? 2*i : s===1 ? i : Math.floor(i*2/3), ww=w-2*k, y=base-i;
+    if (ww<2 || y<0) break;
+    R(x0+k,y,ww,1,i&1 ? alt : c); P(x0+k,y,l); P(x0+k+ww-1,y,d); top=y;
+  }
+  return top;
 }
+/** A dome r high on row `base`, centred on cx (8 = the plot's middle). */
 function dome(cx: number, base: number, r: number, [c,l,d]: Pal3){
   for (let dy=0;dy<=r;dy++){ const h=Math.round(Math.sqrt(r*r-dy*dy)); if (!h) continue; R(cx-h,base-dy,h*2,1,c); P(cx-h,base-dy,l); P(cx+h-1,base-dy,d); }
 }
-/** An East Asian roof with upturned eaves, w wide at row y. */
-function eave(x: number, w: number, y: number, [c,l,d]: Pal3){ R(x,y,w,1,d); P(x,y-1,c); P(x+w-1,y-1,c); R(x+1,y-1,w-2,1,c); R(x+2,y-2,w-4,1,c); R(x+3,y-3,w-6,1,l); }
-/** A door in the kingdom's colour, its sill on row 13. */
-const door = (x: number, w: number, h: number, n: NationStyle) => { R(x,14-h,w,h,n.roofD); R(x,14-h,w,1,n.roof); R(x+(w>>1),13-(h>>1),1,1,DOOR); };
-const win = (x: number, y: number, c: string, h=1) => R(x,y,1,h,c);
-const ground = (x0=2, x1=14) => R(x0,14,x1-x0,1,SH);
+/** A centred East Asian roof with upturned eaves, w wide at row y (4 rows tall). */
+function eave(w: number, y: number, [c,l,d]: Pal3){ const x=8-w/2; R(x,y,w,1,d); P(x,y-1,c); P(x+w-1,y-1,c); R(x+1,y-1,w-2,1,c); R(x+2,y-2,w-4,1,c); R(x+3,y-3,w-6,1,l); }
+/** A centred door in the kingdom's colour, w wide and h tall, its sill on row 13. */
+const door = (w: number, h: number, n: NationStyle) => { const x=8-w/2; R(x,14-h,w,h,n.roofD); R(x,14-h,w,1,n.roof); if (w>=4) R(7,15-h,2,h-1,DARK); };
+const ground = (w=12) => R(8-w/2,14,w,1,SH);
 
 type Draw = (t: number, p: HP, n: NationStyle, opt?: string) => void;
 const FORMS: Record<Form, Draw> = {
-  // a house under a pitched roof: a cottage, a two-storey house, a house with a tower
+  // a house under a pitched roof: a cottage; two storeys; three bays with a dormer, twin chimneys and a porch
   gable(t,p,n,opt){
-    const steep=opt==='steep' ? 1 : opt==='low' ? -1 : 0;
-    if (t===1){ block(3,9,10,5,p.wall); tri(2,12,8,5+steep,p.roof); R(10,4-steep,1,3,p.roof[2]); door(7,2,3,n); win(4,10,p.win); win(11,10,p.win); }
-    else if (t===2){ block(2,7,12,7,p.wall); R(2,10,12,1,p.trim); tri(1,14,6,6+steep,p.roof); R(11,1,1,3,p.roof[2]); door(7,2,3,n); for (const x of [4,11]){ win(x,8,p.win); win(x,11,p.win); } }
-    else { block(10,4,5,10,p.wall); tri(9,7,3,4+steep,p.roof); win(12,6,p.win); win(12,9,p.win); block(1,7,10,7,p.wall); R(1,10,10,1,p.trim); tri(0,12,6,5+steep,p.roof); door(5,2,3,n); for (const x of [3,8]){ win(x,8,p.win); win(x,11,p.win); } P(12,3-(4+steep),p.acc); }
-    ground();
+    const s=opt==='steep' ? 2 : opt==='low' ? 0 : 1;
+    if (opt==='west' && t>=2) p={ ...p, roof:[n.roof,n.roofL,n.roofD] };   // (thatch on the cottage; tiles in the kingdom's colour above it)
+    const body=(w: number, top: number, q: Pal3) => { block(8-w/2,top,w,14-top,q); if (opt==='west'){ M(8-w/2,top,1,14-top,p.trim); R(8-w/2,top,w,1,p.trim); } };   // (Western: timber posts and a beam)
+    if (t===1){ body(8,9,p.wall); roof(10,8,s,p.roof); door(2,3,n); M(5,10,1,2,p.win); ground(10); return; }
+    if (t===2){ body(10,7,p.wall); R(3,10,10,1,p.trim); const top=roof(12,6,s,p.roof); R(7,top,2,1,p.trim); door(2,3,n); M(5,8,1,1,p.win); R(7,8,2,1,p.win); M(5,11,1,2,p.win); ground(); return; }
+    const ch=pal('#8a5a44'); block(3,1,2,3,ch); block(11,1,2,3,ch); M(3,0,2,1,'#4a3a32');   // twin chimneys behind the roof
+    body(12,7,p.wall); R(2,10,12,1,p.trim); const top=roof(14,6,s,p.roof); R(7,top,2,1,p.acc);
+    R(6,3,4,2,p.trim); R(7,3,2,2,p.win);   // a dormer
+    M(4,8,1,1,p.win); M(6,8,1,1,p.win); M(4,11,1,2,p.win);
+    R(5,10,6,1,p.roof[2]); M(5,11,1,3,p.trim); door(2,3,n);   // a porch on two posts
+    ground(14);
   },
-  // brick townhouses under stepped gables
+  // a brick townhouse under a stepped gable: taller, then broader with pinnacles
   step(t,p,n){
-    const house=(x: number, w: number, y: number) => { block(x,y,w,14-y,p.wall); for (let i=0;i<3 && w-2*i>1;i++) R(x+i,y-2-i*2,w-2*i,2,p.wall[0]); R(x,y,w,1,p.trim); };
-    if (t===1){ house(4,8,7); door(7,2,3,n); win(5,9,p.win,2); win(10,9,p.win,2); win(7,5,p.win); }
-    else if (t===2){ house(1,7,7); house(8,7,6); door(3,2,3,n); door(10,2,3,n); for (const x of [2,6,9,13]) win(x,9,p.win,2); }
-    else { house(1,14,5); R(6,0,4,1,p.wall[0]); for (const x of [3,6,9,12]){ win(x,7,p.win,2); win(x,10,p.win,2); } door(7,2,3,n); P(7,0,p.acc); P(8,0,p.acc); }
-    ground(1,15);
+    const w=6+2*t, top=t===1 ? 9 : 7, x=8-w/2;
+    body(w,top,p.wall); R(x,top,w,1,p.trim);
+    for (let i=1;i<=3;i++){ const ww=w-2*i, y=top-2*i; R(8-ww/2,y,ww,2,p.wall[0]); M(8-ww/2,y,1,1,p.trim); }
+    if (t===1){ R(7,7,2,1,p.win); door(2,3,n); M(5,10,1,2,p.win); }
+    else if (t===2){ R(7,3,2,2,p.win); R(3,10,10,1,p.trim); M(4,8,1,1,p.win); M(6,8,1,1,p.win); M(4,11,1,2,p.win); door(2,3,n); R(7,0,2,1,p.acc); }
+    else { R(7,3,2,2,p.win); M(5,5,1,1,p.win); M(2,5,1,2,p.trim); R(2,10,12,1,p.trim); M(3,8,1,1,p.win); M(5,8,1,1,p.win); R(7,8,2,1,p.win); M(4,11,1,2,p.win); door(4,3,n); R(7,0,2,1,p.acc); }
+    ground(w+2);
   },
-  // a timber longhouse under a steep roof, carved heads at the gables
+  // a timber longhouse under a long roof, dragon heads at the ridge; a stave cupola on the grand one
   long(t,p,n){
-    const roof=(x0: number, x1: number, base: number, h: number) => { for (let i=0;i<h;i++){ R(x0+i,base-i,x1-x0-2*i,1,i===h-1 ? p.roof[1] : p.roof[0]); P(x0+i,base-i,p.roof[1]); P(x1-i-1,base-i,p.roof[2]); } };
-    if (t===1){ block(2,10,12,4,p.wall); for (let x=4;x<13;x+=3) R(x,10,1,4,p.wall[2]); roof(1,15,9,5); P(1,8,p.trim); P(14,8,p.trim); door(7,2,3,n); }
-    else if (t===2){ block(1,9,14,5,p.wall); for (let x=3;x<14;x+=3) R(x,9,1,5,p.wall[2]); roof(0,16,8,6); P(0,6,p.trim); P(15,6,p.trim); door(7,2,3,n); win(3,11,p.win); win(12,11,p.win); }
-    else { block(1,9,14,5,p.wall); roof(0,16,8,5); block(10,3,4,6,p.wall); tri(9,6,2,3,p.roof); P(11,0,p.trim); R(10,4,4,1,p.acc); door(6,2,3,n); win(3,11,p.win); win(12,6,p.win); P(0,7,p.trim); }
-    ground(1,15);
+    const w=t===1 ? 10 : 12, top=t===1 ? 10 : 9;
+    body(w,top,p.wall); M(8-w/2+2,top,1,14-top,p.wall[2]);
+    const r=roof(w+2,top-1,1,p.roof,t===1 ? 4 : 5);
+    M(5,r-1,1,1,p.trim); M(4,r-2,1,1,p.trim);   // carved heads
+    if (t>=2) M(5,11,1,1,p.win);
+    if (t===3){ block(6,r-2,4,3,p.wall); R(7,r-1,2,1,p.acc); roof(6,r-3,1,p.roof); M(3,10,1,1,p.acc); }
+    door(2,3,n); ground(w+2);
   },
-  // a log izba with a carved gable; an onion dome on the grand one
+  // a log izba with carved boards on its gable; a broad hall under an onion cupola on the grand one
   izba(t,p,n){
-    const logs=(x: number, y: number, w: number, h: number) => { block(x,y,w,h,p.wall); for (let j=y+1;j<y+h;j+=2) R(x,j,w,1,p.wall[2]); };
-    if (t===1){ logs(3,9,10,5); tri(2,12,8,5,p.roof); P(7,4,p.trim); P(8,4,p.trim); R(6,6,4,1,p.trim); door(7,2,3,n); R(4,10,2,2,p.win); R(4,10,2,1,p.trim); }
-    else if (t===2){ logs(2,7,12,7); tri(1,14,6,6,p.roof); R(6,4,4,1,p.trim); P(7,2,p.trim); P(8,2,p.trim); door(7,2,3,n); for (const x of [3,11]){ R(x,8,2,2,p.win); R(x,8,2,1,p.trim); } }
+    const logs=(w: number, y: number) => { body(w,y,p.wall); for (let j=y+1;j<14;j+=2) R(8-w/2+1,j,w-2,1,p.wall[2]); };
+    const edge: Pal3=[p.roof[0],p.trim,p.trim];
+    if (t===1){ logs(8,9); roof(10,8,1,edge); R(7,6,2,1,p.trim); M(5,11,1,2,p.win); M(5,10,1,1,p.trim); }
+    else if (t===2){ logs(10,7); roof(12,6,1,edge); R(6,2,4,1,p.trim); R(7,3,2,2,p.win); M(4,9,2,2,p.win); M(4,8,2,1,p.trim); }
     else {
-      logs(1,8,14,6); tri(0,16,7,4,p.roof); block(6,4,4,4,p.wall);
-      const o=pal(p.acc); R(6,2,4,2,o[0]); R(5,3,6,1,o[0]); P(5,3,o[1]); R(7,1,2,1,o[0]); P(7,0,p.trim); P(8,0,p.trim);
-      door(7,2,3,n); for (const x of [3,11]){ R(x,9,2,2,p.win); R(x,9,2,1,p.trim); }
+      logs(12,8); roof(14,7,1,edge,3); R(3,5,10,1,p.trim);
+      const o=pal(p.acc); block(6,3,4,2,p.wall); R(7,4,2,1,p.win); R(5,2,6,1,o[0]); P(5,2,o[1]); P(10,2,o[2]); R(6,1,4,1,o[0]); P(6,1,o[1]); R(7,0,2,1,p.trim);   // the onion on its drum
+      M(4,10,2,2,p.win); M(4,9,2,1,p.trim);
     }
-    ground(1,15);
+    door(2,3,n); ground(6+2*t);
   },
-  // a flat-roofed house: plastered, mud or glazed; parapets, merlons, beams, stepped tops, a little dome
+  // a flat-roofed house: one storey; a second storey above; a crown (a dome, a gilded roof or a tower) on the grand one
   flat(t,p,n,opt){
-    const top=(x: number, y: number, w: number) => {
-      R(x,y,w,1,p.trim);
-      if (opt==='merlon') for (let i=0;i<w;i+=2) P(x+i,y-1,p.trim);
-      if (opt==='step'){ R(x+1,y-1,w-2,1,p.trim); R(x+2,y-2,w-4,1,p.wall[0]); }
-      if (opt==='beams'){ for (let i=1;i<w;i+=3) P(x+i,y+3,'#5a3a22'); P(x-1,y+4,'#5a3a22'); P(x+w,y+4,'#5a3a22'); }
+    const box=(w: number, y: number, bot: number) => {
+      const x=8-w/2;
+      if (opt==='batter'){ for (let j=y;j<=bot;j++){ const k=(j-y)>>2; R(x-k,j,w+2*k,1,p.wall[0]); P(x-k,j,p.wall[1]); P(x+w+k-1,j,p.wall[2]); } R(x,y,w,2,p.roof[0]); }
+      else block(x,y,w,bot-y+1,p.wall);
+      R(x,y,w,1,p.trim); R(x,y+1,w,1,p.acc);
+      if (opt==='merlon') for (let i=0;i<w/2;i+=2) M(x+i,y-1,1,1,p.trim);
+      if (opt==='step'){ R(x+1,y-1,w-2,1,p.trim); if (w>4) R(x+2,y-2,w-4,1,p.wall[0]); }
+      if (opt==='beams'){ M(x-1,y+3,1,1,'#5a3a22'); for (let i=2;i<w/2;i+=3) M(x+i,y+3,1,1,'#5a3a22'); M(x,y-2,1,2,p.trim); }
     };
-    const box=(x: number, y: number, w: number, h: number) => {
-      if (opt==='batter'){ for (let j=0;j<h;j++){ const k=j>>2; R(x-k,y+j,w+2*k,1,p.wall[0]); P(x-k,y+j,p.wall[1]); P(x+w+k-1,y+j,p.wall[2]); } R(x,y,w,2,p.roof[0]); }
-      else block(x,y,w,h,p.wall);
-      top(x,y,w); R(x,y+2,w,1,p.acc);
-    };
-    if (t===1){ box(3,8,10,6); door(7,2,4,n); win(4,10,'#2a1e18'); win(11,10,'#2a1e18'); }
-    else if (t===2){ box(2,9,12,5); box(6,4,7,5); for (let i=0;i<4;i++) P(3+i,8-i,p.trim); door(4,2,3,n); win(10,6,'#2a1e18'); win(11,11,'#2a1e18'); }
-    else {
-      box(1,7,14,7); if (opt==='dome' || opt==='batter'){ dome(8,6,4,opt==='dome' ? p.roof : pal(p.acc)); P(8,1,p.acc); } else { box(10,2,4,5); win(12,4,'#2a1e18'); }
-      door(7,2,4,n); for (const x of [3,12]) win(x,10,'#2a1e18');
-    }
-    ground(1,15);
+    if (t===1){ box(8,8,13); door(2,4,n); M(5,11,1,1,DARK); ground(10); return; }
+    if (t===2){ box(10,9,13); box(6,4,8); M(6,6,1,2,DARK); M(4,11,1,1,DARK); M(5,11,1,1,DARK); door(2,3,n); ground(); return; }
+    box(12,9,13); box(8,5,8);
+    if (opt==='dome'){ dome(8,4,3,p.roof); R(7,0,2,2,p.acc); }
+    else if (opt==='batter'){ roof(8,4,1,pal(p.acc),3); R(7,1,2,1,p.acc); }
+    else { block(6,1,4,4,p.wall); R(6,1,4,1,p.trim); R(7,2,2,1,DARK); if (opt==='merlon' || opt==='step') M(6,0,1,1,p.trim); }
+    M(5,6,1,2,DARK); M(3,11,1,1,DARK); M(5,11,1,1,DARK); door(2,3,n); ground(14);
   },
-  // a white house under a dome; a minaret or a cross on the grand one
+  // a white house under a dome: a dome on a drum with an arcade; side domes (or twin minarets) on the grand one
   domed(t,p,n,opt){
-    const fin=(x: number, y: number) => { if (opt==='cross'){ R(x,y-2,1,3,p.acc); P(x-1,y-1,p.acc); P(x+1,y-1,p.acc); } else { P(x,y,p.acc); P(x,y-1,p.acc); } };
-    if (t===1){ block(4,9,8,5,p.wall); R(4,9,8,1,p.trim); dome(8,8,3,p.roof); fin(8,4); door(7,2,3,n); win(5,11,'#2a3a5a'); win(10,11,'#2a3a5a'); }
-    else if (t===2){ block(2,8,12,6,p.wall); R(2,8,12,1,p.trim); dome(8,7,4,p.roof); fin(8,2); dome(12,7,2,p.roof); door(7,2,3,n); for (const x of [4,11]) win(x,10,'#2a3a5a',2); }
-    else {
-      if (opt==='minaret'){ block(13,1,2,13,p.wall); R(12,4,4,1,p.trim); tri(13,2,0,2,p.roof); }
-      block(1,8,12,6,p.wall); R(1,8,12,1,p.trim); dome(7,7,5,p.roof); fin(7,1); dome(2,7,1,p.roof);
-      door(6,2,3,n); for (const x of [3,10]) win(x,10,'#2a3a5a',2);
-    }
-    ground(1,15);
+    const fin=(y: number) => { if (opt==='cross' && y>=2){ R(7,y-2,2,3,p.acc); M(6,y-1,1,1,p.acc); } else R(7,Math.max(0,y-1),2,y>=1 ? 2 : 1,p.acc); };
+    const blue='#2a3a5a';
+    if (t===1){ body(8,9,p.wall); R(4,9,8,1,p.trim); dome(8,8,3,p.roof); fin(5); door(2,3,n); M(5,11,1,2,blue); ground(10); return; }
+    if (t===2){ body(10,8,p.wall); R(3,8,10,1,p.trim); dome(8,7,4,p.roof); fin(3); M(4,10,1,2,blue); M(6,10,1,1,blue); M(3,7,1,1,p.acc); door(2,3,n); ground(); return; }
+    if (opt==='minaret'){ for (const x of [1,13]){ block(x,2,2,12,p.wall); R(x,6,2,1,p.trim); R(x,1,2,1,p.roof[0]); } M(1,0,1,1,p.acc); }
+    body(12,8,p.wall); R(2,8,12,1,p.trim);
+    if (opt!=='minaret'){ dome(4,7,2,p.roof); dome(12,7,2,p.roof); }
+    block(5,5,6,3,p.wall); R(5,5,6,1,p.trim); M(6,6,1,1,blue); dome(8,4,4,p.roof); fin(1);
+    M(4,10,1,2,blue); M(6,10,1,1,blue); door(2,3,n); ground(14);
   },
-  // round huts under conical thatch; white gers; stone round towers with domes
+  // round houses: thatched huts (a double roof on the grand one), white gers, stone round towers with domes
   round(t,p,n,opt){
-    const hut=(cx: number, w: number, h: number) => {
-      const x=cx-(w>>1);
-      block(x,14-h,w,h,p.wall);
-      if (opt==='ger'){ dome(cx,14-h,(w>>1)+1,p.roof); R(x,14-h,w,1,p.trim); P(cx,14-h-(w>>1)-1,p.acc); }
-      else if (opt==='tower'){ dome(cx,14-h,w>>1,p.roof); P(cx,14-h-(w>>1)-1,p.acc); }
-      else tri(x-1,w+2,13-h,(w>>1)+2,p.roof);
-    };
-    if (t===1){ hut(8,8,4); door(7,2,3,n); }
-    else if (t===2){ hut(5,6,4); hut(11,7,5); door(10,2,3,n); }
-    else { R(0,11,16,3,p.trim); R(0,11,16,1,shade(p.trim,1.15)); hut(4,6,4); hut(12,6,4); hut(8,8,7); door(7,2,3,n); }
-    ground(1,15);
+    if (opt==='ger'){
+      const w=6+2*t; body(w,10-(t>>1),p.wall); R(8-w/2,11-(t>>1),w,1,p.trim);
+      const top=roof(w+2,9-(t>>1),1,p.roof,3+(t>>1)); R(7,top-1,2,1,p.acc);
+      if (t===3) M(4,12,1,1,p.acc);
+      door(2,3,n); ground(w+2); return;
+    }
+    if (opt==='tower'){
+      if (t===1){ body(6,8,p.wall); dome(8,7,3,p.roof); R(7,4,2,1,p.acc); R(7,9,2,1,DARK); }
+      else {
+        if (t===3){ block(2,8,2,6,p.wall); block(12,8,2,6,p.wall); dome(3,7,1,p.roof); dome(13,7,1,p.roof); }
+        const top=t===2 ? 6 : 5; body(8,top,p.wall); R(4,top,8,1,p.trim); M(4,top-1,1,1,p.trim); M(6,top-1,1,1,p.trim);
+        dome(8,top-1,t===2 ? 3 : 4,p.roof); R(7,t===2 ? 1 : 0,2,1,p.acc); M(5,top+3,1,2,DARK);
+      }
+      door(2,3,n); ground(4+2*t+(t===3 ? 2 : 0)); return;
+    }
+    if (t===1){ body(6,10,p.wall); roof(10,9,1,p.roof); }
+    else if (t===2){ body(8,9,p.wall); R(4,10,8,1,p.acc); roof(12,8,1,p.roof); M(5,11,1,1,DARK); }
+    else { body(10,9,p.wall); R(3,10,10,1,p.acc); roof(14,8,1,p.roof,3); block(5,4,6,2,p.wall); R(7,4,2,1,DARK); roof(8,3,1,p.roof); M(4,11,1,1,DARK); }
+    door(2,3,n); ground(4+2*t);
   },
-  // walls between red or dark posts under upturned eaves; two roofs, then a pagoda
+  // walls between posts under upturned eaves: one roof, two, then a three-roofed pagoda
   eave(t,p,n,opt){
-    const steep=opt==='steep';
-    const tier=(x: number, w: number, y: number, h: number) => { block(x,y,w,h,p.wall); R(x,y,1,h,p.trim); R(x+w-1,y,1,h,p.trim); eave(x-2,w+4,y-1,p.roof); if (steep) R(x+1,y-4,w-2,1,p.roof[1]); };
-    if (t===1){ tier(3,10,9,5); door(7,2,3,n); win(5,11,p.win); win(10,11,p.win); }
-    else if (t===2){ tier(3,10,10,4); tier(5,6,5,3); door(7,2,3,n); }
-    else { tier(3,10,11,3); tier(4,8,7,2); tier(5,6,3,2); R(7,0,2,1,p.acc); door(7,2,3,n); }
-    ground(1,15);
+    const tier=(w: number, top: number, bot: number) => { const x=8-w/2; block(x,top,w,bot-top+1,p.wall); R(x,top,1,bot-top+1,p.trim); R(x+w-1,top,1,bot-top+1,p.trim); eave(w+4,top-1,p.roof); };
+    if (t===1){ tier(8,9,13); M(5,11,1,1,p.win); if (opt==='steep'){ R(6,4,4,1,p.roof[1]); R(7,3,2,1,p.acc); } }
+    else if (t===2){ tier(10,10,13); M(5,11,1,1,p.win); tier(6,5,7); R(7,6,2,1,p.win); R(7,0,2,1,p.acc); }
+    else { tier(12,11,13); M(4,12,1,1,p.win); tier(8,7,9); M(5,8,1,1,p.win); tier(4,3,5); R(7,4,2,1,p.win); R(7,0,2,1,p.acc); }
+    door(2,3,n); ground(8+2*t);
   },
-  // slender spires: a tower and an annex, then more
+  // a hall with one slender spire: taller; then corner turrets joined to the spire by bridges
   spire(t,p,n){
-    const sp=(x: number, top: number, w: number) => { block(x,top,w,14-top,p.wall); tri(x-1,w+2,top-1,w+2,p.roof); R(x+1,top+1,1,Math.max(1,13-top-2),p.trim); };
-    if (t===1){ sp(9,9,3); sp(4,5,4); door(5,2,3,n); win(6,7,p.win); }
-    else if (t===2){ sp(1,9,3); sp(12,8,3); sp(6,3,4); door(7,2,3,n); win(7,6,p.win); }
-    else { sp(1,8,3); sp(12,8,3); sp(4,4,3); sp(9,3,3); R(7,6,2,1,p.acc); door(7,2,3,n); P(10,0,p.acc); }
-    ground(1,15);
+    const w=6+2*t, top=t===1 ? 10 : 9;
+    if (t===3){ for (const x of [2,12]) block(x,7,2,7,p.wall); roof(4,6,2,p.roof,99,3); roof(4,6,2,p.roof,99,13); M(4,8,2,1,p.trim); }
+    body(w,top,p.wall); roof(w+2,top-1,1,p.roof,2);
+    if (t===2) M(3,top-2,1,1,p.trim);
+    const tt=t===1 ? 5 : 4; block(6,tt,4,14-tt,p.wall); R(6,tt,4,1,p.trim); roof(6,tt-1,2,p.roof); R(7,tt+2,2,2,p.win);
+    M(5,11,1,1,p.win); if (t>=2) M(4,11,1,1,p.win);
+    door(2,3,n); ground(w+2);
   },
-  // a mushroom house: a door in the stem under a spotted cap
+  // a mushroom house: a door in the stem under a spotted cap; a broader cap; a frilled giant
   mush(t,p,n){
-    const m=(cx: number, base: number, w: number, r: number, h: number) => { block(cx-(w>>1),base,w,14-base,p.wall); dome(cx,base,r,p.roof); R(cx-r,base,r*2,1,p.roof[2]); P(cx-(r>>1),base-(r>>1),p.trim); P(cx+(r>>1),base-r+1,p.trim); P(cx,base-r+(h>0 ? 1 : 2),p.trim); };
-    if (t===1){ m(8,9,4,5,0); door(7,2,3,n); win(9,10,'#ffd86b'); }
-    else if (t===2){ m(12,10,3,3,0); m(7,8,5,6,0); door(6,2,3,n); win(8,9,'#ffd86b'); }
-    else { m(13,11,2,3,0); m(3,11,2,3,0); m(8,9,5,6,1); block(7,1,3,3,p.wall); dome(8,2,3,p.roof); P(7,0,p.trim); door(7,2,3,n); }
-    ground(1,15);
+    const sw=2+2*t, r=4+t;
+    body(sw,9,p.wall); dome(8,8,r,p.roof); R(8-r,8,2*r,1,p.roof[2]);
+    R(7,9-r+1,2,1,p.trim); M(8-r+2,6,1,1,p.trim); if (t>=2) M(5,9-r+2,1,1,p.trim);
+    if (t===3){ R(3,10,10,1,p.trim); M(3,11,1,1,p.trim); M(5,12,1,1,p.win); M(2,11,1,1,'#ffe27a'); }
+    else if (t===2) M(6,10,1,1,p.win);
+    else R(7,10,2,1,p.win);
+    door(2,3,n); ground(sw+4);
   },
-  // a house in a tree: a door in the trunk, lanterns, platforms among the leaves
+  // a house in a tree: a door in the trunk; a broader tree; a deck with rails and lanterns around it
   tree(t,p,n){
-    const leaf=p.roof, leaf2=pal(p.trim);
-    if (t===1){ block(7,8,3,6,p.wall); dome(8,8,6,leaf); dome(5,6,3,leaf2); door(7,2,3,n); win(9,10,'#ffd86b'); }
-    else if (t===2){ block(6,7,4,7,p.wall); dome(8,8,7,leaf); dome(11,4,3,leaf2); R(1,10,5,1,'#8a6a42'); block(2,8,3,2,pal(p.acc)); R(1,7,5,1,n.roof); door(7,2,3,n); }
-    else { block(6,6,4,8,p.wall); dome(8,7,7,leaf); dome(4,4,3,leaf2); dome(12,3,3,leaf2); R(3,9,10,1,'#8a6a42'); block(4,6,3,3,pal(p.acc)); block(10,6,3,3,pal(p.acc)); R(3,5,5,1,n.roof); R(9,5,5,1,n.roof); door(7,2,3,n); P(2,8,'#ffe27a'); P(13,8,'#ffe27a'); }
-    ground(1,15);
+    const leaf=p.roof, leaf2=pal(p.trim), tw=t===1 ? 4 : 6, r=4+t;
+    body(tw,8,p.wall); M(8-tw/2-1,13,1,1,p.wall[2]);
+    dome(8,7,r,leaf); R(8-r,7,2*r,1,leaf[2]); M(5,4,1,1,leaf2[1]); R(7,8-r,2,1,leaf2[1]); if (t>=2) M(3,5,1,1,leaf2[1]);
+    if (t===1) R(7,9,2,1,p.win); else M(6,9,1,1,p.win);
+    if (t===3){ R(1,10,14,1,'#8a6a42'); M(1,8,1,2,'#8a6a42'); M(3,8,1,2,'#8a6a42'); M(1,8,3,1,'#a8845a'); M(2,11,1,1,'#ffe27a'); }
+    door(2,3,n); ground(tw+6);
   },
-  // a hill hold: a round door in a grassy mound, a stone face with glowing windows, a forge's chimney
+  // a hill hold: a round door in a grassy mound; a stone face; columns, a gilt lintel and twin chimneys
   hill(t,p,n){
     const grass=p.roof, stone=p.wall;
-    if (t===1){ dome(8,13,6,grass); R(2,13,12,1,grass[2]); R(6,9,4,5,stone[2]); door(7,2,4,n); win(4,11,p.win); win(11,11,p.win); R(12,5,2,3,stone[0]); P(12,4,p.acc); }
-    else if (t===2){ dome(8,13,7,grass); block(3,8,10,6,stone); R(3,8,10,1,stone[1]); door(7,2,4,n); for (const x of [4,11]) win(x,10,p.win,2); R(12,2,2,4,stone[0]); P(12,1,p.acc); }
-    else { R(0,6,16,8,shade(p.trim,1)); dome(8,8,7,grass); block(2,6,12,8,stone); R(3,7,2,7,stone[2]); R(11,7,2,7,stone[2]); R(2,6,12,1,'#e8c45a'); door(6,4,5,n); for (const x of [6,9]) win(x,13,p.acc); R(13,0,2,5,stone[0]); P(13,0,p.acc); }
-    ground(1,15);
+    if (t===3) M(4,4,1,4,stone[0]); else R(7,t===1 ? 7 : 5,2,3,stone[0]);
+    dome(8,13,4+t,grass); R(8-4-t,13,8+2*t,1,grass[2]);
+    if (t===1){ R(6,10,4,4,stone[2]); door(2,3,n); M(4,11,1,1,p.win); }
+    else if (t===2){ block(4,9,8,5,stone); R(4,9,8,1,stone[1]); door(2,4,n); M(5,11,1,2,p.win); }
+    else { block(3,8,10,6,stone); R(3,8,10,1,'#e8c45a'); M(4,9,1,5,stone[2]); door(4,5,n); M(5,11,1,1,p.win); M(4,3,1,1,p.acc); }
+    ground(10+2*t);
   },
-  // a spiked tower of black stone, windows aglow
+  // black stone, spiked: a spiked hall; broader with horns; a central spiked tower over it
   spiked(t,p,n){
-    const spikes=(x: number, y: number, w: number) => { for (let i=0;i<w;i+=2){ P(x+i,y-1,p.trim); P(x+i,y-2,p.roof[1]); } };
-    if (t===1){ block(4,8,8,6,p.wall); spikes(4,8,8); door(7,2,3,n); win(5,10,p.win); win(10,10,p.win); }
-    else if (t===2){ block(2,9,12,5,p.wall); spikes(2,9,12); block(5,4,6,5,p.wall); spikes(5,4,6); P(4,3,p.trim); P(11,3,p.trim); door(7,2,3,n); win(7,6,p.win); win(8,6,p.win); }
-    else { block(1,9,14,5,p.wall); spikes(1,9,14); block(5,2,6,7,p.wall); tri(4,8,1,4,p.roof); P(4,3,p.trim); P(3,2,p.trim); P(11,3,p.trim); P(12,2,p.trim); door(7,2,3,n); win(7,5,p.win,2); win(8,5,p.win,2); R(1,13,14,1,p.acc); }
-    ground(1,15);
+    const spikes=(x: number, y: number, w: number) => { for (let i=0;i<w/2;i+=2){ M(x+i,y-1,1,1,p.trim); M(x+i,y-2,1,1,p.roof[1]); } };
+    const w=6+2*t, top=t===3 ? 9 : 8;
+    body(w,top,p.wall); spikes(8-w/2,top,w);
+    if (t===1){ M(5,10,1,1,p.win); }
+    else if (t===2){ M(2,6,1,2,p.trim); M(1,5,1,1,p.trim); M(5,10,1,1,p.win); R(7,9,2,1,p.win); }
+    else { block(5,3,6,11,p.wall); roof(8,2,1,p.roof); M(4,4,1,1,p.trim); M(3,3,1,1,p.trim); R(7,5,2,2,p.win); M(3,11,1,1,p.win); R(2,13,12,1,p.acc); }
+    door(2,3,n); ground(w+2);
   },
 };
 
 /** Draws a house of culture `style` (not the Western: sprites.ts) of tier t, variant v, at (ox,oy) on ctx; abandoned, grey and holed. */
 export function drawCultureHouse(ctx: CanvasRenderingContext2D, ox: number, oy: number, style: string, n: NationStyle, v: number, empty: boolean, t: number){
   const look=LOOKS[style]; if (!look) return;
-  g=ctx; X=ox; Y=oy; FL=!!(v&1);
-  FORMS[look.form](Math.max(1,Math.min(3,t)),look.p,n,look.opt);
-  FL=false;
+  g=ctx; X=ox; Y=oy;
+  const f=[1,0.9,1.08][v%3], p: HP={ ...look.p, roof:f===1 ? look.p.roof : pal(shade(look.p.roof[0],f)) };   // (neighbours differ a little in roof tone)
+  if (style==='west') p.wall=pal(['#e9dcc0','#c9a77a','#f4eee0'][((v/3)|0)%3]);   // (and Western walls in daub, ochre or lime)
+  FORMS[look.form](Math.max(1,Math.min(3,t)),p,n,look.opt);
   if (empty) forsake(ox,oy,v);
 }
 /** An abandoned house: its colours faded to grey, holes in its roof. */
@@ -235,17 +275,96 @@ function forsake(ox: number, oy: number, v: number){
   for (let i=0;i<d.length;i+=4){ if (d[i+3]<200) continue; const m=(d[i]+d[i+1]+d[i+2])/3; d[i]=(d[i]*0.3+m*0.7)*0.78; d[i+1]=(d[i+1]*0.3+m*0.7)*0.74; d[i+2]=(d[i+2]*0.3+m*0.7)*0.7; }
   g.putImageData(img,ox,oy);
   const tops: number[]=[]; for (let x=0;x<16;x++){ let y=0; while (y<13 && d[(y*16+x)*4+3]<200) y++; tops.push(y); }
+  g.fillStyle='#3a3028'; g.fillRect(ox+6,oy+11,4,1); g.fillRect(ox+6,oy+13,4,1);   // boards across the door
   let h=(v*2654435761+7)>>>0;
   for (let k=0;k<3;k++){ h=(Math.imul(h^(h>>>13),1103515245)+12345)>>>0; const x=2+(h>>>8)%12, y=tops[x]+1+((h>>>4)%2); if (y<12){ g.fillStyle='#2a2420'; g.fillRect(ox+x,oy+y,1,1); } }
 }
 /** Where cooking smoke rises from a house of culture `style`, tier t, variant v, in plot pixels; null for a Western one (sprites.ts). */
-export function cultureChimney(style: string, t: number, v: number): [number, number] | null {
+export function cultureChimney(style: string, t: number, _v: number): [number, number] | null {
   const look=LOOKS[style]; if (!look) return null;
   const at: Record<Form, [number, number][]> = {
-    gable:[[10,3],[11,1],[12,1]], step:[[7,3],[11,2],[8,0]], long:[[8,4],[8,2],[11,0]], izba:[[8,4],[8,2],[8,0]], flat:[[10,6],[9,2],[12,1]],
-    domed:[[8,4],[8,2],[7,1]], round:[[8,7],[11,6],[8,4]], eave:[[8,6],[8,2],[8,0]], spire:[[6,1],[8,0],[10,0]], mush:[[8,4],[7,2],[8,0]],
-    tree:[[8,2],[8,1],[8,0]], hill:[[12,4],[12,1],[13,0]], spiked:[[8,6],[8,3],[8,1]],
+    gable:[[8,3],[8,0],[11,0]], step:[[8,2],[8,0],[8,0]], long:[[8,5],[8,3],[8,0]], izba:[[8,3],[8,0],[4,4]], flat:[[8,7],[8,3],[8,0]],
+    domed:[[8,4],[8,1],[8,0]], round:[[8,4],[8,2],[8,0]], eave:[[8,4],[8,0],[8,0]], spire:[[8,0],[8,0],[8,0]], mush:[[8,3],[8,2],[8,1]],
+    tree:[[8,2],[8,1],[8,0]], hill:[[8,6],[8,4],[11,3]], spiked:[[8,6],[8,5],[8,0]],
   };
-  const [x,y]=at[look.form][Math.max(1,Math.min(3,t))-1];
-  return v&1 ? [15-x,y] : [x,y];
+  return at[look.form][Math.max(1,Math.min(3,t))-1];
+}
+
+/* ---------- the village between houses (since v120) ----------
+   Houses of one kingdom side by side are joined by a little village: a fence, hedge or wall between east–west neighbours, a garden bed
+   and a footpath before a house with another below it, and where four homes meet in a square, something in the middle of them (a well,
+   a tree, a lantern, a fountain, a brazier ...), each in the culture's own kind. Purely the look; it is drawn only when a plot is redrawn
+   (behind the houses, inside their 16×16 plots), so it costs nothing per frame. Break the square and the piece goes. */
+export const Y_E=1, Y_W=2, Y_S=4, Y_CE=8, Y_CW=16;   // a house east, west, south; the four-house square to the south-east, south-west
+type Piece = { rows: string[]; c: Record<string, string> };
+const PIECES: Record<string, Piece> = {
+  well:    { rows:['rRRr','p..p','p..p','sbbs','SssS','SSSS'], c:{ r:'#6a4228', R:'#8a5a34', p:'#5a3a22', s:'#b8b2a8', S:'#8f8a80', b:'#3d6fa0' } },
+  oak:     { rows:['.gG.','gGgg','gggd','dggd','.tt.','.tt.'], c:{ g:'#4f8f3a', G:'#6fb04a', d:'#3a6a2a', t:'#6b4a2c' } },
+  pine:    { rows:['.gg.','.Gg.','gGgd','Gggd','gggd','.tt.'], c:{ g:'#2f6a3a', G:'#4a8a4a', d:'#24502c', t:'#5a3a22' } },
+  palm:    { rows:['G..G','gGGg','g..g','.tt.','.tt.','.TT.'], c:{ g:'#3f8a3a', G:'#6ab04a', t:'#9a7444', T:'#7a5634' } },
+  haystack:{ rows:['.hh.','hHhh','hhhH','hhhh','dddd'], c:{ h:'#c9a35a', H:'#e0bf72', d:'#8a6a34' } },
+  lamp:    { rows:['.kk.','.yy.','.kk.','.kk.','.kk.','kkkk'], c:{ y:'#ffd86b', k:'#3a3a44' } },
+  lantern: { rows:['SSSS','.yy.','.ss.','.ss.','ssss'], c:{ S:'#c8c2b8', s:'#a8a298', y:'#ffd86b' } },
+  fountain:{ rows:['.bb.','.Bb.','.ss.','sbbs','SSSS'], c:{ b:'#6ab0e0', B:'#bfe4ff', s:'#e0dcd2', S:'#a8a298' } },
+  urn:     { rows:['.oo.','oOoo','.oo.','.oo.','oooo'], c:{ o:'#c0603a', O:'#e08a5a' } },
+  brazier: { rows:['.FF.','fFFf','kkkk','.kk.','kkkk'], c:{ f:'#ff7a2a', F:'#ffd86b', k:'#3a3036' } },
+  crystal: { rows:['.cc.','.Cc.','cCcc','cCcc','.cc.'], c:{ c:'#7fd8ec', C:'#e0f8ff' } },
+  shroom:  { rows:['rrrr','rWrr','.ss.','.ss.'], c:{ r:'#d23a3a', W:'#fff6e8', s:'#efe2c8' } },
+  statue:  { rows:['.ww.','.ww.','wwww','.ww.','SSSS','SSSS'], c:{ w:'#ecebe6', S:'#a8a298' } },
+  barrel:  { rows:['bBBb','kkkk','bBBb','bBBb','kkkk'], c:{ b:'#8a5a34', B:'#a87444', k:'#3a2a1a' } },
+  stupa:   { rows:['.yy.','.ww.','wwww','wwww','SSSS'], c:{ y:'#e8c45a', w:'#f2eee6', S:'#a8a298' } },
+};
+type Fence = 'wood' | 'hedge' | 'stone' | 'mud' | 'white' | 'bamboo' | 'crystal' | 'iron';
+interface Kit { fence: Fence; flowers: string[]; pieces: string[]; }
+const KIT = (fence: Fence, flowers: string[], pieces: string[]): Kit => ({ fence, flowers, pieces });
+const KITS: Record<Form | 'west', Kit> = {
+  west:  KIT('wood',  ['#e04a4a','#f0d050'], ['well','oak','haystack']),
+  gable: KIT('wood',  ['#e04a4a','#f0d050','#c070e0'], ['well','oak','lamp']),
+  step:  KIT('stone', ['#e04a4a','#f0f0f0'], ['lamp','oak','well']),
+  long:  KIT('wood',  ['#f0d050','#8ac0ff'], ['pine','haystack','well']),
+  izba:  KIT('wood',  ['#e04a4a','#ffffff'], ['well','pine','haystack']),
+  flat:  KIT('mud',   ['#e08ac0','#f0d050'], ['palm','urn','fountain']),
+  domed: KIT('white', ['#e04a4a','#ffffff'], ['fountain','palm','urn']),
+  round: KIT('hedge', ['#f0d050','#e08a3a'], ['oak','haystack','urn']),
+  eave:  KIT('bamboo',['#f0a0c0','#ffffff'], ['lantern','pine','stupa']),
+  spire: KIT('crystal',['#bfe8ff','#f0f0ff'], ['crystal','statue','lamp']),
+  mush:  KIT('hedge', ['#d23a3a','#fff6e8'], ['shroom','oak','shroom']),
+  tree:  KIT('hedge', ['#f0d050','#c070e0'], ['oak','lantern','pine']),
+  hill:  KIT('stone', ['#f0d050','#e08a3a'], ['barrel','brazier','pine']),
+  spiked:KIT('iron',  ['#ff7a2a','#8a3a3a'], ['brazier','crystal','brazier']),
+};
+/** A culture's yard kit (west for the Western houses of sprites.ts). */
+function kitOf(style: string){ const l=LOOKS[style]; const k=l ? KITS[l.form] : KITS.west;
+  return style==='crystal' || style==='frost' ? { ...k, pieces:['crystal','statue','crystal'] } : style==='babylon' || style==='egypt' || style==='persian' ? { ...k, pieces:['palm','fountain','palm'] } : k; }
+/** A fence segment 3 wide at x0 (rows 9–13): the post sits 1.5 px from the plot's edge, so two halves meet as one. */
+function fence(x0: number, post: number, f: Fence){
+  switch (f){
+    case 'wood':    R(x0,11,3,1,'#8a6a42'); R(x0,13,3,1,'#7a5a36'); R(post,10,1,4,'#5a3a22'); break;
+    case 'hedge':   R(x0,11,3,3,'#3f7f32'); R(x0,11,3,1,'#5a9a44'); P(x0,10,'#5a9a44'); P(x0+2,10,'#5a9a44'); P(post,12,'#6ab04a'); break;
+    case 'stone':   R(x0,11,3,3,'#9a948a'); R(x0,11,3,1,'#b8b2a8'); P(post,12,'#7f7a70'); break;
+    case 'mud':     R(x0,11,3,3,'#b98b5a'); R(x0,11,3,1,'#d8b080'); P(post,10,'#d8b080'); P(post,13,'#9a7044'); break;
+    case 'white':   R(x0,11,3,3,'#e8e4da'); R(x0,11,3,1,'#ffffff'); P(post,13,'#c8c2b4'); break;
+    case 'bamboo':  R(x0,10,3,4,'#a8b060'); R(x0,12,3,1,'#6a7a3a'); R(post,9,1,1,'#a8b060'); break;
+    case 'crystal': R(x0,12,3,1,'#bfe8ff'); R(post,10,1,4,'#7fd8ec'); P(post,9,'#e0f8ff'); break;
+    case 'iron':    R(x0,11,3,1,'#4a4250'); R(post,9,1,5,'#2a2430'); P(post,8,'#ff7a2a'); break;
+  }
+}
+/** Draws the yard of a house at (ox,oy) on ctx, of culture `style`, with neighbour mask m (Y_* bits) and a hash per corner square
+    (hE for the square to its south-east, hW for the one to its south-west: the two houses that share a square pass it the same). */
+export function drawYard(ctx: CanvasRenderingContext2D, ox: number, oy: number, style: string, m: number, hE: number, hW: number){
+  if (!m) return;
+  g=ctx; X=ox; Y=oy; const k=kitOf(style);
+  if (m&Y_E) fence(13,14,k.fence);
+  if (m&Y_W) fence(0,1,k.fence);
+  if (m&Y_S){
+    for (let x=3;x<=12;x++){ if (x===7 || x===8) continue; P(x,15,'#3f7f32'); }
+    M(3,15,1,1,k.flowers[0]); M(5,15,1,1,k.flowers[1%k.flowers.length]); M(4,14,1,1,'#3f7f32'); M(6,14,1,1,'#3f7f32');
+    R(7,14,2,2,'#b8ac90'); P(7,15,'#a89c80');   // the footpath from the door
+  }
+  const piece=(h: number, left: boolean) => {
+    const pc=PIECES[k.pieces[h%k.pieces.length]], top=16-pc.rows.length;
+    pc.rows.forEach((row,j) => { for (let i=0;i<2;i++){ const ch=row[left ? i : i+2]; if (ch!=='.') P(left ? 14+i : i,top+j,pc.c[ch]); } });
+  };
+  if (m&Y_CE) piece(hE,true);
+  if (m&Y_CW) piece(hW,false);
 }

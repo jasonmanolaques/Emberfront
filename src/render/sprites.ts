@@ -10,11 +10,11 @@ import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCe
 import { region, RG } from '../sim/regions';
 import { paintSmallFlag } from './flags';
 import { drawCapital, wearCapital } from './capitals';
-import { drawCultureHouse, cultureChimney } from './houses';
+import { drawCultureHouse, cultureChimney, drawYard, Y_E, Y_W, Y_S, Y_CE, Y_CW } from './houses';
 import { styleOf, makeStyle, type NationStyle } from './style';
 import { towerTier, castleTier, wear } from '../sim/defense';
 import { dims } from '../sim/buildings';
-import { rows, outline, type Pal } from './pixel';
+import { outline } from './pixel';
 import { CH, painters, tilesIn, objectsCtx, type Tile } from './tiles';
 import { ELITES } from '../sim/elite';
 import { ovPlot } from './terrain';
@@ -57,7 +57,6 @@ function joins(q: number){
   return (y>0&&same(q-PW)?N_:0) | (x<PW-1&&same(q+1)?E_:0) | (y<PH-1&&same(q+PW)?S_:0) | (x>0&&same(q-1)?W_:0);
 }
 const SH = 'rgba(14,24,8,.3)';
-const K_MUD_L = '#b38a5c';
 const C = {
   mud:'#957049', mudD:'#73543a', mudL:'#b38a5c', th:'#cfa24c', thD:'#a17a32', thL:'#e6c473', thS:'#86622a',
   post:'#5c432c', door:'#33241a', glow:'#ffcf6a', beam:'#4a3424',
@@ -66,75 +65,11 @@ const C = {
   slate:'#4f5a68', slateL:'#6a7685', slateD:'#38404b',
 };
 
-/* ---------- houses ---------- */
-// three kinds of hovel; rows are 16 wide. r/R/l are the kingdom's colours.
-const HOUSES = [
-  ['................','................','................','.......yy.......','.....yyttt...p..','....ytttttT..prr',
-   '...yttttttTT.pRr','..yttttttTTTTp..','..tttttttTTTTp..','...sTTTTTTTTsp..','...vwwwwwwwwWp..','...vwwddwwgwWp..',
-   '...vwwddwwwwW...','...WWWddWWWWW...','..xxxxxxxxxxxx..','................'],
-  ['................','................','................','.......y........','......yyt.......','.....yyttT......',
-   '....yytttTT.....','...yytttttTT....','..yyttttttTTT...','..sssssssssss...','..vwwwwwwwwwW...','..vgwwwddwwgW...',
-   '..vwwwwddwwwW...','..WWWWWddWWWW...','.xxxxxxxxxxxxx..','................'],
-  ['................','................','................','................','..k.............','..krrll.........',
-   '..krrrrlll......','..kRrrrrrrll....','..kRRRrrrrrrl...','...RRRRRRrrrrk..','...vwwwwwwwwWk..','...vwwwddwwWWk..',
-   '...vwwwddwwWWp..','...WWWWddWWWWp..','..xxxxxxxxxxxx..','................'],
-];
-// a stone house (tier 2) and a manor (tier 3): stone below, the manor's upper floor timber-framed
-const STONE_HOUSE = ['................','................','..........hh....','.......lr.hh....','......lrrRhh....','.....lrrrrRh....',
-  '....lrrrrrrR....','...lrrrrrrrrR...','..lrrrrrrrrrrR..','.kkkkkkkkkkkkkk.','..abbbcbbbbcbb..','..abggbbddbggb..',
-  '..abffbcddcffb..','..accbbcddbccc..','.xxxxxxxxxxxxxx.','................'];
-const MANOR = ['.......lr.......','......lrrR..hh..','.....lrrrrR.hh..','....lrrrrrrRhh..','...lrrrrrrrrRR..','..lrrrrrrrrrrRR.',
-  '.kkkkkkkkkkkkkk.','.ekggkeeeekggke.','.ekffkekkekffke.','.kkkkkkkkkkkkkk.','.abbcbbbbbbcbbc.','.abggbbddbbggbc.',
-  '.abffbcddcbffbc.','.accbbcddcbbccc.','.xxxxxxxxxxxxxx.','................'];
-const mirror = (g: string[]) => g.map(r => [...r].reverse().join(''));
-const TIERS = [STONE_HOUSE, mirror(STONE_HOUSE), MANOR, mirror(MANOR)];
-// where cooking smoke rises from each kind of hovel, in plot pixels
-const CHIMNEY = [[8,3],[8,3],[6,5]];
+/* ---------- houses ----------
+   Since v120 every culture's houses, the Western ones too, are drawn in render/houses.ts: symmetric, each tier the one before grown. */
 /** Where smoke rises from a house of `tier` and variant v, in plot pixels. */
-export function chimneyOf(tier: number, v: number, style='west'){
-  const c=cultureChimney(style,tier,v); if (c) return c;   // (a house of another culture: render/houses.ts)
-  if (tier<=1) return CHIMNEY[v%3];
-  const [x,y] = tier===2 ? [10,1] : [12,0];
-  return v&1 ? [14-x,y] : [x,y];
-}
-// holes in an abandoned house's roof
-const HOLES = [[[6,6],[10,7],[5,8]],[[7,5],[10,8],[5,8]],[[5,6],[9,8],[7,7]]];
-function drawHouse(ox: number, oy: number, n: NationStyle, v: number, empty: boolean, tier=1, style='west'){
-  if (style!=='west'){ drawCultureHouse(G,ox,oy,style,n,v,empty,tier); return; }   // (since v119 each culture builds its own: render/houses.ts)
-  if (tier>=2){ drawStoneHouse(ox,oy,n,v,empty,tier); return; }
-  const shape=v%3, look=((v/3)|0)%3;   // (three shapes, each in one of three colourings)
-  const walls=[[K_MUD_L,C.mud,C.mudD],['#f1ead8','#e2d8c0','#bfb294'],['#8a6a44','#6f5233','#52391f']][look];
-  const thatch=[[C.thL,C.th,C.thD,C.thS],['#c9a35a','#a8843f','#7f6230','#6a4f26'],['#b9b27a','#9a9460','#76714a','#5b573a']][look];
-  const pal: Pal = empty
-    ? { y:'#9c9272', t:'#8c8160', T:'#726a50', s:'#5e5844', v:'#7d7262', w:'#6e6252', W:'#5a5044', d:'#7a6c58', g:'#4a4038', p:'#5a4a3a', k:'#4a4038', r:'#857a6a', R:'#6e6455', l:'#968a78', x:SH }
-    : { y:thatch[0], t:thatch[1], T:thatch[2], s:thatch[3], v:walls[0], w:walls[1], W:walls[2], d:C.door, g:C.glow, p:C.post, k:C.beam, r:n.roof, R:n.roofD, l:n.roofL, x:SH };
-  rows(G,ox,oy,HOUSES[shape],pal);
-  if (empty){
-    for (const [x,y] of HOLES[shape]) P(ox+x,oy+y,'#2a2420');
-    const dx=shape===1?7:shape===2?7:6; R(ox+dx,oy+11,2,1,'#4a4038'); R(ox+dx,oy+13,2,1,'#4a4038');   // boards across the door
-    P(ox+3,oy+13,'#5f8a3a'); P(ox+2,oy+12,'#6f9a44'); P(ox+12,oy+13,'#5f8a3a'); P(ox+13,oy+12,'#6f9a44');   // weeds
-  }
-}
-/** A stone house or a manor; odd variants face the other way. */
-function drawStoneHouse(ox: number, oy: number, n: NationStyle, v: number, empty: boolean, tier: number){
-  const look=((v>>1)%3), wall=[[C.stL,C.st,'#8f897d',C.stD,'#eadfc4'],['#ecdcb8','#d4c196','#ae9a6c','#a89870','#f5ecd4'],['#d49a80','#bf7a5e','#9a5c44','#8a4e3a','#e8d6c4']][look];   // grey stone, warm limestone or red brick
-  const pal: Pal = empty
-    ? { l:'#968a78', r:'#857a6a', R:'#6e6455', k:'#4a4038', a:'#a29c90', b:'#8e887c', c:'#6e695f', g:'#3a332c', f:'#2e2824', d:'#4a4038', h:'#6e695f', e:'#a69c88', x:SH }
-    : { l:n.roofL, r:n.roof, R:n.roofD, k:'#4a3424', a:wall[0], b:wall[1], c:wall[2], g:'#ffd86b', f:'#d99a3e', d:'#5a3c22', h:wall[3], e:wall[4], x:SH };
-  const flip=v&1;
-  rows(G,ox,oy,TIERS[(tier===3 ? 2 : 0)+flip],pal);
-  const X=(x: number)=>ox+(flip ? 15-x : x);
-  if (!empty){
-    // flowers in a box under a downstairs window, and the kingdom's colour on the door
-    if (tier===3){ R(Math.min(X(3),X(4)),oy+13,2,1,'#5f8a3a'); P(X(3),oy+13,'#e86a8a'); P(Math.min(X(8),X(9)),oy+11,n.roofL); }
-    else { P(X(4),oy+13,'#5f8a3a'); P(X(5),oy+13,'#f2c84a'); }
-    return;
-  }
-  const holes = tier===3 ? [[6,2],[10,4],[4,5]] : [[7,5],[10,7],[5,8]];
-  for (const [x,y] of holes) P(X(x),oy+y,'#2a2420');
-  R(Math.min(X(8),X(9)),oy+11,2,1,'#2e2824'); R(Math.min(X(8),X(9)),oy+13,2,1,'#2e2824');   // boards across the door
-  P(X(2),oy+13,'#5f8a3a'); P(X(13),oy+12,'#6f9a44');   // weeds
-}
+export function chimneyOf(tier: number, v: number, style='west'){ return cultureChimney(style,tier,v) ?? [8,3]; }
+function drawHouse(ox: number, oy: number, n: NationStyle, v: number, empty: boolean, tier=1, style='west'){ drawCultureHouse(G,ox,oy,style,n,v,empty,tier); }
 /** A house going up: corner posts, a braced frame, sticks and a plank on the ground. */
 function drawSite(ox: number, oy: number, n: NationStyle){
   R(ox+4,oy+5,1,9,C.woodD); R(ox+11,oy+5,1,9,C.woodD);
@@ -598,7 +533,7 @@ export function drawPlot(q: number){
     return;
   }
   const v=pVar[q]%3;
-  if (ty===B_HOUSE){ const t=pTier[q], st=styleAt(pOwner[q]); stamp(ox,oy,PS,PS,()=>drawHouse(0,0,n,pVar[q],!!pAband[q],t,st)); }
+  if (ty===B_HOUSE){ const t=pTier[q], st=styleAt(pOwner[q]), m=yardOf(q); stamp(ox,oy,PS,PS,()=>{ drawYard(G,0,0,st,m,cornerHash(q),cornerHash(q-1)); drawHouse(0,0,n,pVar[q],!!pAband[q],t,st); }); }
   else if (ty===B_SITE) stamp(ox,oy,PS,PS,()=>drawSite(0,0,n));
   else if (ty===B_FARM){ const m=joins(q); stamp(ox,oy,PS,PS,()=>drawFarm(0,0,n,pOwner[q]%3,m)); }   // one crop per kingdom, so joined fields match
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
@@ -609,12 +544,23 @@ export function drawPlot(q: number){
   else clearAt(ox,oy,PS,PS);
 }
 
-/** Redraws plot q and any modular neighbours whose joins it may have changed. */
+/** Redraws plot q and any neighbours whose joins it may have changed: modular buildings, and the homes whose village it borders. */
 export function drawPlotAndNeighbours(q: number){
   drawPlot(q);
   const x=q%PW;
   for (const k of [q-PW, x<PW-1?q+1:-1, q+PW, x>0?q-1:-1]) if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
+  for (const k of [x>0?q-1:-1, x<PW-1?q+1:-1, q-PW, x>0?q-PW-1:-1, x<PW-1?q-PW+1:-1]) if (k>=0 && k<NP && pType[k]===B_HOUSE) drawPlot(k);   // (a home's yard looks east, west, south and to its two lower corners)
 }
+
+/** Which neighbours of home q are homes of the same kingdom, for the village between them (render/houses.ts); none for an empty one. */
+function yardOf(q: number){
+  if (pAband[q]) return 0;
+  const o=pOwner[q], x=q%PW, y=(q/PW)|0, home=(k: number) => pType[k]===B_HOUSE && pOwner[k]===o && !pAband[k];
+  const e=x<PW-1 && home(q+1), w=x>0 && home(q-1), s=y<PH-1 && home(q+PW);
+  return (e ? Y_E : 0) | (w ? Y_W : 0) | (s ? Y_S : 0) | (e && s && home(q+PW+1) ? Y_CE : 0) | (w && s && home(q+PW-1) ? Y_CW : 0);
+}
+/** The same number for both homes that share the square whose top-left home is k (which piece stands in it). */
+const cornerHash = (k: number) => (Math.imul(k+1,2654435761)>>>13)&1023;
 
 /** Draws a building's sprite into an icon (one plot is 16×16, unjoined) in the given kingdom colours. */
 export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationStyle, orient=0, style='west'){

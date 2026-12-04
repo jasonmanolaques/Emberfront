@@ -90,12 +90,12 @@ input[type=range]:disabled{opacity:.35;cursor:not-allowed}
 .bld[aria-disabled=true]:active{transform:none;box-shadow:2px 2px 0 var(--ink)}
 .bld.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-d),2px 2px 0 var(--ink)}
 /* the resource buildings tinted by what they bring in (since v119): wood brown, stone grey, copper */
-.bld[data-type="11"]{background:linear-gradient(#5a3f26,#3f2b18);border-color:#7a5634}
-.bld[data-type="11"] canvas{background:#4a3220}
+.bld[data-type="11"]{background:linear-gradient(#3d2716,#24160b);border-color:#5e3c20}
+.bld[data-type="11"] canvas{background:#2e1d10}
 .bld[data-type="12"]{background:linear-gradient(#5d6268,#43474c);border-color:#80868e}
 .bld[data-type="12"] canvas{background:#4b5056}
-.bld[data-type="13"]{background:linear-gradient(#8a4f26,#63361a);border-color:#b8703a}
-.bld[data-type="13"] canvas{background:#6e3e1e}
+.bld[data-type="13"]{background:linear-gradient(#e07a22,#b5560f);border-color:#ffa04a}
+.bld[data-type="13"] canvas{background:#c4631a}
 .bld[data-type="11"][aria-disabled=true],.bld[data-type="12"][aria-disabled=true],.bld[data-type="13"][aria-disabled=true]{filter:saturate(.7) brightness(.85);opacity:.75}   /* (their colour kept when they can't be afforded) */
 #btip{position:absolute;right:calc(100% + 10px);width:230px;padding:8px 10px;display:grid;gap:4px;font-size:13px;pointer-events:none}
 #btip .t1{font-weight:600;color:var(--gold)}
