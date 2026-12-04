@@ -113,7 +113,8 @@ describe('numbers', () => {
     n.soldierShare=was;
   });
   it('taxation adds 15% a tier to what a villager pays (since v108): 30% at tier 3', () => {
-    const n=me(); n.tier[R_TAXES]=1; expect(taxRate(n)).toBeCloseTo(0.1,9);
+    const n=me(); n.foundAt=-1e9;   // (the founding bonus over: since v126 it adds 30% while it lasts)
+    n.tier[R_TAXES]=1; expect(taxRate(n)).toBeCloseTo(0.1,9);
     n.tier[R_TAXES]=2; expect(taxRate(n)).toBeCloseTo(0.115,9);
     n.tier[R_TAXES]=3; expect(taxRate(n)).toBeCloseTo(0.13,9);
   });

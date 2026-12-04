@@ -14,7 +14,7 @@ import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildTower, produce, resetHomes, PRODUCE_TICKS } from './buildings';
 import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
-import { updatePopulation, resetWalks, resetRooms, soldierMax } from './population';
+import { updatePopulation, resetWalks, resetRooms, soldierMax, foundBonus } from './population';
 import { fortUpkeep } from './war';
 import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region, landHooks } from './regions';
@@ -318,7 +318,9 @@ export const paid = (n: Nation) => n.soldiers-n.militia+n.called;
 /** What a kingdom's income is made of, in gold a second: its villagers' tax, its land tax, what its
     coin minters add to both, and what it pays its soldiers and its militia called up (a wage each). */
 /** What each of n's taxpaying villagers pays a second: 0.1, and 0.5 more for each taxation tier above the first. */
-export const taxRate = (n: Nation) => TAX_PER_VILLAGER*(1+TAX_PER_TIER*Math.max(0,n.tier[R_TAXES]-1));   // (+15% a tier: +30% at tier 3)
+export const taxRate = (n: Nation) => TAX_PER_VILLAGER*(1+TAX_PER_TIER*Math.max(0,n.tier[R_TAXES]-1))*(foundBonus(n) ? 1+FOUND_TAX : 1);   // (+15% a tier: +30% at tier 3; and +30% while the founding bonus lasts, since v126)
+/** A new settlement's villagers pay 30% more tax while its founding bonus to raising people lasts (since v126): a quick, lively start. */
+export const FOUND_TAX = 0.3;
 export function incomeParts(n: Nation){
   let lost=0; for (let b=1;b<W.M;b++) lost+=W.occCount[n.id*W.M+b];   // (land the enemy occupies pays no tax)
   const tax=taxRate(n)*n.taxpayers, land=LAND_TAX*Math.max(0,n.tiles-lost), boost=(tax+land)*(MINTER_BONUS*n.minters+MARKET_BONUS*n.markets);   // (coin minters, and the markets of the regions it holds: since v122)

@@ -112,7 +112,7 @@ export function buildRegions(map: string, seed: number){
   drowned=tidyLand(g,caps);
   drowned+=pruneRegions(g,caps.map(c => [(c.tile%TW)>>2, ((c.tile/TW)|0)>>2]));
   if (drowned) landHooks.relabel();   // (the land and water labelled again before the regions are finished: they take their landmasses from it)
-  finishRegions(g.names,g.flags);
+  finishRegions(g.names,g.flags,seed);
 }
 /** Every land tile is a region's (since v113): land the map's regions don't cover joins the nearest region on its landmass, over the land
     however far; a landmass no region reaches at all (a speck of an island) is made sea. Returns how many tiles were made sea (the land and
@@ -177,7 +177,7 @@ export function setRegions(of: (t: number) => number, names: string[]){
   resetRegions(W.M);
   for (let t=0;t<NT;t++) if (owner[t]) regionTile(t,0,owner[t]);
 }
-function finishRegions(names: string[], flags: Int32Array){
+function finishRegions(names: string[], flags: Int32Array, seed=0){
   const g={ names, flags };
   const n=g.names.length+1;
   // land the stored grid knew as water (a capital's harbour) joins the region beside it; land tiles that lost theirs (a smaller drawing) too, a step or two out
@@ -254,8 +254,15 @@ function finishRegions(names: string[], flags: Int32Array){
   // since v107 mixed everywhere, not in pockets: the regions are taken in a sweep across the map, and each makes the good its neighbours
   // (those already given theirs) have least of, while the totals stay 40% wood, 40% stone, 20% copper; the ground only breaks the ties
   // (copper likelier where it is rugged and high, wood where it is wooded), so every corner of the map has all three within reach
+  // since v126 new with every game (from its seed): the sweep starts from a corner of its own, its bands at an offset of their own, and a
+  // roll of the dice weighs in with the ground, so the goods lie differently each time, as evenly mixed and in the same shares
+  const rnd=mulberry32((seed^0x3c6ef372)>>>0), flipX=rnd()<0.5, flipY=rnd()<0.5, across=rnd()<0.5, shift=(rnd()*16)|0;
   const spot=(r: number) => flag[r]>=0 ? flag[r] : tiles[start[r]];
-  const order=ids.slice().sort((a,b) => (((spot(a)/TW)|0)>>4)-(((spot(b)/TW)|0)>>4) || ((((spot(a)/TW)|0)>>4)&1 ? spot(b)%TW-spot(a)%TW : spot(a)%TW-spot(b)%TW) || a-b);   // (bands 16 tiles high, back and forth)
+  const sx=(r: number) => { const x=spot(r)%TW, y=(spot(r)/TW)|0, u=flipX ? TW-1-x : x, v=flipY ? TH-1-y : y; return across ? v : u; };
+  const sy=(r: number) => { const x=spot(r)%TW, y=(spot(r)/TW)|0, u=flipX ? TW-1-x : x, v=flipY ? TH-1-y : y; return across ? u : v; };
+  const band=(r: number) => (sy(r)+shift)>>4;
+  const order=ids.slice().sort((a,b) => band(a)-band(b) || (band(a)&1 ? sx(b)-sx(a) : sx(a)-sx(b)) || a-b);   // (bands 16 tiles high, back and forth)
+  const dice=new Float64Array(n*5); for (let i=0;i<dice.length;i++) dice[i]=rnd();
   // since v111 some are farmland (a farm of four plots: its holder's people come faster, as with 4 farms), and since v122 a tenth a market
   // (its holder's gold income 7.5% higher); the goods 30/30/20, farmland the rest
   const nm=Math.round(ids.length*0.1), nw=Math.round(ids.length*0.3), ns=Math.round(ids.length*0.3), nc=Math.round(ids.length*0.2);
@@ -267,7 +274,7 @@ function finishRegions(names: string[], flags: Int32Array){
     for (let g=0;g<5;g++){
       if (got[g]>=want[g]) continue;
       const lean=g===2 ? rough[r]+0.5*lift(r) : g===0 ? wood[r] : g===3 ? Math.max(0,0.5-rough[r]-wood[r]) : g===4 ? Math.max(0,0.4-rough[r]) : 0.25;   // (farmland likelier on open lowland, a market off the mountains)
-      const sc=nb[g]/(want[g]/ids.length*1.5)+got[g]/Math.max(1,want[g])*2-lean*0.8;
+      const sc=nb[g]/(want[g]/ids.length*1.5)+got[g]/Math.max(1,want[g])*2-lean*0.5+dice[r*5+g]*0.9;
       if (sc<bs){ bs=sc; best=g; }
     }
     res[r]=best; got[best]++; done[r]=1;

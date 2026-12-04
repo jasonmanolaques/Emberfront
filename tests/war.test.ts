@@ -17,6 +17,8 @@ import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
 import { towerRate, TOWER_REACH } from '../src/sim/war';
+import { taxRate, FOUND_TAX } from '../src/sim/sim';
+import { FOUND_TICKS } from '../src/sim/population';
 import { coalitions, coalitionName } from '../src/sim/pacts';
 import { room, roomy } from '../src/sim/bots';
 import { siegeTarget, attackPos, defencePos, CLAIM_TICKS, annex, besideHeld, riderPace, RIDE_SP, ARMY_SP, moveArmy, contested, RECAPTURE } from '../src/sim/war';
@@ -1525,5 +1527,61 @@ describe('v125', () => {
   it('a bot with free land round it to settle has room to grow, and wants no war for land', () => {
     world();
     const n=N(2); expect(room(n)).toBeGreaterThan(0); expect(roomy(n)).toBe(true);
+  });
+});
+
+describe('v126', () => {
+  it('reinforcements on their way to an army that falls ride back to its barracks, and wait there for its next march', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home);
+    const [bx,by]=[a.x,a.y];
+    expect(moveArmy(1,a.id,(blockOf(N(1).capTile)[0]*S+S-10)*2,a.y)).toBe(true);
+    until(() => a.mode===A_HOLD, 3000);
+    // four of its men are back at its barracks; sent for, they ride out
+    const all=W.humans.filter(h => h.war===a.id), back=all.slice(0,4), ranks=all.slice(4);
+    for (const h of back){ h.war=-1; h.x=bx; h.y=by; h.path=[]; }
+    expect(waiting(a)).toBe(4);
+    expect(armyOrder(1,a.id,'reinforce')).toBe(true);
+    run(10);
+    const far=Math.max(...back.map(h => Math.hypot(h.x-bx,h.y-by))); expect(far).toBeGreaterThan(3);
+    // its ranks fall before they come up: it has lost, there and then
+    for (const h of ranks) h.hp=0;
+    until(() => a.mode===A_HOME, 50);
+    for (const h of back) expect(h.war).toBe(a.id);   // (still riding: back home)
+    until(() => back.every(h => h.war<0), 3000);
+    for (const h of back) expect(Math.hypot(h.x-bx,h.y-by)).toBeLessThan(16);   // (at its barracks, not where it fell)
+    expect(a.coming.length).toBe(0);
+    void theirs;
+  });
+  it('enemy armies close together over a border don\'t fight: a battle is fought in one region', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home), d=army(2,10,theirs[0]);
+    const [bx,by]=blockOf(N(1).capTile), edge=(bx+1)*S*2, y=(by*S+S/2)*2;
+    expect(moveArmy(1,a.id,edge-8,y)).toBe(true); expect(moveArmy(2,d.id,edge+8,y)).toBe(true);
+    until(() => a.mode===A_HOLD && d.mode===A_HOLD, 3000);
+    expect(region[tileOf(a.x,a.y)]).toBe(home); expect(region[tileOf(d.x,d.y)]).toBe(theirs[0]);
+    war(1,2,theirs);
+    run(100);
+    expect(a.mode).toBe(A_HOLD); expect(d.mode).toBe(A_HOLD);   // (16 pixels apart, within reach, but across the border)
+    // bound for the same region and meeting on the way, they do
+    armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => a.mode===A_BATTLE, 2000);
+    expect(d.mode).toBe(A_BATTLE);
+  });
+  it('a new settlement\'s villagers pay 30% more tax while its founding bonus lasts, then the usual', () => {
+    world(); const n=N(1);
+    n.foundAt=W.tickN; const boosted=taxRate(n);
+    n.foundAt=W.tickN-FOUND_TICKS; const usual=taxRate(n);
+    expect(boosted/usual).toBeCloseTo(1+FOUND_TAX);
+  });
+  it('the regions\' goods are dealt afresh each game, in the same shares, well mixed', () => {
+    const deal=(seed: number) => { newWorld(seed,'europe-s'); const c=[0,0,0,0,0]; let same=0, pairs=0;
+      for (let r=1;r<RG.n;r++){ c[RG.res[r]]++; for (const q of RG.adj[r]) if (q>r){ pairs++; if (RG.res[q]===RG.res[r]) same++; } }
+      return { res:RG.res.slice(), c, same:same/pairs }; };
+    const A=deal(11), B=deal(12), A2=deal(11);
+    expect(B.c).toEqual(A.c); expect(A2.res).toEqual(A.res);   // (the same shares; the same seed, the same deal: online every player sees one)
+    let k=0; for (let r=1;r<A.res.length;r++) if (A.res[r]!==B.res[r]) k++;
+    expect(k/(A.res.length-1)).toBeGreaterThan(0.4);
+    expect(A.same).toBeLessThan(0.2); expect(B.same).toBeLessThan(0.2);   // (few neighbours make the same good)
   });
 });

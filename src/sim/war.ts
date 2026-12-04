@@ -869,7 +869,7 @@ function stepArmy(x: Army){
     if (x.order===O_RETURN){ const [gx,gy]=doorOf(W.nations[x.o]); for (const h of men){ led.add(h.id); if (h.cool>0) h.cool--; walk(h,gx,gy); } x.men=men.length; return; }   // (back in through the gate)
   }
   tidyRows(x,men);
-  if (x.mode!==A_HOME && !men.length){ if (x.coming.length) breakOff(x); else { lost(x); return; } }   // (nobody left in the ranks, but more on the way: it waits for them)
+  if (x.mode!==A_HOME && !men.length){ lost(x); return; }   // (nobody left in the ranks: it has lost, and any on their way to it ride back to its barracks; since v126 it no longer waits for them where it fell)
   if (x.mode===A_HOME){
     const [hx,hy,fx,fy]=homeSpot(x); x.x=hx; x.y=hy; x.fx=fx; x.fy=fy; x.trail.length=0;
     const heal=1/HEAL_TICKS;
@@ -902,17 +902,21 @@ function stepArmy(x: Army){
 /** The reinforcements of army x on their way: each follows the way from the barracks to the army (worked out again, for all of them, every few
     seconds once a man has come to its end with the army moved on); one who reaches it joins its ranks at the back, a fight or not. */
 function bringUp(x: Army){
-  if (x.mode===A_HOME){ for (const id of x.coming){ const h=byId.get(id); if (h && h.war===x.id){ h.war=-1; h.path=[]; } } x.coming=[]; return; }   // (the army is home: they are too)
+  // the army is home, or was lost before they came up with it (since v126): they ride back to its barracks and wait there with the others
+  // for its next march, rather than stand where it fell (and make up the next army out there, a handful at a time)
+  const home=x.mode===A_HOME, [gx,gy]=home ? homeSpot(x) : [x.x,x.y];
   const keep: number[]=[];
   for (const id of x.coming){
     const h=byId.get(id); if (!h || h.hp<=0 || h.war!==x.id || indoors(h)) continue;
     led.add(h.id); if (h.cool>0) h.cool--;
-    if (hypot(h.x-x.x,h.y-x.y)<18){ h.path=[]; if (x.host>=0){ h.war=x.host; x.lent.push(h.id); } continue; }   // (there: into the ranks; into its host's, if its army fights in another's battle)
+    if (home && hypot(h.x-gx,h.y-gy)<12){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; continue; }   // (back at the barracks: in he goes)
+    if (!home && hypot(h.x-gx,h.y-gy)<18){ h.path=[]; if (x.host>=0){ h.war=x.host; x.lent.push(h.id); } continue; }   // (there: into the ranks; into its host's, if its army fights in another's battle)
+    if (h.path.length && hypot(h.path[h.path.length-2]-gx,h.path[h.path.length-1]-gy)>40) h.path=[];   // (bound elsewhere: the army fell, or set out again)
     if (!h.path.length){
-      if (hypot(h.x-x.x,h.y-x.y)<RIDE_STRAIGHT){ h.path=[x.x,x.y]; }   // (near: straight to it, over land or water; since v112)
+      if (hypot(h.x-gx,h.y-gy)<RIDE_STRAIGHT){ h.path=[gx,gy]; }   // (near: straight to it, over land or water; since v112)
       else {
-        if (!x.via.length || W.tickN-x.viaAt>150 || hypot(x.via[x.via.length-2]-x.x,x.via[x.via.length-1]-x.y)>40){ x.via=rideWay(h.x,h.y,x.x,x.y); x.viaAt=W.tickN; }   // (a rider's way: over the blocks, cheap)
-        h.path=x.via.length ? x.via.slice() : [x.x,x.y];
+        if (!x.via.length || W.tickN-x.viaAt>150 || hypot(x.via[x.via.length-2]-gx,x.via[x.via.length-1]-gy)>40){ x.via=rideWay(h.x,h.y,gx,gy); x.viaAt=W.tickN; }   // (a rider's way: over the blocks, cheap)
+        h.path=x.via.length ? x.via.slice() : [gx,gy];
       }
     }
     const tx=h.path[0], ty=h.path[1];
@@ -973,8 +977,8 @@ function arrive(x: Army){
     if (out.length && ++x.stuck<600) return;
     for (const h of out){ h.x=x.x; h.y=x.y; h.path=[]; }
     x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0;
-    for (const h of membersOf(x)) if (h.war===x.id){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; }
-    x.coming=[];
+    const coming=new Set(x.coming);   // (any riding up to it ride on to the barracks: bringUp)
+    for (const h of membersOf(x)) if (h.war===x.id && !coming.has(h.id)){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; }
     return;
   }
   x.mode=A_HOLD;
@@ -1160,6 +1164,9 @@ function homeDefence(){
 /** A garrison that takes no part in a fight: on its way back in, or with an army of its kingdom's before the castle (a field battle is the
     armies' own; the siege battle comes after it, since v108). */
 const keptIn = (x: Army) => x.garrison && (x.order===O_RETURN || defendersAt(x.o));
+/** May armies x and y, close together, fight (since v126)? Only in the same region (or sea region): an army isn't pulled into a fight over a
+    border; or, on their way, when both are bound for the same region and meet. */
+const sameField = (x: Army, y: Army) => placeAt(x.x,x.y)===placeAt(y.x,y.y) || (x.goal>0 && x.goal===y.goal);
 function engage(){
   const A=W.armies, M=W.M, now=W.tickN;
   for (let i=0;i<A.length;i++){
@@ -1169,6 +1176,7 @@ function engage(){
       const y=A[j]; if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || !W.atWar[x.o*M+y.o] || keptIn(y)) continue;
       if ((x.safe>now && x.lastFoe===y.id) || (y.safe>now && y.lastFoe===x.id)) continue;   // (an army that broke off is let go by that enemy a while; any other takes it on)
       if (!mayFight(x,y)) continue;   // (a siege, and a capital's defence on its way: since v123)
+      if (!sameField(x,y)) continue;   // (never across a border: since v126)
       const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
     }
     if (!best) continue;
