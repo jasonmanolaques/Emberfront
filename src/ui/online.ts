@@ -1,7 +1,6 @@
 /* ---------- playing online (since v116) ----------
-   The title screen's online panel and this browser's link to the server (server/server.ts, src/net/protocol.ts). The panel shows the public
-   lobby counting down (or the private lobby you are in) with who is in it; Play online joins the public lobby, Private lobby opens one with
-   a code to give friends, Join takes a code. When the match begins the server says who you are; from then on the game moves only as the
+   The title screen's online part and this browser's link to the server (server/server.ts, src/net/protocol.ts): the next match counting
+   down, with who joined it; a click on its card joins it. When the match begins the server says who you are; from then on the game moves only as the
    server's turns arrive (main.ts plays them: playTurns), your orders go to the server (sim.ts commandSink) and come back in a turn, the same
    for every player. Leaving a match is for good: the page goes back to the title. */
 import { $ } from './dom';
@@ -10,10 +9,11 @@ import { client } from '../client';
 import { W } from '../sim/state';
 import { commandSink } from '../sim/sim';
 import { advance, stateHash } from '../sim/match';
-import { PROTOCOL, HASH_EVERY, CODE_LEN, type ToClient, type ToServer, type LobbyInfo } from '../net/protocol';
+import { PROTOCOL, HASH_EVERY, type ToClient, type ToServer, type LobbyInfo } from '../net/protocol';
 import { startOnline, finishPick, step as afterStep } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
+import { openFlags, chooseFlag } from './nations';
 
 interface Turn { n: number; c: unknown[] }
 export const net = {
@@ -21,7 +21,7 @@ export const net = {
   up: false,             // connected
   everUp: false,         // connected at least once (a page with no server behind it never is: the panel says so and stops trying)
   lobby: null as LobbyInfo | null,
-  inLobby: false,        // we are in the lobby shown
+  inLobby: false,        // we joined the next match
   online: 0, playing: 0,
   turns: [] as Turn[],   // turns come in, waiting to be played
   ticksPerTurn: 2,
@@ -30,7 +30,7 @@ export const net = {
   prints: new Map<number, number>(),   // the fingerprints sent, by turn (the last few: for tests and for a desync's report)
   retry: 0,
 };
-const NAME_KEY='emberfront.name', FLASH_KEY='emberfront.flash';
+const NAME_KEY='emberfront.name', FLAG_KEY='emberfront.flag', FLASH_KEY='emberfront.flash';
 const send = (m: ToServer) => { if (net.ws && net.ws.readyState===WebSocket.OPEN) net.ws.send(JSON.stringify(m)); };
 
 /** Where the server is: ?server=host:port, else the build's VITE_SERVER, else the page's own host (the server serves the site too). */
@@ -100,48 +100,57 @@ export function leftMatch(why?: string){
 /** The player leaves the match he is in, for good. */
 export function quitMatch(){ if (net.ws){ net.ws.onclose=null; net.ws.close(1000,'left'); } leftMatch('You left the match'); }
 
-/* ---------- the panel ---------- */
-const nameOf = () => (($('olName') as HTMLInputElement).value.trim().slice(0,16) || 'Player');
+/* ---------- the title screen (since v117, after OpenFront's) ----------
+   The player's name (his kingdom's) and flag on top, the next match below as a big card with its map, the countdown and how many people
+   joined it: a click joins it (or leaves it). Who joined is listed under it, with their flags. Solo opens the game alone. Without a server
+   (a page opened from a file, the preview on claude.ai) only the game alone is offered. */
+let soloOpen=false;
 function panel(){
-  const box=$('online'); if (!box) return;
-  const url=serverUrl();
-  box.hidden=!url;
-  if (!url) return;
-  const L=net.lobby, inIt=net.inLobby;
-  const none=!net.everUp && net.retry>=3;   // (no server here: this page is only for playing alone)
-  $('olStatus').textContent = none ? 'Not available on this page' : !net.up ? 'Connecting to the server…' : `${net.online} online · ${net.playing} playing`;
+  const url=serverUrl(), none=!url || (!net.everUp && net.retry>=3);   // (no server here: this page is only for playing alone)
+  const card=$('olCard') as HTMLButtonElement, L=net.lobby, inIt=net.inLobby;
+  card.hidden=none; $('olLine').hidden=none; $('soloBtn').hidden=none;
+  $('solo').hidden=!none && !soloOpen;
+  $('soloBtn').classList.toggle('on',soloOpen);
+  if (none){ $('olPlayers').hidden=true; return; }
+  const img=$('olMap') as HTMLImageElement; if (!img.getAttribute('src')) img.src='maps/europe.webp';
+  card.disabled=!net.up || !L;
+  card.classList.toggle('in',inIt);
+  $('olTimer').textContent = L ? `${Math.ceil(L.left/1000)}s` : '–';
+  $('olCount').textContent = L ? `${L.players.length}/${L.max}` : `0/30`;
+  $('olJoined').textContent = inIt ? "✓ You're in" : 'Join';
+  card.setAttribute('aria-label', inIt ? 'Leave the next match' : 'Join the next match');
+  $('olStatus').textContent = !net.up ? 'Connecting to the server…' : `${net.online} online · ${net.playing} playing`;
   $('olDot').classList.toggle('on',net.up);
   const list=$('olPlayers');
-  if (L){
-    const when = L.kind==='public' ? `starts in ${Math.ceil(L.left/1000)} s` : `private · code ${L.id}`;
-    $('olLobby').textContent=`Europe · ${when} · ${L.players.length}/${L.max} player${L.players.length===1 ? '' : 's'}`;
-    const html=L.players.map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none"></i>'}<span>${esc(p.name)}</span></li>`; }).join('');
-    if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
-  } else { $('olLobby').textContent = net.up ? 'Waiting for the next lobby…' : ''; list.innerHTML=''; list.dataset.h=''; }
-  list.hidden=!L || !L.players.length;
-  const pub=$('olJoin') as HTMLButtonElement;
-  pub.disabled=!net.up; pub.textContent = inIt ? 'Leave lobby' : 'Play online';
-  ($('olCreate') as HTMLButtonElement).disabled=!net.up || inIt;
-  ($('olJoinCode') as HTMLButtonElement).disabled=!net.up || inIt;
-  ($('olCode') as HTMLInputElement).disabled=!net.up || inIt;
-  $('olStart').hidden=!(inIt && L?.kind==='private' && L.host);
-  $('olHint').textContent = inIt ? (L?.kind==='public' ? 'You are in: the match begins when the countdown ends, the bots filling the empty places.' : L?.host ? 'Give your friends the code, then start.' : 'Waiting for the host to start.') : 'Your country is the one chosen above (none: one at random).';
+  const html=(L?.players ?? []).map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span></li>`; }).join('');
+  if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
+  list.hidden=!html;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g,c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]!));
+/** The flag slot beside the name: the chosen country's flag, or none (one at random). */
+function flagSlot(){
+  const k=countryByCode.get(client.me);
+  $('olFlagImg').style.cssText=k ? flagCSS(k.code) : '';
+  $('olFlagImg').classList.toggle('none',!k);
+  $('olFlagName').textContent=k?.name ?? 'Choose a flag';
+}
+const me = () => ({ name: client.name, code: client.me });
+/** Joined, a new name or flag is sent at once (the list shows it). */
+const resend = () => { if (net.inLobby) send({ type:'join', ...me() }); };
 
 export function setupOnline(){
   const name=$('olName') as HTMLInputElement;
-  try { name.value=localStorage.getItem(NAME_KEY) ?? ''; } catch { /* no storage */ }
-  name.addEventListener('change',() => { try { localStorage.setItem(NAME_KEY,name.value.trim()); } catch { /* no storage */ } });
-  $('olJoin').onclick=() => { if (net.inLobby) send({ type:'leave' }); else send({ type:'join', lobby:'public', name:nameOf(), code:client.me }); };
-  $('olCreate').onclick=() => send({ type:'create', name:nameOf(), code:client.me });
-  const code=$('olCode') as HTMLInputElement;
-  const joinCode=() => { const c=code.value.trim().toUpperCase(); if (c.length!==CODE_LEN){ toast(`A code has ${CODE_LEN} letters`); return; } send({ type:'join', lobby:c, name:nameOf(), code:client.me }); };
-  $('olJoinCode').onclick=joinCode;
-  code.addEventListener('keydown',e => { if (e.key==='Enter') joinCode(); });
-  $('olStart').onclick=() => send({ type:'start' });
+  try { name.value=localStorage.getItem(NAME_KEY) ?? ''; const f=localStorage.getItem(FLAG_KEY); if (f) chooseFlag(f); } catch { /* no storage */ }
+  const typed=() => { client.name=name.value.replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,16); };
+  typed();
+  name.addEventListener('input',typed);
+  name.addEventListener('change',() => { typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ } resend(); });
+  name.addEventListener('keydown',e => { if (e.key==='Enter') name.blur(); });
+  $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); });
+  $('olCard').onclick=() => { typed(); if (net.inLobby) send({ type:'leave' }); else send({ type:'join', ...me() }); };
+  $('soloBtn').onclick=() => { soloOpen=!soloOpen; panel(); };
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
-  panel(); connect();
-  setInterval(() => { if (client.state==='intro') panel(); },500);
+  flagSlot(); panel(); connect();
+  setInterval(() => { if (client.state==='intro'){ panel(); flagSlot(); } },250);
 }

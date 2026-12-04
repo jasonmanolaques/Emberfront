@@ -274,7 +274,7 @@ export function startGame(){
   if (!client.me){ toast('Choose your country first'); return; }
   $('intro').hidden=true; $('scrim').hidden=true;
   if (!handPicked()) client.rivals=randomRivals();   // (the standard match: the rivals drawn at random, afresh for each game)
-  beginPick(client.me, client.rivals.filter(c => c!==client.me));
+  beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name]);
   client.state='pick'; ui.banner.hidden=false; pickBanner();
   showHUD(false); fitCam();
 }

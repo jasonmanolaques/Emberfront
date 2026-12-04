@@ -77,7 +77,7 @@ export function updateHUD(now: number){
       if (shown>=6 && !you) continue; if (!n.alive && !you) continue;
       shown++;
       const rel=allied(PLAYER,n.id) ? ' ally' : atWar(PLAYER,n.id) ? ' war' : '';
-      html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${you ? ' (you)' :n.nick ? ` · ${n.nick}` : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
+      html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${you ? ' (you)' : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
     }
     ui.boardList.innerHTML=html;
     let ah='';

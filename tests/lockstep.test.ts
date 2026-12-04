@@ -42,6 +42,9 @@ describe('lockstep (online matches, since v116)', () => {
     expect(N[1].code).toBe('FR'); expect(N[2].code).not.toBe('FR'); expect(N[3].code).not.toBe('');
     expect(new Set(N.slice(1).map(n => n.code)).size).toBe(64);
     expect([N[1].nick,N[2].nick,N[3].nick]).toEqual(['ana','ben','cy']);
+    expect([N[1].name,N[2].name,N[3].name]).toEqual(['ana','ben','cy']);   // (a player's name is his kingdom's, since v117)
+    newWorld(77,'europe-s'); beginPick(['FR','DE'],10,['','Rhine']);
+    expect(W.nations[1].name).toBe('France'); expect(W.nations[2].name).toBe('Rhine');   // (no name given: the country's)
   });
 
   it('plays the same match twice to the last bit from the same seed and commands', () => {

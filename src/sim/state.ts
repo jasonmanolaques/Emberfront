@@ -17,7 +17,7 @@ export interface Proposal { from: number; to: number; kind: number; at: number }
 export interface Approval { p: number; d: number; at: number }
 export interface Nation {
   id: number; name: string; hex: string; isPlayer: boolean;
-  nick: string;                      // an online player's name ('' for a bot or the player at home)
+  nick: string;                      // the name a player gave his kingdom (also its `name`; '' for a bot, or a player who gave none)
   left: boolean;                     // an online player who has left the match: his kingdom stays, doing nothing (since v116)
   code: string;                      // the real country it is (core/countries.ts): its name, flag and colour
   made: number[];                    // wood, stone and copper it has made in all (its buildings and its regions' works): trade agreements share it out

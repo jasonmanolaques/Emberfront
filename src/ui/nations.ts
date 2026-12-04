@@ -69,12 +69,27 @@ function summary(){
 
 export const nationsOpen = () => !win.hidden;
 export function openNations(){ win.hidden=false; search.value=''; render(); $('intro').hidden=true; search.focus({ preventScroll:true }); }
-export function closeNations(){ win.hidden=true; $('intro').hidden=false; keep(); summary(); }
+export function closeNations(){ onFlag=null; win.classList.remove('flags'); win.hidden=true; $('intro').hidden=false; keep(); summary(); }
+
+/* The same window choosing only a flag (since v117: the title's flag slot, beside the player's name): a click on a country is the choice. */
+let onFlag: ((code: string) => void) | null = null;
+export function openFlags(chosen: (code: string) => void){ openNations(); onFlag=chosen; win.classList.add('flags'); render(); }
+/** The player's flag: his country online, and the one he plays alone (the rivals keep clear of it). */
+export function chooseFlag(code: string){
+  if (!countryByCode.get(code)) return;
+  client.me=code; client.rivals=client.rivals.filter(c => c!==code); keep(); summary();
+}
 
 function render(){
   const q=search.value.trim().toLowerCase(), picked=new Set(client.rivals);
   const rows=available().slice().sort((a,b) => a.country.name.localeCompare(b.country.name))
     .filter(a => !q || a.country.name.toLowerCase().includes(q));
+  if (onFlag){
+    list.innerHTML=rows.map(({ country:k }) => `<li class="${k.code===client.me ? 'me' : ''}" data-code="${k.code}"><button class="play" title="${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span></button>${k.code===client.me ? '<span class="you">Yours</span>' : ''}</li>`).join('')
+      || '<li class="none">No country by that name</li>';
+    $('nHint').textContent='Choose the flag your kingdom flies.';
+    return;
+  }
   list.innerHTML=rows.map(({ country:k }) => {
     const me=k.code===client.me;
     return `<li class="${me ? 'me' : picked.has(k.code) ? 'on' : ''}" data-code="${k.code}">`
@@ -95,6 +110,7 @@ function render(){
 list.addEventListener('click', e => {
   const li=(e.target as HTMLElement).closest('li[data-code]') as HTMLElement | null; if (!li) return;
   const code=li.dataset.code!;
+  if (onFlag && (e.target as HTMLElement).closest('.play')){ const f=onFlag; chooseFlag(code); closeNations(); f(code); return; }
   if ((e.target as HTMLElement).closest('.play')){ client.me=code; client.rivals=client.rivals.filter(c => c!==code); render(); return; }
   if ((e.target as HTMLElement).closest('input')){
     const box=(e.target as HTMLInputElement);

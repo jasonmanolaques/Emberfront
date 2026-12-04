@@ -688,7 +688,7 @@ export function render(now: number, dt: number){
     ctx.font=`600 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
     // your name in gold, allies in green, kingdoms at war with you in red
     const st=client.state==='play' ? standing0(i) : null, rel=st==='ally' ? '#8fe39b' : st ? '#ff9a8a' : null;
-    const label=n.nick && i!==PLAYER ? `${n.name} · ${n.nick}` : n.name;   // (online, the other players' names with their kingdoms')
+    const label=n.name;   // (a player's kingdom carries the name he gave it, since v117)
     const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
     ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : i===PLAYER?'#ffe27a':rel ?? '#ffffff';
     ctx.strokeText(label,sx,sy-fs*0.35); ctx.fillText(label,sx,sy-fs*0.35);

@@ -1,6 +1,7 @@
 import { quitMatch } from './online';
 /* ---------- input: pointer, wheel, keys, buttons, tooltip ---------- */
 import { TNAME, TMULT, PLAYER, UI_SCALE } from '../core/constants';
+import { countryByCode } from '../core/countries';
 import { fmt } from '../core/util';
 import { W, owner, occ, terr, isLand } from '../sim/state';
 import { allied, atWar } from '../sim/war';
@@ -65,7 +66,7 @@ function updateTip(e: PointerEvent){
   if (!hover.mouse || client.state!=='play' || hover.tile<0 || !isLand[hover.tile] || drag?.moved){ ui.tip.hidden=true; return; }
   const t=hover.tile, o=owner[t], tr=terr[t], landCount=W.landCount;
   let l1, l2;
-  if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${n.nick})` : ''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
+  if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${countryByCode.get(n.code)?.name ?? 'player'})` : ''); l2=`Strength ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}% of land`; }
   else { l1='Unclaimed land'; l2=''; }
   let l3=TNAME[tr]+(!o && TMULT[tr]>1.05?` · settles ×${+TMULT[tr].toFixed(2)} slower`:'');
   if (!o){ const rr=region[t], why=rr ? settleProblem(PLAYER,rr) : hasLandOn(PLAYER,t) ? null : 'No land of yours here'; l3=(why ?? `Click to settle${rr && !touchesOpen(PLAYER,rr) ? ' (by boat)' : ''}`)+' · '+l3; }

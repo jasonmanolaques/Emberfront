@@ -4,7 +4,7 @@
    - A public lobby on the small Europe is always open, counting down 60 s (LOBBY_MS). When the time is up and nobody joined, it is dropped
      and a new one starts counting; when at least one player joined, the match begins for them, the bots filling the other places, and a
      new public lobby opens at once. So a new one is always counting down, whatever matches are being played.
-   - A private lobby is opened by a player and joined with its code; its host starts it.
+   - There is no other lobby (the private ones went in v117): everyone who joins the next match plays it together.
    - In a match the server gathers the players' commands and every TURN_MS sends them to everyone as one numbered turn (lockstep: each
      browser plays the same turns and computes the same game). It sets the kingdom on every command to the sender's own, so nobody can
      give orders for another. A player whose connection closes is gone for good: his kingdom stays, doing nothing ('leave'), and he can't
@@ -17,7 +17,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, PUBLIC_MAP, KINGDOMS, MAX_PLAYERS, HASH_EVERY, CODE_LEN, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
+import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, PUBLIC_MAP, KINGDOMS, MAX_PLAYERS, HASH_EVERY, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const LOBBY_MS = Number(process.env.LOBBY_MS ?? LOBBY_DEFAULT);
@@ -25,37 +25,33 @@ const DIST = normalize(join(import.meta.dirname, '..', 'dist'));
 const MAX_MSG = 4096;             // bytes a message may be
 const CMDS_PER_TURN = 20;         // commands a player may send in one turn (more are dropped)
 const MAX_TURNS = 4*3600*10;      // a match ends after four hours whatever happens
-const PRIVATE_IDLE_MS = 30*60_000;   // a private lobby nobody starts closes after half an hour
 const COMMANDS = new Set(['ally','approve','army','attack','build','call','colonize','cutTies','declare','deescalate','draftAll','endWar','merge','peace','pick','reinforceAll','research','ship','soldiers','treaty','treatyAnswer','treatyCancel','unmerge']);
 
 interface Player { ws: WebSocket; name: string; code: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number; }
-interface Lobby { id: string; kind: 'public' | 'private'; map: string; endsAt: number; players: Player[]; host: Player | null; opened: number; }
+interface Lobby { id: string; map: string; endsAt: number; players: Player[]; }
 interface Match { id: number; players: Player[]; turn: number; pending: unknown[]; timer: NodeJS.Timeout; hashes: Map<number, number>; desynced: boolean; started: number; }
 
 const players = new Set<Player>();
-const lobbies = new Map<string, Lobby>();   // private lobbies, by code
 const matches = new Set<Match>();
 let publicLobby = openPublic();
 let matchSeq = 0;
 
-function openPublic(): Lobby { return { id: 'p'+Date.now().toString(36), kind: 'public', map: PUBLIC_MAP, endsAt: Date.now()+LOBBY_MS, players: [], host: null, opened: Date.now() }; }
-function newCode(){ const A='ABCDEFGHJKLMNPQRSTUVWXYZ'; let c=''; do { c=''; for (let i=0;i<CODE_LEN;i++) c+=A[randomInt(A.length)]; } while (lobbies.has(c)); return c; }
+function openPublic(): Lobby { return { id: 'p'+Date.now().toString(36), map: PUBLIC_MAP, endsAt: Date.now()+LOBBY_MS, players: [] }; }
 const playing = () => { let k=0; for (const m of matches) k+=m.players.length; return k; };
 function send(p: Player, m: ToClient){ if (p.ws.readyState===WebSocket.OPEN) p.ws.send(JSON.stringify(m)); }
 const clean = (s: unknown, n: number) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,n);
 
-function info(l: Lobby, p: Player): LobbyInfo {
-  return { id: l.id, kind: l.kind, map: l.map, left: l.kind==='public' ? Math.max(0,l.endsAt-Date.now()) : -1, players: l.players.map(q => ({ name: q.name, code: q.code })), max: MAX_PLAYERS, host: l.host===p };
+function info(l: Lobby): LobbyInfo {
+  return { id: l.id, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code })), max: MAX_PLAYERS };
 }
-/** Tells every player not in a match what he sees: the lobby he is in, or the public lobby. */
+/** Tells every player not in a match about the next one: who joined it, and when it begins. */
 function broadcastLobbies(){
-  const online=players.size, inGames=playing();
-  for (const p of players){ if (p.match) continue; const l=p.lobby ?? publicLobby; send(p,{ type:'lobby', lobby: info(l,p), you: !!p.lobby, online, playing: inGames }); }
+  const online=players.size, inGames=playing(), lobby=info(publicLobby);
+  for (const p of players){ if (p.match) continue; send(p,{ type:'lobby', lobby, you: p.lobby===publicLobby, online, playing: inGames }); }
 }
 function leaveLobby(p: Player){
   const l=p.lobby; if (!l) return;
   l.players=l.players.filter(q => q!==p); p.lobby=null;
-  if (l.kind==='private'){ if (!l.players.length) lobbies.delete(l.id); else if (l.host===p) l.host=l.players[0]; }
 }
 
 /* ---------- matches ---------- */
@@ -65,7 +61,6 @@ function startMatch(l: Lobby){
   matches.add(m);
   const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name);
   ps.forEach((p,i) => { p.lobby=null; p.match=m; p.nation=i+1; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, rivals: KINGDOMS-ps.length, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
-  if (l.kind==='private') lobbies.delete(l.id);
   console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map}, seed ${seed}`);
 }
 /** One turn: the commands gathered since the last, to everyone. */
@@ -109,21 +104,14 @@ function onMessage(p: Player, raw: string){
   if (!msg || typeof msg!=='object') return;
   switch (msg.type){
     case 'hello': if (msg.v!==PROTOCOL) send(p,{ type:'error', text:'This page is out of date: reload it to play online' }); break;
-    case 'join': {
+    case 'join': {   // (into the next match; again while in it: a new name or flag, keeping the place)
       if (p.match) return;
-      const l=msg.lobby==='public' ? publicLobby : lobbies.get(clean(msg.lobby,CODE_LEN).toUpperCase());
-      if (!l){ send(p,{ type:'error', text:'No lobby with that code' }); return; }
-      if (l.players.length>=MAX_PLAYERS){ send(p,{ type:'error', text:'That lobby is full' }); return; }
-      leaveLobby(p); p.name=clean(msg.name,16) || 'Player'; p.code=clean(msg.code,3).toUpperCase(); p.lobby=l; l.players.push(p);
+      const l=publicLobby;
+      if (p.lobby!==l && l.players.length>=MAX_PLAYERS){ send(p,{ type:'error', text:'The next match is full: wait for the one after' }); return; }
+      p.name=clean(msg.name,16); p.code=clean(msg.code,3).toUpperCase();
+      if (p.lobby!==l){ p.lobby=l; l.players.push(p); }
       broadcastLobbies(); break;
     }
-    case 'create': {
-      if (p.match) return;
-      leaveLobby(p); p.name=clean(msg.name,16) || 'Player'; p.code=clean(msg.code,3).toUpperCase();
-      const l: Lobby={ id: newCode(), kind: 'private', map: PUBLIC_MAP, endsAt: 0, players: [p], host: p, opened: Date.now() };
-      lobbies.set(l.id,l); p.lobby=l; broadcastLobbies(); break;
-    }
-    case 'start': { const l=p.lobby; if (l && l.kind==='private' && l.host===p){ startMatch(l); broadcastLobbies(); } break; }
     case 'leave': leaveLobby(p); broadcastLobbies(); break;
     case 'cmd': command(p,msg.c); break;
     case 'hash': hash(p,msg.turn,msg.h); break;
@@ -137,7 +125,6 @@ setInterval(() => {
     const l=publicLobby; publicLobby=openPublic();   // (a new one counts down at once, matches or not)
     if (l.players.length) startMatch(l);
   }
-  for (const [code,l] of lobbies) if (now-l.opened>PRIVATE_IDLE_MS){ for (const p of l.players){ p.lobby=null; send(p,{ type:'error', text:'The private lobby closed' }); } lobbies.delete(code); }
   broadcastLobbies();
 },250);
 
@@ -158,7 +145,7 @@ async function serveFile(req: IncomingMessage, res: ServerResponse){
 const http=createServer((req,res) => { serveFile(req,res).catch(() => { res.writeHead(500); res.end(); }); });
 const wss=new WebSocketServer({ server: http, path: '/ws', maxPayload: MAX_MSG });
 wss.on('connection',ws => {
-  const p: Player={ ws, name: 'Player', code: '', lobby: null, match: null, nation: 0, sent: 0 };
+  const p: Player={ ws, name: '', code: '', lobby: null, match: null, nation: 0, sent: 0 };
   players.add(p);
   send(p,{ type:'welcome', v: PROTOCOL, online: players.size, playing: playing() });
   ws.on('message',data => onMessage(p,String(data)));

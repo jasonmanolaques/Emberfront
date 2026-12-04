@@ -15,7 +15,8 @@ export const client = {
   selected: -1,          // the army (its id) the player has in hand
   settling: 0,           // a naval settlement is chosen (1; 0 when not choosing): the next click on land picks where the ship lands
   mapIndex: 0,           // which of MAPS (game.ts) is being played
-  me: '',                // the country the player chose (core/countries.ts code)
+  me: '',                // the country the player chose (core/countries.ts code): his flag
+  name: '',              // the name he gives his kingdom ('' keeps the country's; since v117)
   placement: 'real' as 'real' | 'random' | 'near',   // where the rivals are founded on a real map: at their capitals, at random, or at random but near each other
   rivals: [] as string[],   // the countries chosen to play against
   choices: {} as Record<number, { me: string; rivals: string[]; hand?: boolean }>,   // what was chosen on each map (by MAPS index)          // the army (campaign id) the player has taken in hand with a right-click, or -1
