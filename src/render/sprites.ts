@@ -519,7 +519,7 @@ export function drawPlot(q: number){
   if (!only) ovPlot(q);   // (the overview shows towns too)
   const ox=(q%PW)*PS, oy=((q/PW)|0)*PS, ty=pType[q];
   if (ty===B_CPART){ const m=pMain[q]; if (pType[m]===B_CASTLE){ drawPlot(m); return; } }
-  if (ty===B_WORKS){ const m=pMain[q]; if (m!==q){ if (!only) drawPlot(m); return; } const r=region[pCenter[q]]; if (RG.one[r]) stamp(ox,oy,PS,PS,()=>drawStall(0,0)); else stamp(ox,oy,2*PS,2*PS,()=>drawWorks(0,0,RG.res[r])); return; }   // (a tile being painted draws it from its main plot, which its loop takes in)
+  if (ty===B_WORKS){ const m=pMain[q]; if (m!==q){ if (!only) drawPlot(m); return; } stamp(ox,oy,2*PS,2*PS,()=>drawWorks(0,0,RG.res[region[pCenter[q]]])); return; }   // (a tile being painted draws it from its main plot, which its loop takes in)
   if (ty===B_PART){ const m=pMain[q]; if (BIG[pType[m]] || pType[m]===B_NAVAL || pType[m]===B_SMITHY){ drawPlot(m); return; } clearAt(ox,oy,PS,PS); return; }
   const n=styleOf(pOwner[q]);
   if (ty===B_NAVAL){ const [w,h]=dims(q); stamp(ox,oy,w*PS,h*PS,()=>drawNaval(0,0,n,w,h,q)); return; }
@@ -952,18 +952,9 @@ function tent(x: number, y: number, w: number, c1: string, c2: string){
   R(x,y+h,w,4,c1); R(x+2,y+h+1,w-4,3,'#2a1a20'); R(x,y+h+4,w,1,c2);
   R(x+1,y+h+5,4,2,'#b0403a'); R(x+1,y+h+5,4,1,'#d8a040'); R(x+w-5,y+h+5,4,2,'#3a5a90'); R(x+w-5,y+h+5,4,1,'#e0d0a0');   // carpets
 }
-/** A market on one plot (since v122, in a region too narrow for 2×2 works): one stall, crates and a basket, and the flag's socket. */
-function drawStall(ox: number, oy: number){
-  ground(ox,oy,16,16,'#a49c8c','#b6ae9e','#8a8374',53);
-  for (let j=1;j<16;j+=4) for (let i=(j>>2)&1 ? 0 : 2;i<16;i+=4) P(ox+i,oy+j,'#958e7e');
-  stall(ox+1,oy,14,'#c8423a','#efe6d2',['#c83a2a','#e0b040','#6aa040','#d8a860']);
-  R(ox+1,oy+12,4,3,'#8a6238'); R(ox+1,oy+12,4,1,'#a87a48');
-  R(ox+12,oy+12,3,3,'#c8b088'); R(ox+12,oy+12,3,1,'#d06a2a');
-  R(ox+7,oy+11,3,2,'#625e57');   // the socket the flagpole stands in
-}
 /** A region's works at work (active: held by somebody, no fighting there), k through the 30-second cycle; occ: its occupier, whose
     banner flies over it (the region's own flag is down). */
-export function drawWorksLive(ctx: CanvasRenderingContext2D, res: number, ox: number, oy: number, k: number, now: number, active: boolean, occ: number, size=32){
+export function drawWorksLive(ctx: CanvasRenderingContext2D, res: number, ox: number, oy: number, k: number, now: number, active: boolean, occ: number){
   const prev=G; G=ctx;
   if (active){
     if (res===0){
@@ -978,14 +969,13 @@ export function drawWorksLive(ctx: CanvasRenderingContext2D, res: number, ox: nu
       R(ox+15,oy+8,1,Math.max(0,by-oy-8),'#c9b48a'); block(ox+13,by,4,3);
       if (((now/180)|0)%5===0){ const x=4+(((now/900)|0)*7)%24; P(ox+x,oy+6,'#fffbe8'); P(ox+x+1,oy+5,'#e8e2d4'); }   // chips flying from the face
     } else if (res===4){   // shoppers going from stall to stall, and a coin changing hands now and then
-      const small=size<32;
-      for (let i=0;i<(small ? 1 : 3);i++){
-        const path: [number, number][]=small ? [[3,11],[12,11]] : i===0 ? [[4,11],[14,11],[22,11]] : i===1 ? [[20,12],[24,20],[14,22]] : [[6,21],[13,26],[20,26]];
+      for (let i=0;i<3;i++){
+        const path: [number, number][]=i===0 ? [[4,11],[14,11],[22,11]] : i===1 ? [[20,12],[24,20],[14,22]] : [[6,21],[13,26],[20,26]];
         const f=((now/(5200+i*1300)+i*0.37)%1), [cx,cy]=along(path,f<0.5 ? f*2 : 2-f*2);
         const x=ox+Math.round(cx), y=oy+Math.round(cy), c=['#3a5a90','#a04040','#4f7a3a'][i];
         P(x,y-2,'#e8c8a0'); R(x,y-1,1,2,c); P(x,y+1,'#3a2a1a');
       }
-      if (((now/700)|0)%4===0){ const x=small ? 6 : 8+(((now/2800)|0)*11)%20; P(ox+x,oy+(small ? 4 : 5),'#ffe27a'); P(ox+x+1,oy+(small ? 3 : 4),'#fff4c0'); }
+      if (((now/700)|0)%4===0){ const x=8+(((now/2800)|0)*11)%20; P(ox+x,oy+5,'#ffe27a'); P(ox+x+1,oy+4,'#fff4c0'); }
     } else if (res===2){
       const glow=0.55+0.45*Math.sin(now/170)*Math.sin(now/61+1);
       ctx.globalAlpha=0.55+0.4*glow; R(ox+24,oy+21,4,3,'#ff8a2b'); ctx.globalAlpha=0.35+0.4*glow; R(ox+25,oy+20,2,1,'#ffd86b'); ctx.globalAlpha=0.4+0.3*glow; R(ox+5,oy+9,3,3,'#ffb24a'); ctx.globalAlpha=1;
@@ -994,7 +984,7 @@ export function drawWorksLive(ctx: CanvasRenderingContext2D, res: number, ox: nu
     }
   }
   if (occ && W.nations[occ]){   // the occupier's banner, on a pole at the corner of the works
-    const x=ox+size-2, y=oy+1; ctx.fillStyle=EDGE; ctx.fillRect(x-1,y-8,3,10); ctx.fillStyle='#7a5634'; ctx.fillRect(x,y-7,1,9);
+    const x=ox+30, y=oy+1; ctx.fillStyle=EDGE; ctx.fillRect(x-1,y-8,3,10); ctx.fillStyle='#7a5634'; ctx.fillRect(x,y-7,1,9);
     ctx.fillStyle=EDGE; ctx.fillRect(x-7,y-8,7,6); paintSmallFlag(ctx,W.nations[occ].code,x-6,y-7,true);
   }
   G=prev;

@@ -564,7 +564,7 @@ export function render(now: number, dt: number){
       if (ty===B_WORKS){   // a region's works: at work while somebody holds the region and nobody fights there
         if (pMain[q]!==q) continue;
         const r=region[pCenter[q]], p=W.rOcc[r] || W.rOwner[r];
-        drawWorksLive(ctx,RG.res[r],x*PS,y*PS,W.rProd[r]/PRODUCE_TICKS,reduceMotion ? 0 : now,!!p && !W.rBusy[r],W.rOcc[r],RG.one[r] ? PS : 2*PS);
+        drawWorksLive(ctx,RG.res[r],x*PS,y*PS,W.rProd[r]/PRODUCE_TICKS,reduceMotion ? 0 : now,!!p && !W.rBusy[r],W.rOcc[r]);
         continue;
       }
       if (!BIG[ty] || pBurn[q]>0) continue;

@@ -429,7 +429,7 @@ export function fortSlots(r: number): number[] {
   if (r>0 && r<RG.n){
     const site=RG.site[r], f=RG.flag[r];
     let x0: number, y0: number, w: number;   // the block the towers stand round: the 2×2 works, else the flag's plot
-    if (site>=0){ x0=site%PW; y0=(site/PW)|0; w=RG.one[r] ? 1 : 2; }   // (a market's stall on one plot: since v122)
+    if (site>=0){ x0=site%PW; y0=(site/PW)|0; w=2; }
     else if (f>=0){ x0=(f%TW)>>2; y0=((f/TW)|0)>>2; w=1; }
     else { slotsOf.set(r,out); return out; }
     const inside=(x: number, y: number) => x>=x0 && x<x0+w && y>=y0 && y<y0+w;

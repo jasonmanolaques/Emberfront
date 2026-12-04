@@ -52,9 +52,8 @@ describe('the real-world maps', () => {
       const t=at(lat,lon); expect(isLand[t]).toBe(1); expect(main.has(t)).toBe(false);   // Britain, Ireland, Iceland, Sicily, Sardinia, Corsica, Crete, Cyprus
     }
     expect(landmass(at(52.5,-1.5)).includes(at(53.4,-8.0))).toBe(false);   // (Britain and Ireland too)
-    // small islands with a capital on them are kept: Malta
-    const valletta=capitalsOn('europe').find(c => c.country.code==='MT');
-    expect(valletta).toBeDefined();
+    // since v122 an island too small for a region's works (2×2 plots) beside a castle is sea: Malta, though a capital stands there
+    expect(capitalsOn('europe').find(c => c.country.code==='MT')).toBeUndefined();
     // snow and rock on the Alps, the Caucasus and Norway's fjells; none on the plains
     const high=(lat: number, lon: number, r: number) => { let k=0; const c=at(lat,lon); for (let dy=-r;dy<=r;dy++) for (let dx=-r;dx<=r;dx++){ const tr=terr[c+dy*TW+dx]; if (tr===T_MOUNT || tr===T_SNOW) k++; } return k; };
     expect(high(45.9,7.6,6)).toBeGreaterThan(40);    // the Alps by Monte Rosa
@@ -195,7 +194,7 @@ describe('countries', () => {
     expect([standardKingdoms('europe'), standardKingdoms('europe-s'), standardKingdoms('gen')]).toEqual([64, 64, 24]);   // (the standard match: a full one on Europe)
     newWorld(5,'europe');
     const all=capitalsOn('europe');
-    expect(all.length).toBeGreaterThan(61);   // (more than 29 could be drawn from)
+    expect(all.length).toBeGreaterThan(60);   // (more than 29 could be drawn from; since v122 Malta's is sea)
     const me=all.find(c => c.country.code==='GR')!;
     const rivals=COUNTRIES.map(c => c.code).filter(c => c!=='GR');   // (every country: those with no capital on the map are founded at random places)
     expect(startMatch(me.tile,rivals,'GR')).toBe(true);

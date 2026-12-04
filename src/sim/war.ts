@@ -1331,7 +1331,7 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
   for (const n of W.nations) if (n){ n.fields=0; n.markets=0; }
   for (let r=1;r<RG.n;r++){
     const p=W.rOcc[r] || W.rOwner[r];
-    if (p && RG.res[r]===RES_MARKET){ W.nations[p].markets++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (a market makes no goods: its holder's gold income is 7.5% higher; with a stall or none, since v122)
+    if (p && RG.res[r]===RES_MARKET){ W.nations[p].markets++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (a market makes no goods: its holder's gold income is 7.5% higher; since v122)
     if (!p || RG.site[r]<0){ W.rBusy[r]=0; continue; }   // (nobody's, or a region with no room for works)
     if (RG.res[r]===RES_FARM){ W.nations[p].fields++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (farmland makes no goods: its holder's people come faster, as with 4 farms; since v111)
     let busy=fighting.has(r) || besieged.has(r);

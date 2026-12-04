@@ -1084,12 +1084,12 @@ describe('region works', () => {
       if (!RG.land[r]) continue;
       land++; share[RG.res[r]]++;
       const q=RG.site[r]; if (q<0) continue;
-      sites++; if (RG.one[r]) continue;   // (a market's one stall)
+      sites++;
       expect([q,q+1,q+PW,q+PW+1].every(k => pType[k]===B_WORKS && pMain[k]===q && !pOwner[k])).toBe(true);
       const f=RG.flag[r], [fx,fy]=[f%TW,(f/TW)|0], [mx,my]=[(q%PW)*4+4,((q/PW)|0)*4+4];
       expect(Math.max(Math.abs(fx-mx),Math.abs(fy-my))).toBeLessThanOrEqual(1);   // (the flag in their middle)
     }
-    expect(sites/land).toBeGreaterThan(0.99);   // (every region but the odd one with no room at all: since v111)
+    expect(sites).toBe(land);   // (every region: since v122 one with no room is gone)
     expect(share.map(k => Math.round(k/land*100))).toEqual([30,30,20,10,10]);   // (wood, stone, copper, farmland, markets: since v122)
     // well mixed (since v107): next to no region has only its own good about it, and three in four or more have all three goods within one step
     let all3=0, alone=0;
@@ -1289,18 +1289,21 @@ describe('v122', () => {
     offerPeace(1,2,P_GOALS); expect(W.offerKind[1*M()+2]).toBe(P_GOALS);
   });
 
-  it('every region has a resource: markets (+7.5% gold to their holder) in every region too narrow for works, and a tenth in all', () => {
+  it('every region has room for its works, 2×2 plots (since v122): one too small joined its neighbour or, an island alone, sank; a tenth are markets (+7.5% gold)', () => {
     newWorld(1,'europe-s');
-    let land=0, mk=0, none=0;
+    let land=0, mk=0;
     for (let r=1;r<RG.n;r++){
       if (!RG.land[r]) continue; land++;
       expect(RG.res[r]).toBeLessThanOrEqual(RES_MARKET);
       if (RG.res[r]===RES_MARKET) mk++;
-      if (RG.site[r]<0){ none++; expect(RG.names[r]).toBe('Malta'); }
-      if (RG.site[r]<0 || RG.one[r]) expect(RG.res[r]).toBe(RES_MARKET);   // (a stall on one plot, or none)
-      if (RG.one[r]){ const q=RG.site[r]; expect(pType[q]).toBe(B_WORKS); expect(pMain[q]).toBe(q); expect(region[RG.flag[r]]).toBe(r); }
+      const q=RG.site[r]; expect(q).toBeGreaterThanOrEqual(0);
+      expect([q,q+1,q+PW,q+PW+1].every(k => pType[k]===B_WORKS && pMain[k]===q)).toBe(true);
     }
-    expect(none).toBeLessThanOrEqual(1);   // (Malta alone, its one plot kept for a castle: a market all the same, with no stall)
+    expect(RG.n-1).toBe(land);   // (no region left with no land: they are numbered afresh)
+    const names=new Set(RG.names.slice(1));
+    for (const gone of ['Malta','Outer Hebrides','Saare','Troms','Nordland']) expect(names.has(gone)).toBe(false);
+    for (const kept of ['Kočevje','Shkodër','Northern Cyprus','Sicily','Crete']) expect(names.has(kept)).toBe(true);   // (room beside a capital's castle: the works keep a plot clear of it)
+    expect(capitalsOn('europe-s').some(c => c.country.code==='MT')).toBe(false);   // (Malta is sea: it has no capital here)
     expect(Math.round(mk/land*100)).toBe(10);
     expect(MARKET_BONUS).toBe(0.075);
     world(); const { theirs }=lands(1); const r=theirs[0];
