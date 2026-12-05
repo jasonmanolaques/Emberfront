@@ -155,9 +155,9 @@ export const PRODUCE_TICKS = 300;   // 30 s
 export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,1,3,8]], [B_QUARRY]: [1,[0,1,3,8]], [B_COPPERMINE]: [2,[0,1,3,8]] };   // (one alone 1, two joined 3, four 8: since v108)
 export const STRUCTURES: Structure[] = [
   { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: '+3% growth.' },
-  { type: B_BARRACKS, name: 'Barracks',    cost: [3,2,5], info: '5 spearmen.' },
+  { type: B_BARRACKS, name: 'Barracks',    cost: [1.5,1,2.5], info: 'Cheap levy: 5 spearmen.' },   // (half price since v129: the levy is the bulk, the elites the core)
   { type: B_ELITE,    name: 'Elite barracks', cost: [5,5,10], info: '5 elite soldiers.' },
-  { type: B_ARCHERY,  name: 'Archer barracks', cost: [5,2,5], info: '5 archers.' },
+  { type: B_ARCHERY,  name: 'Archer barracks', cost: [2.5,1,2.5], info: 'Cheap levy: 5 archers.' },
   { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. Up to 4 per region.' },
   { type: B_MINTER,   name: 'Coin minter', cost: [15,20,5], info: '2×1. +5% gold.' },
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. Wood.' },
@@ -292,7 +292,7 @@ export function demolish(q: number){
 
 /** Pays for and places a building, pulling down what it goes over (as far as `over` allows).
     Returns false if it can't be afforded or placed. */
-/** What an elite barracks for elite e is, cost and all: twice a barracks (a melee elite) or twice an archer barracks (a ranged one). */
+/** What an elite barracks for elite e is, cost and all: four times a levy barracks (a melee elite) or an archer barracks (a ranged one) since v129. */
 export function eliteStructure(e: number): Structure {
   const base=structureOf(B_ELITE)!, E=ELITES[e];
   return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: (E?.ranged ? [10,5,10] : [5,5,10]).map(c => c*COST_SCALE) };

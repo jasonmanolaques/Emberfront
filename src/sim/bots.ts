@@ -71,8 +71,9 @@ function wishlist(n: Nation, exposed: boolean){
   let outposts=0;
   for (const q of n.blds) if (pType[q]===B_TOWER && pOwner[q]===n.id && !wallNeighbours(q,n.id)) outposts++;
   if (!n.barracks && n.soldierShare>0) w.push(B_BARRACKS);
-  // room in the barracks for the army it keeps (new modules join the old, making one bigger army)
-  else if (n.soldiers>n.barracks*UNIT_SIZE-2 && n.barracks<2+(n.tiles/400|0)) w.push(n.archeries*3<n.barracks-1 ? B_ARCHERY : B_BARRACKS);   // (about one module in three for archers, beside the spearmen's)
+  // room in the barracks for the army it keeps (new modules join the old, making one bigger army): since v129 the cheap levy is the
+  // bulk around the elites' professional core, so it grows with the kingdom's manpower (a levy module for every 35 people)
+  else if (n.soldiers>n.barracks*UNIT_SIZE-2 && levyOf(n)<levyCap(n)) w.push(n.archeries*3<levyOf(n)-1 ? B_ARCHERY : B_BARRACKS);   // (about one module in three for archers, beside the spearmen's)
   // the capital is the heart of a kingdom: its wall of watchtowers comes first, and only once that
   // stands (adequately) does a bot spread towers to its borders, as lone outposts facing its neighbours
   // (watchtowers are off for now: no wall, no outposts)
@@ -269,21 +270,35 @@ function botStudy(n: Nation, exposed: boolean){
   setStudy(n,best);
 }
 
+/** The levy barracks n has (plain and archer modules: not the elites'). */
+const levyOf = (n: Nation) => n.barracks-n.elites;
+/** How many levy modules a bot keeps (since v129): one, and one more for every 35 people (villagers and soldiers), as far as its land allows. */
+export const levyCap = (n: Nation) => Math.min(2+(n.tiles/400|0), 1+((n.villagers+n.soldiers)/35|0));
+/** How many barracks a bot wants of each elite it has unlocked (since v129): one, and one more for every 800 tiles, up to 3. */
+export const eliteWant = (n: Nation) => Math.min(3,1+(n.tiles/800|0));
+/** The unlocked elite a bot should build a barracks for next (fewest of its own first), or 0. */
+export function eliteDue(n: Nation){
+  const es=unlockedOf(n.id); if (!es.length) return 0;
+  const want=eliteWant(n); let best=0, bk=want;
+  for (const e of es){ let k=0; for (const q of n.blds) if (pElite[q]===e && pOwner[q]===n.id) k++; if (k<bk){ bk=k; best=e; } }
+  return best;
+}
 function botBuild(n: Nation, exposed: boolean){
   botStudy(n,exposed);
-  // an elite unlocked (its key provinces all held) and no barracks for it yet: one, beside the others, before anything else
-  if (n.barracks && W.tickN%40===(n.id*3)%40) for (const e of unlockedOf(n.id)){
-    let has=false; for (const q of n.blds) if (pElite[q]===e && pOwner[q]===n.id) has=true;
-    if (has) continue;
-    if (!canAfford(n,eliteStructure(e))) break;
-    const q=barracksPlot(n); if (q>=0 && build(n,q,B_ELITE,over(n,B_BARRACKS),e)) return;
-    break;
+  // the professional core first (since v129): an elite barracks for every elite unlocked (its key provinces all held), more as the kingdom
+  // grows, beside the others, before anything else; while one is due the levy barracks wait, so the goods go to it
+  const due=eliteDue(n);
+  let levyWaits=false;
+  if (due){
+    const q=n.barracks ? barracksPlot(n) : pickPlot(n,B_BARRACKS);
+    if (q>=0){ levyWaits=true; if (canAfford(n,eliteStructure(due)) && build(n,q,B_ELITE,over(n,B_BARRACKS),due)) return; }
   }
   let saving=false;   // threatened and short of a wall tower: lesser works don't get its stone
   const first=foundations(n), hold=[false,false,false];   // (short of a gathering building: lesser works don't get the goods it needs)
   for (const type of wishlist(n,exposed)){
     const s=STRUCTURES.find(s=>s.type===(type===WALL ? B_TOWER : type))!;
     if (saving && s.cost[1]>0) continue;
+    if (levyWaits && (type===B_BARRACKS || type===B_ARCHERY)) continue;
     if (type!==B_BARRACKS && type!==B_ARCHERY && type!==WALL && type!==B_EMBASSY && s.cost.some((c,g) => c>0 && hold[g])) continue;   // (barracks, the capital's wall and an embassy are never put off for the gatherers: they are cheap; any gatherer waits for the one before it)
     if (!canAfford(n,s)){
       if (type===WALL && danger(n,exposed)) saving=true;
@@ -419,14 +434,14 @@ function keyPull(a: number, o: number){
     const regs=regionsOf(e); if (!regs.length) continue;
     const theirs=regs.filter(r => W.rOwner[r]===o).length; if (!theirs) continue;
     const mine=regs.filter(r => W.rOwner[r]===a).length;
-    k=Math.max(k, mine+theirs===regs.length && mine ? 1.5 : 1.1);
+    k=Math.max(k, mine+theirs===regs.length && mine ? 2 : 1.3);   // (stronger since v129: the elites are what a war is for)
   }
   return k;
 }
 /** How much bot `a` wants to fight o's land: o's regions beside ground a holds (an elite's key province counting double), more if o is
     fighting another war too, less the more soldiers o has. */
 function warInterest(a: number, o: number){
-  let k=0; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===o && W.rOcc[r]!==a && besideHeld(a,r)) k+=eliteOfRegion(r) ? 2 : 1;
+  let k=0; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===o && W.rOcc[r]!==a && besideHeld(a,r)) k+=eliteOfRegion(r) ? 3 : 1;
   let busy=0; for (let x=1;x<W.M;x++) if (x!==a && W.wars[o*W.M+x]) busy++;
   return k*(busy>1 ? 1.3 : 1)/Math.sqrt(W.nations[o].soldiers+5);
 }
@@ -466,7 +481,7 @@ function attackOrders(n: Nation, d: number, counter=false){
     for (const r of regs){
       if (armyProblem(id,x.id,'attack',r)) continue;
       if (W.armies.some(y => y!==x && y.o===id && y.goal===r && y.order===O_ATTACK && y.men>0 && y.mode!==A_BATTLE)) continue;   // (one army a region, unless the one there is fighting: then it goes to help)
-      const dd=distTo(x,r)*(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.6 : 1); if (dd<bd){ bd=dd; best=r; }   // (an elite's key province first)
+      const dd=distTo(x,r)*(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.45 : 1); if (dd<bd){ bd=dd; best=r; }   // (an elite's key province first)
     }
     if (best) armyOrder(id,x.id,'attack',best);
   }
@@ -649,6 +664,12 @@ import { botSea } from './botsea';
 import { ELITES, regionsOf, unlockedOf, eliteOfRegion } from './elite';
 import { hypot } from '../core/dmath';
 import { freeEmbassy, joinersFor } from './pacts';
+/** What an elite's key province is worth to kingdom o when settling (since v129): twice another, three times when o already holds (owns) the
+    rest of its elite's set, so it would unlock the elite. */
+export function keyWorth(o: number, r: number){
+  const e=eliteOfRegion(r); if (!e) return 1;
+  return regionsOf(e).every(q => q===r || W.rOwner[q]===o) ? 3 : 2;
+}
 /** The region a bot settles next: one with free land beside its own, the more free land the better (a region whose works make the good it is
     shortest of counting extra), nearer its castle better, a little at random; 0 if there is none. */
 function settleChoice(n: Nation){
@@ -661,7 +682,7 @@ function settleChoice(n: Nation){
     let theirs=0; if (!W.rOwner[r] && W.rCount[r*M+id]>0) for (let o=1;o<M;o++) if (o!==id) theirs+=W.rCount[r*M+o];
     const free=freeIn(r)+theirs*0.8; if (free<=0) return;
     const f=RG.flag[r], d=f>=0 ? hypot(f%TW-cx,((f/TW)|0)-cy) : 999;
-    const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*(eliteOfRegion(r) ? 1.4 : 1)*(W.rRight[r*M+id]>W.tickN ? 2 : 1)-d*6+W.srand()*200;   // (a rightful claim is half price: worth twice)   // (an elite's key province is worth more)
+    const s2=Math.min(free,1500)*(RG.site[r]>=0 && RG.res[r]===low ? 1.4 : 1)*keyWorth(id,r)*(W.rRight[r*M+id]>W.tickN ? 2 : 1)-d*6+W.srand()*200;   // (a rightful claim is half price: worth twice)   // (an elite's key province is worth more)
     if (s2>bs && !settleProblem(id,r)){ const s3=touchesOpen(id,r) ? s2 : s2*0.6-150; if (s3>bs){ bs=s3; best=r; } }   // (beside its land, or over the water by boat: that one counts for less, it is slower)
   };
   for (let r=1;r<RG.n;r++){ if (!W.rCount[r*M+id]) continue; look(r); for (const q of RG.near[r]) look(q); }   // (RG.near: over the sea too)

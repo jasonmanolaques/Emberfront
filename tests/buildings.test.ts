@@ -52,8 +52,8 @@ describe('building costs and placement', () => {
     expect(COST_SCALE).toBe(2);
     expect(structureOf(B_FARM)!.cost).toEqual([10,4,0]);
     // since v107 copper pays mostly for the military, wood and stone for the rest
-    expect(structureOf(B_BARRACKS)!.cost).toEqual([6,4,10]);
-    expect(structureOf(B_ARCHERY)!.cost).toEqual([10,4,10]);
+    expect(structureOf(B_BARRACKS)!.cost).toEqual([3,2,5]);
+    expect(structureOf(B_ARCHERY)!.cost).toEqual([5,2,5]);
     expect(structureOf(B_TOWER)!.cost).toEqual([10,50,30]);   // (one watchtower since v121: half of what the four of a fort cost)
     expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(1);
     expect(structureOf(B_MINTER)!.cost).toEqual([30,40,10]);
@@ -74,13 +74,13 @@ describe('building costs and placement', () => {
   it('takes the resources and places the building, but only if they are all there', () => {
     start(12345, 0);
     const q=freePlots()[0];
-    me().stock=[6,4,9];
+    me().stock=[3,2,4];
     expect(build(me(), q, B_BARRACKS)).toBe(false);   // one copper short
     expect(pType[q]).toBe(B_EMPTY);
     me().stock=[10,8,11];
     expect(build(me(), q, B_BARRACKS)).toBe(true);
     expect(pType[q]).toBe(B_BARRACKS);
-    expect(me().stock).toEqual([4,4,1]);
+    expect(me().stock).toEqual([7,6,6]);
     expect(me().barracks).toBe(1);
   });
 

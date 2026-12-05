@@ -1,6 +1,8 @@
 // Elite units: unlocked by holding key provinces, trained in their own barracks (30 s a man), no armour, traits in battle.
 import { describe, it, expect } from 'vitest';
-import { NP, B_ELITE, B_BARRACKS, GAME_SPEED } from '../src/core/constants';
+import { NP, B_ELITE, B_BARRACKS, B_ARCHERY, GAME_SPEED } from '../src/core/constants';
+import { botThink, eliteDue, eliteWant, levyCap, keyWorth } from '../src/sim/bots';
+import type { Nation } from '../src/sim/state';
 import { W, pType, pElite, owner } from '../src/sim/state';
 import { settleProblem, settleRegion, touchesFree } from '../src/sim/territory';
 import { newWorld, tick } from '../src/sim/sim';
@@ -66,6 +68,35 @@ describe('elite units', () => {
     expect(blowOf(h)).toBe(ELITE_BLOW); expect(ELITES[1].trait).toBe(T_HEAVY);
     expect(ELITE_R_HP).toBe(18); expect(arrowOf(h)).toBe(0.5);
     void T_SHIELD;
+  });
+});
+
+describe('v129', () => {
+  it('levy barracks cost half (3, 2, 5 and 5, 2, 5); an elite barracks stays the dear professional core', () => {
+    newWorld(5,'europe-s');
+    expect(structureOf(B_BARRACKS)!.cost).toEqual([3,2,5]);
+    expect(structureOf(B_ARCHERY)!.cost).toEqual([5,2,5]);
+    expect(eliteStructure(1).cost).toEqual([10,10,20]);
+  });
+
+  it('a bot builds an elite barracks it unlocks before any levy barracks; it wants more as it grows, and its levy grows with its manpower', () => {
+    europe('Peloponnisos'); cedeRegion(byName('Central Greece'),1); census();
+    const n=N(1); n.soldierShare=0.3; n.barracks=0;
+    expect(eliteDue(n)).toBe(1);
+    n.stock=[500,500,500]; n.gold=1e5; W.simTime+=60; n.nextThink=0; n.nextWar=1e9; botThink(n); census();
+    expect(n.elites).toBe(1); expect(n.barracks).toBe(1);   // (the elite's, and no levy yet)
+    expect(eliteDue(n)).toBe(eliteWant(n)>1 ? 1 : 0);   // (one is enough for a small kingdom; a bigger one wants another)
+    const fake = (tiles: number, people: number) => ({ tiles, villagers: people, soldiers: 0 }) as Nation;
+    expect(eliteWant(fake(500,0))).toBe(1); expect(eliteWant(fake(1600,0))).toBe(3); expect(eliteWant(fake(9000,0))).toBe(3);
+    expect(levyCap(fake(4000,20))).toBe(1); expect(levyCap(fake(4000,140))).toBe(5); expect(levyCap(fake(400,140))).toBe(3);
+  });
+
+  it('key provinces draw a bot\'s settling: twice another, three times the one that would unlock its elite', () => {
+    europe('Peloponnisos');
+    expect(keyWorth(1,byName('Central Greece'))).toBe(3);
+    expect(keyWorth(1,byName('Perugia'))).toBe(2);
+    let plain=1; while (plain<RG.n && ELITES.some(E => E.regions.includes(RG.names[plain]))) plain++;
+    expect(keyWorth(1,plain)).toBe(1);
   });
 });
 
