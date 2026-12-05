@@ -65,7 +65,7 @@ const hitOf = (h: Human) => hasTrait(h,T_ACCURATE) ? 0.7 : ARROW_HIT;
 export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
 export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4;
-export const CRISIS_TICKS = 40*GAME_SPEED*10;     // a declaration of war is a crisis for 40 s on the clock, then it is war
+export const CRISIS_TICKS = 30*GAME_SPEED*10;     // a declaration of war is a crisis for 30 s on the clock (40 s before v128), then it is war
 export const RECAPTURE = 1.3;                     // an owner (or its ally) takes back its occupied region this much faster (since v111)
 export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in a region brings its flag down in 10 s on the clock; its owner's army raises it as fast (a capital's region has no flag: it is besieged)
 export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock each watchtower of a region shoots (a battle's dice are rolled each phase, PHASE_TICKS)
@@ -1744,3 +1744,33 @@ export function ready(n: Nation){ let k=0; for (const x of W.armies) if (x.o===n
 export function armiesOfNation(o: number){ return W.armies.filter(x => x.o===o).map(x => ({ army:x, home: membersOf(x).filter(h => h.war<0 && h.hp>0).length })); }
 export { membersOf as armyMembers };
 void CONTROL;
+
+/* ---------- quick deployment (since v128) ----------
+   With a war coming, an army is sent with one click to the border it is coming over: to a region of its kingdom's facing the enemy, the
+   nearest to the enemy first (where the blow will likely fall). Armies sent the same way spread along the border, each to the facing region
+   with the fewest of its kingdom's armies bound for it (the nearest first among them), so together they make a line covering every opening. */
+/** Kingdom o's regions facing kingdom e (bordering e's land, or across a narrow sea when none borders it), nearest to e first. */
+export function frontRegions(o: number, e: number): number[] {
+  const E=W.nations[e]; if (!E) return [];
+  const [ex,ey]=E.capTile>=0 ? [E.capTile%TW,(E.capTile/TW)|0] : [E.ltx,E.lty];
+  const theirs=(q: number) => W.rOwner[q]===e || W.rOcc[q]===e;
+  const mine: number[]=[]; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===o && !W.rOcc[r]) mine.push(r);
+  let out=mine.filter(r => [...RG.adj[r]].some(theirs));
+  if (!out.length) out=mine.filter(r => [...RG.near[r]].some(theirs));
+  const at=(r: number) => { const t=RG.flag[r]>=0 ? RG.flag[r] : RG.tiles[RG.start[r]]; return hypot(t%TW-ex,((t/TW)|0)-ey); };
+  return out.map(r => [r,at(r)] as const).sort((a,b) => a[1]-b[1] || a[0]-b[0]).map(v => v[0]);
+}
+/** Where army `id` of kingdom o deploys against e: the facing region fewest of o's other armies are bound for, the nearest to e among them;
+    0 if there is none (no border with e). */
+export function deployTarget(o: number, id: number, e: number): number {
+  const F=frontRegions(o,e); if (!F.length) return 0;
+  const busy=new Map<number, number>();
+  for (const x of W.armies) if (x.o===o && x.id!==id && !x.garrison && x.mode!==A_HOME && x.goal) busy.set(x.goal,(busy.get(x.goal) ?? 0)+1);
+  let best=F[0], bk=Infinity; for (const r of F){ const k=busy.get(r) ?? 0; if (k<bk){ bk=k; best=r; } }
+  return best;
+}
+/** The kingdoms in a crisis with o (either side declared): the wars a quick deployment can be made against. */
+export function crisisFoes(o: number): number[] {
+  const out: number[]=[]; for (let e=1;e<W.M;e++) if (e!==o && W.nations[e]?.alive && (inCrisis(o,e) || inCrisis(e,o))) out.push(e);
+  return out;
+}

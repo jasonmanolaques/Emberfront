@@ -7,7 +7,8 @@
 import { K, PLAYER } from '../core/constants';
 import { W, isLand, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById } from '../sim/war';
+import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById, crisisFoes, deployTarget } from '../sim/war';
+import { flagCSS } from '../render/flags';
 import { region, regionName, RG } from '../sim/regions';
 import { tileOf, inBarracks } from '../sim/population';
 import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGES } from '../sim/army';
@@ -23,7 +24,7 @@ import { $ } from './dom';
 
 const reinAll=$('cmReinAll') as HTMLButtonElement, reinSub=$('cmReinAllSub');
 const panel=$('command'), list=$('cmList'), count=$('cmCount'), fold=$('cmFold') as HTMLButtonElement, renameBtn=$('cmRename') as HTMLButtonElement, mergeBtn=$('cmMerge') as HTMLButtonElement;
-let mode: 'list' | 'pick' | 'edit' | 'merge1' | 'merge2' = 'list', editKey=-1, focusEdit=false, mergeFirst=-1;
+let mode: 'list' | 'pick' | 'edit' | 'merge1' | 'merge2' = 'list', editKey=-1, focusEdit=false, mergeFirst=-1, deployPick=-1;   // (deployPick: the army whose deployment waits for the enemy to be picked)
 const lastSel={ k:-1, t:0 }, DOUBLE_MS=400;   // (the row clicked last, and when: for a double click)
 let folded=typeof innerWidth==='number' && innerWidth<=640, html='';
 
@@ -72,8 +73,28 @@ const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; t
 /** The orders under the open row. */
 function orders(x: Army){
   const hint='Right-click a region to move or attack.';
-  const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce');
-  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}<div class="ato2">${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, title: home ?? 'Back to barracks' })}</div>`;
+  const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce'), dep=deployProblem(x);
+  const foes=deployPick===x.id ? deployChoices(x) : [];
+  const pickBox=foes.length>1 ? `<div class="qdpick"><span>Against</span>${foes.map(([e]) => `<button class="qdf" data-act="qdgo" data-id="${x.id}" data-o="${e}" title="${esc(W.nations[e].name)}"><i class="flag" style="${flagCSS(W.nations[e].code)}"></i></button>`).join('')}</div>` : '';
+  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}`
+    +`<div class="ato2">${btn('deploy','⚑ Deploy to border',`data-id="${x.id}"`,{ off:!!dep, cls:'deploy', title: dep ?? 'Guard the border of the coming war' })}${pickBox}${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, cls:'homeb', title: home ?? 'Back to barracks' })}</div>`;
+}
+/** The enemies army x may deploy against, each with the region it would go to (those with no border with us left out). */
+function deployChoices(x: Army): [number, number][] {
+  const out: [number, number][]=[];
+  for (const e of crisisFoes(PLAYER)){ const r=deployTarget(PLAYER,x.id,e); if (r && !armyProblem(PLAYER,x.id,'station',r)) out.push([e,r]); }
+  return out;
+}
+/** Why army x can't deploy to a border now, or null. */
+function deployProblem(x: Army){
+  if (!crisisFoes(PLAYER).length) return 'No war coming';
+  if (x.mode===A_BATTLE) return 'In battle';
+  return deployChoices(x).length ? null : 'No border to guard';
+}
+/** Army x deploys against e, to region r. */
+function deploy(x: Army, e: number, r: number){
+  queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'station', region:r });
+  deployPick=-1; toast(`${rowName(x)} → ${regionName(r)} (vs ${W.nations[e].name})`);
 }
 /** The reinforce button's face: how many wait at the barracks, and what pressing it does. */
 function reinLabel(x: Army){
@@ -120,6 +141,7 @@ export function refreshCommand(){
   for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) el.textContent=status(x); }
   for (const el of list.querySelectorAll<HTMLElement>('[data-q]')){ const x=armyOf(+el.dataset.q!); if (!x) continue; const h=qualityHtml(x); if (el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; } }
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'return'); el.disabled=!!why; }
+  if (deployPick>=0 && !A.some(x => x.id===deployPick && x.id===client.selected)) deployPick=-1;
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="reinforce"]')){ const x=armyOf(+el.dataset.id!); const why=armyProblem(PLAYER,+el.dataset.id!,'reinforce'); el.disabled=!!why; if (x){ const t=reinLabel(x); if (el.dataset.t!==t){ el.dataset.t=t; el.innerHTML=t; } } }
 }
 
@@ -140,6 +162,19 @@ list.addEventListener('click', e => {
   if (act==='m1'){ mergeFirst=+b.dataset.k!; mode='merge2'; html=''; refreshCommand(); return; }
   if (act==='m2'){ queueCommand({ type:'merge', nation:PLAYER, a:mergeFirst, b:+b.dataset.k! }); client.selected=mergeFirst; mode='list'; mergeFirst=-1; html=''; refreshCommand(); return; }
   if (act==='unmerge'){ queueCommand({ type:'unmerge', nation:PLAYER, key:+b.dataset.k! }); html=''; return; }
+  if (act==='deploy'){
+    const x=armyOf(+b.dataset.id!); if (!x) return;
+    const ch=deployChoices(x);
+    // one enemy, or all of them met at the same place: it goes at once; else a flag for each, to pick whose border
+    if (ch.length===1 || new Set(ch.map(c => c[1])).size===1) deploy(x,ch[0][0],ch[0][1]);
+    else if (ch.length) deployPick=deployPick===x.id ? -1 : x.id;
+    html=''; refreshCommand(); return;
+  }
+  if (act==='qdgo'){
+    const x=armyOf(+b.dataset.id!), e=+b.dataset.o!; if (!x) return;
+    const r=deployTarget(PLAYER,x.id,e); if (r) deploy(x,e,r);
+    html=''; refreshCommand(); return;
+  }
   if (act==='home') queueCommand({ type:'army', nation:PLAYER, army:+b.dataset.id!, order:'return' });
   else if (act==='reinforce') queueCommand({ type:'army', nation:PLAYER, army:+b.dataset.id!, order:'reinforce' });
   html='';

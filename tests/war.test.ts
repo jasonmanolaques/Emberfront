@@ -18,6 +18,7 @@ import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, struc
 import { pTier } from '../src/sim/state';
 import { towerRate, TOWER_REACH } from '../src/sim/war';
 import { taxRate, FOUND_TAX } from '../src/sim/sim';
+import { frontRegions, deployTarget, crisisFoes } from '../src/sim/war';
 import { FOUND_TICKS } from '../src/sim/population';
 import { coalitions, coalitionName } from '../src/sim/pacts';
 import { room, roomy } from '../src/sim/bots';
@@ -214,8 +215,8 @@ describe('declaring war', () => {
     expect(declareProblem(2,1)).toMatch(/declared war on you/);
   });
 
-  it('is a crisis of 40 seconds, with no claims and no answer, and then war; it may be taken back before', () => {
-    expect(CRISIS_TICKS).toBe(40*GAME_SPEED*10);
+  it('is a crisis of 30 seconds (since v128), with no claims and no answer, and then war; it may be taken back before', () => {
+    expect(CRISIS_TICKS).toBe(30*GAME_SPEED*10);
     world(); lands(1);
     queueCommand({ type:'declare', nation:1, target:2 }); tick();
     expect(inCrisis(1,2)).toBe(true);
@@ -1583,5 +1584,25 @@ describe('v126', () => {
     let k=0; for (let r=1;r<A.res.length;r++) if (A.res[r]!==B.res[r]) k++;
     expect(k/(A.res.length-1)).toBeGreaterThan(0.4);
     expect(A.same).toBeLessThan(0.2); expect(B.same).toBeLessThan(0.2);   // (few neighbours make the same good)
+  });
+});
+
+describe('v128', () => {
+  it('quick deployment: armies go to the regions facing the kingdom in a crisis with us, the nearest first, each to a different one', () => {
+    world(2);
+    // kingdom 1 holds a row of three regions; kingdom 2 the three below them; kingdom 3 far off
+    const [bx,by]=blockOf(N(1).capTile), row=[0,1,2].map(k => regionAt(bx+k,by)), below=[0,1,2].map(k => regionAt(bx+k,by+1));
+    for (const r of row) cedeRegion(r,1); for (const r of below) cedeRegion(r,2); census();
+    expect(crisisFoes(1)).toEqual([]);
+    expect(declareWar(2,1)).toBe(true);
+    expect(crisisFoes(1)).toEqual([2]);
+    const F=frontRegions(1,2); expect(F.sort()).toEqual(row.slice().sort());   // (all three face it)
+    const near=frontRegions(1,2)[0], cap2=N(2).capTile, d=(r: number) => Math.hypot(RG.flag[r]%TW-cap2%TW,((RG.flag[r]/TW)|0)-((cap2/TW)|0));
+    for (const r of F) expect(d(near)).toBeLessThanOrEqual(d(r));   // (the nearest to the enemy first)
+    // three armies sent one after the other: three different regions, a line along the border
+    const xs=[army(1,5,row[0],0),army(1,5,row[1],0),army(1,5,row[2],0)], went: number[]=[];
+    for (const x of xs){ const r=deployTarget(1,x.id,2); expect(r).toBeGreaterThan(0); expect(armyOrder(1,x.id,'station',r)).toBe(true); went.push(r); }
+    expect(new Set(went).size).toBe(3);
+    expect(went[0]).toBe(near);
   });
 });
