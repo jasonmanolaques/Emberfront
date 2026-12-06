@@ -43,7 +43,7 @@ function updateTip(e: PointerEvent){
   if (client.state==='pick' && hover.mouse && hover.tile>=0 && isLand[hover.tile] && !drag?.moved){   // choosing a region: what it is, and whose
     const r=region[hover.tile], P=picking; if (!r || !P){ ui.tip.hidden=true; return; }
     const o=P.holder[r], why=pickProblem(PLAYER,r);
-    const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your start' : `Taken by ${W.nations[o].name}`) : why ?? 'Click to claim', l3=RG.res[r]===4 ? 'Market: +7.5% gold' : RG.res[r]===3 ? 'Farmland: more people' : ['Wood','Stone','Copper'][RG.res[r]];
+    const l1=RG.names[r] ?? 'A region', l2=o ? (o===PLAYER ? 'Your start' : `Taken by ${W.nations[o].name}`) : why ?? 'Click to claim', l3=RG.res[r]===4 ? 'Market: +7.5% ducats' : RG.res[r]===3 ? 'Farmland: more people' : ['Wood','Stone','Copper'][RG.res[r]];
     ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span><span class="t2"></span>`;
     ui.tip.children[0].textContent=l1; ui.tip.children[1].textContent=l2; ui.tip.children[2].textContent=l3; ui.tip.hidden=false;
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
@@ -82,7 +82,7 @@ function updateTip(e: PointerEvent){
   if (r){
     const c=W.rOwner[r], ft=towersOf(r).length, cap=capitalIn(r), gar=cap ? garrisonOf(cap) : null;
     const good=['wood','stone','copper'][RG.res[r]];
-    const res=RG.res[r]===4 ? 'Market +7.5% gold' : RG.site[r]<0 ? '' : RG.res[r]===3 ? 'Farmland' : `+${WORKS_YIELD} ${good}`;
+    const res=RG.res[r]===4 ? 'Market +7.5% ducats' : RG.site[r]<0 ? '' : RG.res[r]===3 ? 'Farmland' : `+${WORKS_YIELD} ${good}`;
     const parts=[regionName(r)];
     if (!c) parts.push(`${Math.round(W.rCount[r*W.M+(o||0)]/Math.max(1,regionLand(r))*100)}% settled`);
     if (res) parts.push(res+(W.rBusy[r] ? ' (fighting)' : ''));

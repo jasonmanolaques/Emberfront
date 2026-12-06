@@ -183,8 +183,8 @@ listen({
   forged: (q,o,tier) => { if (o===PLAYER) floats.push({ x:(q%PW)*8+4, y:((q/PW)|0)*8-1, text:tier===1 ? 'Padded armour' : `Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
   deserted: (o,x,y,tier,gold) => {
     if (o!==PLAYER) return;
-    log(gold ? `Unpaid soldier deserts (+${gold} gold)` : 'Unpaid soldier deserts','bad');
-    floats.push({ x, y:y-6, text: gold ? `+${gold} gold` : 'Deserted', t0:performance.now(), c: gold ? '#ffe27a' : '#ff9a8a' });
+    log(gold ? `Unpaid soldier deserts (+${gold} ducats)` : 'Unpaid soldier deserts','bad');
+    floats.push({ x, y:y-6, text: gold ? `+${gold} ducats` : 'Deserted', t0:performance.now(), c: gold ? '#ffe27a' : '#ff9a8a' });
   },
   armored: (id,x,y,tier) => { gatePuff(x,y-2,1); if (W.humans.find(h => h.id===id)?.o===PLAYER) floats.push({ x, y:y-6, text:tier===1 ? 'Padded armour' : `Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
   // an army's leader gives his orders aloud, and the log tells of those that matter to you
@@ -320,8 +320,8 @@ export function playerAttack(t: number, ratio=0.4){
   queueCommand({ type:'attack', nation:PLAYER, tile:t, ratio });
   { const r=region[t], why=r ? settleProblem(PLAYER,r) : bordersOn(PLAYER,0) ? null : 'No free land on your border'; if (why){ toast(why); return; } }
   const send=me.gold*ratio;
-  if (send<2){ toast('Not enough gold yet'); return; }
-  floats.push({x:(t%TW)*2+1, y:((t/TW)|0)*2, text:'−'+fmt(send)+' gold', t0:performance.now(), c:'#ffe27a'});
+  if (send<2){ toast('Not enough ducats yet'); return; }
+  floats.push({x:(t%TW)*2+1, y:((t/TW)|0)*2, text:'−'+fmt(send)+' ducats', t0:performance.now(), c:'#ffe27a'});
 }
 
 /** Naval settlement chosen in the settle menu: the next click on land is the coast the ship is to land on. */
@@ -335,16 +335,16 @@ export function navalSettleAt(t: number, x: number, y: number){
   const me=W.nations[PLAYER]; if (!me || !client.settling) return;
   const plan=settlePlan(me,t);
   if (typeof plan==='string'){ toast(plan); return; }
-  if (me.gold<2){ toast('Not enough gold yet'); cancelNavalSettle(); return; }
+  if (me.gold<2){ toast('Not enough ducats yet'); cancelNavalSettle(); return; }
   cancelNavalSettle();
   openExpandSea(t,x,y);
 }
 /** A ship of the fleet takes `ratio` of the gold to the land at t, and the border begins where it lands. */
 export function settleBySea(t: number, ratio: number){
   const me=W.nations[PLAYER]; if (!me) return;
-  const send=me.gold*ratio; if (send<2){ toast('Not enough gold yet'); return; }
+  const send=me.gold*ratio; if (send<2){ toast('Not enough ducats yet'); return; }
   queueCommand({ type:'colonize', nation:PLAYER, tile:t, ratio });
-  floats.push({x:(t%TW)*2+1, y:((t/TW)|0)*2, text:'−'+fmt(send)+' gold', t0:performance.now(), c:'#ffe27a'});
+  floats.push({x:(t%TW)*2+1, y:((t/TW)|0)*2, text:'−'+fmt(send)+' ducats', t0:performance.now(), c:'#ffe27a'});
 }
 
 /** Asks the kingdom to keep `v` (0..1) of its people as soldiers. */

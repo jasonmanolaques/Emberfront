@@ -159,7 +159,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_ELITE,    name: 'Professional barracks', cost: [2.5,5,10], info: '5 professional soldiers.' },
   { type: B_ARCHERY,  name: 'Archer barracks', cost: [2.5,1,2.5], info: 'Cheap levy: 5 archers.' },
   { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. +40% capture time. Lost if occupied. Up to 4 per region.' },
-  { type: B_MINTER,   name: 'Coin minter', cost: [10,25,5], info: '2×1. +5% gold.' },
+  { type: B_MINTER,   name: 'Coin minter', cost: [10,25,5], info: '2×1. +5% ducats.' },
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. Wood.' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. Stone.' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. Copper.' },

@@ -107,9 +107,9 @@ function refreshTreaties(){
     row(T_NAP,!!nap,'Non-aggression pact', nap ? `${mmss(nap)} left.` : 'No war on each other for 3 min.'),
     row(T_ALLY,ally && !mine && !theirs,'Alliance', 'Fight side by side.',
       !ally && !treatyProblem(PLAYER,o,T_ALLY) ? `<input id="dCoalName" class="cname" maxlength="28" placeholder="Coalition name (optional)" aria-label="Coalition name">` : ''),
-    row(T_FED,mine || theirs,'Federation', mine ? 'Your protectorate: pays you 25% goods, 10% gold.'
+    row(T_FED,mine || theirs,'Federation', mine ? 'Your protectorate: pays you 25% goods, 10% ducats.'
       : theirs ? 'You are their protectorate.'
-      : 'They pay you 25% goods, 10% gold.'),
+      : 'They pay you 25% goods, 10% ducats.'),
   ].join('');
   if (html!==lastTreaties){
     // (the coalition name being typed survives the panel being drawn again: since v125)

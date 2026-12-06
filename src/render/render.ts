@@ -827,7 +827,7 @@ export function render(now: number, dt: number){
       const g=reduceMotion ? 1 : Math.min(1,(now-p.t)/400), e=g*g*(3-2*g); p.x=p.fx+(p.tx-p.fx)*e; p.y=p.fy+(p.ty-p.fy)*e;
       const sx=((p.x*RS+RS/2)-camX)*zoom, sy=((p.y*RS+RS/2)-camY)*zoom-fs*1.4;
       if (sx<-100||sy<-40||sx>w+100||sy>h+40) continue;
-      const text=`${fmt(b.gold)} gold`, tw=ctx.measureText(text).width, fh=Math.round(fs*0.72), fw=Math.round(fh*1.5), pad=Math.round(fs*0.35);
+      const text=`${fmt(b.gold)} ducats`, tw=ctx.measureText(text).width, fh=Math.round(fs*0.72), fw=Math.round(fh*1.5), pad=Math.round(fs*0.35);
       const bw=fw+pad*3+tw, x0=sx-bw/2, y0=sy-fs*0.6;
       ctx.fillStyle='rgba(8,14,22,.78)'; ctx.fillRect(x0,y0,bw,fs*1.2);
       ctx.fillStyle=b.o===PLAYER ? '#5fd36a' : '#d0661c'; ctx.fillRect(x0,y0+fs*1.2-2*dpr,bw,2*dpr);

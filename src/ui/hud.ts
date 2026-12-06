@@ -33,7 +33,7 @@ export function updateHUD(now: number){
   ui.meRate.textContent=(inc<0?'':'+')+(inc*GAME_SPEED).toFixed(1)+'/s'; ui.meRate.classList.toggle('neg',inc<0); ui.meGold.classList.toggle('neg',me.gold<0);
   // soldiers' wages, and what happens when they go unpaid
   ui.meWages.hidden=!paid(me) || me.gold>=0;
-  ui.meWages.textContent = me.unpaid<UNPAID_TICKS ? `No gold! Desertion in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : 'Soldiers are deserting!';
+  ui.meWages.textContent = me.unpaid<UNPAID_TICKS ? `No ducats! Desertion in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : 'Soldiers are deserting!';
   money(me);
   ui.meLand.textContent=(me.tiles/landCount*100).toFixed(1)+'%';
   ui.meHouses.textContent=String(me.houses);
@@ -100,8 +100,8 @@ export function updateHUD(now: number){
     else if (cmd.style.top){ cmd.style.top=''; cmd.style.maxHeight=''; }
     let ah='';
     for (const A of W.attacks){ if (A.done || A.att!==PLAYER) continue; const d=W.nations[A.def];
-      ah+=`<span class="chip"><i ${A.def ? `class="flag" style="${flagCSS(d.code)}"` : 'style="background:#cfc6a8"'}></i>${A.def?d.name:A.reg ? `Settling ${RG.names[A.reg]}` : 'Unclaimed land'} · ${fmt(A.gold)} gold</span>`; }
-    for (const b of W.boats){ if (b.o!==PLAYER) continue; ah+=`<span class="chip"><i style="background:#cfc6a8"></i>⛵ Sailing to ${RG.names[b.r]} · ${fmt(b.gold)} gold</span>`; }
+      ah+=`<span class="chip"><i ${A.def ? `class="flag" style="${flagCSS(d.code)}"` : 'style="background:#cfc6a8"'}></i>${A.def?d.name:A.reg ? `Settling ${RG.names[A.reg]}` : 'Unclaimed land'} · ${fmt(A.gold)} ducats</span>`; }
+    for (const b of W.boats){ if (b.o!==PLAYER) continue; ah+=`<span class="chip"><i style="background:#cfc6a8"></i>⛵ Sailing to ${RG.names[b.r]} · ${fmt(b.gold)} ducats</span>`; }
     ui.attacks.innerHTML=ah;
   }
   // each panel on its own: one that fails can't leave the others (the war chips, say) frozen as they were
