@@ -14,7 +14,7 @@ const win=$('fonts'), list=$('fList');
 let onChange: () => void = () => {};
 /** The name shown in the window: the one he typed, else his country's. */
 const sample = () => client.name || countryByCode.get(client.me)?.name || 'My Kingdom';
-const css = (f: NameFont) => `"${f.family}", "Barlow Semi Condensed", system-ui, sans-serif`;
+const css = (f: NameFont) => `"${f.family}", "Barlow Semi Condensed", "Roboto Condensed", system-ui, sans-serif`;
 
 function render(){
   const cur=client.font, name=sample();

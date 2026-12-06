@@ -6,6 +6,7 @@ import { K } from '../core/constants';
 import { W } from '../sim/state';
 import { reduceMotion } from '../client';
 import { humanById } from '../sim/war';
+import { tr } from '../core/i18n';
 
 export const LINES: Record<string, string[]> = {
   // soldiers marching in a counter-attack
@@ -24,7 +25,7 @@ let lastTalk = 0;
 
 export const pick = <T,>(a: T[]) => a[(Math.random()*a.length)|0];
 /** Person `id` says `text` for a couple of seconds. */
-export function say(id: number, text: string, now=performance.now()){ bubbles.set(id,{ text, t0:now }); }
+export function say(id: number, text: string, now=performance.now()){ bubbles.set(id,{ text: tr(text), t0:now }); }   // (in the player's language)
 
 /** Who speaks up now: in a counter-attack on the march, a soldier or two at a time shout for revenge. */
 export function chatter(now: number){
@@ -39,7 +40,7 @@ export function drawSpeech(ctx: CanvasRenderingContext2D, now: number, camX: num
   if (!bubbles.size) return;
   const byId={ get: humanById };   // (the simulation's own index: since v112, a new Map of everyone every frame)
   const fs=Math.round(12*dpr), pad=Math.round(4*dpr), tail=Math.round(4*dpr), lw=Math.max(1,Math.round(1.5*dpr));
-  ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
   const placed: number[][]=[];   // bubbles drawn so far: one that would overlap rises above them
   for (const [id,b] of bubbles){
     const p=byId.get(id), age=now-b.t0;

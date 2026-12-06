@@ -27,6 +27,8 @@ import { setupPhone } from './ui/phone';
 import { setupUnits } from './ui/units';
 import { advance } from './sim/match';
 import { setupOnline, playTurns, behind, net } from './ui/online';
+import { setupLang } from './ui/lang';
+import { missing as i18nMissing } from './core/i18n';
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
 let acc=0, last=performance.now(), hudAt=0;
@@ -74,7 +76,7 @@ function frame(now: number){
 function recoverCanvases(){ recoverTerrain(); resetPeople(); resetGhosts(); resize(); }
 view.addEventListener('contextlost',e => { e.preventDefault(); });
 view.addEventListener('contextrestored',recoverCanvases);
-bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits();
+setupLang(); bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits();
 new ResizeObserver(resize).observe(view);
 resize();
 newGame();
@@ -86,7 +88,7 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   spawnAt:(tx: number,ty: number)=>{ if (client.state==="play") return; toSpawn(); trySpawn(ty*TW+tx); },   // (once a match is under way, no second founding)
   randomSpawn:()=>{ toSpawn(); for (let i=0;i<500 && client.state==='spawn';i++){ const t=W.landTiles[(Math.random()*W.landTiles.length)|0]; const b=findBlock(t%TW,(t/TW)|0,0); if (b) trySpawn(t); } },
   run:(n: number)=>{ for (let i=0;i<n;i++) step(); }, attack:(t: number, r?: number)=>playerAttack(t,r), setSoldierShare, command:(c: unknown)=>queueCommand(c as never), get humans(){return W.humans;}, get cam(){return cam;},
-  get armies(){return W.armies;}, get W(){return W;}, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>cedeRegion(r,o), own:(t: number, o: number)=>setOwner(t,o), annex:(l: number, w: number)=>annex(l,w),
+  get armies(){return W.armies;}, get W(){return W;}, i18nMissing, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>cedeRegion(r,o), own:(t: number, o: number)=>setOwner(t,o), annex:(l: number, w: number)=>annex(l,w),
   get shots(){return shots;},
   setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
   eliteSheet:()=>{ const c=document.createElement('canvas'), k=4, cols=11; c.width=cols*16*k; c.height=3*20*k; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);

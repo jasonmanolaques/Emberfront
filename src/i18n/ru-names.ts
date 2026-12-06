@@ -1,0 +1,56 @@
+/* The Russian names of the game's countries and realms, its professional units, its building styles and letterings (core/countries.ts,
+   sim/elite.ts, core/cultures.ts, core/fonts.ts). The regions' are in ru-regions.ts. A name a player gives his kingdom is never here. */
+export const RU_COUNTRIES: Record<string, string> = {
+  'Turkey':'Турция', 'Greece':'Греция', 'Bulgaria':'Болгария', 'Serbia':'Сербия', 'Romania':'Румыния', 'Hungary':'Венгрия', 'Croatia':'Хорватия',
+  'Slovenia':'Словения', 'Bosnia and Herzegovina':'Босния и Герцеговина', 'Montenegro':'Черногория', 'Albania':'Албания', 'North Macedonia':'Северная Македония',
+  'Kosovo':'Косово', 'Moldova':'Молдова', 'Austria':'Австрия', 'Slovakia':'Словакия', 'Italy':'Италия', 'Georgia':'Грузия', 'Armenia':'Армения', 'Syria':'Сирия',
+  'Lebanon':'Ливан', 'Cyprus':'Кипр', 'Iraq':'Ирак', 'Ukraine':'Украина', 'Azerbaijan':'Азербайджан', 'Portugal':'Португалия', 'Spain':'Испания', 'France':'Франция',
+  'United Kingdom':'Великобритания', 'Ireland':'Ирландия', 'Belgium':'Бельгия', 'Netherlands':'Нидерланды', 'Luxembourg':'Люксембург', 'Germany':'Германия',
+  'Denmark':'Дания', 'Norway':'Норвегия', 'Sweden':'Швеция', 'Finland':'Финляндия', 'Iceland':'Исландия', 'Estonia':'Эстония', 'Latvia':'Латвия', 'Lithuania':'Литва',
+  'Poland':'Польша', 'Czechia':'Чехия', 'Switzerland':'Швейцария', 'Belarus':'Беларусь', 'Russia':'Россия', 'Algeria':'Алжир', 'Tunisia':'Тунис', 'Morocco':'Марокко',
+  'Malta':'Мальта', 'Andorra':'Андорра', 'Monaco':'Монако', 'Liechtenstein':'Лихтенштейн', 'San Marino':'Сан-Марино', 'Vatican City':'Ватикан', 'Libya':'Ливия',
+  'Israel':'Израиль', 'Palestine':'Палестина', 'Jordan':'Иордания', 'Kuwait':'Кувейт', 'Turkmenistan':'Туркменистан', 'Uzbekistan':'Узбекистан', 'Tajikistan':'Таджикистан',
+  'Kyrgyzstan':'Киргизия', 'United States':'США', 'Canada':'Канада', 'Mexico':'Мексика', 'Brazil':'Бразилия', 'Argentina':'Аргентина', 'Colombia':'Колумбия', 'Peru':'Перу',
+  'Chile':'Чили', 'Venezuela':'Венесуэла', 'Cuba':'Куба', 'Nigeria':'Нигерия', 'Ethiopia':'Эфиопия', 'South Africa':'ЮАР', 'Kenya':'Кения', 'DR Congo':'ДР Конго',
+  'Egypt':'Египет', 'Saudi Arabia':'Саудовская Аравия', 'Iran':'Иран', 'Pakistan':'Пакистан', 'India':'Индия', 'China':'Китай', 'Mongolia':'Монголия', 'Japan':'Япония',
+  'South Korea':'Южная Корея', 'Indonesia':'Индонезия', 'Philippines':'Филиппины', 'Vietnam':'Вьетнам', 'Thailand':'Таиланд', 'Kazakhstan':'Казахстан',
+  'Australia':'Австралия', 'Afghanistan':'Афганистан', 'Myanmar':'Мьянма', 'New Zealand':'Новая Зеландия', 'Sudan':'Судан', 'Angola':'Ангола', 'Mali':'Мали', 'Bolivia':'Боливия',
+  // kingdoms of the past
+  'Byzantine Empire':'Византийская империя', 'Holy Roman Empire':'Священная Римская империя', 'Republic of Venice':'Венецианская республика',
+  'Republic of Genoa':'Генуэзская республика', 'Crown of Castile':'Кастильская корона', 'Crown of Aragon':'Арагонская корона', 'Teutonic Order':'Тевтонский орден',
+  'Knights Hospitaller':'Орден госпитальеров', 'Mongol Empire':'Монгольская империя', 'Ottoman Empire':'Османская империя', 'Kingdom of France':'Королевство Франция',
+  'Kingdom of England':'Королевство Англия', 'Kingdom of Scotland':'Королевство Шотландия', 'Duchy of Burgundy':'Бургундское герцогство', 'Kalmar Union':'Кальмарская уния',
+  'Kingdom of Prussia':'Королевство Пруссия', 'Polish–Lithuanian Commonwealth':'Речь Посполитая', 'Kingdom of Jerusalem':'Иерусалимское королевство',
+  'Kingdom of Wessex':'Королевство Уэссекс', 'Roman Empire':'Римская империя', 'Kingdom of Macedon':'Македонское царство', 'Qing Dynasty':'Империя Цин',
+  'Soviet Union':'Советский Союз', 'Yugoslavia':'Югославия', 'Austria-Hungary':'Австро-Венгрия',
+  // kingdoms of legend
+  'Ashenvale Dominion':'Доминион Пепельного Дола', 'Dragonspire Throne':'Трон Драконьего Шпиля', 'Frosthold':'Морозная Твердь', 'Solmere Sun Court':'Солнечный двор Солмира',
+  'Nightveil Covenant':'Ковен Ночной Завесы', 'Ironmarch':'Железная Марка', 'Emberreach':'Угольный Предел', 'Tidecrown Isles':'Острова Приливной Короны',
+  'Stagwood':'Оленья Пуща', 'Ravenhold':'Вороний Оплот', 'Griffon Vale':'Долина Грифонов', 'Serpent Coil Sultanate':'Султанат Змеиного Кольца', 'Stormgard':'Штормгард',
+  'Rosemarch':'Розовая Марка', 'Obsidian Pact':'Обсидиановый Пакт', 'Wolfmark':'Волчья Марка', 'Amberfall':'Янтарный Водопад', 'Skyreach Concord':'Небесное Согласие',
+  'Bloodmoon Clans':'Кланы Кровавой Луны', 'Crystal Throne of Lumen':'Хрустальный трон Люмена', 'Thornwild':'Терновая Глушь', 'Goldspire':'Золотой Шпиль',
+  'Voidborn Reach':'Предел Рождённых Пустотой', 'Lionheart Realm':'Царство Львиного Сердца', 'Saltmere League':'Лига Соляного Моря',
+};
+export const RU_THINGS: Record<string, string> = {
+  // the professional units
+  'Hoplites':'Гоплиты', 'Phalangites':'Фалангиты', 'Roman Legionaries':'Римские легионеры', 'Winged Hussars':'Крылатые гусары', 'Teutonic Knights':'Тевтонские рыцари',
+  'Swiss Pikemen':'Швейцарские пикинёры', 'Landsknechts':'Ландскнехты', 'Tercios':'Терции', 'Almogavars':'Альмогавары', 'Highlanders':'Горцы', 'Gallowglass':'Галлоглассы',
+  'Huscarls':'Хускарлы', 'Berserkers':'Берсерки', 'Caroleans':'Каролинеры', 'Hakkapeliitta':'Хаккапелиты', 'Zaporozhian Cossacks':'Запорожские казаки',
+  'Norman Knights':'Нормандские рыцари', 'Condottieri':'Кондотьеры', 'Sipahi':'Сипахи', 'Mamluks':'Мамлюки', 'English Longbowmen':'Английские лучники',
+  'Cretan Archers':'Критские лучники', 'Balearic Slingers':'Балеарские пращники', 'Genoese Crossbowmen':'Генуэзские арбалетчики', 'Hussite Handgunners':'Гуситские стрелки',
+  'Janissaries':'Янычары', 'Streltsy':'Стрельцы', 'Moroccan Black Guard':'Марокканская чёрная гвардия', 'Magyar Horse Archers':'Мадьярские конные лучники',
+  'Crimean Tatars':'Крымские татары', 'Numidian Riders':'Нумидийские всадники', 'Jinetes':'Хинеты', 'Immortals':'Бессмертные',
+  // the building styles
+  'Western keep':'Западный донжон', 'Central European baroque':'Центральноевропейское барокко', 'Hanseatic brick':'Ганзейский кирпич', 'Nordic timber':'Северное дерево',
+  'Mediterranean':'Средиземноморье', 'Orthodox domes':'Православные купола', 'Greek whitewash':'Греческая побелка', 'Russian kremlin':'Русский кремль', 'Ottoman':'Османский',
+  'Maghreb kasbah':'Магрибская касба', 'Arabian mud fort':'Арабский глиняный форт', 'Mesopotamian':'Месопотамский', 'Egyptian':'Египетский', 'Persian tilework':'Персидские изразцы',
+  'Mughal':'Могольский', 'Sahel mud mosque':'Глиняная мечеть Сахеля', 'Ethiopian Gondar':'Эфиопский Гондэр', 'Great Zimbabwe':'Великий Зимбабве', 'Chinese':'Китайский',
+  'Japanese':'Японский', 'Siamese':'Сиамский', 'Javanese candi':'Яванский чанди', 'Steppe gers':'Степные юрты', 'Mesoamerican':'Мезоамериканский', 'Inca stonework':'Кладка инков',
+  'Colonial baroque':'Колониальное барокко', 'Capitol':'Капитолий', 'Gothic parliament':'Готический парламент', 'Imperial Roman':'Имперский Рим', 'High Gothic':'Высокая готика',
+  'Byzantine':'Византийский', 'Babylonian':'Вавилонский', 'Crusader castle':'Замок крестоносцев', 'Tibetan palace':'Тибетский дворец', 'Elven spires':'Эльфийские шпили',
+  'Dwarven hold':'Гномья твердыня', 'Crystal citadel':'Хрустальная цитадель', 'Infernal fortress':'Адская крепость', 'Frost palace':'Ледяной дворец', 'Mushroom grove':'Грибная роща',
+  'Sylvan tree':'Лесное древо', 'Celestial sanctum':'Небесное святилище',
+  // the letterings of names
+  'Classic':'Классика', 'Imperial':'Имперский', 'Regal':'Царский', 'Senate':'Сенат', 'Celtic':'Кельтский', 'Fraktur':'Фрактура', 'Gothic':'Готический', 'Corsair':'Корсар',
+  'Chronicle':'Летопись', 'Old Print':'Старая печать', 'Arcane':'Тайный', 'Swash':'Росчерк', 'Quill':'Перо', 'Iron':'Железо', 'Frontier':'Фронтир', 'Pixel':'Пиксель',
+};

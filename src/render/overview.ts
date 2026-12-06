@@ -7,6 +7,7 @@ import { TW, TH } from '../core/constants';
 import { W, owner, isLand, landVer } from '../sim/state';
 import { coalitions } from '../sim/pacts';
 import { RG } from '../sim/regions';
+import { trName } from '../core/i18n';
 
 export interface NameLay {
   name: string; code: string;
@@ -97,7 +98,7 @@ function lay(o: number): NameLay | null {
   const bend=Math.max(-0.18,Math.min(0.18,c2*half*half/half));   // (the sag over half the length, as a share of it)
   c2=bend*half/(half*half); c1=Math.max(-0.25,Math.min(0.25,c1)); c0=Math.max(-half*0.25,Math.min(half*0.25,c0));
   // the letters: as tall as the land is thick, no taller than the length allows; spread over most of the length
-  const thick=Math.sqrt(across/c), name=n.name.toUpperCase(), chars=Math.max(3,name.length);
+  const thick=Math.sqrt(across/c), name=trName(n.name).toUpperCase(), chars=Math.max(3,name.length);
   const h=Math.max(1.2,Math.min(thick*1.25,L*0.84/(chars*0.62)));
   const natural=h*chars*0.62, span=Math.max(natural,Math.min(L*0.84,natural*2.2));
   return { name, code:n.code, mx, my, ux, uy, a0:mid-span/2, a1:mid+span/2, c0, c1, c2, h };

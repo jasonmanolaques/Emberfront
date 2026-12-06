@@ -32,6 +32,7 @@ import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
 import { updateNames, nameLay, coalitionMap } from './overview';
 import { fontById, fontCss, fontReady } from '../core/fonts';
+import { tr, trName } from '../core/i18n';
 /** The look of a soldier (personSprite's code, since v131): militia 0; a spearman by his armour 1-3, padded 5; an archer 4, padded 6, in mail 7, in plate 8. */
 const spriteTier = (h: { militia: boolean; arch: boolean; tier: number; pad: boolean }) =>
   h.militia ? 0 : h.arch ? (h.tier>=3 ? 8 : h.tier===2 ? 7 : h.pad ? 6 : 4) : (h.tier===1 && h.pad ? 5 : h.tier || 1);
@@ -495,7 +496,7 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
       ctx.fillStyle='#2a1d14'; ctx.fillRect(bx,by,bw,3);
       ctx.fillStyle=v<0 ? '#ff6a4a' : '#7fd06a'; ctx.fillRect(bx,by,Math.round(bw*(v<0 ? 1-f : f)),3);
       ctx.font='600 6px "Barlow Semi Condensed", sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom';
-      const txt=`${v<0 ? '▼' : '▲'} ${Math.ceil(left)} s`; ctx.lineWidth=2; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.strokeText(txt,x+1,by-1); ctx.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; ctx.fillText(txt,x+1,by-1);
+      const txt=`${v<0 ? '▼' : '▲'} ${Math.ceil(left)} s`; ctx.lineWidth=2; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.strokeText(tr(txt),x+1,by-1); ctx.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; ctx.fillText(txt,x+1,by-1);
     }
     if (W.rOcc[r]) continue;   // (occupied: the flag is down)
     const h=W.rFlag[r], top=Math.round(gy-17+(1-h)*12);
@@ -551,11 +552,11 @@ const OV_BLEND = 1;   // screen pixels a map tile covers over the switch to the 
 const fontFit=new Map<string, number>();
 function nameFont(i: number, px: number, name: string, weight: number): string {
   const f=fontById(client.fonts[i]);
-  if (!f.id || !fontReady(f)) return `${weight} ${px|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
+  if (!f.id || !fontReady(f)) return `${weight} ${px|0}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
   const key=f.id+'|'+name;
   let r=fontFit.get(key);
   if (r===undefined){
-    ctx.font=`${weight} 100px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; const a=ctx.measureText(name).width;
+    ctx.font=`${weight} 100px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; const a=ctx.measureText(name).width;
     ctx.font=fontCss(f,100); const b=ctx.measureText(name).width;
     r=b>0 ? clamp(a/b,0.62,1.2) : 1; fontFit.set(key,r);
   }
@@ -573,7 +574,7 @@ function drawLandNames(alpha: number, now: number){
     const [x0,y0]=at(L.a0), [x1,y1]=at(L.a1), [xm,ym]=at((L.a0+L.a1)/2), pad=fs*2;
     if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
     const st=client.state==='play' ? standing0(i) : null, traitor=isTraitor(i);
-    const text=fontById(client.fonts[i]).lower && [...n.name].length===[...L.name].length ? n.name : L.name;   // (blackletter as typed)
+    const own=trName(n.name), text=fontById(client.fonts[i]).lower && [...own].length===[...L.name].length ? own : L.name;   // (blackletter as typed)
     ctx.font=nameFont(i,fs,text,700);
     const cs=[...text], ws=cs.map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1;
     ctx.globalAlpha=alpha*0.92; ctx.lineWidth=Math.max(2,fs*0.14); ctx.lineJoin='round';
@@ -605,7 +606,7 @@ export function armyWhere(x: import('../sim/state').Army): [number, number] {
 function drawArmyFlags(alpha: number){
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr;
   const fh=Math.round(16*dpr), fw=Math.round(fh*1.5), pole=Math.round(30*dpr), fs=Math.round(12*dpr);
-  ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
   for (const x of W.armies){
     if (x.garrison || x.host>=0 || (x.o!==PLAYER && !allied(PLAYER,x.o))) continue;
     let men=x.men;
@@ -620,7 +621,7 @@ function drawArmyFlags(alpha: number){
     ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : '#efe6cf'; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a light frame: an army's flag, not a kingdom's name)
     drawFlag(ctx,W.nations[x.o].code,sx+1*dpr,sy-pole,fw,fh);
     ctx.fillStyle='#d9b45a'; ctx.fillRect(sx-2*dpr,sy-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
-    const t=x.mode===A_HOME ? `${men} · home` : String(men), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
+    const t=x.mode===A_HOME ? tr(`${men} · home`) : String(men), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
     ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=x.o===PLAYER ? '#ffe27a' : '#a6efb0';
     ctx.strokeText(t,tx,ty); ctx.fillText(t,tx,ty);
   }
@@ -815,7 +816,7 @@ export function render(now: number, dt: number){
     const nearCap = n.capTile>=0 && Math.abs(lx-n.capTile%TW)<7 && Math.abs(ly-((n.capTile/TW)|0))<7;
     const sx=((lx*RS+RS/2)-camX)*zoom, sy=((ly*RS+RS/2)-camY)*zoom-(nearCap?13*K*zoom:0);
     if (sx<-100||sy<-50||sx>w+100||sy>h+50) continue;
-    const label=n.name;   // (a player's kingdom carries the name he gave it, since v117)
+    const label=trName(n.name);   // (a player's kingdom carries the name he gave it, since v117; a country's in the player's language)
     ctx.font=nameFont(i,fs,label,600);   // (in the lettering he chose, since v150)
     // your name in gold, allies in green, kingdoms at war with you in red
     const st=client.state==='play' ? standing0(i) : null, rel=st==='ally' ? '#8fe39b' : st ? '#ff9a8a' : null;
@@ -825,7 +826,7 @@ export function render(now: number, dt: number){
     { const fh=Math.max(9,Math.round(fs*0.7)), fw=Math.round(fh*1.5), nw=ctx.measureText(label).width;   // the kingdom's flag, to the left of its name
       drawFlag(ctx,n.code,sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
       if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
-    const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
+    const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
     ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
@@ -835,7 +836,7 @@ export function render(now: number, dt: number){
   // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
   if (client.state==='play'){
     const fs=Math.round(Math.min(18,Math.max(12,zs*3.2))*dpr);
-    ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.22);
+    ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.22);
     const live=bids();
     for (const r of bidAt.keys()) if (!live.some(b => b.r===r)) bidAt.delete(r);
     for (const b of live){
@@ -845,7 +846,7 @@ export function render(now: number, dt: number){
       const g=reduceMotion ? 1 : Math.min(1,(now-p.t)/400), e=g*g*(3-2*g); p.x=p.fx+(p.tx-p.fx)*e; p.y=p.fy+(p.ty-p.fy)*e;
       const sx=((p.x*RS+RS/2)-camX)*zoom, sy=((p.y*RS+RS/2)-camY)*zoom-fs*1.4;
       if (sx<-100||sy<-40||sx>w+100||sy>h+40) continue;
-      const text=`${fmt(b.gold)} ducats`, tw=ctx.measureText(text).width, fh=Math.round(fs*0.72), fw=Math.round(fh*1.5), pad=Math.round(fs*0.35);
+      const text=tr(`${fmt(b.gold)} ducats`), tw=ctx.measureText(text).width, fh=Math.round(fs*0.72), fw=Math.round(fh*1.5), pad=Math.round(fs*0.35);
       const bw=fw+pad*3+tw, x0=sx-bw/2, y0=sy-fs*0.6;
       ctx.fillStyle='rgba(8,14,22,.78)'; ctx.fillRect(x0,y0,bw,fs*1.2);
       ctx.fillStyle=b.o===PLAYER ? '#5fd36a' : '#d0661c'; ctx.fillRect(x0,y0+fs*1.2-2*dpr,bw,2*dpr);
@@ -859,11 +860,11 @@ export function render(now: number, dt: number){
   // each barracks' army over its roof: soldiers there over its room, and the army by tier
   if (zs>=1.5){
     const fs=Math.round(Math.min(15,Math.max(11,zs*2.8))*dpr);
-    ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)';
+    ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)';
     for (let i=1;i<N.length;i++) for (const u of units[i] ?? []){
       const top=Math.min(...u.plots.map(q => ((q/PW)|0)))*PS, sx=(u.x*K-camX)*zoom, sy=(top-camY)*zoom-fs*0.7;
       if (sx<-80||sy<-20||sx>w+80||sy>h+20) continue;
-      const text=unitLabel(u), tw=ctx.measureText(text).width, sq=Math.round(fs*0.55);
+      const text=tr(unitLabel(u)), tw=ctx.measureText(text).width, sq=Math.round(fs*0.55);
       ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-tw/2-sq-5*dpr,sy-sq/2-1*dpr,sq+2*dpr,sq+2*dpr);
       drawFlag(ctx,N[i].code,sx-tw/2-sq*1.5-4*dpr,sy-sq/2,sq*1.5,sq);   // the kingdom's flag
       ctx.fillStyle=occupiedUnit(u) ? '#ffa04a' : i===PLAYER ? '#ffe27a' : '#f2f5f8'; ctx.strokeText(text,sx,sy); ctx.fillText(text,sx,sy);   // (orange: its barracks occupied, no recruits reach it)
@@ -872,14 +873,14 @@ export function render(now: number, dt: number){
   }
   // each army in the field, its men under its standard, once close enough
   if (zs>=2.5){
-    const fs=Math.round(11*dpr); ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
+    const fs=Math.round(11*dpr); ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
     for (const [id,rank] of leaders()){
       const p=humanById(id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
       const x=W.armies.find(a => a.rows.some(f => f.includes(id))); if (!x) continue;
       const sx=(p.x*K-camX)*zoom, sy=(p.y*K-camY)*zoom+3*zoom+fs*0.6;
       if (sx<-60||sy<-20||sx>w+60||sy>h+20) continue;
       ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=x.o===PLAYER ? '#ffe27a' : '#f2f5f8';
-      const t=`${RANKS[rank]} · ${x.men}`; ctx.strokeText(t,sx,sy); ctx.fillText(t,sx,sy);
+      const t=tr(`${RANKS[rank]} · ${x.men}`); ctx.strokeText(t,sx,sy); ctx.fillText(t,sx,sy);
     }
   }
   // each line in a battle shows the battle's phase (fire: a bow; melee: crossed swords; three pips for its three ticks) and its die for it, behind its rows
@@ -915,21 +916,21 @@ export function render(now: number, dt: number){
       // the phase's three ticks: one pip lit for each begun
       const done=Math.min(3,1+(((W.tickN-x.since)%PHASE_TICKS)/BATTLE_TICK|0));
       for (let k=0;k<3;k++){ ctx.fillStyle=k<done ? (fire ? '#ffb24a' : '#dfe5ea') : 'rgba(255,255,255,.22)'; ctx.fillRect(ix-s2/2+k*(s2/3)+1*dpr,sy+s2/2+3*dpr,s2/3-2*dpr,2.5*dpr); }
-      ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.textAlign='center';
-      ctx.fillStyle=good ? '#bfe9a0' : bad ? '#ffb0a0' : '#f2f0e6'; const t=`${fire ? 'Fire' : 'Melee'} ${pct>0 ? '+' : ''}${pct}%`;
+      ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.textAlign='center';
+      ctx.fillStyle=good ? '#bfe9a0' : bad ? '#ffb0a0' : '#f2f0e6'; const t=tr(`${fire ? 'Fire' : 'Melee'} ${pct>0 ? '+' : ''}${pct}%`);
       ctx.strokeText(t,sx-s2*0.56,sy+s2*1.12); ctx.fillText(t,sx-s2*0.56,sy+s2*1.12);
     }
   }
   // the names of the regions occupied in the player's wars (those cut off from their occupier marked so), and the free region pointed at
   if (zs>=0.35){
-    const fs=Math.round(Math.min(16,Math.max(11,zs*5))*dpr); ctx.font=`600 italic ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
+    const fs=Math.round(Math.min(16,Math.max(11,zs*5))*dpr); ctx.font=`600 italic ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
     const show=new Set<number>(); for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && (o===PLAYER || W.rOwner[r]===PLAYER)) show.add(r); }
     const ht=hover.tile; if (ht>=0 && !owner[ht] && isLand[ht] && region[ht]) show.add(region[ht]);
     for (const r of show){
       const f=RG.flag[r]; if (f<0) continue;
       const sx=(((f%TW)*RS+2)-camX)*zoom, sy=((((f/TW)|0)*RS+RS)-camY)*zoom+fs*0.9;
       if (sx<-120||sy<-20||sx>w+120||sy>h+20) continue;
-      const cut=!!W.rOcc[r] && !W.rLegal[r], name=cut ? `${RG.names[r]} · cut off` : RG.names[r];
+      const cut=!!W.rOcc[r] && !W.rLegal[r], name=tr(cut ? `${RG.names[r]} · cut off` : RG.names[r]);
       ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=cut ? '#d8d8d8' : '#ffe9a8'; ctx.strokeText(name,sx,sy); ctx.fillText(name,sx,sy);
     }
   }
@@ -938,9 +939,9 @@ export function render(now: number, dt: number){
   for (let i=floats.length-1;i>=0;i--){
     const f=floats[i], age=(now-f.t0)/1000; if (age>1.3){ floats.splice(i,1); continue; }
     const sx=(f.x*K-camX)*zoom, sy=(f.y*K-camY)*zoom-age*36*dpr, fs=(16*dpr)|0;
-    ctx.globalAlpha=1-age/1.3; ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
+    ctx.globalAlpha=1-age/1.3; ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
     ctx.lineWidth=3*dpr; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=f.c;
-    ctx.strokeText(f.text,sx,sy); ctx.fillText(f.text,sx,sy);
+    { const ft=tr(f.text); ctx.strokeText(ft,sx,sy); ctx.fillText(ft,sx,sy); }
   }
   ctx.globalAlpha=1;
 }

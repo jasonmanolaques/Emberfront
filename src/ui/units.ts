@@ -11,6 +11,7 @@ import { eliteSprite, horseSprite } from '../render/people';
 import { MAPS } from '../game';
 import { client } from '../client';
 import { $ } from './dom';
+import { trName } from '../core/i18n';
 
 const win=$('units'), pickPane=$('ubMaps'), browsePane=$('ubBrowse'), list=$('ubList'), search=$('ubSearch') as HTMLInputElement;
 const view=$('ubMap') as HTMLCanvasElement, title=$('ubTitle'), info=$('ubInfo');
@@ -74,10 +75,10 @@ function drawMap(){
   }
   // the pins, and each province's name beside its pin
   const s=13*k;
-  g.font=`700 ${Math.round(s)}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; g.textBaseline='middle'; g.lineJoin='round';
+  g.font=`700 ${Math.round(s)}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; g.textBaseline='middle'; g.lineJoin='round';
   for (const r of regs){
     const [x,y]=spot(r); pin(g,x*SCALE,y*SCALE,s);
-    const name=RG.names[r], tx=x*SCALE+s*0.9, ty=y*SCALE-s*1.4;
+    const name=trName(RG.names[r]), tx=x*SCALE+s*0.9, ty=y*SCALE-s*1.4;
     g.lineWidth=Math.max(3,s*0.3); g.strokeStyle='rgba(8,14,22,.92)'; g.strokeText(name,tx,ty); g.fillStyle='#ffe9a8'; g.fillText(name,tx,ty);
   }
 }

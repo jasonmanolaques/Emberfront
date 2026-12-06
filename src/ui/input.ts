@@ -11,6 +11,7 @@ import { view, cam, clampCam, zoomAt, tileAt } from '../render/camera';
 import { hover } from '../render/render';
 import { ui, showHUD, toast } from './hud';
 import { $ } from './dom';
+import { tr } from '../core/i18n';
 import { newGame, nextMap, startGame, trySpawn, pickClick, setSoldierShare, centerHome } from '../game';
 import { openExpand, closeExpand, expandOpen } from './expand';
 import { placeAt, clickOwnBuilding, stopPlacing, toggleBuildPanel } from './build';
@@ -173,7 +174,7 @@ export function bindInput(){
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
   $('again').onclick=()=>{ if (client.online){ quitMatch(); return; } $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // (online: out of the match, for good)
-  $('leaveMatch').onclick=()=>{ if (client.online && confirm('Leave the match for good?')) quitMatch(); };   // back to the start card, to choose again
+  $('leaveMatch').onclick=()=>{ if (client.online && confirm(tr('Leave the match for good?'))) quitMatch(); };   // back to the start card, to choose again
   $('watch').onclick=()=>{ $('over').hidden=true; $('scrim').hidden=true; };
   window.addEventListener('keydown',e=>{
     const tag=(e.target as HTMLElement).tagName;

@@ -27,7 +27,7 @@ export const FONT_LIST: NameFont[] = [
 export const FONT_IDS = new Set(FONT_LIST.map(f => f.id));
 export const fontById = (id: string | undefined): NameFont => FONT_LIST.find(f => f.id===id) ?? DEFAULT_FONT;
 /** The canvas font for `f` at `px` pixels (the game's own as the fallback while a face loads). */
-export const fontCss = (f: NameFont, px: number) => `${f.weight} ${px}px "${f.family}", "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
+export const fontCss = (f: NameFont, px: number) => `${f.weight} ${px}px "${f.family}", "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
 
 const asked=new Set<string>();
 /** Fetches a face the first time it is wanted (a canvas does not ask for one by itself); true once it can be drawn. */

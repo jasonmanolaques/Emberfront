@@ -6,6 +6,7 @@
    Since v147 an account also has a level (XP from online matches, given by the server: protocol.ts matchXp), shown beside his name and in
    the menu, and only a logged-in player may use the fantasy flags and styles (where accounts are on: elsewhere everyone may). */
 import { $ } from './dom';
+import { tr } from '../core/i18n';
 import { toast } from './hud';
 import { xpForLevel } from '../net/protocol';
 
@@ -109,7 +110,7 @@ export async function setupAccount(get: () => Settings, apply: (s: Settings) => 
   };
   $('acDelete').onclick=async () => {
     menu(false);
-    if (!confirm('Delete your Ducat account?\n\nYour saved settings and feedback are deleted for good. This browser keeps its own settings.')) return;
+    if (!confirm(tr('Delete your Ducat account?\n\nYour saved settings and feedback are deleted for good. This browser keeps its own settings.'))) return;
     try {
       const res=await api('/api/delete'); if (!res.ok) throw new Error();
       reloadWith('Your account was deleted');

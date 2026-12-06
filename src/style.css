@@ -25,8 +25,8 @@ img{max-width:100%}
   --coin:#ffd23f;
   --good:#8fe39b;
   --bad:#ff7562;
-  --f-ui:"Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif;
-  --f-tag:"Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+  --f-ui:"Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  --f-tag:"Barlow Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
   color-scheme:dark;
 }
 html{height:100%;box-sizing:border-box;background:var(--sea)}
@@ -710,6 +710,8 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .fcard.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-d)}
 .fcard.locked{opacity:.5;filter:grayscale(.7)}
 .fcard.locked .fname::after{content:" · log in";color:var(--muted)}
+:lang(ru) .fcard.locked .fname::after{content:" · войдите"}
+:lang(ru) #nList li.locked .play span::after,:lang(ru) .scard.locked span::after{content:" · закрыто"}
 @media (max-width:520px){ #fList{grid-template-columns:repeat(2,minmax(0,1fr))} .fcard .fsample{font-size:19px} }
 .matchcard{position:relative;display:block;width:100%;aspect-ratio:16/10;padding:0;overflow:hidden;background:#0e1620;border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink),4px 4px 0 2px rgba(0,0,0,.32);cursor:pointer;color:#fff;font-family:var(--f-ui)}
 .matchcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .3s ease}
@@ -814,6 +816,9 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .acmenu button:hover,.acmenu a:hover,.acmenu button:focus-visible,.acmenu a:focus-visible{background:var(--plate-2);color:var(--gold)}
 .acmenu .danger{color:var(--bad)}
 .acmenu .danger:hover{color:#ff9a8c}
+/* the language switch (since v151): the title's top left corner */
+#intro .langbtn{position:absolute;top:14px;left:14px;z-index:2;display:flex;align-items:center;gap:6px;height:36px;padding:0 10px;background:rgba(15,24,34,.86);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);color:#e9eef3;font:700 14px var(--f-tag);letter-spacing:.08em}
+#intro .langbtn:hover{border-color:var(--gold);color:var(--gold)}
 #intro .privlink{position:absolute;bottom:10px;right:14px;color:var(--muted);font-size:13px;text-decoration:none}
 #intro .privlink:hover{color:var(--gold)}
 #fb{z-index:20;background:rgb(15,24,34)}
