@@ -22,7 +22,7 @@
   </div>
   <section id="me" class="plate" hidden aria-label="Your kingdom">
     <div class="me-head"><span class="crest" id="meCrest"></span><span class="me-name" id="meName">—</span><span class="clock" id="clock">0:00</span></div>
-    <div class="troops"><i class="ico gold"></i><span class="big" id="meGold">0</span><span class="cap">gold</span><span class="rate" id="meRate">+5/s</span></div>
+    <div class="troops treasury"><i class="ico gold"></i><span class="big" id="meGold">0</span><span class="cap">gold</span><span class="rate" id="meRate">+5/s</span></div>
     <dl class="stats people">
       <div><dt>Land</dt><dd id="meLand">0%</dd></div>
       <div><dt>Houses</dt><dd id="meHouses">0</dd></div>
@@ -36,15 +36,15 @@
       <div><dt>Training</dt><dd id="meTraining">0</dd></div>
     </dl>
     <div id="meJobs" class="jobs" hidden aria-label="What the villagers with trades do"></div>
-    <dl class="stats income" aria-label="Income">
-      <div title="Tax"><dt>Tax</dt><dd id="meTax">+0</dd></div>
-      <div title="Land tax"><dt>Land tax</dt><dd id="meLandTax">+0</dd></div>
-      <div id="meBoostRow" title="Minters and markets" hidden><dt id="meBoostName">Minters</dt><dd id="meBoost">+0</dd></div>
-      <div title="Each soldier draws 0.3 gold a second"><dt>Soldiers</dt><dd id="meSoldCost">−0</dd></div>
-      <div id="meTowerCostRow" title="Watchtower upkeep" hidden><dt>Towers</dt><dd id="meTowerCost">−0</dd></div>
-      <div id="meDraftRow" title="Conscription cost" hidden><dt>Conscription</dt><dd id="meDraft">−0</dd></div>
-      <div id="meMilCostRow" title="Militia wages" hidden><dt>Militia</dt><dd id="meMilCost">−0</dd></div>
-    </dl>
+    <div class="money" aria-label="Gold a second">
+      <div class="mcol">
+        <button type="button" class="mbox inc" id="meIncBtn" aria-expanded="false" aria-controls="meIncList"><span class="ml">Income <i>▸</i></span><b id="meInc">+0</b></button>
+        <div class="mlist" id="meIncList" hidden></div>
+        <button type="button" class="mbox exp" id="meExpBtn" aria-expanded="false" aria-controls="meExpList"><span class="ml">Expenses <i>▸</i></span><b id="meExp">−0</b></button>
+        <div class="mlist" id="meExpList" hidden></div>
+      </div>
+      <div class="mbox net" id="meNetBox"><span class="ml" id="meNetName">Net profit</span><b id="meNet">+0</b><small>gold / s</small></div>
+    </div>
     <div class="tag homeless" id="meHomeless" hidden></div>
     <div class="tag homeless" id="meWages" hidden></div>
   </section>
@@ -63,8 +63,8 @@
       <button class="cat q-resources" data-cat="resources" title="Resources" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
       <button class="cat q-society" data-cat="society" title="Society" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
     </div>
-    <label for="soldiers" class="split"><span title="Share of people as soldiers">Conscription (−income)</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="Unlock to draft builders, smiths and doctors too">🔒</button><b id="soldiersVal">0%</b></label>
-    <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="5" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>
+    <label for="soldiers" class="split"><span title="Share of people as soldiers">Conscription (−income)</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="Snap to what keeps every barracks full, and follow it">🔒</button><b id="soldiersVal">0%</b></label>
+    <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="1" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>
     <span class="hint" id="soldiersHint">No barracks: build one to train soldiers</span>
     <div id="attacks"></div>
   </section>

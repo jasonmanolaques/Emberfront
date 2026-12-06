@@ -52,6 +52,12 @@ function strength(x: Army){
   return x.mode===A_HOME ? `${home} men` : `${x.men} out · ${home} at home`;
 }
 function status(x: Army){ return `${armyStatus(x)} · ${strength(x)}`; }
+/** How full the army's barracks are, 0..1: its men (at home and out) over its places (since v141: the shading behind its box). */
+function fullness(x: Army){
+  let men=0, cap=0;
+  for (const k of groupKeys(PLAYER,x.id)){ const u=unitAt(k); if (u){ men+=u.members.length; cap+=u.cap; } }
+  return [cap ? Math.min(1,men/cap) : 0, men, cap] as const;
+}
 /* ---------- an army's quality and strength ----------
    Quality: the average tier of its soldiers (an archer tier I, an elite tier 4): under 1.75 low, under 2.5 medium, under 3.25 high, else elite,
    shown as rank stripes, one to four, in bronze, silver, gold and purple. Strength: its soldiers' hit points, summed (since v131). */
@@ -139,6 +145,8 @@ export function refreshCommand(){
   if (next!==html){ html=next; list.innerHTML=next; }
   if (focusEdit && mode==='edit'){ focusEdit=false; const inp=$('cmNameIn') as HTMLInputElement | null; if (inp){ inp.focus(); inp.select(); } }
   for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) el.textContent=status(x); }
+  for (const el of list.querySelectorAll<HTMLElement>('button.ahead[data-act="sel"]')){ const x=armyOf(+el.dataset.k!); if (!x) continue; const [f,men,cap]=fullness(x), v=`${(f*100).toFixed(1)}%`;
+    if (el.style.getPropertyValue('--full')!==v){ el.style.setProperty('--full',v); el.title=`${men} / ${cap} soldiers`; } }
   for (const el of list.querySelectorAll<HTMLElement>('[data-q]')){ const x=armyOf(+el.dataset.q!); if (!x) continue; const h=qualityHtml(x); if (el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; } }
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'return'); el.disabled=!!why; }
   if (deployPick>=0 && !A.some(x => x.id===deployPick && x.id===client.selected)) deployPick=-1;

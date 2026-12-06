@@ -1346,7 +1346,7 @@ describe('v122', () => {
     const before=incomeParts(N(1));
     cedeRegion(r,1); run(6);
     expect(N(1).markets).toBe(1);
-    const after=incomeParts(N(1)); expect(after.boost).toBeCloseTo((after.tax+after.land)*MARKET_BONUS,9); expect(before.boost).toBe(0);
+    const after=incomeParts(N(1)); expect(after.boost).toBeCloseTo((after.tax+after.land+after.found)*MARKET_BONUS,9); expect(before.boost).toBe(0);
   });
 
   /** Region r east of the player's home: the player holds the strip along its side, the bot all the rest. */

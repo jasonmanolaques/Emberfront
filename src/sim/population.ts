@@ -558,13 +558,18 @@ function spawnHuman(n: Nation, kind: number, militia=false, mine?: Human[]){
   }
   think(h); h.wait=0;
 }
+/* ---------- who a recruit goes to: the most elite place first (since v141) ----------
+   A villager is worth most where he becomes the best soldier: an elite barracks first, the strongest elite first (its hit points times its
+   blows and arrows); then an ordinary barracks with armour waiting on its racks, the best armour first; then the rest. Ties: the nearest. */
+const eliteWorth = (q: number) => { const E=ELITES[pElite[q]]; return E ? 1e6+E.hp*(E.blow+E.arrow) : 0; };
+const kitOf = (u: Unit) => u.stored[3]>0 ? 3 : u.stored[2]>0 ? 2 : u.stored[1]>0 ? 1 : 0;
 /** Does the kingdom want newcomer h under arms now (its soldier share not met, gold for wages, room in a barracks)? Then he walks to the
-    barracks nearest him with room, to train. */
+    barracks with room that ranks first (above), the nearest of those, to train. */
 function recruitNow(n: Nation, h: Human, mine: Human[]){
   if (n.gold<0 || Math.round(n.soldierShare*(mine.length+n.sleepers+1))-armed(mine)<=0) return false;
-  let best: number[] | null=null, bd=Infinity;
-  for (const [q,k] of eliteRoom(n,mine)){ if (k<=0) continue; const [x,y]=frontOf(q), d=(x-h.x)**2+(y-h.y)**2; if (d<bd){ bd=d; best=[q]; } }   // (an elite place first)
-  if (!best) for (const [u,k] of roomIn(n,mine)){ if (k<=0) continue; const d=(u.x-h.x)**2+(u.y-h.y)**2; if (d<bd){ bd=d; best=plainPlots(u); } }
+  let best: number[] | null=null, bd=Infinity, bw=-1;
+  for (const [q,k] of eliteRoom(n,mine)){ if (k<=0) continue; const w=eliteWorth(q), [x,y]=frontOf(q), d=(x-h.x)**2+(y-h.y)**2; if (w>bw || (w===bw && d<bd)){ bw=w; bd=d; best=[q]; } }   // (an elite place first)
+  if (!best) for (const [u,k] of roomIn(n,mine)){ if (k<=0) continue; const w=kitOf(u), d=(u.x-h.x)**2+(u.y-h.y)**2; if (w>bw || (w===bw && d<bd)){ bw=w; bd=d; best=plainPlots(u); } }
   return !!best && sendToTrain(h,nearestPlot(best,h.x,h.y),T_SOLDIER);
 }
 
@@ -674,9 +679,9 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
       const [bx,by]=barracks.length ? frontOf(barracks[0]) : [gx,gy];
       for (const h of wakeNear(n,Math.min(diff,spare+UNIT_SIZE)-up,bx,by)) mine.push(h);
     }
-    // the elite barracks first: a villager each, the nearest, for 30 s of training (they are the army's best)
-    const er=eliteRoom(n,mine);
-    if (er.size) for (const [q,k] of er){
+    // the elite barracks first, the strongest elite first: a villager each, the nearest, for 30 s of training (they are the army's best)
+    const er=[...eliteRoom(n,mine)].sort((a,b) => eliteWorth(b[0])-eliteWorth(a[0]) || a[0]-b[0]);
+    for (const [q,k] of er){
       for (let i=0;i<k && diff>0;i++){
         let best: Human | undefined, bd=Infinity; const [x,y]=frontOf(q);
         for (const h of mine){ if (h.kind!==H_VILLAGER || !free(h)) continue; const e=(h.x-x)**2+(h.y-y)**2; if (e<bd || (e===bd && best && h.id<best.id)){ bd=e; best=h; } }
@@ -685,12 +690,12 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
       }
     }
     if (diff<=0 || spare<=0) return;   // (no room in any barracks: nobody is trained, so nobody need be sorted)
-    // villagers nearest a barracks: into its free places while there are any
+    // villagers nearest a barracks: into its free places while there are any (a barracks with armour waiting first)
     const cands=mine.filter(h => free(h) && h.kind===H_VILLAGER).sort((a,b) => away(a)-away(b) || a.id-b.id);
     for (const h of cands){
       if (!diff) return;
       let plot=-1;
-      if (spare>0){ let bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } } }
+      if (spare>0){ let bd=Infinity, bw=-1; for (const [u,k] of room) if (k>0){ const w=kitOf(u), q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (w>bw || (w===bw && e<bd)){ bw=w; bd=e; plot=q; } } }
       if (plot<0) break;   // (no room left in any barracks: soldiers are trained only there)
       if (sendToTrain(h,plot,T_SOLDIER)){ const u=unitAt(plot)!; room.set(u,room.get(u)!-1); spare--; diff--; }
     }

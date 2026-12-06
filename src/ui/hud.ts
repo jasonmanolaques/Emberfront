@@ -17,10 +17,11 @@ import { refreshCommand } from './command';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
 import { paid, incomeParts } from '../sim/sim';
+import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
-  meVillagers:$('meVillagers'), meTax:$('meTax'), meLandTax:$('meLandTax'), meBoost:$('meBoost'), meBoostRow:$('meBoostRow'), meSoldCost:$('meSoldCost'), meMilCost:$('meMilCost'), meMilCostRow:$('meMilCostRow'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
+  meVillagers:$('meVillagers'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
   soldiers:$('soldiers') as HTMLInputElement, soldiersHint:$('soldiersHint'),
   clock:$('clock'), board:$('board'), boardList:$('boardList'), coalHead:$('coalHead'), coalList:$('coalList'), attacks:$('attacks'), log:$('log'), toast:$('toast'), tip:$('tip'), banner:$('banner') };
 
@@ -33,15 +34,7 @@ export function updateHUD(now: number){
   // soldiers' wages, and what happens when they go unpaid
   ui.meWages.hidden=!paid(me) || me.gold>=0;
   ui.meWages.textContent = me.unpaid<UNPAID_TICKS ? `No gold! Desertion in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : 'Soldiers are deserting!';
-  // what the income is made of
-  const parts=incomeParts(me), signed=(v: number) => (v<0 ? '−' : '+')+Math.abs(v*GAME_SPEED).toFixed(1);   // (per real second)
-  ui.meTax.textContent=signed(parts.tax); ui.meLandTax.textContent=signed(parts.land);
-  ui.meBoostRow.hidden=!me.minters && !me.markets; ui.meBoost.textContent=signed(parts.boost);
-  { const nm=document.getElementById('meBoostName'); if (nm) nm.textContent=me.minters && me.markets ? 'Minters, markets' : me.markets ? `Markets (${me.markets})` : 'Minters'; }
-  ui.meSoldCost.textContent=signed(-parts.soldiers); ui.meSoldCost.classList.toggle('neg',parts.soldiers>0);
-  { const row=document.getElementById('meDraftRow'), dd=document.getElementById('meDraft'); if (row && dd){ row.hidden=parts.draft<=0; dd.textContent=signed(-parts.draft); dd.classList.toggle('neg',parts.draft>0); } }
-  { const row=document.getElementById('meTowerCostRow'), dd=document.getElementById('meTowerCost'); if (row && dd){ row.hidden=!parts.towers; dd.textContent=signed(-parts.towers); dd.classList.toggle('neg',parts.towers>0); } }
-  ui.meMilCostRow.hidden=!me.called; ui.meMilCost.textContent=signed(-parts.militia); ui.meMilCost.classList.toggle('neg',parts.militia>0);
+  money(me);
   ui.meLand.textContent=(me.tiles/landCount*100).toFixed(1)+'%';
   ui.meHouses.textContent=String(me.houses);
   const sub=[me.beds>me.houses ? `room for ${me.beds}` : '', me.abandoned ? `${me.abandoned} empty` : ''].filter(Boolean).join(' · ');
@@ -59,16 +52,19 @@ export function updateHUD(now: number){
   void perTick; void empty;
   // without a barracks nobody can be trained: the hint says so
   ui.soldiers.disabled=!me.alive; ui.soldiersHint.hidden=!me.alive || me.barracks>0;
-  // the slider stops short of the professionals (the blue part), unless the lock is open
-  { const people=me.villagers+me.soldiers, cap=me.draftAll ? 1 : Math.floor(soldierMax(me)*100)/100;
+  // the slider stops short of the professionals (the blue part)
+  { const people=me.villagers+me.soldiers, cap=Math.floor(soldierMax(me)*100)/100;
     const blk=$('soldierBlock'), lock=$('soldierLock');
     blk.style.width=people ? `calc((100% - 14px) * ${(pros/people).toFixed(4)} + 7px)` : '0'; blk.hidden=!pros;
-    lock.setAttribute('aria-pressed',String(me.draftAll)); lock.textContent=me.draftAll ? '🔓' : '🔒';
-    if (me.alive && +ui.soldiers.value/100>cap+0.004) setSoldierShare(cap);
     // the mark: the share of the people that would fill every place in the barracks
     const fill=$('soldierFill'), room=(units[PLAYER] ?? []).reduce((k,u) => k+u.cap,0), pct=people ? Math.min(1,room/people) : 0;
     fill.hidden=!me.alive || !room;
-    if (room){ fill.style.left=`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`; fill.dataset.pct=`${Math.round(pct*100)}%`; fill.title=`Barracks full at ${Math.round(pct*100)}%`; } }
+    if (room){ fill.style.left=`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`; fill.dataset.pct=`${Math.round(pct*100)}%`; fill.title=`Barracks full at ${Math.round(pct*100)}%`; }
+    // the lock (since v141): on, the slider sits on the mark (rounded up, so the last place is filled too) and follows it as it moves
+    const auto=client.autoDraft && me.alive;
+    lock.setAttribute('aria-pressed',String(auto)); lock.textContent=auto ? '🔒' : '🔓'; ui.soldiers.classList.toggle('auto',auto);
+    if (auto){ const want=Math.min(cap,Math.ceil(pct*100-1e-6)/100); if (Math.round(want*100)!==+ui.soldiers.value) setSoldierShare(want); }
+    else if (me.alive && +ui.soldiers.value/100>cap+0.004) setSoldierShare(cap); }
   ui.clock.textContent=fmtTime(W.simTime/GAME_SPEED);
   if (now-lastBoard>450){
     lastBoard=now;
@@ -114,6 +110,37 @@ export function updateHUD(now: number){
   }
 }
 const failed=new Set<() => void>();
+
+/* ---------- the money boxes (since v141): income and expenses, each opening to a list of what it is made of, and the net ----------
+   All in gold a second on the clock. The net is the kingdom's income as the treasury gets it, so income less expenses always equals it:
+   what a faction traitor loses (half its taxes) and what a protectorate pays its federation leader are expenses too. */
+const signed=(v: number, minus=v<0) => (minus ? '−' : '+')+Math.abs(v*GAME_SPEED).toFixed(1);   // (an expense is shown with its minus even at nothing)
+function money(me: Nation){
+  const p=incomeParts(me), alive=me.alive, net=alive ? me.income : 0;
+  const inc: [string, number, string?][]=[['Villager tax',p.tax,`${me.taxpayers} paying`],['Land tax',p.land]];
+  if (p.found>0) inc.push([`Founding bonus · ${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s`,p.found,'tax +30%, land +50%']);
+  if (me.minters || me.markets) inc.push([me.minters && me.markets ? 'Minters & markets' : me.markets ? 'Markets' : 'Coin minters',p.boost,[me.minters ? `${me.minters} minter${me.minters===1 ? '' : 's'}` : '',me.markets ? `${me.markets} market${me.markets===1 ? '' : 's'}` : ''].filter(Boolean).join(', ')]);
+  const gross=p.tax+p.land+p.found+p.boost;
+  const exp: [string, number, string?][]=[['Soldiers\' wages',p.soldiers,`${me.soldiers-me.militia} soldiers`]];
+  if (p.draft>0) exp.push(['Conscription',p.draft,`${Math.round(me.soldierShare*100)}% of hands lost to work`]);
+  if (p.militia>0) exp.push(['Militia wages',p.militia,`${me.called} called up`]);
+  if (p.towers>0) exp.push(['Watchtowers',p.towers,'upkeep']);
+  const known=p.draft+p.soldiers+p.militia+p.towers, rest=alive ? gross-known-net : 0;
+  if (rest>1e-6) exp.push([isTraitor(PLAYER) ? 'Traitor\'s penalty' : 'Tribute to your leader',rest,isTraitor(PLAYER) ? 'taxes halved' : '10% of income']);
+  const total=alive ? gross : 0, spent=alive ? gross-net : 0;
+  set('meInc',signed(total)); set('meExp',signed(-spent,true));
+  const nb=$('meNetBox'), nv=$('meNet'); set('meNet',signed(net)); set('meNetName',net<0 ? 'Net loss' : 'Net profit');
+  nv.classList.toggle('neg',net<0); nb.classList.toggle('neg',net<0); nb.classList.toggle('pos',net>0);
+  list('meIncBtn','meIncList',inc,1); list('meExpBtn','meExpList',exp,-1);
+}
+const set=(id: string, t: string) => { const el=$(id); if (el.textContent!==t) el.textContent=t; };
+function list(btn: string, box: string, rows: [string, number, string?][], sign: number){
+  const b=$(btn), el=$(box), open=b.getAttribute('aria-expanded')==='true'; el.hidden=!open;
+  b.querySelector('i')!.textContent=open ? '▾' : '▸';
+  if (!open) return;
+  const html=rows.map(([name,v,note]) => `<div class="mrow"><span>${name}${note ? `<small>${note}</small>` : ''}</span><b class="${sign<0 && v>0 ? 'neg' : ''}">${signed(sign*v,sign<0)}</b></div>`).join('');
+  if (el.dataset.h!==html){ el.dataset.h=html; el.innerHTML=html; }
+}
 
 export function log(text: string, kind?: string){
   const d=document.createElement('div'); d.className='entry'+(kind?' '+kind:''); d.textContent=text;

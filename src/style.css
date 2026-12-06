@@ -57,13 +57,40 @@ body{height:100%;margin:0;background:var(--sea);color:var(--text);font-family:va
 .stats div[hidden]{display:none}
 .stats dt{white-space:nowrap;font-family:var(--f-tag);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .stats dd{margin:0;font-size:17px;font-weight:600}
-.stats.people,.stats.goods,.stats.income{grid-template-columns:repeat(3,1fr)}
-.stats.income{padding-top:6px;border-top:2px solid var(--edge)}
-.stats.income dd{font-size:15px}
-.stats.income dd.neg{color:var(--bad)}
+.stats.people,.stats.goods{grid-template-columns:repeat(3,1fr)}
 .stats.goods{padding:6px 0;border-block:2px solid var(--edge)}
 .stats dd small{display:block;font-size:10px;font-weight:400;color:var(--muted);white-space:nowrap}
 .troops .big.neg{color:var(--bad)}
+/* the treasury (since v141): the gold, first and biggest, in a box of its own */
+.troops.treasury{padding:8px 10px;align-items:center;background:linear-gradient(180deg,rgba(255,210,63,.13),rgba(255,210,63,.03));border:2px solid var(--gold-d);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.troops.treasury .ico.gold{transform:scale(1.35);margin-right:4px}
+.troops.treasury .big{font-size:34px;text-shadow:0 2px 0 rgba(0,0,0,.55)}
+.troops.treasury .rate{font-size:14px;font-weight:600}
+/* income and expenses, each opening to its list; the net beside them */
+.money{display:grid;grid-template-columns:minmax(0,1fr) minmax(86px,.7fr);gap:6px;align-items:start}
+.mcol{display:grid;gap:6px;min-width:0}
+.mbox{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:5px 8px;font-size:13px;text-align:left;box-shadow:none;min-width:0}
+.mbox .ml{font-family:var(--f-tag);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.mbox .ml i{font-style:normal}
+.mbox b{font-size:15px;font-weight:600}
+.mbox.inc b{color:var(--good)}
+.mbox.exp b{color:var(--bad)}
+button.mbox:hover .ml,button.mbox[aria-expanded=true] .ml{color:var(--gold)}
+button.mbox[aria-expanded=true]{border-color:var(--gold-d)}
+.mbox.net{flex-direction:column;align-items:center;justify-content:center;gap:1px;height:100%;max-height:68px;min-height:62px;background:var(--plate-2);border:2px solid var(--edge);box-sizing:border-box;text-align:center}
+.mbox.net b{font-size:21px;font-weight:700;color:var(--text);line-height:1.05}
+.mbox.net small{font-size:10px;color:var(--muted)}
+.mbox.net.pos{border-color:#3f7a4a}.mbox.net.pos b{color:var(--good)}
+.mbox.net.neg{border-color:#8a3a30}.mbox.net.neg b{color:var(--bad)}
+.mlist{display:grid;gap:3px;margin-top:-3px;padding:5px 8px;background:#0f1923;border:2px solid var(--edge);border-top:0;font-size:12px}
+.mlist[hidden]{display:none}
+.mrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mrow span{min-width:0}
+.mrow small{display:block;font-size:10px;color:var(--muted)}
+.mrow b{font-weight:600;color:var(--good);white-space:nowrap}
+.mrow b.neg{color:var(--bad)}
+#soldiers.auto::-webkit-slider-thumb{background:#8fc0ff}
+#soldiers.auto::-moz-range-thumb{background:#8fc0ff}
 .tag.homeless.ok{color:var(--muted)}
 .tag.homeless{color:var(--bad);text-transform:none;letter-spacing:0;font-size:11px}
 .ico{display:inline-block;width:8px;height:8px;margin-right:4px;vertical-align:-1px;border:1px solid var(--ink)}
@@ -160,7 +187,7 @@ input[type=range]::-moz-range-progress{height:8px;background:var(--track,var(--e
 #soldierFill::after{content:attr(data-pct);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:10px;color:var(--gold);white-space:nowrap;text-shadow:0 1px 0 #000}
 #soldierBlock{position:absolute;right:0;top:50%;height:12px;margin-top:-6px;width:0;background:repeating-linear-gradient(135deg,#3f7fd6 0 4px,#2d5fa8 4px 8px);border:2px solid var(--edge);border-left-color:#8fc0ff;pointer-events:none;box-sizing:border-box}
 .lockbtn{padding:0 5px;font-size:13px;line-height:1.3;margin-left:auto;margin-right:8px;box-shadow:none}
-.lockbtn[aria-pressed=true]{background:var(--bad);border-color:var(--bad)}
+.lockbtn[aria-pressed=true]{background:#2d5fa8;border-color:#8fc0ff}
 #bar label.split{padding-top:8px;border-top:2px solid var(--edge)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:20px;margin-top:-8px;background:var(--gold);border:2px solid var(--ink);box-shadow:2px 2px 0 rgba(0,0,0,.4)}
 input[type=range]::-moz-range-thumb{width:14px;height:18px;background:var(--gold);border:2px solid var(--ink);border-radius:0}
@@ -268,7 +295,7 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
 #cmRename[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 #cmList{display:grid;gap:5px;overflow-y:auto;align-content:start}
 #cmList .arow{display:grid;gap:4px}
-#cmList .ahead{display:grid;gap:1px;text-align:left;padding:5px 8px;font-size:13px;width:100%}
+#cmList .ahead{display:grid;gap:1px;text-align:left;padding:5px 8px;font-size:13px;width:100%;background-image:linear-gradient(90deg,rgba(143,192,255,.26) var(--full,0%),transparent var(--full,0%));transition:background-size .3s}
 #cmList .arow.open .ahead{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold-d),2px 2px 0 var(--ink)}
 #cmList .an{font-weight:600}
 #cmList .as{font-size:11px;color:var(--muted);line-height:1.25}
@@ -598,7 +625,8 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   #me.open .me-head::after{content:'▴'}
   #me.open{max-height:calc(100% - var(--top) - 90px);overflow-y:auto;padding:8px 12px 12px}
   #me.open .stats,#me.open .stats.people{grid-template-columns:repeat(3,1fr)}
-  .troops .big{font-size:19px}
+  .troops .big,.troops.treasury .big{font-size:19px}
+  #me:not(.open) .troops.treasury{padding:0;background:none;border:0;box-shadow:none}
   #me .clock{font-size:12px}
   /* the people and goods: one row under it */
   #topbar{top:calc(var(--top) + 44px);bottom:auto;left:var(--pad);right:var(--padr);transform:none;max-width:none;gap:3px}

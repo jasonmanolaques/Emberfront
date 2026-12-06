@@ -107,9 +107,9 @@ describe('numbers', () => {
   it('conscription costs income (since v108): nothing at 0%, rising evenly to half of it at 100%', () => {
     const n=me(), was=n.soldierShare;
     n.soldierShare=0; const p0=incomeParts(n); expect(p0.draft).toBe(0);
-    n.soldierShare=1; const p1=incomeParts(n); expect(p1.draft).toBeCloseTo((p1.tax+p1.land+p1.boost)*0.5,9);
-    n.soldierShare=0.4; const p2=incomeParts(n); expect(p2.draft).toBeCloseTo((p2.tax+p2.land+p2.boost)*0.2,9);
-    expect(grossIncome(n)).toBeCloseTo((p2.tax+p2.land+p2.boost)*0.8,9);
+    n.soldierShare=1; const p1=incomeParts(n); expect(p1.draft).toBeCloseTo((p1.tax+p1.land+p1.found+p1.boost)*0.5,9);
+    n.soldierShare=0.4; const p2=incomeParts(n); expect(p2.draft).toBeCloseTo((p2.tax+p2.land+p2.found+p2.boost)*0.2,9);
+    expect(grossIncome(n)).toBeCloseTo((p2.tax+p2.land+p2.found+p2.boost)*0.8,9);
     n.soldierShare=was;
   });
   it('taxation adds 15% a tier to what a villager pays (since v108): 30% at tier 3', () => {

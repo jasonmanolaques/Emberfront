@@ -359,7 +359,7 @@ function affordable(n: Nation, war: boolean){
   const people=n.villagers+n.soldiers+n.beggars; if (!people) return 1;
   // (since v113 what conscription costs too: at share s the income is base·(1−0.5s), and soldiers in the field draw more than the WAGE at
   // home; solving base·k·(1−0.5s) + chest = s·people·wage for s. Before, bots raised more than they could pay, and went bankrupt)
-  const p=incomeParts(n), base=p.tax+p.land+p.boost, k=n.gold<0 ? 0.6 : n.gold>400 ? 1.3 : 0.85, chest=war && n.gold>0 ? n.gold/WAR_CHEST : 0;
+  const p=incomeParts(n), base=p.tax+p.land+p.found+p.boost, k=n.gold<0 ? 0.6 : n.gold>400 ? 1.3 : 0.85, chest=war && n.gold>0 ? n.gold/WAR_CHEST : 0;
   const wage=war ? WAGE : WAGE_IDLE;
   return (base*k+chest)/(people*wage+0.5*base*k);
 }

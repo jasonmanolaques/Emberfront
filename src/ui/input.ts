@@ -9,7 +9,7 @@ import { queueCommand } from '../sim/sim';
 import { client } from '../client';
 import { view, cam, clampCam, zoomAt, tileAt } from '../render/camera';
 import { hover } from '../render/render';
-import { ui, showHUD } from './hud';
+import { ui, showHUD, toast } from './hud';
 import { $ } from './dom';
 import { newGame, nextMap, startGame, trySpawn, pickClick, setSoldierShare, centerHome } from '../game';
 import { openExpand, closeExpand, expandOpen } from './expand';
@@ -165,9 +165,10 @@ export function bindInput(){
   view.addEventListener('wheel',e=>{ e.preventDefault(); const [sx,sy]=devXY(e); zoomAt(Math.exp(-e.deltaY*0.0018),sx,sy); },{passive:false});
 
   const soldiersEl=$('soldiers') as HTMLInputElement;
-  soldiersEl.addEventListener('input',()=>setSoldierShare(+soldiersEl.value/100));
+  soldiersEl.addEventListener('input',()=>{ if (client.autoDraft){ client.autoDraft=false; } setSoldierShare(+soldiersEl.value/100); });   // (sliding by hand lets go of the lock)
   { const cell=$('meJobsCell'), tog=()=>cell.setAttribute('aria-expanded',String(cell.getAttribute('aria-expanded')!=='true')); cell.addEventListener('click',tog); cell.addEventListener('keydown',e => { if (e.key==='Enter' || e.key===' '){ e.preventDefault(); tog(); } }); }
-  $('soldierLock').addEventListener('click',()=>{ const me=W.nations[PLAYER]; if (me) queueCommand({ type:'draftAll', nation:PLAYER, on:!me.draftAll }); });
+  $('soldierLock').addEventListener('click',()=>{ client.autoDraft=!client.autoDraft; toast(client.autoDraft ? 'Conscription locked to keep every barracks full' : 'Conscription unlocked'); });   // (since v141: snaps to the barracks mark and follows it)
+  for (const [b,l] of [['meIncBtn','meIncList'],['meExpBtn','meExpList']] as const) $(b).addEventListener('click',()=>{ const on=$(b).getAttribute('aria-expanded')!=='true'; $(b).setAttribute('aria-expanded',String(on)); $(l).hidden=!on; });
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;

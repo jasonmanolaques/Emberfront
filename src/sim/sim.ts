@@ -317,17 +317,21 @@ function applyCommand(c: Command){
 export const paid = (n: Nation) => n.soldiers-n.militia+n.called;
 /** What a kingdom's income is made of, in gold a second: its villagers' tax, its land tax, what its
     coin minters add to both, and what it pays its soldiers and its militia called up (a wage each). */
-/** What each of n's taxpaying villagers pays a second: 0.1, and 0.5 more for each taxation tier above the first. */
-export const taxRate = (n: Nation) => TAX_PER_VILLAGER*(1+TAX_PER_TIER*Math.max(0,n.tier[R_TAXES]-1))*(foundBonus(n) ? 1+FOUND_TAX : 1);   // (+15% a tier: +30% at tier 3; and +30% while the founding bonus lasts, since v126)
-/** A new settlement's villagers pay 30% more tax while its founding bonus to raising people lasts (since v126): a quick, lively start. */
-export const FOUND_TAX = 0.3;
+/** What each of n's taxpaying villagers pays a second, before the founding bonus: 0.1, and 15% more for each taxation tier above the first. */
+const baseTaxRate = (n: Nation) => TAX_PER_VILLAGER*(1+TAX_PER_TIER*Math.max(0,n.tier[R_TAXES]-1));
+/** ...and with it. */
+export const taxRate = (n: Nation) => baseTaxRate(n)*(foundBonus(n) ? 1+FOUND_TAX : 1);   // (+15% a tier: +30% at tier 3; and +30% while the founding bonus lasts, since v126)
+/** A new settlement's villagers pay 30% more tax while its founding bonus to raising people lasts (since v126): a quick, lively start;
+    and its land 50% more land tax (since v141). */
+export const FOUND_TAX = 0.3, FOUND_LAND = 0.5;
 export function incomeParts(n: Nation){
   let lost=0; for (let b=1;b<W.M;b++) lost+=W.occCount[n.id*W.M+b];   // (land the enemy occupies pays no tax)
-  const tax=taxRate(n)*n.taxpayers, land=LAND_TAX*Math.max(0,n.tiles-lost), boost=(tax+land)*(MINTER_BONUS*n.minters+MARKET_BONUS*n.markets);   // (coin minters, and the markets of the regions it holds: since v122)
-  const draft=(tax+land+boost)*DRAFT_LOSS*Math.max(0,Math.min(1,n.soldierShare));   // (conscription: the hands under arms are lost to the economy)
-  return { tax, land, boost, draft, soldiers:n.wageS, militia:n.wageM, towers:fortUpkeep(n.id) };
+  const tax=baseTaxRate(n)*n.taxpayers, land=LAND_TAX*Math.max(0,n.tiles-lost), found=foundBonus(n) ? tax*FOUND_TAX+land*FOUND_LAND : 0;   // (the founding bonus on its own line: since v141)
+  const boost=(tax+land+found)*(MINTER_BONUS*n.minters+MARKET_BONUS*n.markets);   // (coin minters, and the markets of the regions it holds: since v122)
+  const draft=(tax+land+found+boost)*DRAFT_LOSS*Math.max(0,Math.min(1,n.soldierShare));   // (conscription: the hands under arms are lost to the economy)
+  return { tax, land, found, boost, draft, soldiers:n.wageS, militia:n.wageM, towers:fortUpkeep(n.id) };
 }
-export const grossIncome = (n: Nation) => { const p=incomeParts(n); return p.tax+p.land+p.boost-p.draft; };
+export const grossIncome = (n: Nation) => { const p=incomeParts(n); return p.tax+p.land+p.found+p.boost-p.draft; };
 export function tick(){
   if (W.commands.length){ for (const c of W.commands) applyCommand(c); W.commands.length=0; }
   W.simTime+=TICK; W.tickN++;

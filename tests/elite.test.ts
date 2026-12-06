@@ -5,7 +5,9 @@ import { botThink, eliteDue, eliteWant, levyCap, keyWorth } from '../src/sim/bot
 import type { Nation } from '../src/sim/state';
 import { W, pType, pElite, pOwner, pCenter, owner } from '../src/sim/state';
 import { settleProblem, settleRegion, touchesFree } from '../src/sim/territory';
-import { newWorld, tick } from '../src/sim/sim';
+import { newWorld, tick, incomeParts, grossIncome, FOUND_TAX, FOUND_LAND } from '../src/sim/sim';
+import { FOUND_TICKS } from '../src/sim/population';
+import { LAND_TAX } from '../src/core/constants';
 import { RG, region, cedeRegion, occupyRegion, freeRegion } from '../src/sim/regions';
 import { beginPick, claimRegion, endPick, picking } from '../src/sim/pick';
 import { census } from '../src/sim/census';
@@ -86,6 +88,34 @@ describe('v140', () => {
     let t=0; while (t<4000 && !W.humans.some(h => h.o===1 && h.elite===1)){ tick(); t++; }
     expect(W.humans.some(h => h.o===1 && h.elite===1)).toBe(true);   // (but the one standing trains on)
     expect(pElite[q]).toBe(1); expect(pOwner[q]).toBe(1);
+  });
+});
+
+describe('v141', () => {
+  it('recruits fill the elite barracks before the ordinary ones', () => {
+    europe('Peloponnisos'); cedeRegion(byName('Central Greece'),1); census();
+    const n=N(1); n.stock=[500,500,500]; n.gold=1e5;
+    let q=0; while (q<NP && placeProblem(n,q,B_BARRACKS)) q++;
+    expect(build(n,q,B_BARRACKS,'none')).toBe(true);   // (the ordinary one first, nearest the castle)
+    let e=q+1; while (e<NP && placeProblem(n,e,B_ELITE)) e++;
+    expect(build(n,e,B_ELITE,'none',1)).toBe(true);
+    census(); let w=0; while (w<3000 && W.humans.filter(h => h.o===1).length<20){ tick(); w++; }
+    const people=W.humans.filter(h => h.o===1).length+n.sleepers; expect(people).toBeGreaterThanOrEqual(20);
+    n.soldierShare=2.4/people; census();   // (two or three recruits: fewer than the elite barracks' five places)
+    let t=0; while (t<4000 && !W.humans.some(h => h.o===1 && h.elite===1)){ tick(); t++; }
+    const sol=W.humans.filter(h => h.o===1 && h.kind===H_SOLDIER && !h.militia);
+    expect(sol.length).toBeGreaterThan(0);
+    expect(sol.every(h => h.elite===1)).toBe(true);   // (none went to the ordinary barracks while the elite one had room)
+  });
+
+  it('the founding bonus is its own income line: +30% on the villagers\' tax and +50% on the land tax', () => {
+    europe('Peloponnisos'); const n=N(1);
+    n.foundAt=W.tickN; const p=incomeParts(n);
+    expect(p.land).toBeCloseTo(LAND_TAX*n.tiles,9);
+    expect(p.found).toBeCloseTo(p.tax*FOUND_TAX+p.land*FOUND_LAND,9);
+    expect(FOUND_LAND).toBe(0.5);
+    expect(grossIncome(n)).toBeCloseTo(p.tax+p.land+p.found+p.boost-p.draft,9);
+    n.foundAt=W.tickN-FOUND_TICKS; expect(incomeParts(n).found).toBe(0);
   });
 });
 
