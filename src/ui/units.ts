@@ -90,7 +90,7 @@ function drawInfo(){
   const h=document.createElement('b'); h.textContent=e.name;
   const kind=document.createElement('span'); kind.className='ubKind'; kind.textContent=`${e.ranged ? 'Ranged' : 'Melee'} · ${TRAIT_NAMES[e.trait]}: ${TRAIT_INFO[e.trait]}`;
   const st=document.createElement('span'); st.textContent=stats;
-  const where=document.createElement('span'); where.className='ubWhere'; where.textContent='Hold '+regionsOf(sel).map(r => RG.names[r]).join(' and ')+' to train them.';
+  const where=document.createElement('span'); where.className='ubWhere'; where.textContent='Hold '+regionsOf(sel).map(r => RG.names[r]).join(' and ')+' to build their barracks; it trains on if they are lost.';
   info.append(h,kind,st,where);
 }
 

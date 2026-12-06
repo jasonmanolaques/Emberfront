@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { NP, B_ELITE, B_BARRACKS, B_ARCHERY, GAME_SPEED } from '../src/core/constants';
 import { botThink, eliteDue, eliteWant, levyCap, keyWorth } from '../src/sim/bots';
 import type { Nation } from '../src/sim/state';
-import { W, pType, pElite, owner } from '../src/sim/state';
+import { W, pType, pElite, pOwner, pCenter, owner } from '../src/sim/state';
 import { settleProblem, settleRegion, touchesFree } from '../src/sim/territory';
 import { newWorld, tick } from '../src/sim/sim';
 import { RG, region, cedeRegion, occupyRegion, freeRegion } from '../src/sim/regions';
@@ -69,6 +69,23 @@ describe('elite units', () => {
     expect(maxHp(h)).toBe(200); expect(blowOf(h)).toBe(20); expect(ELITES[1].trait).toBe(T_HEAVY);   // (Hoplites: since v131 each elite has its own)
     expect(arrowOf(h)).toBe(0);
     void T_SHIELD;
+  });
+});
+
+describe('v140', () => {
+  it('an elite barracks goes on training after its key provinces are lost; only new ones need them held', () => {
+    europe('Peloponnisos'); const cg=byName('Central Greece'); cedeRegion(cg,1); census();
+    const n=N(1); n.stock=[500,500,500]; n.gold=1e5;
+    let q=0; while (q<NP && (placeProblem(n,q,B_ELITE) || region[pCenter[q]]===cg)) q++;   // (one in Peloponnisos, which is kept)
+    expect(build(n,q,B_ELITE,'none',1)).toBe(true);
+    cedeRegion(cg,2); census();
+    expect(unlocked(1,1)).toBe(false);
+    let q2=q+1; while (q2<NP && placeProblem(n,q2,B_ELITE)) q2++;
+    expect(build(n,q2,B_ELITE,'none',1)).toBe(false);   // (no new one)
+    n.soldierShare=1; census();
+    let t=0; while (t<4000 && !W.humans.some(h => h.o===1 && h.elite===1)){ tick(); t++; }
+    expect(W.humans.some(h => h.o===1 && h.elite===1)).toBe(true);   // (but the one standing trains on)
+    expect(pElite[q]).toBe(1); expect(pOwner[q]).toBe(1);
   });
 });
 

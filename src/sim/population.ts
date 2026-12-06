@@ -41,7 +41,7 @@ import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_
 import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
-import { ELITES, ELITE_TRAIN_TICKS, T_FAST, unlocked } from './elite';
+import { ELITES, ELITE_TRAIN_TICKS, T_FAST } from './elite';
 import { hypot } from '../core/dmath';
 import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
@@ -610,10 +610,11 @@ function roomIn(n: Nation, mine: Human[]){
   }
   return room;
 }
-/** Free places at each of n's elite barracks whose key provinces it holds (elites train only then): by plot. */
+/** Free places at each of n's elite barracks: by plot. A barracks standing goes on training its elite even once the key provinces are
+    lost (since v140): holding them is what it takes to build one, not to keep one. */
 function eliteRoom(n: Nation, mine: Human[]){
   const room=new Map<number, number>();
-  for (const u of units[n.id] ?? []) for (const q of u.plots) if (pElite[q] && unlocked(n.id,pElite[q]) && !occ[pCenter[q]]) room.set(q,UNIT_SIZE);
+  for (const u of units[n.id] ?? []) for (const q of u.plots) if (pElite[q] && !occ[pCenter[q]]) room.set(q,UNIT_SIZE);
   if (!room.size) return room;
   for (const h of mine){
     const q = h.kind===H_SOLDIER && h.elite && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;

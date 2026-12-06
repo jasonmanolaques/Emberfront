@@ -2,8 +2,8 @@
    Each elite is tied to the provinces it comes from (two, or one for an island). A kingdom that controls every one of them (owns it,
    nobody occupying it) may build that elite's barracks: one module, 5 places, at twice the cost of a barracks (or of an archer barracks,
    for a ranged elite). It joins any barracks beside it into one army, its men standing in the lines by their kind (melee in front,
-   ranged at the back). A villager takes 30 seconds (on the clock) to train there, and only while the provinces are held; those trained
-   serve on if they are lost. Elites wear no armour from the blacksmith (they are stronger than heavy armour as they are), and each has a
+   ranged at the back). A villager takes 30 seconds (on the clock) to train there. If the provinces are lost, the barracks already
+   standing go on training (since v140): new ones cannot be built until they are held again. Elites wear no armour from the blacksmith (they are stronger than heavy armour as they are), and each has a
    trait of its own, worked in the battle (sim/war.ts). Any kingdom may have as many kinds as it holds the provinces for. */
 import { GAME_SPEED } from '../core/constants';
 import { W, type Human } from './state';
