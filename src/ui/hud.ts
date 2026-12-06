@@ -193,6 +193,8 @@ function showOver(kind: 'won'|'lost'|'decided', o: Outcome|null){
     : `${o?.name} holds the world, after ${time}.`;
   $('watch').textContent = kind==='won' ? 'Keep playing' : kind==='lost' ? 'Spectate' : 'Keep watching';
   $('again').textContent = client.online ? 'Leave the match' : 'Play a new map';
+  $('overXp').hidden=true;
+  if (kind!=='decided') window.dispatchEvent(new CustomEvent('ducat:result',{ detail:{ won: kind==='won', peak: me.peak } }));   // (online.ts: his XP)
   $('over').hidden=false; $('scrim').hidden=false;
 }
 export function checkEnd(){

@@ -803,3 +803,18 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #fb{z-index:20;background:rgb(15,24,34)}
 #fb textarea{width:100%;resize:vertical;min-height:120px;padding:10px;background:rgba(0,0,0,.3);border:2px solid var(--edge);color:var(--text);font:15px/1.4 var(--f-ui)}
 #fb textarea:focus{outline:none;border-color:var(--gold-d)}
+
+/* ---------- levels and locked fantasy (v147) ---------- */
+.lv{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 5px;background:var(--gold);color:#2b1e02;font:700 12px var(--f-tag);border:1px solid var(--gold-d);box-shadow:0 0 0 1px var(--ink)}
+.acme .lv{flex:none}
+.acstat{display:grid;gap:5px;padding:8px 12px 10px;margin-bottom:4px;border-bottom:1px solid var(--edge)}
+.acstat div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.acstat b{color:var(--gold);font-size:16px}
+.acstat span,.acstat small{color:var(--muted);font-size:13px}
+.xpbar{display:block;height:8px;background:rgba(0,0,0,.45);border:1px solid var(--edge)}
+.xpbar>i{display:block;height:100%;background:linear-gradient(90deg,var(--gold-d),var(--gold))}
+.overxp{color:var(--gold);font-weight:700;font-size:17px}
+#olPlayers .lv{margin-left:auto;min-width:20px;height:18px;font-size:11px}
+#nList li.locked .play,.scard.locked{opacity:.45;filter:grayscale(.6)}
+#nList li.locked .play span::after,.scard.locked span::after{content:" · locked";color:var(--muted);font-size:12px}
+.lockhint{color:var(--gold)!important}

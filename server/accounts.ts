@@ -15,6 +15,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes, createHash } from 'node:crypto';
 import pg from 'pg';
+import { levelOf, matchXp } from '../src/net/protocol.ts';
 
 const CLIENT_ID = process.env.DISCORD_CLIENT_ID ?? '';
 const CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET ?? '';
@@ -42,6 +43,9 @@ create table if not exists users (
   created_at timestamptz not null default now(),
   last_seen timestamptz not null default now()
 );
+alter table users add column if not exists xp integer not null default 0;
+alter table users add column if not exists matches integer not null default 0;
+alter table users add column if not exists wins integer not null default 0;
 create table if not exists sessions (
   token_hash text primary key,
   user_id bigint not null references users(id) on delete cascade,
@@ -102,10 +106,10 @@ function avatarUrl(id: string, hash: string | null){
   let k=0; try { k=Number((BigInt(id)>>22n)%6n); } catch { /* an odd id: the first default */ }
   return `https://cdn.discordapp.com/embed/avatars/${k}.png`;
 }
-interface User { id: string; discord_id: string; discord_name: string; avatar: string | null; settings: unknown }
+interface User { id: string; discord_id: string; discord_name: string; avatar: string | null; settings: unknown; xp: number; matches: number; wins: number }
 async function userOf(req: IncomingMessage): Promise<User | null>{
   const t=cookies(req)[SESSION]; if (!pool || !t || t.length>100) return null;
-  const r=await pool.query<User>('select u.id,u.discord_id,u.discord_name,u.avatar,u.settings from sessions s join users u on u.id=s.user_id where s.token_hash=$1 and s.expires_at>now()',[sha(t)]);
+  const r=await pool.query<User>('select u.id,u.discord_id,u.discord_name,u.avatar,u.settings,u.xp,u.matches,u.wins from sessions s join users u on u.id=s.user_id where s.token_hash=$1 and s.expires_at>now()',[sha(t)]);
   return r.rows[0] ?? null;
 }
 
@@ -148,6 +152,22 @@ async function feedback(u: User, text: string){
   return true;
 }
 
+/** Who opened this WebSocket (its upgrade request carries the session cookie): his account's id and XP, or null for a guest. */
+export async function accountOf(req: IncomingMessage): Promise<{ id: string; xp: number } | null>{
+  if (!pool) return null;
+  try { const u=await userOf(req); return u && { id: u.id, xp: u.xp }; } catch { return null; }
+}
+/** A logged-in player's match is over for him: his XP for it (protocol.ts matchXp), and his totals after it. */
+export async function awardMatch(id: string, minutes: number, peak: number, won: boolean){
+  if (!pool) return null;
+  const gained=matchXp(minutes,peak,won), win=won && gained>0 ? 1 : 0;
+  try {
+    const r=await pool.query<{ xp: number }>('update users set xp=xp+$2, matches=matches+$3, wins=wins+$4, last_seen=now() where id=$1 returning xp',[id,gained,gained>0 ? 1 : 0,win]);
+    if (!r.rows[0]) return null;
+    return { gained, xp: r.rows[0].xp, level: levelOf(r.rows[0].xp) };
+  } catch (e){ console.error('xp:',(e as Error).message); return null; }
+}
+
 /** The account routes; false when the request is not one of them. */
 export async function accountRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean>{
   const p=url.pathname, m=req.method ?? 'GET';
@@ -161,7 +181,8 @@ export async function accountRoute(req: IncomingMessage, res: ServerResponse, ur
     if (p==='/auth/discord/callback' && m==='GET'){ await callback(req,res,url); return true; }
     if (p==='/api/me' && m==='GET'){
       const u=await userOf(req);
-      json(res,200,{ enabled:true, user: u && { name: u.discord_name, avatar: avatarUrl(u.discord_id,u.avatar), settings: settingsOf(u.settings) } });
+      json(res,200,{ enabled:true, user: u && { name: u.discord_name, avatar: avatarUrl(u.discord_id,u.avatar), settings: settingsOf(u.settings),
+        xp: u.xp, level: levelOf(u.xp), matches: u.matches, wins: u.wins } });
       return true;
     }
     if (m!=='POST' && m!=='PUT'){ json(res,404,{ error:'not found' }); return true; }

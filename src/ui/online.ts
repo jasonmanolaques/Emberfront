@@ -9,13 +9,14 @@ import { client } from '../client';
 import { W } from '../sim/state';
 import { commandSink } from '../sim/sim';
 import { advance, stateHash } from '../sim/match';
-import { PROTOCOL, HASH_EVERY, type ToClient, type ToServer, type LobbyInfo } from '../net/protocol';
+import { PROTOCOL, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, type ToClient, type ToServer, type LobbyInfo } from '../net/protocol';
 import { startOnline, finishPick, step as afterStep } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
 import { openFlags, chooseFlag } from './nations';
 import { setupStyles, styleSlot, setStyle } from './styles';
-import { setupAccount, settingsChanged } from './account';
+import { setupAccount, settingsChanged, gainedXp } from './account';
+import { PLAYER } from '../core/constants';
 
 interface Turn { n: number; c: unknown[] }
 export const net = {
@@ -31,6 +32,7 @@ export const net = {
   desync: false,
   prints: new Map<number, number>(),   // the fingerprints sent, by turn (the last few: for tests and for a desync's report)
   retry: 0,
+  resultSent: false,     // this match's result went to the server (once a match: protocol 'result')
 };
 const NAME_KEY='emberfront.name', FLAG_KEY='emberfront.flag', FLASH_KEY='emberfront.flash';
 const send = (m: ToServer) => { if (net.ws && net.ws.readyState===WebSocket.OPEN) net.ws.send(JSON.stringify(m)); };
@@ -64,12 +66,16 @@ function onMessage(m: ToClient){
   if (m.type==='lobby'){ net.lobby=m.lobby; net.inLobby=m.you; panel(); }
   else if (m.type==='error') toast(m.text);
   else if (m.type==='start'){
-    net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null;
+    net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals);
   }
   else if (m.type==='turn') net.turns.push({ n:m.n, c:m.c });
   else if (m.type==='desync'){ net.desync=true; toast('Out of sync with other players'); }
+  else if (m.type==='xp'){
+    gainedXp(m);
+    const x=$('overXp'); x.textContent=`+${m.gained} XP · Level ${m.level}`; x.hidden=false;
+  }
 }
 
 /** Plays the turns that have come in (main.ts, every frame): all of them, or as many as fit in `budget` ms when far behind (a tab left in
@@ -99,8 +105,11 @@ export function leftMatch(why?: string){
   try { if (why) sessionStorage.setItem(FLASH_KEY,why); } catch { /* no storage */ }
   location.reload();   // (the simplest clean slate: the page as it was at the start; the reason is shown once it has loaded)
 }
+/** His match is decided for him (the end card: hud.ts), or he leaves it: the server gives his XP for it (logged in), once. */
+function sendResult(won: boolean, peak: number){ if (!client.online || net.resultSent) return; net.resultSent=true; send({ type:'result', won, peak }); }
+window.addEventListener('ducat:result',e => { const d=(e as CustomEvent<{ won: boolean; peak: number }>).detail; sendResult(d.won,d.peak); });
 /** The player leaves the match he is in, for good. */
-export function quitMatch(){ if (net.ws){ net.ws.onclose=null; net.ws.close(1000,'left'); } leftMatch('You left the match'); }
+export function quitMatch(){ sendResult(false,W.nations[PLAYER]?.peak ?? 0); if (net.ws){ net.ws.onclose=null; net.ws.close(1000,'left'); } leftMatch('You left the match'); }
 
 /* ---------- the title screen (since v117, after OpenFront's) ----------
    The player's name (his kingdom's) and flag on top, the next match below as a big card with its map, the countdown and how many people
@@ -123,7 +132,7 @@ function panel(){
   $('olStatus').textContent = !net.up ? 'Connecting to the server…' : `${net.online} online · ${net.playing} playing`;
   $('olDot').classList.toggle('on',net.up);
   const list=$('olPlayers');
-  const html=(L?.players ?? []).map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span></li>`; }).join('');
+  const html=(L?.players ?? []).map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
   if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
   list.hidden=!html;
 }
@@ -157,6 +166,10 @@ export function setupOnline(){
     name.value=s.name; typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ }
     if (s.flag){ chooseFlag(s.flag); try { localStorage.setItem(FLAG_KEY,s.flag); } catch { /* no storage */ } }
     setStyle(s.style); flagSlot(); resend();
+  }, () => {   // (a guest where accounts are on: the fantasy flags and styles are for accounts)
+    if (FANTASY_FLAGS.includes(client.me)) client.me='';
+    if (FANTASY_STYLES.includes(client.style)) client.style='';
+    flagSlot(); styleSlot(); resend();
   });
   setInterval(() => { if (client.state==='intro'){ panel(); flagSlot(); styleSlot(); } },250);
 }

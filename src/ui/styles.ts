@@ -8,6 +8,8 @@ import { client } from '../client';
 import { countryByCode } from '../core/countries';
 import { STYLE_LIST, STYLE_IDS, cultureOf } from '../core/cultures';
 import { drawStylePreview } from '../render/sprites';
+import { fantasyLocked } from './account';
+import { toast } from './hud';
 
 const KEY='emberfront.style';
 const win=$('styles'), list=$('sList');
@@ -25,7 +27,8 @@ function render(){
   list.textContent='';
   for (const s of cards){
     if (s.id==='' && shown==='fantasy') continue;
-    const b=document.createElement('button'); b.className='scard'+(s.id===cur ? ' on' : ''); b.dataset.id=s.id; b.type='button';
+    const shut=s.id!=='' && STYLE_LIST.find(x => x.id===s.id)?.kind==='fantasy' && fantasyLocked();
+    const b=document.createElement('button'); b.className='scard'+(s.id===cur ? ' on' : '')+(shut ? ' locked' : ''); b.dataset.id=s.id; b.type='button';
     const c=document.createElement('canvas'); c.width=64; c.height=48; preview(c,s.id || cultureOf(client.me));
     const t=document.createElement('span'); t.textContent=s.name;
     b.append(c,t); list.append(b);
@@ -53,6 +56,7 @@ export function setupStyles(changed: () => void){
   $('olStyle').onclick=openStyles;
   list.addEventListener('click',e => {
     const b=(e.target as HTMLElement).closest('button.scard') as HTMLButtonElement | null; if (!b) return;
+    if (b.classList.contains('locked')){ toast('Log in with Discord to build in a fantasy style'); return; }
     client.style=b.dataset.id ?? '';
     try { localStorage.setItem(KEY,client.style); } catch { /* no storage */ }
     closeStyles(); onChange();

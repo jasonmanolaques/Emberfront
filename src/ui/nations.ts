@@ -10,6 +10,7 @@ import { capitalsOn } from '../sim/realmap';
 import { client } from '../client';
 import { flagCSS } from '../render/flags';
 import { toast } from './hud';
+import { fantasyLocked } from './account';
 import { $ } from './dom';
 
 const win=$('nations'), list=$('nList'), search=$('nSearch') as HTMLInputElement;
@@ -91,9 +92,11 @@ function render(){
     .filter(a => !q || a.country.name.toLowerCase().includes(q));
   for (const b of $('nKind').querySelectorAll<HTMLButtonElement>('button')){ const on=b.dataset.kind===shown; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
   if (onFlag){
-    list.innerHTML=rows.map(({ country:k }) => `<li class="${k.code===client.me ? 'me' : ''}" data-code="${k.code}"><button class="play" title="${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span>${era(k)}</button>${k.code===client.me ? '<span class="you">Yours</span>' : ''}</li>`).join('')
+    const shut=shown==='fantasy' && fantasyLocked();
+    list.innerHTML=rows.map(({ country:k }) => `<li class="${k.code===client.me ? 'me' : shut ? 'locked' : ''}" data-code="${k.code}"><button class="play" title="${k.name}"><i class="flag" style="${flagCSS(k.code)}"></i><span>${k.name}</span>${era(k)}</button>${k.code===client.me ? '<span class="you">Yours</span>' : ''}</li>`).join('')
       || '<li class="none">No flag by that name</li>';
-    $('nHint').textContent='Choose the flag your kingdom flies.';
+    $('nHint').textContent=shut ? 'Log in with Discord (top right of the title) to fly a fantasy flag.' : 'Choose the flag your kingdom flies.';
+    $('nHint').classList.toggle('lockhint',shut);
     return;
   }
   list.innerHTML=rows.map(({ country:k }) => {
@@ -104,6 +107,7 @@ function render(){
   }).join('') || '<li class="none">No flag by that name</li>';
   $('nCount').textContent=`${client.rivals.length} rival${client.rivals.length===1?'':'s'} · ${client.rivals.length+1} of ${maxKingdoms()} kingdoms`;
   $('nHint').textContent='Pick your country. Tick rivals, or leave them random.';
+  $('nHint').classList.remove('lockhint');
   const full=win.querySelector<HTMLButtonElement>('.nquick button[data-q="full"]')!, n=Math.min(maxKingdoms(), available().length);
   full.hidden = n<=standardKingdoms(W.map);   // (on Europe the standard match is all the room there is)
   full.textContent = isEurope(W.map) ? `Random ${n-1}` : n<maxKingdoms() ? `All · ${n}` : `Full game · ${maxKingdoms()}`;
@@ -116,6 +120,7 @@ function render(){
 list.addEventListener('click', e => {
   const li=(e.target as HTMLElement).closest('li[data-code]') as HTMLElement | null; if (!li) return;
   const code=li.dataset.code!;
+  if (li.classList.contains('locked') || (countryByCode.get(code)?.kind==='fantasy' && fantasyLocked())){ toast('Log in with Discord to use fantasy flags'); return; }
   if (onFlag && (e.target as HTMLElement).closest('.play')){ const f=onFlag; chooseFlag(code); closeNations(); f(code); return; }
   if ((e.target as HTMLElement).closest('.play')){ client.me=code; client.rivals=client.rivals.filter(c => c!==code); render(); return; }
   if ((e.target as HTMLElement).closest('input')){

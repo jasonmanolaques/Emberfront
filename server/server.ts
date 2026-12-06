@@ -19,18 +19,21 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { accountRoute, setupAccounts } from './accounts.ts';
-import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, PUBLIC_MAP, KINGDOMS, MAX_PLAYERS, HASH_EVERY, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
+import { accountRoute, setupAccounts, accountsOn, accountOf, awardMatch } from './accounts.ts';
+import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, PUBLIC_MAP, KINGDOMS, MAX_PLAYERS, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, levelOf, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const LOBBY_MS = Number(process.env.LOBBY_MS ?? LOBBY_DEFAULT);
+const MINUTE_MS = Number(process.env.MINUTE_MS ?? 60_000);   // (a minute of play, for XP: tests shorten it)
 const DIST = normalize(join(import.meta.dirname, '..', 'dist'));
 const MAX_MSG = 4096;             // bytes a message may be
 const CMDS_PER_TURN = 20;         // commands a player may send in one turn (more are dropped)
 const MAX_TURNS = 4*3600*10;      // a match ends after four hours whatever happens
 const COMMANDS = new Set(['ally','approve','army','attack','build','call','colonize','cutTies','declare','deescalate','draftAll','endWar','merge','peace','pick','reinforceAll','research','ship','soldiers','treaty','treatyAnswer','treatyCancel','unmerge']);
 
-interface Player { ws: WebSocket; name: string; code: string; style: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number; }
+interface Player { ws: WebSocket; name: string; code: string; style: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number;
+  acct: { id: string; level: number } | null;   // logged in (since v147): his account, else a guest
+  xpDone: boolean; }                             // his XP for the match he is in is given (once a match)
 interface Lobby { id: string; map: string; endsAt: number; players: Player[]; }
 interface Match { id: number; players: Player[]; turn: number; pending: unknown[]; timer: NodeJS.Timeout; hashes: Map<number, number>; desynced: boolean; started: number; }
 
@@ -45,7 +48,7 @@ function send(p: Player, m: ToClient){ if (p.ws.readyState===WebSocket.OPEN) p.w
 const clean = (s: unknown, n: number) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,n);
 
 function info(l: Lobby): LobbyInfo {
-  return { id: l.id, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code })), max: MAX_PLAYERS };
+  return { id: l.id, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code, lv: q.acct?.level ?? 0 })), max: MAX_PLAYERS };
 }
 /** Tells every player not in a match about the next one: who joined it, and when it begins. */
 function broadcastLobbies(){
@@ -63,7 +66,7 @@ function startMatch(l: Lobby){
   const m: Match={ id: ++matchSeq, players: ps, turn: 0, pending: [], timer: setInterval(() => step(m),TURN_MS), hashes: new Map(), desynced: false, started: Date.now() };
   matches.add(m);
   const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name), styles=ps.map(p => p.style);
-  ps.forEach((p,i) => { p.lobby=null; p.match=m; p.nation=i+1; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, rivals: KINGDOMS-ps.length, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
+  ps.forEach((p,i) => { p.lobby=null; p.match=m; p.nation=i+1; p.xpDone=false; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, rivals: KINGDOMS-ps.length, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
   console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map}, seed ${seed}`);
 }
 /** One turn: the commands gathered since the last, to everyone. */
@@ -76,15 +79,24 @@ function step(m: Match){
 }
 function endMatch(m: Match, why: string){
   clearInterval(m.timer); matches.delete(m);
-  for (const p of m.players){ p.match=null; if (p.ws.readyState===WebSocket.OPEN) p.ws.close(1000,'match over'); }
+  for (const p of m.players){ award(p,false,0); p.match=null; if (p.ws.readyState===WebSocket.OPEN) p.ws.close(1000,'match over'); }
   console.log(`match ${m.id} ended (${why}) after ${m.turn} turns`);
 }
 /** A player leaves a match (his connection closed): his kingdom stays, doing nothing, from the next turn on. */
 function leaveMatch(p: Player){
   const m=p.match; if (!m) return;
+  award(p,false,0);   // (one who leaves before his match is decided: XP for the time he played)
   m.players=m.players.filter(q => q!==p); p.match=null;
   m.pending.push({ type: 'leave', nation: p.nation });
   if (!m.players.length) endMatch(m,'everyone left');
+}
+/** A logged-in player's XP for his match, once: when it is decided for him (his 'result': he won, or his kingdom fell), or when he
+    leaves it or it ends. The time is the server's own; the result (a win, the most land he held) is his browser's word. */
+function award(p: Player, won: boolean, peak: number){
+  const m=p.match; if (!p.acct || p.xpDone || !m) return;
+  p.xpDone=true;
+  const a=p.acct, minutes=(Date.now()-m.started)/MINUTE_MS;
+  void awardMatch(a.id,minutes,Number(peak) || 0,won===true).then(r => { if (!r || !r.gained) return; a.level=r.level; send(p,{ type:'xp', ...r }); });
 }
 function command(p: Player, c: unknown){
   const m=p.match; if (!m || !c || typeof c!=='object') return;
@@ -112,12 +124,14 @@ function onMessage(p: Player, raw: string){
       const l=publicLobby;
       if (p.lobby!==l && l.players.length>=MAX_PLAYERS){ send(p,{ type:'error', text:'The next match is full: wait for the one after' }); return; }
       p.name=clean(msg.name,16); p.code=clean(msg.code,3).toUpperCase(); p.style=String(msg.style ?? '').replace(/[^a-z]/g,'').slice(0,16);
+      if (accountsOn && !p.acct){ if (FANTASY_FLAGS.includes(p.code)) p.code=''; if (FANTASY_STYLES.includes(p.style)) p.style=''; }   // (fantasy is for accounts)
       if (p.lobby!==l){ p.lobby=l; l.players.push(p); }
       broadcastLobbies(); break;
     }
     case 'leave': leaveLobby(p); broadcastLobbies(); break;
     case 'cmd': command(p,msg.c); break;
     case 'hash': hash(p,msg.turn,msg.h); break;
+    case 'result': award(p,msg.won===true,Number(msg.peak)); break;
   }
 }
 
@@ -149,8 +163,9 @@ async function serveFile(req: IncomingMessage, res: ServerResponse){
 }
 const http=createServer((req,res) => { serveFile(req,res).catch(() => { res.writeHead(500); res.end(); }); });
 const wss=new WebSocketServer({ server: http, path: '/ws', maxPayload: MAX_MSG });
-wss.on('connection',ws => {
-  const p: Player={ ws, name: '', code: '', style: '', lobby: null, match: null, nation: 0, sent: 0 };
+wss.on('connection',(ws,req) => {
+  const p: Player={ ws, name: '', code: '', style: '', lobby: null, match: null, nation: 0, sent: 0, acct: null, xpDone: false };
+  void accountOf(req).then(a => { if (a) p.acct={ id: a.id, level: levelOf(a.xp) }; });
   players.add(p);
   send(p,{ type:'welcome', v: PROTOCOL, online: players.size, playing: playing() });
   ws.on('message',data => onMessage(p,String(data)));

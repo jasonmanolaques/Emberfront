@@ -194,8 +194,9 @@
   <section id="intro" class="title" aria-label="Ducat">
     <nav class="acct" id="acct" aria-label="Account" hidden>
       <a id="acLogin" class="aclogin" href="/auth/discord">Log in with Discord</a>
-      <button id="acMe" class="acme" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="acMenu"><img id="acAvatar" alt="" width="28" height="28" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span id="acName"></span></button>
+      <button id="acMe" class="acme" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="acMenu"><img id="acAvatar" alt="" width="28" height="28" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span id="acName"></span><b id="acLv" class="lv" title="Your level"></b></button>
       <div id="acMenu" class="acmenu" role="menu" hidden>
+        <div class="acstat"><div><b id="acLevel">Level 1</b><span id="acXp"></span></div><i class="xpbar"><i id="acBar"></i></i><small id="acGames"></small></div>
         <button id="acFeedback" type="button" role="menuitem">Send feedback</button>
         <a href="/privacy" target="_blank" rel="noopener" role="menuitem">Privacy</a>
         <button id="acLogout" type="button" role="menuitem">Log out</button>
@@ -274,6 +275,7 @@
   <section id="over" class="plate card" hidden aria-label="Match over">
     <h2 id="overTitle">Victory</h2>
     <p id="overText"></p>
+    <p id="overXp" class="overxp" hidden></p>
     <div class="row"><button id="again" class="primary">Play a new map</button><button id="watch" class="ghost">Keep watching</button></div>
   </section>
 </div>
