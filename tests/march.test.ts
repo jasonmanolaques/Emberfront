@@ -141,7 +141,7 @@ describe('on the map of Europe', () => {
     N(1).humanProg=-1e9; N(1).gold=1e7;
     const a=army(20);
     const named=(n: string) => { const r=RG.names.indexOf(n); expect(r).toBeGreaterThan(0); return r; };
-    for (const name of ['Sicily','Crete','Toscana']){
+    for (const name of ['Sicily','Crete','Tuscany']){
       const r=named(name), [fx,fy]=flagXY(r);
       const res=march(a,fx,fy,5);
       expect(res.at).toBeLessThan(1);

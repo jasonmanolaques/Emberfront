@@ -111,7 +111,7 @@ describe('regions', () => {
     expect(RG.n-1).toBeGreaterThan(500);
     expect(RG.n-1).toBeLessThan(700);
     const names=new Set(RG.names.slice(1)); expect(names.size).toBe(RG.n-1);
-    for (const n of ['Toscana','Crete','Sicily','Thessalia','Peloponnisos']) expect(names.has(n)).toBe(true);
+    for (const n of ['Tuscany','Crete','Sicily','Thessaly','Peloponnese']) expect(names.has(n)).toBe(true);
     for (let r=1;r<RG.n;r++){
       expect(region[RG.flag[r]]).toBe(r);
       for (const q of RG.adj[r]) expect(RG.adj[q]).toContain(r);
@@ -1336,8 +1336,8 @@ describe('v122', () => {
     }
     expect(RG.n-1).toBe(land);   // (no region left with no land: they are numbered afresh)
     const names=new Set(RG.names.slice(1));
-    for (const gone of ['Malta','Outer Hebrides','Saare','Troms','Nordland']) expect(names.has(gone)).toBe(false);
-    for (const kept of ['Kočevje','Shkodër','Northern Cyprus','Sicily','Crete']) expect(names.has(kept)).toBe(true);   // (room beside a capital's castle: the works keep a plot clear of it)
+    for (const gone of ['Malta','Outer Hebrides','Saare','Senja','Vesterålen']) expect(names.has(gone)).toBe(false);
+    for (const kept of ['Carniola','Shkodër','Northern Cyprus','Sicily','Crete']) expect(names.has(kept)).toBe(true);   // (room beside a capital's castle: the works keep a plot clear of it)
     expect(capitalsOn('europe-s').some(c => c.country.code==='MT')).toBe(false);   // (Malta is sea: it has no capital here)
     expect(Math.round(mk/land*100)).toBe(10);
     expect(MARKET_BONUS).toBe(0.075);

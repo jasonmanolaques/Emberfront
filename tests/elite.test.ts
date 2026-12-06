@@ -40,12 +40,12 @@ describe('elite units', () => {
     expect(ELITES.length-1).toBe(33);
     for (let e=1;e<ELITES.length;e++) expect(regionsOf(e).length).toBe(ELITES[e].regions.length);
     const all=ELITES.slice(1).flatMap(E => E.regions); expect(new Set(all).size).toBe(all.length);   // (no province serves two)
-    expect(ELITES[3].name).toBe('Roman Legionaries'); expect(ELITES[3].regions).toEqual(['Perugia',"L'Aquila"]);
+    expect(ELITES[3].name).toBe('Roman Legionaries'); expect(ELITES[3].regions).toEqual(['Umbria',"L'Aquila"]);
     expect(ELITES.filter(E => E.ranged).length).toBe(13);   // (and 20 melee)
   });
 
   it('unlock when every key province is held (owned, nobody occupying it); the barracks costs 5 wood, 10 stone, 20 copper (10, 5, 20 for ranged)', () => {
-    europe('Peloponnisos');
+    europe('Peloponnese');
     expect(unlocked(1,1)).toBe(false);   // (Hoplites: Central Greece too)
     const cg=byName('Central Greece'); cedeRegion(cg,1); census();
     expect(unlocked(1,1)).toBe(true); expect(unlockedOf(1)).toContain(1);
@@ -56,7 +56,7 @@ describe('elite units', () => {
   });
 
   it('train in their barracks, 30 s a villager; are stronger than heavy armour, and take none', () => {
-    europe('Peloponnisos'); cedeRegion(byName('Central Greece'),1); census();
+    europe('Peloponnese'); cedeRegion(byName('Central Greece'),1); census();
     const n=N(1); n.stock=[500,500,500]; n.gold=1e5;
     let q=0; while (q<NP && placeProblem(n,q,B_ELITE)) q++;
     expect(build(n,q,B_ELITE,'none',1)).toBe(true);
@@ -76,7 +76,7 @@ describe('elite units', () => {
 
 describe('v140', () => {
   it('an elite barracks goes on training after its key provinces are lost; only new ones need them held', () => {
-    europe('Peloponnisos'); const cg=byName('Central Greece'); cedeRegion(cg,1); census();
+    europe('Peloponnese'); const cg=byName('Central Greece'); cedeRegion(cg,1); census();
     const n=N(1); n.stock=[500,500,500]; n.gold=1e5;
     let q=0; while (q<NP && (placeProblem(n,q,B_ELITE) || region[pCenter[q]]===cg)) q++;   // (one in Peloponnisos, which is kept)
     expect(build(n,q,B_ELITE,'none',1)).toBe(true);
@@ -93,7 +93,7 @@ describe('v140', () => {
 
 describe('v141', () => {
   it('recruits fill the elite barracks before the ordinary ones', () => {
-    europe('Peloponnisos'); cedeRegion(byName('Central Greece'),1); census();
+    europe('Peloponnese'); cedeRegion(byName('Central Greece'),1); census();
     const n=N(1); n.stock=[500,500,500]; n.gold=1e5;
     let q=0; while (q<NP && placeProblem(n,q,B_BARRACKS)) q++;
     expect(build(n,q,B_BARRACKS,'none')).toBe(true);   // (the ordinary one first, nearest the castle)
@@ -109,7 +109,7 @@ describe('v141', () => {
   });
 
   it('the founding bonus is its own income line: +30% on the villagers\' tax and +50% on the land tax', () => {
-    europe('Peloponnisos'); const n=N(1);
+    europe('Peloponnese'); const n=N(1);
     n.foundAt=W.tickN; const p=incomeParts(n);
     expect(p.land).toBeCloseTo(LAND_TAX*n.tiles,9);
     expect(p.found).toBeCloseTo(p.tax*FOUND_TAX+p.land*FOUND_LAND,9);
@@ -128,7 +128,7 @@ describe('v129', () => {
   });
 
   it('a bot builds an elite barracks it unlocks before any levy barracks; it wants more as it grows, and its levy grows with its manpower', () => {
-    europe('Peloponnisos'); cedeRegion(byName('Central Greece'),1); census();
+    europe('Peloponnese'); cedeRegion(byName('Central Greece'),1); census();
     const n=N(1); n.soldierShare=0.3; n.barracks=0;
     expect(eliteDue(n)).toBe(1);
     n.stock=[500,500,500]; n.gold=1e5; W.simTime+=60; n.nextThink=0; n.nextWar=1e9; botThink(n); census();
@@ -140,9 +140,9 @@ describe('v129', () => {
   });
 
   it('key provinces draw a bot\'s settling: twice another, three times the one that would unlock its elite', () => {
-    europe('Peloponnisos');
+    europe('Peloponnese');
     expect(keyWorth(1,byName('Central Greece'))).toBe(3);
-    expect(keyWorth(1,byName('Perugia'))).toBe(2);
+    expect(keyWorth(1,byName('Umbria'))).toBe(2);
     let plain=1; while (plain<RG.n && ELITES.some(E => E.regions.includes(RG.names[plain]))) plain++;
     expect(keyWorth(1,plain)).toBe(1);
   });
@@ -203,7 +203,7 @@ describe('v131', () => {
 
 describe('islands', () => {
   it('beside a province of yours over the water are settled by boat: it sails, lands on the shore, and only then the border spreads', () => {
-    europe('Peloponnisos');
+    europe('Peloponnese');
     const crete=byName('Crete'), n=N(1);
     expect(touchesFree(1,crete)).toBe(false);
     expect(settleProblem(1,crete)).toBeNull();   // (across the sea from the Peloponnese)
@@ -217,7 +217,7 @@ describe('islands', () => {
     expect(owned()).toBeGreaterThan(0);
     run(600);
     expect(owned()).toBeGreaterThan(RG.land[crete]*0.5);   // (spreading over the island from the landing)
-    let off=0; for (let t2=0;t2<owner.length;t2++) if (owner[t2]===1 && region[t2]!==crete && region[t2]!==byName('Peloponnisos')) off++;
+    let off=0; for (let t2=0;t2<owner.length;t2++) if (owner[t2]===1 && region[t2]!==crete && region[t2]!==byName('Peloponnese')) off++;
     expect(off).toBe(0);   // (and nowhere else)
   });
 });

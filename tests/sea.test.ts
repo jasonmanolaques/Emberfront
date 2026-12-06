@@ -30,7 +30,7 @@ function seaOff(r: number){ for (let i=RG.start[r];i<RG.start[r+1];i++){ const t
 describe('the sea\'s regions (since v113)', () => {
   it('each has a middle and a name; an army sent there sails to the middle and holds it', () => {
     newWorld(5,'europe-s'); beginPick('GR',3);
-    const home=byName('Peloponnisos'); expect(claimRegion(1,home)).toBe(true);
+    const home=byName('Peloponnese'); expect(claimRegion(1,home)).toBe(true);
     while (picking && picking.t<10) picking.t++; endPick();
     for (const n of W.nations.slice(1)){ n.nextThink=1e9; n.nextWar=1e9; }
     const z=seaOff(home); expect(z).toBeGreaterThan(0);
@@ -47,7 +47,7 @@ describe('the sea\'s regions (since v113)', () => {
 
   it('an enemy army sailing into a sea region an army holds stops there, and they fight', () => {
     newWorld(5,'europe-s'); beginPick('GR',3);
-    const home=byName('Peloponnisos'); expect(claimRegion(1,home)).toBe(true);
+    const home=byName('Peloponnese'); expect(claimRegion(1,home)).toBe(true);
     while (picking && picking.t<10) picking.t++; endPick();
     for (const n of W.nations.slice(1)){ n.nextThink=1e9; n.nextWar=1e9; }
     const cg=byName('Central Greece'); cedeRegion(cg,2); census();
@@ -63,7 +63,7 @@ describe('the sea\'s regions (since v113)', () => {
 
   it('a bot\'s army that wins out at sea with nowhere to go does not stay on the water: it goes home', () => {
     newWorld(5,'europe-s'); beginPick('GR',3);
-    const home=byName('Peloponnisos'); expect(claimRegion(1,home)).toBe(true);
+    const home=byName('Peloponnese'); expect(claimRegion(1,home)).toBe(true);
     while (picking && picking.t<10) picking.t++; endPick();
     for (const n of W.nations.slice(1)){ n.nextThink=1e9; n.nextWar=1e9; }
     const cg=byName('Central Greece'); cedeRegion(cg,2); census();
