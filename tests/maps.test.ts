@@ -9,6 +9,7 @@ import { STYLE_LIST } from '../src/core/cultures';
 import { hasCultureHouse } from '../src/render/houses';
 import { beginPick } from '../src/sim/pick';
 import { COUNTRIES, HISTORICAL, FANTASY, REALMS, countryByCode, flagPixels, flagSmall, colourGap } from '../src/core/countries';
+import { HI_W, HI_H, flagHiPixels, hiDrawn, scale3x } from '../src/core/flaghi';
 import { cultureOf, TRADITIONS } from '../src/render/capitals';
 import { EUROPE } from '../src/sim/maps';
 
@@ -187,6 +188,27 @@ describe('countries', () => {
     }
     expect(looks.size).toBe(50);   // (every flag different)
     expect(countryByCode.get('BYZ')!.name).toBe('Byzantine Empire');
+  });
+
+  it('have a full-size 36 by 24 flag each, drawn in shapes for every country (since v138)', () => {
+    expect([HI_W,HI_H]).toEqual([36,24]);
+    const looks=new Set<string>();
+    for (const k of REALMS){
+      const p=flagHiPixels(k.code);
+      expect(p).toHaveLength(36*24);
+      expect(p.every(c => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
+      expect(new Set(p).size).toBeGreaterThan(1);
+      looks.add(p.join(''));
+    }
+    expect(looks.size).toBe(REALMS.length-1);                      // (every flag different, but Indonesia's and Monaco's, alike in life too)
+    expect(flagHiPixels('ID').join('')).toBe(flagHiPixels('MC').join(''));
+    expect(COUNTRIES.every(k => hiDrawn(k.code))).toBe(true);      // (every country of today drawn anew, none merely enlarged)
+    expect(REALMS.filter(k => !hiDrawn(k.code)).length).toBeLessThan(5);
+    // the big flag keeps the small one's colours where they are plain: the stripes of France, the field of Japan
+    expect(flagHiPixels('FR')[0]).toBe(flagPixels('FR')[0]); expect(flagHiPixels('JP')[0]).toBe('#ffffff'); expect(flagHiPixels('JP')[12*36+18]).toBe('#bc002d');
+    // Scale3x: a lone pixel stays a 3×3 block, a diagonal step is rounded
+    expect(scale3x(['a','b','b','b'],2,2)).toHaveLength(36);
+    expect(scale3x(['a','a','a','a'],2,2).every(c => c==='a')).toBe(true);
   });
 
   it('Europe holds 64 kingdoms: you and 63 rivals, however many are asked for, out of all the countries that could play', () => {

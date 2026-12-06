@@ -24,7 +24,7 @@ import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan
 import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, inBarracks, maxHp } from '../sim/population';
 import { units, unitLabel, occupiedUnit, smithsOf, upgradesWaiting } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
-import { paintSmallFlag, flagImage } from './flags';
+import { paintSmallFlag, flagImage, drawFlag } from './flags';
 import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
 import { isTraitor } from '../sim/goods';
 import { settleProblem, bids } from '../sim/territory';
@@ -568,10 +568,10 @@ function drawLandNames(alpha: number, now: number){
       ctx.save(); ctx.translate(px,py); ctx.rotate(ang); ctx.strokeText(L.name[k],0,0); ctx.fillText(L.name[k],0,0); ctx.restore();
     }
     // the flag over the middle of the name
-    const fh=clamp(fs*0.62,9*dpr,46*dpr), fw=Math.round(fh*1.5);
+    const fh=clamp(fs*0.7,10*dpr,52*dpr), fw=Math.round(fh*1.5);
     ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
     ctx.fillStyle='rgba(8,14,22,.8)'; ctx.fillRect(xm-fw/2-1.5*dpr,ym-fs*0.62-fh-1.5*dpr,fw+3*dpr,fh+3*dpr);
-    ctx.drawImage(flagImage(n.code),xm-fw/2,ym-fs*0.62-fh,fw,fh);
+    drawFlag(ctx,n.code,xm-fw/2,ym-fs*0.62-fh,fw,fh);
   }
   ctx.globalAlpha=1;
   void now;
@@ -600,7 +600,7 @@ function drawArmyFlags(alpha: number){
     ctx.fillStyle='rgba(8,14,22,.55)'; ctx.beginPath(); ctx.ellipse(sx,sy,5*dpr,2.2*dpr,0,0,Math.PI*2); ctx.fill();   // (its foot's shadow)
     ctx.fillStyle='#2a1c10'; ctx.fillRect(sx-1*dpr,sy-pole,2*dpr,pole);   // the pole
     ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : '#efe6cf'; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a light frame: an army's flag, not a kingdom's name)
-    ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(W.nations[x.o].code),sx+1*dpr,sy-pole,fw,fh);
+    drawFlag(ctx,W.nations[x.o].code,sx+1*dpr,sy-pole,fw,fh);
     ctx.fillStyle='#d9b45a'; ctx.fillRect(sx-2*dpr,sy-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
     const t=x.mode===A_HOME ? `${men} · home` : String(men), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
     ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=x.o===PLAYER ? '#ffe27a' : '#a6efb0';
@@ -804,8 +804,8 @@ export function render(now: number, dt: number){
     const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
     ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : i===PLAYER?'#ffe27a':rel ?? '#ffffff';
     ctx.strokeText(label,sx,sy-fs*0.35); ctx.fillText(label,sx,sy-fs*0.35);
-    { const fh=Math.max(8,Math.round(fs*0.62)), fw=Math.round(fh*1.5), nw=ctx.measureText(label).width;   // the kingdom's flag, to the left of its name
-      ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
+    { const fh=Math.max(9,Math.round(fs*0.7)), fw=Math.round(fh*1.5), nw=ctx.measureText(label).width;   // the kingdom's flag, to the left of its name
+      drawFlag(ctx,n.code,sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
       if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
     const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
     ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
@@ -831,7 +831,7 @@ export function render(now: number, dt: number){
       const bw=fw+pad*3+tw, x0=sx-bw/2, y0=sy-fs*0.6;
       ctx.fillStyle='rgba(8,14,22,.78)'; ctx.fillRect(x0,y0,bw,fs*1.2);
       ctx.fillStyle=b.o===PLAYER ? '#5fd36a' : '#d0661c'; ctx.fillRect(x0,y0+fs*1.2-2*dpr,bw,2*dpr);
-      ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(W.nations[b.o].code),x0+pad,sy-fh/2,fw,fh);
+      drawFlag(ctx,W.nations[b.o].code,x0+pad,sy-fh/2,fw,fh);
       ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=b.o===PLAYER ? '#6fe07a' : '#e0761f';
       const tx=x0+pad*2+fw+tw/2; ctx.strokeText(text,tx,sy); ctx.fillText(text,tx,sy);
       // a little arrow under it, pointing down at the border
@@ -847,7 +847,7 @@ export function render(now: number, dt: number){
       if (sx<-80||sy<-20||sx>w+80||sy>h+20) continue;
       const text=unitLabel(u), tw=ctx.measureText(text).width, sq=Math.round(fs*0.55);
       ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-tw/2-sq-5*dpr,sy-sq/2-1*dpr,sq+2*dpr,sq+2*dpr);
-      ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(N[i].code),sx-tw/2-sq*1.5-4*dpr,sy-sq/2,sq*1.5,sq);   // the kingdom's flag
+      drawFlag(ctx,N[i].code,sx-tw/2-sq*1.5-4*dpr,sy-sq/2,sq*1.5,sq);   // the kingdom's flag
       ctx.fillStyle=occupiedUnit(u) ? '#ffa04a' : i===PLAYER ? '#ffe27a' : '#f2f5f8'; ctx.strokeText(text,sx,sy); ctx.fillText(text,sx,sy);   // (orange: its barracks occupied, no recruits reach it)
       if (i===PLAYER && upgradesWaiting(u)){ ctx.fillStyle='#8fe39b'; const t='+'; ctx.strokeText(t,sx+tw/2+fs*0.45,sy); ctx.fillText(t,sx+tw/2+fs*0.45,sy); }   // better armour on its racks for some of its army away (since v133)
     }
