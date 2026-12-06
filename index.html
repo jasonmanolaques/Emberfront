@@ -217,6 +217,7 @@
       <button id="pickCountry" class="pick" title="Choose your country and your rivals"><i class="flag" id="pcFlag"></i><span id="pcName">Choose your country</span><span class="tag" id="pcRivals"></span></button>
       <button id="start" class="primary" disabled>Choose your country</button>
     </div>
+    <button id="unitBrowser" class="tlink" type="button" title="The elite units of each map, and where they come from">⚔ Unit browser</button>
   </section>
 
   <section id="nations" class="plate card" hidden aria-label="Choose your country and rivals">
@@ -227,6 +228,21 @@
     <div class="nquick"><button data-k="5">Random 5</button><button data-k="10">Random 10</button><button data-k="20">Random 20</button><button data-q="standard">Standard</button><button data-q="full" title="Full game">Full game · 64</button><button data-q="none">None</button></div>
     <ul id="nList"></ul>
     <button id="nDone" class="primary">Done</button>
+  </section>
+
+  <section id="units" class="plate card" hidden aria-label="Unit browser">
+    <div class="dhead"><button id="ubBack" class="x" type="button" aria-label="Back to the maps" hidden>‹</button><h2 id="ubTitle">Unit browser</h2><button id="ubClose" class="x" type="button" aria-label="Close">×</button></div>
+    <div id="ubMaps"></div>
+    <div id="ubBrowse" hidden>
+      <div class="ubLeft">
+        <div class="nbar"><input id="ubSearch" type="search" placeholder="Search units, traits or provinces" aria-label="Search units"></div>
+        <ul id="ubList"></ul>
+      </div>
+      <div class="ubRight">
+        <canvas id="ubMap" aria-label="Map of the selected unit's provinces"></canvas>
+        <div id="ubInfo"></div>
+      </div>
+    </div>
   </section>
 
   <section id="styles" class="plate card" hidden aria-label="Choose your kingdom's style">

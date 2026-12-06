@@ -115,6 +115,8 @@ function overviewGround(t: number){
   return pack(c[0]*f,c[1]*f,c[2]*f);
 }
 /** Works out the overview's ground for the whole map (a new map). */
+/** The overview's ground, tile by tile, before any kingdom's colour (packed as the overview's pixels): the unit browser's still map (ui/units.ts). */
+export const groundColours = () => ovBase;
 export function buildBase(){ for (let t=0;t<NT;t++) ovBase[t]=overviewGround(t); }
 /** The ground of picture tile c, terrain and roads, before the territory: painted map tile by map tile. */
 function groundOf(c: Tile){

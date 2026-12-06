@@ -706,3 +706,43 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #cmList .qdf{padding:3px;background:#24303c;border:2px solid var(--ink);cursor:pointer;line-height:0}
 #cmList .qdf:hover{border-color:var(--gold)}
 #cmList .qdf .flag{display:inline-block;width:30px;height:20px}
+
+/* the unit browser (since v134): elites of a map, list left, map with pins right */
+#units{width:min(1080px,calc(100% - 24px));height:min(720px,calc(100% - 24px));max-height:none;grid-template-rows:auto 1fr;gap:10px;z-index:5;overflow:hidden}
+#units .dhead{display:flex;align-items:center;gap:8px}
+#units .dhead h2{flex:1;font-size:clamp(24px,4vw,32px)}
+#units .x{width:32px;height:32px;padding:0;font-size:19px;line-height:1}
+#ubMaps{display:grid;gap:12px;align-content:start}
+.ubMapRow{display:flex;flex-wrap:wrap;gap:12px}
+.ubMapCard{display:grid;gap:6px;width:min(300px,100%);padding:8px;background:var(--plate-2);border:2px solid var(--edge);text-align:left;color:var(--text);cursor:pointer}
+.ubMapCard:hover{border-color:var(--gold)}
+.ubMapCard canvas{width:100%;height:auto;image-rendering:pixelated;border:1px solid var(--ink);background:#1d3a52}
+.ubMapCard span{display:grid}
+.ubMapCard small{color:var(--muted)}
+.ubMapCard.soon{opacity:.5;cursor:default;place-content:center;min-height:120px;border-style:dashed}
+#ubBrowse:not([hidden]){display:grid;grid-template-columns:minmax(260px,360px) 1fr;gap:12px;min-height:0}
+.ubLeft{display:grid;grid-template-rows:auto 1fr;gap:8px;min-height:0}
+#ubList{list-style:none;margin:0;padding:0;overflow:auto;border:2px solid var(--edge);background:rgba(0,0,0,.18);min-height:0}
+#ubList li{border-bottom:1px solid rgba(255,255,255,.06)}
+#ubList li.none{color:var(--muted);padding:10px}
+.ubUnit{width:100%;display:flex;align-items:center;gap:10px;padding:4px 8px;background:transparent;border:2px solid transparent;text-align:left;color:var(--text);cursor:pointer}
+.ubUnit:hover{border-color:var(--edge-hi)}
+.ubUnit.on{background:rgba(255,210,63,.16);border-color:var(--gold)}
+.ubPic{width:48px;height:60px;flex:none;image-rendering:pixelated;background:radial-gradient(ellipse at 50% 85%,rgba(0,0,0,.35) 0 30%,transparent 31%),rgba(74,106,58,.45);border:1px solid var(--ink)}
+.ubTxt{display:grid;min-width:0;line-height:1.15}
+.ubTxt b{font-size:15px}
+.ubTxt small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ubTxt .ubReg{color:#d9c48a}
+.ubRight{display:grid;grid-template-rows:1fr auto;gap:8px;min-height:0;min-width:0}
+#ubMap{width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated;background:#1d3a52;border:2px solid var(--edge);cursor:pointer}
+#ubInfo{display:grid;gap:2px;padding:8px 10px;background:var(--plate-2);border:2px solid var(--edge);font-size:14px}
+#ubInfo b{font-size:17px;color:var(--gold)}
+#ubInfo .ubKind{color:#e9eef3}
+#ubInfo .ubWhere{color:#d9c48a}
+@media (max-width:720px){
+  #ubBrowse:not([hidden]){grid-template-columns:1fr;grid-template-rows:minmax(180px,40%) 1fr}
+  .ubRight{order:-1}
+  #ubInfo{font-size:12px}
+}
+.tlink{width:min(360px,calc(100% - 24px));height:42px;background:rgba(15,24,34,.86);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);color:#e9eef3;font:600 15px var(--f-ui);letter-spacing:.04em;cursor:pointer}
+.tlink:hover{border-color:var(--gold);color:var(--gold)}

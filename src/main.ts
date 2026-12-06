@@ -24,6 +24,7 @@ import { openDiplomacy } from './ui/diplomacy';
 import { ELITES } from './sim/elite';
 import { eliteSprite, horseSprite } from './render/people';
 import { setupPhone } from './ui/phone';
+import { setupUnits } from './ui/units';
 import { advance } from './sim/match';
 import { setupOnline, playTurns, behind, net } from './ui/online';
 
@@ -73,7 +74,7 @@ function frame(now: number){
 function recoverCanvases(){ recoverTerrain(); resetPeople(); resetGhosts(); resize(); }
 view.addEventListener('contextlost',e => { e.preventDefault(); });
 view.addEventListener('contextrestored',recoverCanvases);
-bindInput(); setupTitle(); setupPhone(); setupOnline();
+bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits();
 new ResizeObserver(resize).observe(view);
 resize();
 newGame();
