@@ -156,7 +156,7 @@ export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0
 export const STRUCTURES: Structure[] = [
   { type: B_FARM,     name: 'Farm',        cost: [5,1.5,0], info: '+3% growth.' },
   { type: B_BARRACKS, name: 'Barracks',    cost: [1.5,1,2.5], info: 'Cheap levy: 5 spearmen.' },   // (half price since v129: the levy is the bulk, the elites the core)
-  { type: B_ELITE,    name: 'Elite barracks', cost: [2.5,5,10], info: '5 elite soldiers.' },
+  { type: B_ELITE,    name: 'Professional barracks', cost: [2.5,5,10], info: '5 professional soldiers.' },
   { type: B_ARCHERY,  name: 'Archer barracks', cost: [2.5,1,2.5], info: 'Cheap levy: 5 archers.' },
   { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. +40% capture time. Lost if occupied. Up to 4 per region.' },
   { type: B_MINTER,   name: 'Coin minter', cost: [10,25,5], info: '2×1. +5% gold.' },
@@ -294,7 +294,7 @@ export function demolish(q: number){
 /** What an elite barracks for elite e is, cost and all (since v130): 5 wood, 10 stone, 20 copper for a melee elite, 10, 5, 20 for a ranged one. */
 export function eliteStructure(e: number): Structure {
   const base=structureOf(B_ELITE)!, E=ELITES[e];
-  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: (E?.ranged ? [5,2.5,10] : [2.5,5,10]).map(c => c*COST_SCALE) };
+  return { ...base, name:`${E?.name ?? 'Professional'} barracks`, cost: (E?.ranged ? [5,2.5,10] : [2.5,5,10]).map(c => c*COST_SCALE) };
 }
 export function build(n: Nation, q: number, type: number, over: Over='none', elite=0){
   if (type===B_ELITE && (!elite || !unlocked(n.id,elite))) return false;   // (only while its key provinces are held)

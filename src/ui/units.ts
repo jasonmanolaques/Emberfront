@@ -123,7 +123,7 @@ function select(e: number){
 /** The map chosen: its elites. */
 function browse(){
   pickPane.hidden=true; browsePane.hidden=false; $('ubBack').hidden=false;
-  title.textContent=`${MAPS[client.mapIndex]?.name ?? 'Map'} · elite units`;
+  title.textContent=`${MAPS[client.mapIndex]?.name ?? 'Map'} · professional units`;
   search.value=''; sel=elitesHere()[0]?.id ?? 0;
   renderList(); drawMap(); drawInfo();
 }
@@ -131,13 +131,13 @@ function browse(){
 function choose(){
   pickPane.hidden=false; browsePane.hidden=true; $('ubBack').hidden=true; title.textContent='Unit browser';
   pickPane.innerHTML='';
-  const note=document.createElement('p'); note.className='dnote'; note.textContent='Elite units are tied to a map’s provinces. Choose a map.';
+  const note=document.createElement('p'); note.className='dnote'; note.textContent='Professional units are tied to a map’s provinces. Choose a map.';
   pickPane.append(note);
   const row=document.createElement('div'); row.className='ubMapRow';
   MAPS.forEach((m,i) => {
     const b=document.createElement('button'); b.type='button'; b.className='ubMapCard';
     const thumb=document.createElement('canvas'); thumb.width=TW; thumb.height=TH; if (i===client.mapIndex) thumb.getContext('2d')!.drawImage(baseMap(),0,0);
-    const cap=document.createElement('span'); cap.innerHTML=`<b></b><small></small>`; cap.querySelector('b')!.textContent=m.name; cap.querySelector('small')!.textContent=`${elitesHere().length} elite units`;
+    const cap=document.createElement('span'); cap.innerHTML=`<b></b><small></small>`; cap.querySelector('b')!.textContent=m.name; cap.querySelector('small')!.textContent=`${elitesHere().length} professional units`;
     b.append(thumb,cap); b.onclick=() => browse(); row.append(b);
   });
   const soon=document.createElement('div'); soon.className='ubMapCard soon'; soon.innerHTML='<span><b>More maps</b><small>Coming later</small></span>';

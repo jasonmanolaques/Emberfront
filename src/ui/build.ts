@@ -95,7 +95,7 @@ function eliteHint(){
     const held=regs.filter(r => W.rOwner[r]===PLAYER && !W.rOcc[r]); if (!held.length) continue;
     near.push(`<b>${ELITES[e].name}</b> (+${regs.filter(r => !held.includes(r)).map(r => RG.names[r]).join(', ')})`);
   }
-  const html=near.length ? 'Elites within reach: '+near.join('; ') : 'Elites: hold all their key provinces.';
+  const html=near.length ? 'Professionals within reach: '+near.join('; ') : 'Professionals: hold all their key provinces.';
   if (el.innerHTML!==html) el.innerHTML=html;
   el.hidden=false;
 }
