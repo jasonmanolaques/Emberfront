@@ -46,22 +46,21 @@ export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia
     numbers went up tenfold and more: the buildings stand as long as before). */
 const BLD_BLOW = 0.1, BLD_ARROW = 1/30;
 /* ---------- the elites' traits in a battle (sim/elite.ts) ---------- */
-const armoured = (e: Human) => e.tier>=2 || !!e.elite;
 /** What h's blow on e is multiplied by, by their traits (since v131): a charge doubles it through the first melee phase in which the lines
-    meet (all its strikes: the clash), fury adds half once below half health, armour-piercing 15% against the armoured and elites; heavy
+    meet (all its strikes: the clash), fury adds half once below half health, armour-piercing 15% against anyone; heavy
     troops take a fifth less. */
 export function meleeMul(h: Human, e: Human, line: Army | null){
   let k=1;
   if (line && hasTrait(h,T_CHARGE) && line.clash!==undefined && line.clash>=0 && W.tickN-line.clash<PHASE_TICKS) k*=2;
   if (hasTrait(h,T_FURY) && h.hp<maxHp(h)/2) k*=1.5;
-  if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.15;
+  if (hasTrait(h,T_PIERCE)) k*=1.15;
   if (hasTrait(e,T_HEAVY)) k*=0.8;
   return k;
 }
 /** What an arrow (bolt, shot, stone, javelin) of h's on e does (since v131): an archer's 15, an elite's his own (ELITES), three times that for
-    a volley (every other one); armour-piercing 15% more on the armoured, a shield wall takes 65% less and heavy troops a fifth less. */
+    a volley (every other one); armour-piercing 15% more on anyone, a shield wall takes 65% less and heavy troops a fifth less. */
 export const arrowOf = (h: Human) => h.elite ? ELITES[h.elite].arrow*(hasTrait(h,T_VOLLEY) ? 3 : 1) : ARROW_DMG;
-export function arrowMul(h: Human, e: Human){ let k=1; if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.15; if (hasTrait(e,T_SHIELD)) k*=0.35; if (hasTrait(e,T_HEAVY)) k*=0.8; return k; }
+export function arrowMul(h: Human, e: Human){ let k=1; if (hasTrait(h,T_PIERCE)) k*=1.15; if (hasTrait(e,T_SHIELD)) k*=0.35; if (hasTrait(e,T_HEAVY)) k*=0.8; return k; }
 const hitOf = (h: Human) => hasTrait(h,T_ACCURATE) ? 0.8 : ARROW_HIT;
 export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
@@ -1271,7 +1270,11 @@ function fight(x: Army, y: Army){
     if (h.duel>=0) unbind(h);
     h.foe=e ? e.h.id : -1;
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);
-    if (e && (ph===PH_MELEE || (hasTrait(h,T_SKIRMISH) && !h.arch)) && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }   // (a melee skirmisher strikes in the fire phases too: since v131)
+    if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }
+    else if (e && ph===PH_FIRE && hasTrait(h,T_SKIRMISH) && !h.arch && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){   // (a melee skirmisher fires up close in the fire phases: the man before him, for his blow, as a missile; since v131)
+      on.arrowShot(h.x,h.y-3,e.h.x,e.h.y-2,false,e.h.id);
+      if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*arrowMul(h,e.h)*diceFactor(f.own.roll || 3)*dmgMul(h.o),h.o,f.foe]);
+    }
     else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
       const q=W.nations[sc].capPlot; on.swing(h.id,-1);
       if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }

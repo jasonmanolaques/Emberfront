@@ -129,12 +129,13 @@ describe('v131', () => {
     expect(wageOf(el('Hoplites'))).toBeCloseTo(0.5,9); expect(wageOf(el('Immortals'))).toBeCloseTo(0.3,9);
   });
 
-  it('traits: heavy takes 20% less of everything, a shield wall 65% less from missiles, armour-piercing 15% more on the armoured; a charge doubles the blows of the clash', () => {
+  it('traits: heavy takes 20% less of everything, a shield wall 65% less from missiles, armour-piercing 15% more on anyone; a charge doubles the blows of the clash', () => {
     const plain=fake({}), armoured=fake({ tier:2 });
     expect(meleeMul(plain,el('Hoplites'),null)).toBeCloseTo(0.8,9); expect(arrowMul(plain,el('Hoplites'))).toBeCloseTo(0.8,9);
     expect(arrowMul(plain,el('Roman Legionaries'))).toBeCloseTo(0.35,9);
-    expect(meleeMul(el('Landsknechts'),armoured,null)).toBeCloseTo(1.15,9); expect(meleeMul(el('Landsknechts'),plain,null)).toBe(1);
-    expect(arrowMul(el('Hussite Handgunners'),armoured)).toBeCloseTo(1.15,9);
+    expect(meleeMul(el('Landsknechts'),armoured,null)).toBeCloseTo(1.15,9); expect(meleeMul(el('Landsknechts'),plain,null)).toBeCloseTo(1.15,9);   // (against anyone)
+    expect(arrowMul(el('Hussite Handgunners'),armoured)).toBeCloseTo(1.15,9); expect(arrowMul(el('Hussite Handgunners'),plain)).toBeCloseTo(1.15,9);
+    expect(ELITES[by('Caroleans')].ranged).toBe(false); expect(TRAIT_INFO[T_SKIRMISH]).toBe('fires up close in the ranged phase');
     expect(meleeMul(el('Phalangites'),el('Winged Hussars'),null)).toBe(1);   // (no more bonus against cavalry)
     newWorld(5,'europe-s');
     const line={ clash:-1 } as Army, hussar=el('Winged Hussars');
