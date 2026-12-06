@@ -70,7 +70,7 @@ export const ELITES: Elite[] = ([
   { id:17, name:'Norman Knights', regions:['Normandy','Brittany'], ranged:M, trait:T_CHARGE, skin:{ helm:'spike', weapon:'lance', shield:'kite', body:'#7a6a4a', trim:'#c4202a', helmCol:'#a8b0b6', horse:'#e2dccc' } },
   { id:18, name:'Condottieri', regions:['Tuscany','Bologna'], ranged:M, trait:T_HEAVY, skin:{ helm:'great', weapon:'sword', shield:'none', body:'#3a2a52', trim:'#d8b45a', helmCol:'#d0d6da', plume:'#5a2a8a', horse:'#2a2a2a' } },
   { id:19, name:'Sipahi', regions:['Ankara','Konya'], ranged:M, trait:T_CHARGE, skin:{ helm:'spike', weapon:'lance', shield:'round', body:'#b02a2a', trim:'#e0c25a', helmCol:'#c8ccd0', horse:'#8a5a2a' } },
-  { id:20, name:'Mamluks', regions:['Nile Delta','Suez'], ranged:M, trait:T_HEAVY, skin:{ helm:'turban', weapon:'sabre', shield:'round', body:'#e6c86a', trim:'#3a6a3a', helmCol:'#f2efe6', horse:'#c8b08a' } },
+  { id:20, name:'Mamluks', regions:['Nile Delta','Cairo'], ranged:M, trait:T_HEAVY, skin:{ helm:'turban', weapon:'sabre', shield:'round', body:'#e6c86a', trim:'#3a6a3a', helmCol:'#f2efe6', horse:'#c8b08a' } },
   { id:21, name:'English Longbowmen', regions:['Powys','West Midlands'], ranged:R, trait:T_ACCURATE, skin:{ helm:'hood', weapon:'longbow', shield:'none', body:'#6a7a3a', trim:'#c42a26', helmCol:'#4a5a2a' } },
   { id:22, name:'Cretan Archers', regions:['Crete'], ranged:R, trait:T_ACCURATE, skin:{ helm:'bare', weapon:'bow', shield:'buckler', body:'#e8e0cc', trim:'#2a5aa0', helmCol:'#2a2a2a' } },
   { id:23, name:'Balearic Slingers', regions:['Balearic Islands','Valencia'], ranged:R, trait:T_PIERCE, skin:{ helm:'bare', weapon:'sling', shield:'none', body:'#d8c8a0', trim:'#a04a2a', helmCol:'#3a2a1a' } },

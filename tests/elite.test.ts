@@ -35,7 +35,7 @@ function europe(home: string){
 }
 
 describe('elite units', () => {
-  it('are 33, each tied to provinces that are all on the Europe map; the Roman Legionaries to Perugia (Rome) and L\'Aquila', () => {
+  it('are 33, each tied to provinces that are all on the Europe map; the Roman Legionaries to Umbria and L\'Aquila', () => {
     newWorld(5,'europe-s');
     expect(ELITES.length-1).toBe(33);
     for (let e=1;e<ELITES.length;e++) expect(regionsOf(e).length).toBe(ELITES[e].regions.length);
