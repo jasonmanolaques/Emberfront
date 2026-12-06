@@ -158,7 +158,7 @@ export const STRUCTURES: Structure[] = [
   { type: B_BARRACKS, name: 'Barracks',    cost: [1.5,1,2.5], info: 'Cheap levy: 5 spearmen.' },   // (half price since v129: the levy is the bulk, the elites the core)
   { type: B_ELITE,    name: 'Elite barracks', cost: [2.5,5,10], info: '5 elite soldiers.' },
   { type: B_ARCHERY,  name: 'Archer barracks', cost: [2.5,1,2.5], info: 'Cheap levy: 5 archers.' },
-  { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. Up to 4 per region.' },
+  { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. +40% capture time. Lost if occupied. Up to 4 per region.' },
   { type: B_MINTER,   name: 'Coin minter', cost: [10,25,5], info: '2×1. +5% gold.' },
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. Wood.' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. Stone.' },
@@ -452,7 +452,7 @@ export function capitalIn(r: number){
   for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && n.capTile>=0 && region[n.capTile]===r) return i; }
   return 0;
 }
-export const CAPITAL_TIER = 4;   // a capital's region defends itself like four towers of tier 4 (no upkeep: the castle is its fort)
+export const CAPITAL_TIER = 4;   // a capital's region counts as four watchtowers (the castle is its fort; it is stormed, not occupied)
 /** The watchtowers standing in region r's places that belong to its owner (none while nobody owns it). */
 export function towersOf(r: number): number[] {
   const o=W.rOwner[r]; if (!o) return [];
@@ -460,8 +460,8 @@ export function towersOf(r: number): number[] {
 }
 /** How strongly region r defends itself, as a fort of that tier: a capital's 4; else its towers' tiers over 4 (four of tier 1: 1). */
 export const fortTier = (r: number) => capitalIn(r) ? CAPITAL_TIER : builtTier(r);
-/** Region r's watchtowers, as a fort: the sum of their tiers over 4 (0 with none standing). */
-export function builtTier(r: number){ let t=0; for (const q of towersOf(r)) t+=pTier[q] || 1; return t/4; }
+/** Region r's watchtowers, as a fort: how many stand (since v132; each slows its capture by 40%: FORT_SLOW). */
+export function builtTier(r: number){ return towersOf(r).length; }
 /** The free place of region r nearest tile t (or -1 if all four are built or none fits); `any`: the nearest place, built or not. */
 export function slotNear(r: number, t: number, any=false){
   const tx=(t%TW)>>2, ty=((t/TW)|0)>>2; let best=-1, bd=Infinity;

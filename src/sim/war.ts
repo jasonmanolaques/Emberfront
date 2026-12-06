@@ -24,7 +24,7 @@ import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, type Unit } from './army';
 import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
-import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS } from './buildings';
+import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
 import { findWay, rideWay } from './roads';
 export { findWay };
 import { census } from './census';
@@ -70,9 +70,9 @@ export const RECAPTURE = 1.3;                     // an owner (or its ally) take
 export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in a region brings its flag down in 10 s on the clock; its owner's army raises it as fast (a capital's region has no flag: it is besieged)
 export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock each watchtower of a region shoots (a battle's dice are rolled each phase, PHASE_TICKS)
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
-export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture 40% slower (four towers of tier 1 are a fort of tier 1: one, a quarter of that)
+export const FORT_SLOW = 0.4;                     // each watchtower of a region makes its capture 40% longer (since v132: four, 160% longer; a fort of four counted 40% before)
 export const FORT_DMG = [0, 25, 50, 100];            // what a watchtower's shot does, by its tier (one every ROLL_TICKS, at a man of an army invading the region)
-export const FORT_UPKEEP = 1;                     // gold a second a watchtower costs, a tier (since v121; a fort of four cost 2 a tier)
+export const FORT_UPKEEP = 0;                     // gold a second a watchtower costs, a tier (since v121; a fort of four cost 2 a tier)
 export const P_WHITE = 1, P_GOALS = 2, P_INDEP = 3, P_SUBJ = 4;   // (an independence war's own terms: the protectorate's demand for independence, the overlord's subjugation)
 // (P_WHITE, P_GOALS: peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it))
 export const OFFER_TICKS = 300;                   // a peace offer stands 30 s
@@ -93,8 +93,8 @@ const GAP = 2.2;                                  // pixels between the two fron
 export const ARMY_SP = 6*1.15;                    // pixels a second an army marches (on open ground): 6.9 (6 before v115)
 export const RIDE_SP = ARMY_SP*1.5;               // reinforcements ride half as fast again as an army marches, on land or water (since v115)
 const SAFE_TICKS = 40*GAME_SPEED*10;              // an army retreating or going home is let go for 40 s
-const HEAL_TICKS = 30*GAME_SPEED*10;              // a wounded soldier at his barracks is whole again in 30 s
-const FIELD_HEAL_TICKS = 180*GAME_SPEED*10;       // on the march or holding a region, in 3 minutes; in a battle he doesn't heal (since v108)
+export const HEAL_RATE = 3;                       // hit points a wounded man heals a second on the clock, at home or in the field (since v132)
+const HEAL = HEAL_RATE/(GAME_SPEED*10);           // ...a tick; nobody heals in a battle, nor while his army occupies a province (or stands in an enemy's)
 export const ARROW_HIT = 0.5;                     // an arrow lands one time in two (a blow hand to hand: HIT_CHANCE)
 export const ARCHER_ROWS = 2;                     // the archer rows that can shoot: the two nearest the front (20 archers; those behind can't see the enemy)
 export const STRIKE_BEAT = 0;                     // the beat of each battle tick on which the fighting rows strike, all at once, and the archers loose their volley
@@ -845,17 +845,22 @@ export function updateWar(){
   castleFire();
   if (W.tickN%20===7) secondWave();
 }
+/** Is army x occupying a province: standing in a region its kingdom occupies, or in one of a kingdom it is at war with (since v132: no healing there)? */
+function occupying(x: Army){
+  const r=region[tileOf(x.x,x.y)]; if (!r) return false;
+  if (W.rOcc[r]===x.o) return true;
+  const d=W.rOwner[r]; return !!d && !W.rOcc[r] && W.atWar[x.o*W.M+d]===1;
+}
 /** A tick of an army at home between its countings: its men (those still fit and at home) go on to their places and heal; who is in it is
     looked at again at the next counting. */
 function homeStep(x: Army){
-  const heal=1/HEAL_TICKS;
   for (let r=0;r<x.rows.length;r++){
     const row=x.rows[r];
     for (let i=0;i<row.length;i++){
       const h=row[i] ? byId.get(row[i]) : undefined; if (!h || h.o!==x.o || h.war>=0 || !fit(h)) continue;
       led.add(h.id);
       if (h.cool>0) h.cool--;
-      if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+maxHp(h)*heal);
+      if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL);
       if (h.duel>=0) unbind(h);
       if (h.foe>=0) h.foe=-1;
     }   // (no walk to his place: at home he is inside the barracks, out of sight; since v112)
@@ -883,14 +888,13 @@ function stepArmy(x: Army){
   if (x.mode!==A_HOME && !men.length){ lost(x); return; }   // (nobody left in the ranks: it has lost, and any on their way to it ride back to its barracks; since v126 it no longer waits for them where it fell)
   if (x.mode===A_HOME){
     const [hx,hy,fx,fy]=homeSpot(x); x.x=hx; x.y=hy; x.fx=fx; x.fy=fy; x.trail.length=0;
-    const heal=1/HEAL_TICKS;
-    for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+maxHp(h)*heal); }
+    for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL); }
   } else if (x.mode===A_MARCH){
     columnRanks(x,depthAll(x));
     if (x.pend.length && wayNow(x)){ x.path=findWay(x.o,x.x,x.y,x.pend[0],x.pend[1],effortOf(x)); x.pend.length=0; }
     if (!x.pend.length) march(x,men);   // (its way not worked out yet: it waits where it stands)
   }
-  if (x.mode===A_MARCH || x.mode===A_HOLD){ const heal=1/FIELD_HEAL_TICKS; for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+maxHp(h)*heal); } }   // (out of battle in the field: slowly; in a battle, not at all)
+  if ((x.mode===A_MARCH || x.mode===A_HOLD) && !occupying(x)){ for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL); } }   // (out of battle in the field, as at home; in a battle, or occupying, not at all)
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
   if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
@@ -1082,7 +1086,7 @@ function garrisons(){
     const inside=W.garHp[c] ??= Array.from({ length:cap }, () => full);   // (a new castle's garrison is full)
     if (W.garCap[c] && cap>W.garCap[c]) for (let k=W.garCap[c];k<cap;k++) inside.push(full);   // (its castle researched: 20/20, then 30/30)
     W.garCap[c]=cap;
-    for (let k=0;k<inside.length;k++) if (inside[k]<full) inside[k]=Math.min(full,inside[k]+full/HEAL_TICKS);
+    for (let k=0;k<inside.length;k++) if (inside[k]<full) inside[k]=Math.min(full,inside[k]+HEAL);
     if (G) G.crew=G.crew.filter(id => { const h=byId.get(id); return !!h && h.hp>0; });
     // the castle is the last line of its kingdom's: its garrison comes out only once no army of its kingdom's stands before it, and goes back in
     // (to heal) when one comes
@@ -1370,7 +1374,7 @@ function flags(){
       if (held ? !W.atWar[a*W.M+held] : !enemyGround(r,a)) continue;   // (nothing of an enemy's to take)
       let men=0; for (const x of list) if (x.o===a) men+=x.men;
       const k=5/CAPTURE_TICKS; taking.add(r); W.rTake[r]+=k; W.rFlagV[r]=-k/5;
-      if (W.rTake[r]>=1){ W.rTake[r]=0; occupyRegion(r,a); on.regionTaken(r,a,held); }
+      if (W.rTake[r]>=1){ W.rTake[r]=0; occupy(r,a); on.regionTaken(r,a,held); }
       continue;
     }
     const held0=W.rOcc[r], own=list.filter(x => x.o===d || (held0 && allied(x.o,d) && W.atWar[x.o*W.M+held0])), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);   // (an ally at war with the occupier helps take it back)
@@ -1385,14 +1389,14 @@ function flags(){
       const rivals=foes.filter(x => W.atWar[x.o*W.M+held]); if (!rivals.length) continue;
       const a=rivals[0].o; let men=0; for (const x of rivals) if (x.o===a) men+=x.men;
       taking.add(r); W.rTake[r]+=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
-      if (W.rTake[r]>=1){ W.rTake[r]=0; occupyRegion(r,a); on.regionTaken(r,a,held); }
+      if (W.rTake[r]>=1){ W.rTake[r]=0; occupy(r,a); on.regionTaken(r,a,held); }
       continue;
     }
     if (foes.length){
       const a=foes[0].o; if (W.rOcc[r]===a) continue;
       let men=0; for (const x of foes) men+=x.men;
       W.rFlag[r]-=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
-      if (W.rFlag[r]<=0){ W.rFlag[r]=0; occupyRegion(r,a); on.regionTaken(r,a,d); }   // (since v102 nothing is destroyed: an occupation is control, for a time)
+      if (W.rFlag[r]<=0){ W.rFlag[r]=0; occupy(r,a); on.regionTaken(r,a,d); }   // (since v102 nothing is destroyed by an occupation but the watchtowers, since v132)
     } else if (own.length){
       let men=0; for (const x of own) men+=x.men;
       const back=held0 ? RECAPTURE : 1;   // (taking back ground of one's own or an ally's: 30% faster, since v111)
@@ -1429,6 +1433,11 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
       on.produced(RG.site[r],p,g,WORKS_YIELD);
     }
   }
+}
+/** Kingdom a occupies region r: every watchtower there not of a's (or an ally's) is torn down (since v132: an occupied region loses its towers). */
+function occupy(r: number, a: number){
+  occupyRegion(r,a);
+  for (const q of fortSlots(r)) if (q>=0 && pType[q]===B_TOWER && pOwner[q]!==a && !allied(pOwner[q],a)) toRuins(q);
 }
 /** How much faster kingdom d's watchtowers shoot (since v125): 40% more for each tier of the castle's research past the first. */
 export const towerRate = (d: number) => 1+TOWER_RATE_UP*Math.max(0,(W.nations[d]?.tier[R_CASTLE] ?? 1)-1);

@@ -32,6 +32,7 @@ import { isle } from '../src/sim/state';
 import { NP, B_NAVAL, B_EMBASSY } from '../src/core/constants';
 import { allyProblem } from '../src/sim/war';
 import { treatyProblem, T_ALLY } from '../src/sim/pacts';
+import { HEAL_RATE } from '../src/sim/war';
 import { waiting, fortUpkeep, FORT_DMG, began, outlook, ARROW_DMG, ARCHER_WAGE, siteOf, castleArchers, blowOf, garrisonOf, GARRISON, GARRISON_TICKS, WORKS_YIELD } from '../src/sim/war';
 import { B_WORKS, B_PLANTATION } from '../src/core/constants';
 import { pMain } from '../src/sim/state';
@@ -242,7 +243,7 @@ describe('armies', () => {
     const cx=men.reduce((s,h) => s+h.x,0)/men.length, cy=men.reduce((s,h) => s+h.y,0)/men.length;
     for (const h of men) expect(Math.hypot(h.x-cx,h.y-cy)).toBeLessThan(20);
     for (const h of men) h.hp=1;
-    run(30*GAME_SPEED*10+5);
+    run(70*GAME_SPEED*10+5);   // (3 a second since v132: 100 hit points in a little over 33 s, 200 in 67)
     for (const h of men) expect(h.hp).toBeCloseTo(maxHp(h),5);
   });
 
@@ -304,13 +305,13 @@ describe('armies', () => {
     expect(full).toBeGreaterThan(0); expect(held).toBeGreaterThan(0); expect(gaps).toBeGreaterThan(0);
   });
 
-  it('heals slowly in the field, not at all in a battle, and fast at home (since v108)', () => {
+  it('heals 3 hit points a second in the field (since v132), and not at all in a battle', () => {
     world(); const { home, theirs }=lands(1);
     const a=army(1,10,home), d=army(2,10,theirs[0]);
     expect(armyOrder(1,a.id,'station',home)).toBe(true); until(() => a.mode===A_HOLD, 3000);
     const h=W.humans.find(h => h.war===a.id)!, full=maxHp(h);
     h.hp=full/2; run(200); const field=h.hp-full/2;
-    expect(field).toBeGreaterThan(0); expect(field).toBeLessThan(full*0.1);   // (a little: whole in 3 minutes)
+    expect(field).toBeCloseTo(3*200/(GAME_SPEED*10),5);   // (10 s on the clock: 30)
     war(1,2,theirs); armyOrder(2,d.id,'defend',theirs[0]); armyOrder(1,a.id,'attack',theirs[0]);
     until(() => a.mode===A_BATTLE, 4000);
     const ws=W.humans.filter(h => h.war===a.id && h.hp>0), before=new Map(ws.map(h => [h.id,h.hp]));
@@ -751,7 +752,7 @@ describe('orders', () => {
 });
 
 describe('watchtowers (since v121: four places a region, built one at a time)', () => {
-  it('stand at four places round a region\'s works, one at a time for 10 wood, 50 stone and 30 copper (15% dearer every four), 1 gold a second a tier each', () => {
+  it('stand at four places round a region\'s works, one at a time for 10 wood, 50 stone and 30 copper (15% dearer every four), no upkeep (since v132)', () => {
     world(); const { home: castle }=lands(1);
     const n=N(1); n.stock=[10,50,30];
     expect(towerProblem(n,fortSlots(castle).find(k => k>=0) ?? -1)).toBeTruthy();   // (a capital's region defends itself: its castle)
@@ -762,23 +763,22 @@ describe('watchtowers (since v121: four places a region, built one at a time)', 
     if (site>=0) for (const q of slots){ const sx=site%PW, sy=(site/PW)|0, x=q%PW, y=(q/PW)|0; expect(x<sx || x>sx+1 || y<sy || y>sy+1).toBe(true); expect(Math.max(Math.abs(x-sx-0.5),Math.abs(y-sy-0.5))).toBeLessThan(5); }   // (round the works, never on them)
     expect(buildTower(n,slots[0])).toBe(true);
     expect(n.stock).toEqual([0,0,0]);
-    expect(pType[slots[0]]).toBe(B_TOWER); expect(towersOf(home)).toEqual([slots[0]]); expect(fortTier(home)).toBe(0.25);
+    expect(pType[slots[0]]).toBe(B_TOWER); expect(towersOf(home)).toEqual([slots[0]]); expect(fortTier(home)).toBe(1);   // (each tower counts one: since v132)
     n.stock=[100,100,100];
     expect(buildTower(n,slots[0])).toBe(false);   // (one a place)
     const off=slots[0]+PW*6; if (!slots.includes(off)) expect(buildTower(n,off)).toBe(false);   // (only at the four places)
     census(); expect(costFor(n,structureOf(B_TOWER)!)[1]).toBeGreaterThan(50);
     expect(buildTower(n,slots[1])).toBe(true); expect(towersOf(home).length).toBe(2);
-    run(12); expect(fortUpkeep(1)).toBeCloseTo(2); expect(incomeParts(n).towers).toBeCloseTo(2);
-    for (const k of slots.slice(0,2)) pTier[k]=3; run(12);
-    expect(fortTier(home)).toBe(1.5); expect(fortUpkeep(1)).toBeCloseTo(6);
+    run(12); expect(fortUpkeep(1)).toBe(0); expect(incomeParts(n).towers).toBe(0);
+    expect(fortTier(home)).toBe(2);
   });
 
-  it('slow the capture of their region by 40% a tier of the four, and each shoot an invader for 25, 50 or 100 every 3 seconds', () => {
-    for (const tier of [1,3]){
+  it('slow the capture of their region by 40% each, shoot an invader for 25 every 3 seconds, and are torn down when it is occupied (since v132)', () => {
+    for (const tier of [1]){
       world(); const { home, theirs }=lands(1);
       const n2=N(2), slots=fortSlots(theirs[0]).filter(k => k>=0);
       for (const q of slots){ n2.stock=[100,100,100]; expect(buildTower(n2,q)).toBe(true); pTier[q]=tier; }
-      const ft=fortTier(theirs[0]); expect(ft).toBe(tier*slots.length/4);
+      const ft=fortTier(theirs[0]); expect(ft).toBe(slots.length);
       const a=army(1,30,home);
       for (const h of W.humans) if (h.war===a.id || h.o===1) h.hp=1e6;   // (they don't die of the shots: the time is what is measured)
       war(1,2,theirs);
@@ -792,8 +792,28 @@ describe('watchtowers (since v121: four places a region, built one at a time)', 
       expect(volleys.length).toBeGreaterThan(3);
       for (const v of volleys) expect(shots.filter(s => s===v).length).toBe(slots.length);   // (every tower by itself)
       for (let i=1;i<volleys.length;i++) expect(volleys[i]-volleys[i-1]).toBe(ROLL_TICKS);
-      expect(FORT_DMG[tier]).toBe(tier===1 ? 25 : 100);   // (×12.5 since v131, with the men's hit points)
+      expect(FORT_DMG[tier]).toBe(25);   // (×12.5 since v131, with the men's hit points)
+      if (W.rOcc[theirs[0]]===1) expect(slots.every(q => pType[q]!==B_TOWER)).toBe(true);   // (occupied: its towers are gone)
     }
+  });
+});
+
+describe('v132', () => {
+  it('a wounded man heals 3 hit points a second at home and on the march, but not while his army occupies a province', () => {
+    expect(HEAL_RATE).toBe(3);
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home); run(20);
+    const h=W.humans.find(m => m.war<0 && m.o===1 && m.kind===1 && !m.militia && W.armies.some(x => x.id===a.id))!;
+    const men=W.humans.filter(m => m.o===1 && m.kind===1 && !m.militia);
+    for (const m of men) m.hp=50;
+    run(GAME_SPEED*10*2);   // (2 s on the clock)
+    expect(h.hp).toBeGreaterThan(55); expect(h.hp).toBeLessThan(57.5);
+    for (const m of men) m.hp=1e6;
+    war(1,2,theirs); armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => W.rOcc[theirs[0]]===1, CAPTURE_TICKS*4);
+    const out=W.humans.filter(m => m.war===a.id); for (const m of out) m.hp=50;
+    run(GAME_SPEED*10*2);
+    expect(out.every(m => m.hp===50 || m.hp<=0)).toBe(true);   // (occupying: no healing)
   });
 });
 

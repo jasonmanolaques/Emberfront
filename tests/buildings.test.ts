@@ -55,7 +55,7 @@ describe('building costs and placement', () => {
     expect(structureOf(B_BARRACKS)!.cost).toEqual([3,2,5]);
     expect(structureOf(B_ARCHERY)!.cost).toEqual([5,2,5]);
     expect(structureOf(B_TOWER)!.cost).toEqual([10,50,30]);   // (one watchtower since v121: half of what the four of a fort cost)
-    expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(1);
+    expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(0);   // (no upkeep since v132)
     expect(structureOf(B_MINTER)!.cost).toEqual([20,50,10]);
     expect(RISE[B_MINTER]).toBe(0.2);   // (each one 20% dearer than the last: 10% before v98)
     expect(structureOf(B_PLANTATION)!.cost).toEqual([20,0,0]);
