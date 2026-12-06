@@ -145,7 +145,10 @@ function choose(){
 }
 
 export function openUnits(){ win.hidden=false; $('intro').hidden=true; choose(); }
-function closeUnits(){ win.hidden=true; $('intro').hidden=false; }
+/** Closed: back to the title, if the title is where the player still is (a match may have begun meanwhile: then it just goes). */
+function closeUnits(){ win.hidden=true; if (client.state==='intro') $('intro').hidden=false; }
+/** Shut at once, nothing else (a match begins: online.ts). */
+export function shutUnits(){ win.hidden=true; }
 
 export function setupUnits(){
   addEventListener('resize', () => { if (!win.hidden && !browsePane.hidden) drawMap(); });

@@ -63,6 +63,9 @@ function feedback(open: boolean){
 /** The page again, as a guest (the server learns who plays when the page connects), the message shown once it has loaded. */
 function reloadWith(text: string){ try { sessionStorage.setItem(FLASH,text); } catch { /* no storage */ } location.reload(); }
 
+/** Shut the menu and the feedback card (a match begins: online.ts); feedback being written stays in its box. */
+export function shutAccount(){ menu(false); $('fb').hidden=true; }
+
 /** Asks the server who this is; `get` reads this browser's settings, `apply` puts saved ones in place. */
 export async function setupAccount(get: () => Settings, apply: (s: Settings) => void, locked: () => void){
   getLocal=get;

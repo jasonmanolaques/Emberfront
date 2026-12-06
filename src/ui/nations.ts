@@ -70,7 +70,9 @@ function summary(){
 
 export const nationsOpen = () => !win.hidden;
 export function openNations(){ win.hidden=false; search.value=''; shown=countryByCode.get(client.me)?.kind==='fantasy' ? 'fantasy' : 'real'; render(); $('intro').hidden=true; search.focus({ preventScroll:true }); }
-export function closeNations(){ onFlag=null; win.classList.remove('flags'); win.hidden=true; $('intro').hidden=false; keep(); summary(); }
+export function closeNations(){ onFlag=null; win.classList.remove('flags'); win.hidden=true; if (client.state==='intro') $('intro').hidden=false; keep(); summary(); }
+/** Shut at once, nothing else: no flag chosen, the title not shown again (a match begins: online.ts). */
+export function shutNations(){ onFlag=null; win.classList.remove('flags'); win.hidden=true; }
 
 /* The same window choosing only a flag (since v117: the title's flag slot, beside the player's name): a click on a country is the choice. */
 let onFlag: ((code: string) => void) | null = null;
@@ -121,6 +123,7 @@ list.addEventListener('click', e => {
   const li=(e.target as HTMLElement).closest('li[data-code]') as HTMLElement | null; if (!li) return;
   const code=li.dataset.code!;
   if (li.classList.contains('locked') || (countryByCode.get(code)?.kind==='fantasy' && fantasyLocked())){ toast('Log in with Discord to use fantasy flags'); return; }
+  if (onFlag && client.state!=='intro'){ shutNations(); return; }   // (a match began while it was open: the choice comes too late)
   if (onFlag && (e.target as HTMLElement).closest('.play')){ const f=onFlag; chooseFlag(code); closeNations(); f(code); return; }
   if ((e.target as HTMLElement).closest('.play')){ client.me=code; client.rivals=client.rivals.filter(c => c!==code); render(); return; }
   if ((e.target as HTMLElement).closest('input')){

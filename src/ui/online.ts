@@ -13,9 +13,10 @@ import { PROTOCOL, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, type ToClient, typ
 import { startOnline, finishPick, step as afterStep } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
-import { openFlags, chooseFlag } from './nations';
-import { setupStyles, styleSlot, setStyle } from './styles';
-import { setupAccount, settingsChanged, gainedXp } from './account';
+import { openFlags, chooseFlag, shutNations } from './nations';
+import { shutUnits } from './units';
+import { setupStyles, styleSlot, setStyle, shutStyles } from './styles';
+import { setupAccount, settingsChanged, gainedXp, shutAccount } from './account';
 import { PLAYER } from '../core/constants';
 
 interface Turn { n: number; c: unknown[] }
@@ -61,6 +62,13 @@ function connect(){
   };
 }
 
+/** A match begins: every window opened from the title goes at once (the flags, the styles, the unit browser, the account menu,
+    feedback), choosing nothing and showing the title nowhere again; a field being typed in lets go of the keyboard. */
+function closeTitleWindows(){
+  shutNations(); shutStyles(); shutUnits(); shutAccount();
+  const a=document.activeElement; if (a instanceof HTMLElement && a!==document.body) a.blur();
+}
+
 function onMessage(m: ToClient){
   if (m.type==='welcome' || m.type==='lobby'){ net.online=m.online; net.playing=m.playing; }
   if (m.type==='lobby'){ net.lobby=m.lobby; net.inLobby=m.you; panel(); }
@@ -68,6 +76,7 @@ function onMessage(m: ToClient){
   else if (m.type==='start'){
     net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
+    closeTitleWindows();
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals);
   }
   else if (m.type==='turn') net.turns.push({ n:m.n, c:m.c });

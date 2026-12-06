@@ -36,7 +36,9 @@ function render(){
   for (const b of $('sKind').querySelectorAll<HTMLButtonElement>('button')){ const on=b.dataset.kind===shown; b.classList.toggle('on',on); b.setAttribute('aria-pressed',String(on)); }
 }
 export function openStyles(){ shown=STYLE_LIST.find(s => s.id===current())?.kind ?? 'historical'; win.hidden=false; $('intro').hidden=true; render(); }
-function closeStyles(){ win.hidden=true; $('intro').hidden=false; styleSlot(); }
+function closeStyles(){ win.hidden=true; if (client.state==='intro') $('intro').hidden=false; styleSlot(); }
+/** Shut at once, nothing else (a match begins: online.ts). */
+export function shutStyles(){ win.hidden=true; }
 /** The slot on the title: the chosen culture's capital and its name. */
 export function styleSlot(){
   const c=$('olStyleImg') as HTMLCanvasElement, id=current(), key=id+'|'+client.me;
@@ -56,6 +58,7 @@ export function setupStyles(changed: () => void){
   $('olStyle').onclick=openStyles;
   list.addEventListener('click',e => {
     const b=(e.target as HTMLElement).closest('button.scard') as HTMLButtonElement | null; if (!b) return;
+    if (client.state!=='intro'){ shutStyles(); return; }   // (a match began while it was open)
     if (b.classList.contains('locked')){ toast('Log in with Discord to build in a fantasy style'); return; }
     client.style=b.dataset.id ?? '';
     try { localStorage.setItem(KEY,client.style); } catch { /* no storage */ }
