@@ -746,3 +746,49 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 }
 .tlink{width:min(360px,calc(100% - 24px));height:42px;background:rgba(15,24,34,.86);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);color:#e9eef3;font:600 15px var(--f-ui);letter-spacing:.04em;cursor:pointer}
 .tlink:hover{border-color:var(--gold);color:var(--gold)}
+
+/* the cinematic title (since v136): slow drifts in four directions, letterbox shade, a caption per scene, progress bars, embers */
+#wall .wp{image-rendering:pixelated;transition:opacity 1.8s ease}
+#wall .wp.on{animation:none}
+#wall .wp.on.m0{animation:mv0 11.5s linear forwards}
+#wall .wp.on.m1{animation:mv1 11.5s linear forwards}
+#wall .wp.on.m2{animation:mv2 11.5s linear forwards}
+#wall .wp.on.m3{animation:mv3 11.5s linear forwards}
+@keyframes mv0{from{transform:scale(1.06) translate(1.5%,1%)}to{transform:scale(1.16) translate(-1.5%,-1%)}}
+@keyframes mv1{from{transform:scale(1.18) translate(-1.2%,.6%)}to{transform:scale(1.06) translate(1.2%,-.4%)}}
+@keyframes mv2{from{transform:scale(1.08) translate(-2%,0)}to{transform:scale(1.12) translate(2%,0)}}
+@keyframes mv3{from{transform:scale(1.05) translate(0,-1.5%)}to{transform:scale(1.15) translate(0,1.2%)}}
+#wall::after{z-index:1;background:
+  linear-gradient(180deg,rgba(6,8,12,.78) 0,rgba(6,8,12,0) 16%,rgba(6,8,12,0) 70%,rgba(6,8,12,.86) 100%),
+  radial-gradient(ellipse at 50% 42%,rgba(8,12,18,.18) 0,rgba(8,12,18,.08) 35%,rgba(8,12,18,.62) 100%)}
+#embers{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+#wallCap{position:absolute;left:clamp(16px,4vw,56px);bottom:clamp(40px,7vh,72px);z-index:3;display:grid;gap:4px;max-width:min(520px,40vw);text-align:left;opacity:0;pointer-events:none}
+#wallCap.in{animation:capin 9.6s ease forwards}
+@keyframes capin{0%{opacity:0;transform:translateY(10px)}8%,88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-4px)}}
+#wallN{font:600 11px var(--f-tag);letter-spacing:.32em;color:#ffb347;text-shadow:0 1px 0 #000}
+#wallT{font-family:'Barlow Condensed',var(--f-ui);font-size:clamp(26px,3vw,40px);font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1;color:#fff4d6;text-shadow:0 2px 0 #3a1408,0 0 18px rgba(255,140,40,.35)}
+#wallL{font:500 15px var(--f-ui);color:#e6dcc8;text-shadow:0 1px 2px #000}
+#wallBars{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:3;display:flex;gap:6px}
+#wallBars button{width:clamp(18px,3vw,38px);height:14px;padding:5px 0;background:none;border:0;cursor:pointer}
+#wallBars i{display:block;height:3px;background:rgba(255,255,255,.22);box-shadow:0 1px 0 rgba(0,0,0,.6);overflow:hidden;position:relative}
+#wallBars .done i{background:rgba(255,190,90,.55)}
+#wallBars .on i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#ff8a2b,#ffd36a);transform-origin:left;animation:barfill 10s linear forwards}
+#wallBars button:hover i{background:rgba(255,255,255,.5)}
+@keyframes barfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#intro.title{z-index:4}
+.title .wordmark{animation:shine 6s ease-in-out infinite}
+@keyframes shine{0%,100%{filter:drop-shadow(3px 3px 0 #4a160a) drop-shadow(6px 6px 0 rgba(0,0,0,.5)) drop-shadow(0 0 0 rgba(255,140,40,0))}50%{filter:drop-shadow(3px 3px 0 #4a160a) drop-shadow(6px 6px 0 rgba(0,0,0,.5)) drop-shadow(0 0 26px rgba(255,140,40,.45))}}
+.tagline{margin:-6px 0 4px;font:600 clamp(12px,1.5vw,16px) var(--f-tag);letter-spacing:.28em;text-transform:uppercase;color:#f3e6c8;text-shadow:0 2px 0 #000,0 0 12px rgba(0,0,0,.8)}
+.tagline i{font-style:normal;color:#ff9a3c;padding:0 .5em}
+@media (max-width:720px){#wallCap{display:none}.tagline{letter-spacing:.14em}}
+@media (prefers-reduced-motion:reduce){#wall .wp.on.m0,#wall .wp.on.m1,#wall .wp.on.m2,#wall .wp.on.m3{animation:none;transform:scale(1.08)}#wallCap.in{animation:none;opacity:1}.title .wordmark{animation:none}#wallBars .on i::after{animation:none;transform:none}}
+#intro.title{pointer-events:none}#intro.title>*{pointer-events:auto}
+/* wide screens (since v136): the menu in a column on the left over a dark shade, the scene's action shifted to the right */
+@media (min-width:900px){
+  #intro.title{place-content:center start;justify-items:start;text-align:left;padding-left:clamp(36px,7vw,130px)}
+  #intro.title .logo{margin-left:clamp(8px,6vw,120px)}
+  #intro.title .tagline{margin-left:.2em}
+  #wall .wp{inset:-4% -36% -4% -4%}
+  #wall::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(6,8,12,.86) 0,rgba(6,8,12,.62) 26%,rgba(6,8,12,.18) 46%,rgba(6,8,12,0) 60%)}
+  #wallCap{left:auto;right:clamp(20px,4vw,64px);text-align:right;justify-items:end}
+}
