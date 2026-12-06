@@ -27,7 +27,7 @@ export function botSea(n: Nation){
   const bases=basesOf(n);
   if (!bases.length){
     if (n.tiles<150 || !n.farms) return;
-    const s=structureOf(B_NAVAL)!; if (!canAfford(n,s)) return;
+    const s=structureOf(B_NAVAL); if (!s || !canAfford(n,s)) return;   // (no naval base since v130)
     const plots=n.plots, tries=Math.min(plots.length,220);
     for (let i=0;i<tries;i++){
       const q=plots[(srand()*plots.length)|0];

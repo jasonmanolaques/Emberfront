@@ -154,22 +154,21 @@ export const gatherTier = (q: number) => pSpan[q]+1;
 export const PRODUCE_TICKS = 300;   // 30 s
 export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,1,3,8]], [B_QUARRY]: [1,[0,1,3,8]], [B_COPPERMINE]: [2,[0,1,3,8]] };   // (one alone 1, two joined 3, four 8: since v108)
 export const STRUCTURES: Structure[] = [
-  { type: B_FARM,     name: 'Farm',        cost: [5,2,0], info: '+3% growth.' },
+  { type: B_FARM,     name: 'Farm',        cost: [5,1.5,0], info: '+3% growth.' },
   { type: B_BARRACKS, name: 'Barracks',    cost: [1.5,1,2.5], info: 'Cheap levy: 5 spearmen.' },   // (half price since v129: the levy is the bulk, the elites the core)
-  { type: B_ELITE,    name: 'Elite barracks', cost: [5,5,10], info: '5 elite soldiers.' },
+  { type: B_ELITE,    name: 'Elite barracks', cost: [2.5,5,10], info: '5 elite soldiers.' },
   { type: B_ARCHERY,  name: 'Archer barracks', cost: [2.5,1,2.5], info: 'Cheap levy: 5 archers.' },
   { type: B_TOWER,    name: 'Watchtower',  cost: [5,25,15], info: 'Shoots invaders. Up to 4 per region.' },
-  { type: B_MINTER,   name: 'Coin minter', cost: [15,20,5], info: '2×1. +5% gold.' },
+  { type: B_MINTER,   name: 'Coin minter', cost: [10,25,5], info: '2×1. +5% gold.' },
   { type: B_PLANTATION, name: 'Plantation', cost: [10,0,0], info: '2×2. Wood.' },
   { type: B_QUARRY,     name: 'Stone quarry', cost: [5,10,0], info: '2×2. Stone.' },
   { type: B_COPPERMINE, name: 'Copper mine', cost: [10,10,0], info: '2×2. Copper.' },
-  { type: B_EMBASSY,    name: 'Embassy', cost: [15,25,0], info: '2×1. Needed for treaties.' },
-  { type: B_RESEARCH,   name: 'Research station', cost: [15,15,3], info: '2×1. Research.' },
-  { type: B_GUILD,      name: 'Builders guild', cost: [30,50,3], info: 'Upgrades houses.' },
-  { type: B_NAVAL,      name: 'Naval base', cost: [15,5,0], info: 'Builds ships. On the coast.' },
+  { type: B_EMBASSY,    name: 'Embassy', cost: [7.5,25,0], info: '2×1. Needed for treaties.' },
+  { type: B_RESEARCH,   name: 'Research station', cost: [10,20,2.5], info: '2×1. Research.' },
+  { type: B_GUILD,      name: 'Builders guild', cost: [25,37.5,0], info: 'Upgrades houses.' },
   { type: B_SMITHY,     name: 'Blacksmith', cost: [5,15,15], info: 'Forges armour.' },
 ];
-export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [30,40,0], info: 'Saves the wounded.' };
+export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital', cost: [15,37.5,0], info: 'Saves the wounded.' };
 STRUCTURES.push(HOSPITAL_STRUCTURE);
 /** Every building costs twice the price in the table above (since v108: the map filled with buildings too fast, and they cost time). */
 export const COST_SCALE = 2;
@@ -177,7 +176,7 @@ for (const s of STRUCTURES) s.cost=s.cost.map(c => c*COST_SCALE);
 export const structureOf = (type: number) => STRUCTURES.find(s => s.type===type);
 const countOf = (n: Nation, ty: number) => ty===B_PLANTATION ? n.plantations : ty===B_QUARRY ? n.quarries : ty===B_COPPERMINE ? n.copperMines : 0;   // (any other kind: counted by its buildings, ownedFor)
 /** How much dearer each building of a kind its kingdom already has makes the next one (a share of the base price). */
-export const RISE: Record<number, number> = { [B_FARM]: 0.05, [B_TOWER]: 0.15, [B_MINTER]: 0.2, [B_GUILD]: 0.1, [B_RESEARCH]: 0.2, [B_BARRACKS]: 0.05, [B_ARCHERY]: 0.05, [B_ELITE]: 0.1, [B_SMITHY]: 0.15, [B_HOSPITAL]: 0.1, [B_NAVAL]: 0.1, [B_PLANTATION]: 0.1, [B_QUARRY]: 0.1, [B_COPPERMINE]: 0.1 };
+export const RISE: Record<number, number> = { [B_FARM]: 0.05, [B_TOWER]: 0.15, [B_MINTER]: 0.2, [B_GUILD]: 0.1, [B_RESEARCH]: 0.2, [B_BARRACKS]: 0.05, [B_ARCHERY]: 0.05, [B_ELITE]: 0.1, [B_SMITHY]: 0.15, [B_HOSPITAL]: 0.1, [B_PLANTATION]: 0.1, [B_QUARRY]: 0.1, [B_COPPERMINE]: 0.1 };
 /** How many of kingdom n's buildings of `type` there are for pricing: gathering buildings count by the plots they cover (four joined are four). */
 function ownedFor(n: Nation, type: number){
   if (type===B_FARM) return n.farms;
@@ -292,10 +291,10 @@ export function demolish(q: number){
 
 /** Pays for and places a building, pulling down what it goes over (as far as `over` allows).
     Returns false if it can't be afforded or placed. */
-/** What an elite barracks for elite e is, cost and all: four times a levy barracks (a melee elite) or an archer barracks (a ranged one) since v129. */
+/** What an elite barracks for elite e is, cost and all (since v130): 5 wood, 10 stone, 20 copper for a melee elite, 10, 5, 20 for a ranged one. */
 export function eliteStructure(e: number): Structure {
   const base=structureOf(B_ELITE)!, E=ELITES[e];
-  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: (E?.ranged ? [10,5,10] : [5,5,10]).map(c => c*COST_SCALE) };
+  return { ...base, name:`${E?.name ?? 'Elite'} barracks`, cost: (E?.ranged ? [5,2.5,10] : [2.5,5,10]).map(c => c*COST_SCALE) };
 }
 export function build(n: Nation, q: number, type: number, over: Over='none', elite=0){
   if (type===B_ELITE && (!elite || !unlocked(n.id,elite))) return false;   // (only while its key provinces are held)

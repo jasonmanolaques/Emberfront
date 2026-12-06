@@ -10,7 +10,7 @@ import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { build, plotProblem, placeProblem, cancelSite } from '../src/sim/buildings';
 import { humanRate, houseBonus, BED_BONUS, FARM_BONUS, H_VILLAGER, H_SOLDIER, TASK_ROAM, TASK_HOME_GO, TASK_HOME_BUILD, BUILD_TICKS, ABANDON_TICKS, BEG_TICKS, STARVE_TICKS, FOUND_BONUS, FOUND_TICKS, foundBonus } from '../src/sim/population';
 import { listen } from '../src/sim/events';
-import { B_BARRACKS, B_NAVAL } from '../src/core/constants';
+import { B_BARRACKS } from '../src/core/constants';
 import { costFor, structureOf } from '../src/sim/buildings';
 import { units } from '../src/sim/army';
 import { BOOK, TASK_TO_TRAIN } from '../src/sim/population';
@@ -304,13 +304,12 @@ describe('homes for newcomers', () => {
 });
 
 describe('dearer by the number', () => {
-  it('make the next barracks, blacksmith and naval base dearer: 5%, 5% and 10% each', () => {
+  it('make the next barracks dearer: 5% each', () => {
     start(12345, 0);
     const base=(t: number) => structureOf(t)!.cost;
     expect(costFor(me(),structureOf(B_BARRACKS)!)).toEqual(base(B_BARRACKS));
     me().barracks=2; expect(costFor(me(),structureOf(B_BARRACKS)!)).toEqual(base(B_BARRACKS).map(c => c ? Math.round(c*1.1) : 0));
-    me().navals=3; expect(costFor(me(),structureOf(B_NAVAL)!)).toEqual(base(B_NAVAL).map(c => c ? Math.round(c*1.3) : 0));
-    me().navals=0; me().barracks=0;
+    me().barracks=0;
   });
 });
 

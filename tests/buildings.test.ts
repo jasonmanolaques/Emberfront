@@ -50,25 +50,25 @@ function place(type: number, q = freePlots()[0]){
 describe('building costs and placement', () => {
   it('costs what the design says (every price doubled in v108: COST_SCALE)', () => {
     expect(COST_SCALE).toBe(2);
-    expect(structureOf(B_FARM)!.cost).toEqual([10,4,0]);
+    expect(structureOf(B_FARM)!.cost).toEqual([10,3,0]);
     // since v107 copper pays mostly for the military, wood and stone for the rest
     expect(structureOf(B_BARRACKS)!.cost).toEqual([3,2,5]);
     expect(structureOf(B_ARCHERY)!.cost).toEqual([5,2,5]);
     expect(structureOf(B_TOWER)!.cost).toEqual([10,50,30]);   // (one watchtower since v121: half of what the four of a fort cost)
     expect(RISE[B_TOWER]).toBe(0.15); expect(FORT_UPKEEP).toBe(1);
-    expect(structureOf(B_MINTER)!.cost).toEqual([30,40,10]);
+    expect(structureOf(B_MINTER)!.cost).toEqual([20,50,10]);
     expect(RISE[B_MINTER]).toBe(0.2);   // (each one 20% dearer than the last: 10% before v98)
     expect(structureOf(B_PLANTATION)!.cost).toEqual([20,0,0]);
     expect(structureOf(B_QUARRY)!.cost).toEqual([10,20,0]);
     expect(structureOf(B_COPPERMINE)!.cost).toEqual([20,20,0]);
-    expect(structureOf(B_RESEARCH)!.cost).toEqual([30,30,6]);
-    expect(structureOf(B_GUILD)!.cost).toEqual([60,100,6]);
+    expect(structureOf(B_RESEARCH)!.cost).toEqual([20,40,5]);
+    expect(structureOf(B_GUILD)!.cost).toEqual([50,75,0]);
     expect(structureOf(B_SMITHY)!.cost).toEqual([10,30,30]); expect(RISE[B_SMITHY]).toBe(0.15);
-    expect(structureOf(B_NAVAL)!.cost).toEqual([30,10,0]);
-    expect(structureOf(B_HOSPITAL)!.cost).toEqual([60,80,0]); expect(RISE[B_HOSPITAL]).toBe(0.1);
-    expect(structureOf(B_EMBASSY)!.cost).toEqual([30,50,0]);
-    expect(STRUCTURES).toHaveLength(15);   // (the carpenters gone; the elite barracks since v101)
-    expect(structureOf(B_ELITE)!.cost).toEqual([10,10,20]); expect(RISE[B_ELITE]).toBe(0.1);
+    expect(structureOf(B_NAVAL)).toBeUndefined();   // (removed in v130)
+    expect(structureOf(B_HOSPITAL)!.cost).toEqual([30,75,0]); expect(RISE[B_HOSPITAL]).toBe(0.1);
+    expect(structureOf(B_EMBASSY)!.cost).toEqual([15,50,0]);
+    expect(STRUCTURES).toHaveLength(14);   // (the carpenters gone; the elite barracks since v101; the naval base gone in v130)
+    expect(structureOf(B_ELITE)!.cost).toEqual([5,10,20]); expect(RISE[B_ELITE]).toBe(0.1);
   });
 
   it('takes the resources and places the building, but only if they are all there', () => {
