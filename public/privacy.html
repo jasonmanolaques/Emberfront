@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ducat · Privacy</title>
+<meta name="description" content="What Ducat stores about players, and how to delete it.">
+<style>
+  :root{--bg:#17130e;--card:#221c15;--ink:#efe6d4;--dim:#b9ab92;--gold:#f0c044;--line:#3a3024}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:40px 16px 64px}
+  a{color:var(--gold)}
+  h1{font-family:Georgia,serif;font-weight:400;letter-spacing:.06em;color:var(--gold);margin:0 0 4px;font-size:34px}
+  h2{font-size:18px;margin:32px 0 8px}
+  p,li{color:var(--ink)}
+  .dim{color:var(--dim);font-size:14px}
+  ul{padding-left:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 20px;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ducat · Privacy</h1>
+  <p class="dim">Last updated December 2026 · <a href="/">Back to the game</a></p>
+
+  <p>You can play Ducat without an account. Logging in is optional: it keeps your settings across browsers and lets you send feedback.</p>
+
+  <div class="card">
+    <h2>If you play without an account</h2>
+    <p>Your kingdom's name, flag and building style are kept in your own browser (local storage). While you play online, the server
+      passes your name, flag and orders to the other players in your match. Nothing about you is saved on the server after you leave.</p>
+  </div>
+
+  <div class="card">
+    <h2>If you log in with Discord</h2>
+    <p>Ducat asks Discord only for the <code>identify</code> permission. We store:</p>
+    <ul>
+      <li>your Discord user ID, display name and avatar ID;</li>
+      <li>your Ducat settings: kingdom name, flag and building style;</li>
+      <li>when your account was created and last used;</li>
+      <li>feedback you send from the game;</li>
+      <li>a login session (only a scrambled hash of its random key) that expires after 180 days.</li>
+    </ul>
+    <p>We never see your Discord password, email address, servers or messages. Discord's access token is used once, to read who
+      you are, and is not kept. The login cookie is used only to keep you logged in; there are no ads or tracking cookies.</p>
+  </div>
+
+  <div class="card">
+    <h2>Where it is kept</h2>
+    <p>On Ducat's server and database, hosted by Railway. Feedback may also be posted to a private Discord channel so the developer
+      can read it. Your data is not sold or shared with anyone else.</p>
+  </div>
+
+  <div class="card">
+    <h2>Deleting your data</h2>
+    <p>On the title screen, open your account menu (your name, top right) and choose <b>Delete account</b>. Your account, settings,
+      sessions and feedback are deleted at once. You can also remove Ducat from Discord under
+      <i>User Settings → Authorized Apps</i>.</p>
+  </div>
+
+  <div class="card">
+    <h2>Questions</h2>
+    <p>Log in and use <b>Send feedback</b> in the account menu.</p>
+  </div>
+</main>
+</body>
+</html>

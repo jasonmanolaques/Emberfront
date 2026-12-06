@@ -11,12 +11,15 @@
      come back. A match with nobody left ends.
    - Every HASH_EVERY turns each browser sends a fingerprint of its game; one that differs from the others is reported ('desync').
 
+   Accounts (Discord login, settings, feedback) are in accounts.ts.
+
    Run: node server/server.ts (PORT, default 8080; LOBBY_MS to shorten the countdown for tests). */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
+import { accountRoute, setupAccounts } from './accounts.ts';
 import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, PUBLIC_MAP, KINGDOMS, MAX_PLAYERS, HASH_EVERY, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -133,6 +136,8 @@ const TYPES: Record<string, string> = { '.html':'text/html; charset=utf-8', '.js
 async function serveFile(req: IncomingMessage, res: ServerResponse){
   const url=new URL(req.url ?? '/','http://x');
   if (url.pathname==='/health'){ res.writeHead(200,{ 'content-type':'application/json' }); res.end(JSON.stringify({ ok:true, online:players.size, matches:matches.size })); return; }
+  if (await accountRoute(req,res,url)) return;
+  if (url.pathname==='/privacy') url.pathname='/privacy.html';
   let path=normalize(join(DIST,decodeURIComponent(url.pathname)));
   if (!path.startsWith(DIST)){ res.writeHead(403); res.end(); return; }
   try { if ((await stat(path)).isDirectory()) path=join(path,'index.html'); } catch { path=join(DIST,'index.html'); }
@@ -153,3 +158,4 @@ wss.on('connection',ws => {
   ws.on('error',() => {});
 });
 http.listen(PORT,() => console.log(`ducat server on :${PORT} (lobby ${LOBBY_MS/1000} s)`));
+void setupAccounts();

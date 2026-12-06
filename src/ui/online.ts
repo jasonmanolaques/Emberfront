@@ -14,7 +14,8 @@ import { startOnline, finishPick, step as afterStep } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
 import { openFlags, chooseFlag } from './nations';
-import { setupStyles, styleSlot } from './styles';
+import { setupStyles, styleSlot, setStyle } from './styles';
+import { setupAccount, settingsChanged } from './account';
 
 interface Turn { n: number; c: unknown[] }
 export const net = {
@@ -144,13 +145,18 @@ export function setupOnline(){
   const typed=() => { client.name=name.value.replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,16); };
   typed();
   name.addEventListener('input',typed);
-  name.addEventListener('change',() => { typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ } resend(); });
+  name.addEventListener('change',() => { typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ } resend(); settingsChanged(); });
   name.addEventListener('keydown',e => { if (e.key==='Enter') name.blur(); });
-  $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); });
+  $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); settingsChanged(); });
   $('olCard').onclick=() => { typed(); if (net.inLobby) send({ type:'leave' }); else send({ type:'join', ...me() }); };
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
-  setupStyles(resend);
+  setupStyles(() => { resend(); settingsChanged(); });
   flagSlot(); panel(); connect();
+  void setupAccount(() => ({ name: client.name, flag: client.me, style: client.style }), s => {   // (logged in: the account's settings)
+    name.value=s.name; typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ }
+    if (s.flag){ chooseFlag(s.flag); try { localStorage.setItem(FLAG_KEY,s.flag); } catch { /* no storage */ } }
+    setStyle(s.style); flagSlot(); resend();
+  });
   setInterval(() => { if (client.state==='intro'){ panel(); flagSlot(); styleSlot(); } },250);
 }

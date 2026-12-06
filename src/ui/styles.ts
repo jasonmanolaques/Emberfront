@@ -41,6 +41,12 @@ export function styleSlot(){
   $('olStyleName').textContent=nameOf(id);
 }
 
+/** Puts a saved style in place (an account's, at login). */
+export function setStyle(id: string){
+  client.style=STYLE_IDS.has(id) ? id : '';
+  try { localStorage.setItem(KEY,client.style); } catch { /* no storage */ }
+  styleSlot();
+}
 export function setupStyles(changed: () => void){
   onChange=changed;
   try { const s=localStorage.getItem(KEY) ?? ''; client.style=STYLE_IDS.has(s) ? s : ''; } catch { /* no storage */ }
