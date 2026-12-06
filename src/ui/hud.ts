@@ -19,6 +19,7 @@ import { $ } from './dom';
 import { paid, incomeParts } from '../sim/sim';
 import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
+import { outcome, type Outcome } from '../sim/victory';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
   meVillagers:$('meVillagers'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
@@ -175,22 +176,35 @@ function topBar(me: Nation){
   if (menu.dataset.h!==html){ menu.dataset.h=html; menu.innerHTML=html; }
 }
 $('tbPop').addEventListener('click', () => { const m=$('tbPopMenu'); m.hidden=!m.hidden; $('tbPop').setAttribute('aria-expanded',String(!m.hidden)); const me=W.nations[PLAYER]; if (me) topBar(me); });
-function showOver(win: boolean){
-  client.overShown=true;
-  const me=W.nations[PLAYER], landCount=W.landCount, simTime=W.simTime;
-  let leader=null; for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && (!leader || n.tiles>leader.tiles)) leader=n; }
-  $('overTitle').textContent = win ? 'Victory' : 'Your kingdom has fallen';
-  $('overText').textContent = win
-    ? `${(me.tiles/landCount*100).toFixed(0)}% of the land in ${fmtTime(simTime/GAME_SPEED)}.`
-    : `You lasted ${fmtTime(simTime/GAME_SPEED)}, peaking at ${(me.peak*100).toFixed(0)}%.`;
-  $('watch').textContent = win ? 'Keep playing' : 'Keep watching';
+/** The end card (since v145 the match is won only as `outcome` says, and the card never ends anything: a winner keeps playing, a fallen
+    kingdom's player watches on). It comes once for each turn of the story: the fall of the player's kingdom, then (if he watches on)
+    the end of the match; or his win, then his fall, if a lone winner's kingdom falls after all. */
+function showOver(kind: 'won'|'lost'|'decided', o: Outcome|null){
+  client.overShown+=kind[0];
+  const me=W.nations[PLAYER], time=fmtTime(W.simTime/GAME_SPEED), pct=(t: number) => `${(t/W.landCount*100).toFixed(0)}%`;
+  const others=(o?.winners ?? []).filter(i => i!==PLAYER).map(i => W.nations[i].name), list=others.length>1 ? `${others.slice(0,-1).join(', ')} and ${others[others.length-1]}` : others[0];
+  $('overTitle').textContent = kind==='won' ? 'Victory' : kind==='lost' ? 'Your kingdom has fallen' : 'The match is decided';
+  $('overText').textContent =
+      kind==='lost' ? `You lasted ${time}, peaking at ${(me.peak*100).toFixed(0)}% of the land.`
+    : kind==='won' && o?.kind==='last' ? `Every other kingdom has fallen: the world is yours, after ${time}.`
+    : kind==='won' && o?.kind==='coalition' ? `The ${o.name} holds the world, after ${time}: you won it together with ${list}.`
+    : kind==='won' ? `Every other player has left, and ${me.name} leads the world with ${pct(me.tiles)} of the land.`
+    : o?.kind==='coalition' ? `The ${o.name} holds the world, after ${time}.`
+    : `${o?.name} holds the world, after ${time}.`;
+  $('watch').textContent = kind==='won' ? 'Keep playing' : kind==='lost' ? 'Spectate' : 'Keep watching';
+  $('again').textContent = client.online ? 'Leave the match' : 'Play a new map';
   $('over').hidden=false; $('scrim').hidden=false;
 }
 export function checkEnd(){
-  if (client.overShown) return; const me=W.nations[PLAYER]; if (!me) return;
-  if (!me.alive){ showOver(false); return; }
-  let others=0; for (let i=1;i<W.nations.length;i++) if (i!==PLAYER && W.nations[i].alive) others++;
-  if (me.tiles>=W.landCount*0.75 || others===0) showOver(true);
+  const me=W.nations[PLAYER]; if (!me) return;
+  const seen=client.overShown;
+  if (!me.alive){
+    if (!seen.includes('l')){ showOver('lost',null); return; }
+    const o=seen.includes('d') ? null : outcome(PLAYER); if (o) showOver('decided',o);
+    return;
+  }
+  if (seen.includes('w')) return;
+  const o=outcome(PLAYER); if (o && o.winners.includes(PLAYER)) showOver('won',o);
 }
 
 /* ---------- messages for simulation events ---------- */

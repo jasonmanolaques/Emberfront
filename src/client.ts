@@ -6,7 +6,7 @@ export const client = {
   state: 'intro' as Phase,
   online: false,         // in an online match: the game moves by the server's turns, nobody can pause it (ui/online.ts)
   speed: GAME_SPEED,
-  overShown: false,
+  overShown: '',                     // the end cards shown this match: w (won), l (lost), d (decided while he watched)
   autoDraft: false,      // the lock on the soldier slider: it follows the share that keeps every barracks full (since v141)
   lastVillageLog: -99,
   block: false,          // the building being placed goes four at a time (a 2 by 2 block of plots)

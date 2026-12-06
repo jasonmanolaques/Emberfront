@@ -239,7 +239,7 @@ export function newGame(seed?: number, map?: string){
   ui.banner.textContent = 'Tap open land to found your capital';
   resetStyles(); resetLabels(); resetEffects(); resetGhosts(); resetPeople(); resetSpeech();
   toggleBuildPanel(false); resetDiplomacy(); resetArmyNames(); closeResearch(); closeArmy(); closeNaval(); deselect();
-  client.overShown=false; client.lastVillageLog=-99; client.autoDraft=false;
+  client.overShown=''; client.lastVillageLog=-99; client.autoDraft=false;
   setSoldierShare(0);
   sizeTerrain();   // (the real-world maps are bigger: the picture's tiles are let go and made again as they come into view)
   buildBase(); paintAll();
