@@ -1,4 +1,4 @@
-/* ---------- Emberfront's server (since v116) ----------
+/* ---------- Ducat's server (since v116) ----------
    Runs no game. It serves the built site (dist/) and, on /ws, keeps the lobbies and relays the matches:
 
    - A public lobby on the small Europe is always open, counting down 60 s (LOBBY_MS). When the time is up and nobody joined, it is dropped
@@ -152,4 +152,4 @@ wss.on('connection',ws => {
   ws.on('close',() => { leaveLobby(p); leaveMatch(p); players.delete(p); });
   ws.on('error',() => {});
 });
-http.listen(PORT,() => console.log(`emberfront server on :${PORT} (lobby ${LOBBY_MS/1000} s)`));
+http.listen(PORT,() => console.log(`ducat server on :${PORT} (lobby ${LOBBY_MS/1000} s)`));

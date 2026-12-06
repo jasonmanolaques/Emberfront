@@ -1,4 +1,4 @@
-/* ---------- Emberfront: boot & main loop ---------- */
+/* ---------- Ducat: boot & main loop ---------- */
 import { setOwner } from './sim/territory';
 import { annex } from './sim/war';
 import { TW, TH, RW, RH, RS, NP, TICK, UI_SCALE } from './core/constants';
