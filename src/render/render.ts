@@ -678,11 +678,10 @@ export function render(now: number, dt: number){
   }
 
   if (detail && ov>0){ ctx.globalAlpha=ov; ctx.drawImage(ovC,0,0,TW,TH,0,0,RW,RH); ctx.globalAlpha=1; }   // (fading into the overview)
-  if (client.state==='play') drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
-  if (client.state==='play') drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
-  if (client.state==='play') drawStakes(now,vx0,vy0,vx1,vy1);
-  drawFlags(now,vx0,vy0,vx1,vy1);
-  drawEmbassyFlags(now,vx0,vy0,vx1,vy1);
+  if (client.state==='play' && !client.photo) drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
+  if (client.state==='play' && !client.photo) drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
+  if (client.state==='play' && !client.photo) drawStakes(now,vx0,vy0,vx1,vy1);
+  if (!client.photo){ drawFlags(now,vx0,vy0,vx1,vy1); drawEmbassyFlags(now,vx0,vy0,vx1,vy1); }
   if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
   drawInvasions();
   if (client.barracks>=0) drawSmithLinks(zoom,dpr);
@@ -783,6 +782,7 @@ export function render(now: number, dt: number){
 
   // labels and floating numbers (screen space)
   ctx.setTransform(1,0,0,1,0,0);
+  if (client.photo) return;   // (photo mode: none)
   ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
   const N=W.nations;
   for (let i=1;i<N.length;i++){

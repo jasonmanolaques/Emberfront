@@ -5,6 +5,7 @@
    the picture that exist (render/tiles.ts), a map tile at a time as it changes; the overview, one
    pixel a map tile, shows the whole map when it is zoomed too far out for the detail: the ground's
    colours, the kingdoms and their borders, occupied land, roads and towns. */
+import { client } from '../client';
 import { TW, TH, NT, RS, PW, T_DEEP, T_WATER, T_SHALLOW, T_GRASS, T_DRY, T_FOREST, T_DESERT, T_HILLS, T_MOUNT, T_BEACH, T_SNOW, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_PART, B_SITE, B_WORKS } from '../core/constants';
 import { clamp, hexRGB, mixc, pack, type RGB } from '../core/util';
 import { W, owner, occ, terr, isLand, elev, road, pType, pMain, pOwner, pCenter } from '../sim/state';
@@ -197,8 +198,8 @@ function ovPaint(t: number){
     if (f(-1,0) || f(1,0) || f(0,-1) || f(0,1)) c=n.bp;
     else { c=tint(c,n.ia,n.fr,n.fg,n.fb); if (occ[t]) c=mixP(c,styleOf(occ[t]).bp,0.45); }
   }
-  const rg=region[t]; if (rg && ((x>0 && isLand[t-1] && region[t-1]!==rg) || (y>0 && isLand[t-TW] && region[t-TW]!==rg))) c=mixP(c,REGION_LINE,0.28);   // (the regions' lines, faint)
-  const sz=RG.sea.length ? RG.sea[t] : 0; if (sz && ((x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz) || (y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz))) c=mixP(c,SEA_LINE,0.25);   // (and the sea's)
+  const rg=client.photo ? 0 : region[t]; if (rg && ((x>0 && isLand[t-1] && region[t-1]!==rg) || (y>0 && isLand[t-TW] && region[t-TW]!==rg))) c=mixP(c,REGION_LINE,0.28);   // (the regions' lines, faint)
+  const sz=RG.sea.length && !client.photo ? RG.sea[t] : 0; if (sz && ((x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz) || (y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz))) c=mixP(c,SEA_LINE,0.25);   // (and the sea's)
   ovBuf[t]=c;
   if (x<ox0) ox0=x; if (x>ox1) ox1=x; if (y<oy0) oy0=y; if (y>oy1) oy1=y;
 }
@@ -224,17 +225,17 @@ function paintIn(c: Tile, t: number){
       const i=i0+sy*RW, Y=y*RS+sy;
       for (let sx=0;sx<RS;sx++){
         const e=edgeDist(sx,sy,L,Rt,U,D,UL,UR,DL,DR); let c=tint(base[i+sx],n.ia,n.fr,n.fg,n.fb);
-        if (oc){ c = ((x*RS+sx+Y)&3)===0 ? mixP(c,hatch,0.8) : mixP(c,0xff000000,0.12); }
+        if (oc && !client.photo){ c = ((x*RS+sx+Y)&3)===0 ? mixP(c,hatch,0.8) : mixP(c,0xff000000,0.12); }
         wbuf[i+sx] = e===0 ? n.bpD : e===1 ? n.bp : e===2 ? mixP(c,n.bpIn,0.45) : c;   // (a dark rim, the kingdom's colour, a paler line: a border that reads on any ground, since v103)
       }
     }
   }
-  if (rl || ru){
+  if ((rl || ru) && !client.photo){   // (photo mode: no lines, since v137)
     for (let sy=0;sy<RS;sy++){ const i=i0+sy*RW; for (let sx=0;sx<RS;sx++) if ((rl && sx===0) || (ru && sy===0)) wbuf[i+sx]=mixP(wbuf[i+sx],REGION_LINE,0.5); }
   }
   // the sea's regions: a faint pale line where two meet (since v113: armies sail to them, and fight there)
   const sz=RG.sea.length ? RG.sea[t] : 0;
-  if (sz){
+  if (sz && !client.photo){
     const sl=x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz, su=y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz;
     if (sl || su) for (let sy=0;sy<RS;sy++){ const i=i0+sy*RW; for (let sx=0;sx<RS;sx++) if ((sl && sx===0) || (su && sy===0)) wbuf[i+sx]=mixP(wbuf[i+sx],SEA_LINE,0.3); }
   }
