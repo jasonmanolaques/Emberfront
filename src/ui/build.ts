@@ -142,7 +142,7 @@ function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
   tip.innerHTML=`<span class="t1"></span><span></span><span class="t3"></span>${short?'<span class="short"></span>':''}`;
   const [t1,t2,t3,t4]=tip.children as unknown as HTMLElement[];
   t1.textContent=four ? s.name+' ×4' : s.name; t2.textContent=s.info; t3.textContent=cost;
-  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. Needs ${E.regions.join(' + ')}.`; }
+  if (elite){ const E=ELITES[elite]; t1.textContent=`${E.name} barracks`; t2.textContent=`${E.hp} HP · ${E.blow} melee${E.arrow ? ` · ${E.arrow} ranged` : ''}. ${TRAIT_NAMES[E.trait]}: ${TRAIT_INFO[E.trait]}. Needs ${E.regions.join(' + ')}.`; }
   if (t4) t4.textContent='Need '+short;
   if (s.type===B_HOSPITAL && me && !hasMedics(me)){ t3.textContent='Research medics first'; }
   tip.hidden=false;

@@ -31,6 +31,9 @@ import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
 import { updateNames, nameLay, coalitionMap } from './overview';
+/** The look of a soldier (personSprite's code, since v131): militia 0; a spearman by his armour 1-3, padded 5; an archer 4, padded 6, in mail 7, in plate 8. */
+const spriteTier = (h: { militia: boolean; arch: boolean; tier: number; pad: boolean }) =>
+  h.militia ? 0 : h.arch ? (h.tier>=3 ? 8 : h.tier===2 ? 7 : h.pad ? 6 : 4) : (h.tier===1 && h.pad ? 5 : h.tier || 1);
 import { unitAt } from '../sim/army';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
@@ -198,7 +201,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       let b=bleeding.get(p.id); if (!b){ b=[now,0]; bleeding.set(p.id,b); }
       if (moving && now-b[0]<TRAIL_MS && now-b[1]>DROP_MS){ b[1]=now; addDrip(p.x+(Math.random()-0.5)*0.8,p.y); }
     } else bleeding.delete(p.id);
-    const spr = kind===1 && p.elite ? eliteSprite(p.o,p.elite,look,frame,left,wound) : personSprite(p.o,kind,look,frame,left,wound,p.militia ? 0 : p.arch ? 4 : p.tier || 1);
+    const spr = kind===1 && p.elite ? eliteSprite(p.o,p.elite,look,frame,left,wound) : personSprite(p.o,kind,look,frame,left,wound,spriteTier(p));
     const coat = kind===1 && p.elite ? ELITES[p.elite].skin.horse : undefined;   // (a mounted elite rides always, on a horse of its own coat)
     const bx = Math.round(rx+px)-2;
     let fy = Math.floor(ry+py)+1;   // body's left column, and its feet row
@@ -284,7 +287,7 @@ function drawWounded(now: number, vx0: number, vy0: number, vx1: number, vy1: nu
     if (w.bed>=0) continue;
     const x=Math.round(w.x*K), y=Math.floor(w.y*K)+1; if (x<vx0-10||y<vy0-16||x>vx1+10||y>vy1+8) continue;
     const look=((w.id*7)&3) | (((w.id*13)%4)<<2);
-    ctx.drawImage(corpseSprite(w.o,1,look,w.h.militia ? 0 : w.h.tier || 1,true),x-7,y-7);
+    ctx.drawImage(corpseSprite(w.o,1,look,spriteTier(w.h),true),x-7,y-7);
     const green=w.medic>=0 || w.carried, c=green ? '#46c260' : '#a4a9ad', bob=green && !reduceMotion ? (((now/300)|0)&1) : 0;
     ctx.fillStyle=INK; ctx.fillRect(x-3,y-13-bob,7,3); ctx.fillRect(x-1,y-15-bob,3,7);
     ctx.fillStyle=c; ctx.fillRect(x-2,y-12-bob,5,1); ctx.fillRect(x,y-14-bob,1,5);

@@ -104,14 +104,14 @@ describe('soldier tiers and the blacksmith', () => {
     return { b, s, men, smith };
   }
 
-  it('takes a villager as its smith, who before infantry research forges padded armour for free: +1 hit point (since v115)', () => {
+  it('takes a villager as its smith, who before infantry research forges padded armour for free: +20 hit points (since v115; +1 before v131)', () => {
     const { smith, men }=armoury(5);
     expect(smith.kind).toBe(H_VILLAGER);
     me().stock=[0,0,20]; const t0=W.tickN;
     until(() => men.every(h => h.pad), (FORGE_TICKS+600)*6);
     expect(me().stock[2]).toBe(20+Math.floor(W.tickN/300)-Math.floor(t0/300));   // (padding costs nothing; the kingdom's own copper comes in, since v111)
     expect(men.every(h => h.tier===1 && h.pad && maxHp(h)===SOLDIER_HP[1]+PAD_HP && h.hp===SOLDIER_HP[1]+PAD_HP)).toBe(true);
-    expect(PAD_HP).toBe(1);
+    expect(PAD_HP).toBe(20);   // (since v131)
     const before=W.tickN; run(600); expect(smith.make).toBe(0); void before;   // (every spearman padded: he rests)
   });
 
@@ -125,8 +125,8 @@ describe('soldier tiers and the blacksmith', () => {
     expect(smith.load).toBeGreaterThanOrEqual(2);   // forged
     until(() => men.some(h => h.tier===2), 1500);   // delivered, and worn
     const t2=men.find(h => h.tier===2)!;
-    expect(SOLDIER_HP[2]).toBe(12);
-    until(() => t2.hp>=12, 800);
+    expect(SOLDIER_HP[2]).toBe(160);
+    until(() => t2.hp>=160, 800);
     expect(FORGE_TICKS).toBe(20*GAME_SPEED*10);
     // reinforced armour for every rack, then no more
     until(() => men.every(h => h.tier===2), 8000);
@@ -146,7 +146,7 @@ describe('soldier tiers and the blacksmith', () => {
     expect(men.every(h => h.tier>=2)).toBe(true);    // every rack got reinforced before any heavy
     until(() => men.every(h => h.tier===3), 9000);
     expect(men[0].hp).toBeLessThanOrEqual(SOLDIER_HP[3]);
-    expect(SOLDIER_HP[3]).toBe(18);
+    expect(SOLDIER_HP[3]).toBe(200);
   });
 
   it('a soldier who goes back to work leaves his armour on the racks', () => {

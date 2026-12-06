@@ -9,19 +9,21 @@ import { GAME_SPEED } from '../core/constants';
 import { W, type Human } from './state';
 import { RG } from './regions';
 
-export const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10;
-export const TRAIT_NAMES = ['', 'Shield wall', 'Pike', 'Charge', 'Heavy', 'Armour-piercing', 'Fast', 'Fury', 'Volley', 'Accurate', 'Skirmish'];
+export const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10, T_ALLROUND = 11, T_LOYAL = 12;
+export const TRAIT_NAMES = ['', 'Shield wall', 'Pike', 'Charge', 'Heavy', 'Armour-piercing', 'Fast', 'Fury', 'Volley', 'Accurate', 'Skirmish', 'All-round', 'Loyal'];
 export const TRAIT_INFO = ['',
-  '-40% arrow damage',
-  'two rows strike; strong vs cavalry',
-  'double damage on the first clash',
-  '-25% melee damage',
-  '+50% vs armour',
-  '+40% speed',
+  '-65% arrow damage',
+  'stands behind the infantry, strikes from the second row',
+  'double damage in the first clash',
+  '-20% damage taken',
+  '+15% vs armour',
+  'marching speed scales with fast units',
   '+50% damage when wounded',
-  'triple shot',
-  'hits more often',
-  'shoots during melee'];
+  'triple shot, every other volley',
+  'hits 80%, shoots from any row',
+  'strikes in every phase',
+  'good in melee too',
+  '-40% upkeep'];
 
 /** An elite's look: drawn by render/people.ts (eliteSprite). */
 export interface Skin {
@@ -33,9 +35,21 @@ export interface Skin {
 }
 export interface Elite {
   id: number; name: string; regions: string[]; ranged: boolean; trait: number; skin: Skin;
+  hp: number; blow: number; arrow: number;   // hit points, melee blow, missile damage (0: none); set from STATS below (since v131)
 }
+/** Each elite's hit points, melee blow, missile damage and trait (since v131), by id. */
+const STATS: [number, number, number, number][] = [
+  [0,0,0,0],
+  [200,20,0,T_HEAVY], [180,17,0,T_PIKE], [200,23,0,T_SHIELD], [200,25,0,T_CHARGE], [220,22,0,T_HEAVY],          // Hoplites, Phalangites, Legionaries, Hussars, Teutonic Knights
+  [180,17,0,T_PIKE], [180,25,0,T_PIERCE], [170,20,0,T_PIKE], [150,20,0,T_FAST], [170,23,0,T_CHARGE],            // Swiss, Landsknechts, Tercios, Almogavars, Highlanders
+  [200,20,0,T_PIERCE], [190,22,0,T_FURY], [150,27,0,T_FURY], [160,20,0,T_SKIRMISH], [170,20,0,T_FAST],          // Gallowglass, Huscarls, Berserkers, Caroleans, Hakkapeliitta
+  [170,23,0,T_FAST], [200,20,0,T_CHARGE], [180,22,0,T_HEAVY], [200,20,0,T_CHARGE], [210,20,0,T_HEAVY],          // Cossacks, Norman Knights, Condottieri, Sipahi, Mamluks
+  [120,11,25,T_ACCURATE], [130,11,23,T_ACCURATE], [100,9,20,T_VOLLEY], [150,12,25,T_PIERCE], [125,12,30,T_PIERCE], // Longbowmen, Cretans, Balearics, Genoese, Hussites
+  [135,18,22,T_ALLROUND], [120,17,17,T_VOLLEY], [130,12,15,T_LOYAL], [120,11,21,T_FAST], [120,13,20,T_FAST],    // Janissaries, Streltsy, Black Guard, Magyars, Tatars
+  [130,12,18,T_FAST], [140,17,18,T_ALLROUND], [135,9,20,T_LOYAL],                                               // Numidians, Jinetes, Immortals
+];
 const M = false, R = true;
-export const ELITES: Elite[] = [
+export const ELITES: Elite[] = ([
   { id:0, name:'', regions:[], ranged:M, trait:0, skin:{ helm:'bare', weapon:'spear', shield:'none', body:'#000', trim:'#000', helmCol:'#000' } },
   { id:1, name:'Hoplites', regions:['Peloponnisos','Central Greece'], ranged:M, trait:T_HEAVY, skin:{ helm:'corinth', weapon:'spear', shield:'hoplon', body:'#b8392e', trim:'#d9b45a', helmCol:'#c9a24a', plume:'#b8392e' } },
   { id:2, name:'Phalangites', regions:['Centre Macedonia','Thessalia'], ranged:M, trait:T_PIKE, skin:{ helm:'kettle', weapon:'pike', shield:'round', body:'#5d3f8a', trim:'#d9b45a', helmCol:'#b9a074' } },
@@ -70,14 +84,12 @@ export const ELITES: Elite[] = [
   { id:31, name:'Numidian Riders', regions:['Kef','Kasserine'], ranged:R, trait:T_SKIRMISH, skin:{ helm:'bare', weapon:'javelin', shield:'buckler', body:'#e6d8b0', trim:'#8a3a2a', helmCol:'#1a1a1a', horse:'#2a2a2a' } },
   { id:32, name:'Jinetes', regions:['Andalucía','Granada'], ranged:R, trait:T_SKIRMISH, skin:{ helm:'kettle', weapon:'javelin', shield:'targe', body:'#c8a04a', trim:'#2a6a3a', helmCol:'#a8b0b6', horse:'#8a5a2a' } },
   { id:33, name:'Immortals', regions:['Isfahan','Hamadan'], ranged:R, trait:T_ACCURATE, skin:{ helm:'turban', weapon:'bow', shield:'none', body:'#d8b04a', trim:'#3a3a8a', helmCol:'#f0ece2' } },
-];
+] as Omit<Elite,'hp'|'blow'|'arrow'>[]).map((E,i) => ({ ...E, trait: STATS[i][3], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
 
 /* ---------- stats ---------- */
-export const ELITE_HP = 18, ELITE_BLOW = 2;                         // a melee elite: a tier III spearman's (since v102: its trait is its edge)
-export const ELITE_R_HP = 18, ELITE_R_BLOW = 0.8, ELITE_ARROW = 0.5; // a ranged elite: an archer's blow and arrow, with a tier III's hit points
 export const ELITE_TRAIN_TICKS = 30*GAME_SPEED*10;                 // 30 s on the clock to train a villager into one
-export const ELITE_STR = 600;                                      // its strength: a little over a tier III soldier's 500 (its trait); in an army's quality it counts as tier 4
-export const ELITE_WAGE = 1;                                       // its wage: a soldier's (since v102)
+export const ELITE_WAGE = 0.5;                                     // its wage, gold a second (since v131: a professional; a levy soldier 0.2), 40% less when Loyal
+export const LOYAL_WAGE = 0.6;
 export const eliteOf = (h: Human) => h.elite ? ELITES[h.elite] : undefined;
 export const hasTrait = (h: Human, t: number) => !!h.elite && ELITES[h.elite]?.trait===t;
 export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;

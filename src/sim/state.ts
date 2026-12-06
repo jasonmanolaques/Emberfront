@@ -130,6 +130,7 @@ export interface Army {
   spearRows: number;                 // how many of its rows (the first ones) are spearmen's: the archers' stand an empty row behind them
   phase: number;                     // in a battle: its phase, PH_FIRE or PH_MELEE (sim/war.ts), 0 none
   since: number;                     // tick its battle began (the phases count from it)
+  clash?: number;                    // tick the melee phase began in which its lines first met in this battle (-1 or absent: not yet): a charge's (since v131)
   men: number;                       // men in the field
   safe: number;                      // tick before which no enemy army takes it on (it is retreating, or going home)
   stand: boolean;                    // in a fight: it was holding its ground when it began (it stays; the other comes up to it)

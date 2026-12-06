@@ -216,14 +216,14 @@ describe('what the buildings do', () => {
 });
 
 describe('gold and strength', () => {
-  it('starts every kingdom with gold, and counts its strength as military might alone: villagers nothing (since v102), militia 100, soldiers 200, 300 or 500 by tier', () => {
+  it('starts every kingdom with gold, and counts its strength as military might alone: villagers nothing (since v102), militia 100, soldiers their hit points (100, 160 or 200 by tier, since v131)', () => {
     start(987654321, 9); run(1500);
     for (const n of W.nations.slice(1)){
       if (!n.alive) continue;
       const might=W.humans.filter(h => h.o===n.id && !h.beggar).reduce((k,h) => k+(h.kind===H_SOLDIER ? (h.militia ? STR_MILITIA : STR_SOLDIER[h.tier]) : STR_VILLAGER),0);
       expect(n.strength).toBe(might);
     }
-    expect(STR_VILLAGER).toBe(0); expect(STR_MILITIA).toBe(100); expect(STR_SOLDIER).toEqual([0,200,300,500]);
+    expect(STR_VILLAGER).toBe(0); expect(STR_MILITIA).toBe(100); expect(STR_SOLDIER).toEqual([0,100,160,200]);   // (since v131: a man's hit points)
     start(12345, 0);
     expect(me().gold).toBe(GOLD_START);
     me().tiles+=1000; me().gold+=5000; run(2);   // (land and gold are no strength)

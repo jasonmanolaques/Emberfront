@@ -38,7 +38,7 @@ import { pMain } from '../src/sim/state';
 import { PRODUCE_TICKS } from '../src/sim/buildings';
 import { CASTLE_ARROW } from '../src/sim/defense';
 import { R_CASTLE } from '../src/sim/research';
-import { MILITIA_HP, ARCHER_HP } from '../src/sim/army';
+import { MILITIA_HP } from '../src/sim/army';
 import { pHp } from '../src/sim/state';
 import { WIDTH, PH_FIRE, PH_MELEE, PHASE_TICKS, BATTLE_TICK, ARROW_HIT, ARCHER_ROWS } from '../src/sim/war';
 import { bldHp } from '../src/sim/defense';
@@ -526,15 +526,15 @@ describe('archers', () => {
     const men=u.members, archers=men.filter(h => h.arch);
     expect(archers).toHaveLength(5);
     expect(u.plots.filter(q => pArch[q])).toHaveLength(1);
-    // half a spearman's hit points and blows, no armour; paid a tenth more
+    // a spearman's hit points (by his armour), weaker blows, the same pay (since v131)
     const s=men.find(h => !h.arch)!, b=archers[0];
-    expect(maxHp(b)).toBe(ARCHER_HP); expect(ARCHER_HP).toBe(8); expect(maxHp(s)).toBe(SOLDIER_HP[1]);
-    expect(blowOf(b)).toBe(0.8); expect(blowOf(s)).toBe(2); expect(ARROW_DMG).toBe(0.5);
+    expect(maxHp(b)).toBe(SOLDIER_HP[b.tier]+(b.pad && b.tier===1 ? 20 : 0)); expect(maxHp(s)).toBe(SOLDIER_HP[s.tier]+(s.pad && s.tier===1 ? 20 : 0));   // (an archer's hit points are a spearman's, by his armour: since v131)
+    expect(blowOf(b)).toBe(8); expect(blowOf(s)).toBe(20); expect(ARROW_DMG).toBe(15);   // (since v131)
     expect(wageOf(b)).toBeCloseTo(wageOf(s)*ARCHER_WAGE,9);
-    // armour on the racks goes to the spearmen only
+    // armour on the racks goes to the archers too (since v131): every man of the 15 puts on a piece
     pArmor[2][u.plots[0]]+=15; run(30);
-    expect(archers.every(h => h.tier===1)).toBe(true);
-    expect(men.filter(h => !h.arch).every(h => h.tier===2)).toBe(true);
+    expect(men.every(h => h.tier===2)).toBe(true);
+    expect(maxHp(b)).toBe(160);
     void SOLDIER_DMG;
   });
 
@@ -599,7 +599,7 @@ describe('archers', () => {
     shots=0; run(PHASE_TICKS);
     expect(shots).toBeGreaterThanOrEqual(15*3-3); expect(shots).toBeLessThanOrEqual(15*3);   // (fifteen archers, three volleys)
     shots=0; run(PHASE_TICKS); expect(shots).toBe(0);                                           // (the melee phase: no arrows)
-    expect(ARROW_DMG).toBe(0.5);
+    expect(ARROW_DMG).toBe(15);
     world(); const l2=lands(1); army(1,15,l2.home,0,10);
     shots=0; run(PHASE_TICKS*3); expect(shots).toBe(0);
     listen({ arrowShot: () => {} });
@@ -773,7 +773,7 @@ describe('watchtowers (since v121: four places a region, built one at a time)', 
     expect(fortTier(home)).toBe(1.5); expect(fortUpkeep(1)).toBeCloseTo(6);
   });
 
-  it('slow the capture of their region by 40% a tier of the four, and each shoot an invader for 2, 4 or 8 every 3 seconds', () => {
+  it('slow the capture of their region by 40% a tier of the four, and each shoot an invader for 25, 50 or 100 every 3 seconds', () => {
     for (const tier of [1,3]){
       world(); const { home, theirs }=lands(1);
       const n2=N(2), slots=fortSlots(theirs[0]).filter(k => k>=0);
@@ -792,7 +792,7 @@ describe('watchtowers (since v121: four places a region, built one at a time)', 
       expect(volleys.length).toBeGreaterThan(3);
       for (const v of volleys) expect(shots.filter(s => s===v).length).toBe(slots.length);   // (every tower by itself)
       for (let i=1;i<volleys.length;i++) expect(volleys[i]-volleys[i-1]).toBe(ROLL_TICKS);
-      expect(FORT_DMG[tier]).toBe(tier===1 ? 2 : 8);
+      expect(FORT_DMG[tier]).toBe(tier===1 ? 25 : 100);   // (×12.5 since v131, with the men's hit points)
     }
   });
 });
@@ -836,13 +836,13 @@ describe('taking regions', () => {
   });
 
   it('an army\'s quality is the average tier of its men (an elite counts as tier 4); its strength their worth', () => {
-    const man=(tier: number, elite=0, arch=false) => ({ tier, elite, arch, hp:1 }) as unknown as Human;
+    const man=(tier: number, elite=0, arch=false) => ({ tier, elite, arch, hp:1, kind:1, militia:false, pad:false }) as unknown as Human;
     expect(qualityOf(Array(5).fill(0).map(() => man(1,4))).level).toBe(3);   // (five elites: elite)
     const mix=[...Array(5).fill(0).map(() => man(1,4)), ...Array(5).fill(0).map(() => man(1))];
     expect(qualityOf(mix).avg).toBe(2.5); expect(qualityOf(mix).level).toBe(2);
     expect(qualityOf([man(1),man(1),man(2),man(2)]).level).toBe(0);   // (1.5: low)
     expect(qualityOf([man(2),man(2)]).level).toBe(1);                 // (2: medium)
-    expect(qualityOf([man(3),man(1),man(1,0,true)]).str).toBe(500+200+200);
+    expect(qualityOf([man(3),man(1),man(1,0,true)]).str).toBe(200+100+100);   // (their hit points: since v131)
     expect(qualityOf([]).level).toBe(-1);
   });
 
@@ -860,7 +860,7 @@ describe('taking regions', () => {
     const [bx,by]=blockOf(N(2).capTile), bh=regionAt(bx,by); cedeRegion(bh,2);
     const mine=RG.adj[bh][0]; cedeRegion(mine,1); census();
     const other=RG.adj[bh].find(r => r!==mine && !RG.adj[mine].includes(r) && r!==region[N(1).capTile])!; cedeRegion(other,2); census();
-    expect(fortTier(bh)).toBe(4); expect(CASTLE_ARROW).toEqual([0,0.5,0.75,1]); void FORT_DMG;
+    expect(fortTier(bh)).toBe(4); expect(CASTLE_ARROW).toEqual([0,15,22.5,30]); void FORT_DMG;
     run(12); expect(fortUpkeep(2)).toBe(0);
     war(1,2);
     occupyRegion(bh,1); occupyRegion(other,1);

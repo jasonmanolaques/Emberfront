@@ -51,7 +51,25 @@ const ARCHER = [
   ['....','.kk.','kkse','jjja','jjjK','bbbK','.aa.','.ff.'],
   ['....','.kk.','kkse','jjja','jjjK','bbbK','a..a','f..f'],
 ];
-const TIERS = [MILITIA, ARCHAIC, SOLDIER, HEAVY, ARCHER];   // (tier 0: militia; 4: an archer)
+// padded armour (since v131): a leather helmet, over the archaic spearman or the archer
+const PADDED = ARCHAIC.map((f,i) => i<2 ? ['.LL.','LNse',...f.slice(2)] : ['....','.LL.','LNse',...f.slice(3)]);
+const ARCHER_PAD = ARCHER.map((f,i) => i<2 ? ['.LL.','LNse',...f.slice(2)] : ['....','.LL.','LNse',...f.slice(3)]);
+// armoured archers (since v131): a mail coif and mail under the jerkin; a kettle hat and plate
+const ARCHER_MAIL = [
+  ['.mm.','mMse','.ss.','cjjc','cjjC','bbbC','.ll.','.ff.'],
+  ['.mm.','mMse','.ss.','cjjc','cjjC','bbbC','l..l','f..f'],
+  ['....','.mm.','mMse','cjjc','cjjC','bbbC','.ll.','.ff.'],
+  ['....','.mm.','mMse','cjjc','cjjC','bbbC','l..l','f..f'],
+];
+const ARCHER_PLATE = [
+  ['PPPQ','hhse','.ss.','PjjQ','PjjQ','PPPQ','.PQ.','.ff.'],
+  ['PPPQ','hhse','.ss.','PjjQ','PjjQ','PPPQ','P..Q','f..f'],
+  ['....','PPPQ','hhse','PjjQ','PjjQ','PPPQ','.PQ.','.ff.'],
+  ['....','PPPQ','hhse','PjjQ','PjjQ','PPPQ','P..Q','f..f'],
+];
+/** The looks by code: 0 militia, 1 archaic, 2 reinforced, 3 heavy, 4 an archer, 5 a padded spearman, 6 a padded archer, 7 an archer in mail,
+    8 an archer in plate (spriteTier in render/render.ts picks it). */
+const TIERS = [MILITIA, ARCHAIC, SOLDIER, HEAVY, ARCHER, PADDED, ARCHER_PAD, ARCHER_MAIL, ARCHER_PLATE];
 const BEGGAR = [
   ['....','.hh.','hse.','gggs','gGgg','gGg.','.l..','.ff.'],
   ['....','.hh.','hse.','gggs','gGgg','gGg.','.l.l','f..f'],
@@ -74,17 +92,19 @@ export function personSprite(o: number, kind: number, look: number, frame: numbe
   if (left){ c=flipped(personSprite(o,kind,look,frame,false,wound,tier)); cache.set(key,c); return c; }
   const n=styleOf(o), skin=look&3, hair=(look>>2)&3;
   const pal: Pal = { h:HAIR[hair], s:SKIN[skin], a:SKIN_D[skin], e:'#2a1c14', t:n.roof, T:n.roofD, b:'#5a3c22', l:'#6a4a30', f:'#2e241c',
-    m:'#aeb7c0', M:'#7d8790', c:'#8d949b', C:'#6c737a', g:'#8a8476', G:'#6a645a', P:'#d4dbe1', Q:'#8e99a4', k:'#4f6b34', j:'#8a6238', K:n.roofD };
+    m:'#aeb7c0', M:'#7d8790', L:'#7a5230', N:'#553820', c:'#8d949b', C:'#6c737a', g:'#8a8476', G:'#6a645a', P:'#d4dbe1', Q:'#8e99a4', k:'#4f6b34', j:'#8a6238', K:n.roofD };
   if (kind===2){ pal.s='#c7c49a'; pal.e='#4a4a3a'; pal.l='#5a5348'; }
   if ((kind===1 && wound===2) || (kind!==1 && wound>0)){ pal.s='#d8b8a0'; }   // pale from losing blood
   const top = kind===1 && wound===2 ? 1 : 0;   // the dying soldier's head has sunk a row
-  const body = kind===1 ? TIERS[tier] : kind===2 ? BEGGAR : VILLAGER;
+  const body = kind===1 ? TIERS[tier] ?? ARCHAIC : kind===2 ? BEGGAR : VILLAGER;
+  const bow = kind===1 && (tier===4 || tier>=6);   // an archer (in any armour)
+  if (kind===1 && !bow && tier===5) tier=1;        // (a padded spearman carries the archaic spear: only his helmet differs)
   c=sprite(CW,CH,ctx=>{
     const P=(x: number, y: number, w: number, h: number, col: string) => { ctx.fillStyle=col; ctx.fillRect(BODY_X+x,FEET_Y-7+y,w,h); };
-    if (kind===1 && tier===4){   // the quiver on his back, its fletchings showing
+    if (bow){   // the quiver on his back, its fletchings showing
       P(-1,2+top,1,4,'#6a4424'); P(-1,1+top,1,1,'#f0ece0'); P(-2,1+top,1,1,'#c0302a');
     }
-    if (kind===1 && tier===3){   // the kite shield, slung on the far arm
+    if (kind===1 && !bow && tier===3){   // the kite shield, slung on the far arm
       P(-2,3+top,2,3,n.roof); P(-2,3+top,2,1,n.roofL); P(-1,6+top,1,1,n.roofD); P(-2,4+top,1,1,'#e8d27a');
     }
     rows(ctx,BODY_X,FEET_Y-7,body[Math.min(frame,1)+(top ? 2 : 0)],pal);
@@ -93,7 +113,7 @@ export function personSprite(o: number, kind: number, look: number, frame: numbe
     if (kind===1 && wound>=1){ B(3,4); B(3,5,BLOOD_D); B(1,top,'#5d656c'); B(0,3+top,pal.a); }   // a wound in the side, a dented helmet, torn mail
     if (kind===1 && wound===2){ B(0,4); B(0,5,BLOOD_D); B(2,2+top); B(1,6); B(2,7); }           // blood down the mail, on the face and legs
     if (kind!==1 && wound>=1){ B(2,2); B(1,1); B(0,5,BLOOD_D); B(3,4); B(1,6); }                  // a cut face, a bloody hand and shirt
-    if (kind===1 && tier===4){
+    if (bow){
       const wood='#8a5a2c', str='#e8e0c8';
       if (frame===2){   // in the melee: a short knife thrust forward, the bow slung
         ctx.fillStyle='#c9cdd1'; ctx.fillRect(BODY_X+4,FEET_Y-4,2,1); ctx.fillStyle=pal.s; ctx.fillRect(BODY_X+3,FEET_Y-4,1,1);

@@ -14,19 +14,19 @@
    Archer barracks (barracks plots marked in pArch) join the others like any barracks: each of their modules makes 5 of the army's places
    archers' places. A soldier takes a spearman's or an archer's place as he joins his army, whichever it is shorter of; archers have half a
    spearman's hit points and blows, wear no armour, and stand at the back of the phalanx, shooting (sim/war.ts). */
-import { PW, PH, B_BARRACKS, STR_SOLDIER } from '../core/constants';
+import { PW, PH, B_BARRACKS } from '../core/constants';
 import { W, occ, pType, pOwner, pBurn, pCenter, pArmor, pArch, pElite, type Human, type Nation } from './state';
-import { ELITES, ELITE_HP, ELITE_R_HP, ELITE_STR } from './elite';
+import { ELITES } from './elite';
 import { on } from './events';
 import { R_INFANTRY } from './research';
 
 export const UNIT_SIZE = 5;                         // soldiers and armour racks per barracks module
 export const MAX_ARMY = 100;                        // men in one army at most: a barracks of more than 20 modules side by side is two armies
-export const SOLDIER_HP = [0, 8, 12, 18];           // a spearman's hit points, by his armour's tier
-export const PAD_HP = 1;                             // padded armour, the blacksmith's before infantry research (since v115): +1 to a tier-1 spearman
-export const SOLDIER_DMG = [0, 2, 2, 2];            // a spearman's blow, whatever his armour
-export const VILLAGER_HP = 8;
-export const MILITIA_HP = 8, MILITIA_HIT = 0.8;          // a militiaman's hit points, and his blow
+export const SOLDIER_HP = [0, 100, 160, 200];        // a spearman's or an archer's hit points, by his armour's tier (since v131)
+export const PAD_HP = 20;                            // padded armour (a leather helmet), the blacksmith's before infantry research (since v115): +20 to a tier-1 man
+export const SOLDIER_DMG = [0, 20, 20, 20];         // a spearman's blow, whatever his armour
+export const VILLAGER_HP = 100;
+export const MILITIA_HP = 100, MILITIA_HIT = 8;           // a militiaman's hit points, and his blow
 export const TIER_NAME = ['', 'I', 'II', 'III'];
 const H_SOLDIER = 1;                                // (population.ts; repeated here to keep this module standalone)
 const RACK_R = 14;                                  // pixels from a barracks door a soldier picks up armour
@@ -42,7 +42,7 @@ export interface Unit {
   x: number; y: number;  // where its army gathers: in front of its middle module, in pixels
   members: Human[];      // soldiers of its army, home or away
   home: number;          // of them, at the barracks (not out on campaign)
-  tiers: number[];       // members by tier [_, I, II, III] (archers are tier I and counted there too)
+  tiers: number[];       // members by tier [_, I, II, III] (archers by their armour too, since v131)
   archCap: number;       // of its room, the archers' places (5 for each archer barracks module)
   archers: number;       // of its members, archers (not elites)
   eliteCap: number;      // of its room, the elites' places (5 for each elite barracks module; sim/elite.ts)
@@ -52,8 +52,8 @@ export interface Unit {
 export let units: Unit[][] = [];                    // per kingdom, rebuilt every tick
 const unitOf = new Map<number, Unit>();             // barracks plot -> its unit
 export const unitAt = (q: number) => unitOf.get(q);
-export const ARCHER_HP = 8, ARCHER_HIT = 0.8;          // an archer's hit points (he wears no armour), and his blow hand to hand (his arrows: ARROW_DMG in sim/war.ts)
-export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.ranged ? ELITE_R_HP : ELITE_HP) : h.arch ? ARCHER_HP : SOLDIER_HP[h.tier]+(h.pad && h.tier===1 ? PAD_HP : 0);   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
+export const ARCHER_HIT = 8;                         // an archer's blow hand to hand (his arrows: ARROW_DMG in sim/war.ts); his hit points are a spearman's, by his armour (since v131)
+export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.hp ?? SOLDIER_HP[3]) : SOLDIER_HP[h.tier]+(h.pad && h.tier===1 ? PAD_HP : 0);   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
 const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** Does o's barracks q stand: not burning. (On ground the enemy occupies it still keeps its army, which fights on for its kingdom; nobody new
     trains there: sim/population.ts.) */
@@ -63,7 +63,7 @@ export const occupiedUnit = (u: Unit) => u.plots.every(q => occ[pCenter[q]]>0);
 
 /** "4/5 · 3 I · 1 II · 1 III": the army's living soldiers (at home or away) over its room, then the army by tier. */
 export function unitLabel(u: Unit){
-  const t=[1,2,3].map(k => k===1 ? u.tiers[1]-u.archers : u.tiers[k]).map((c,i) => c>0 ? `${c} ${TIER_NAME[i+1]}` : '').filter(Boolean);
+  const t=[1,2,3].map(k => u.members.filter(h => !h.arch && !h.elite && h.tier===k).length).map((c,i) => c>0 ? `${c} ${TIER_NAME[i+1]}` : '').filter(Boolean);   // (the spearmen: archers wear armour too since v131)
   // the elites by kind, each kind once with its men and room summed over its modules (since v111: no "5/5 Hoplites · 5/5 Hoplites")
   const by=new Map<number, [number, number]>();
   for (const q of u.plots) if (pElite[q]){ const e=pElite[q], c=by.get(e) ?? [0,0]; c[0]+=u.members.filter(h => h.elite && h.base===q).length; c[1]+=UNIT_SIZE; by.set(e,c); }
@@ -197,7 +197,7 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
     // a spearman's place or an archer's, whichever the army is shorter of (for its size)
     const archGap=best.archCap ? (best.archCap-best.archers)/best.archCap : 0, infCap=best.cap-best.archCap-best.eliteCap, infGap=infCap ? (infCap-(best.members.length-best.elites-best.archers))/infCap : 0;
     const arch=archGap>infGap;
-    if (arch!==h.arch){ const was=maxHp(h); h.arch=arch; if (arch) h.tier=1; h.hp=Math.max(1,Math.min(maxHp(h),h.hp*maxHp(h)/Math.max(1,was))); }   // (an archer wears no armour)
+    if (arch!==h.arch) h.arch=arch;   // (an archer wears armour as a spearman does, since v131: he keeps his)
     best.members.push(h); if (h.arch) best.archers++; joined.push(h);
   }
   for (const u of U){
@@ -215,7 +215,7 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
       while (u.stored[t]>0){
         let best: Human | undefined;
         for (const h of u.members){
-          if (h.arch || h.elite || h.tier>=t || h.war>=0 || h.hp<=0 || switching(h)) continue;   // (archers wear no armour; elites none of the smith's: they are stronger as they are)
+          if (h.elite || h.tier>=t || h.war>=0 || h.hp<=0 || switching(h)) continue;   // (archers too since v131; elites none of the smith's: they are stronger as they are)
           if (!u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; })) continue;   // (at home: his army stands in front of its barracks)
           if (!best || h.tier<best.tier || (h.tier===best.tier && h.id<best.id)) best=h;
         }
@@ -226,10 +226,10 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
         on.armored(best.id,best.x,best.y,t);
       }
     }
-    while (u.stored[1]>0){   // padded armour (since v115): to a spearman in none, oldest hands first
+    while (u.stored[1]>0){   // padded armour (since v115): to a spearman or an archer (since v131) in none, oldest hands first
       let best: Human | undefined;
       for (const h of u.members){
-        if (h.arch || h.elite || h.militia || h.tier!==1 || h.pad || h.war>=0 || h.hp<=0 || switching(h)) continue;
+        if (h.elite || h.militia || h.tier!==1 || h.pad || h.war>=0 || h.hp<=0 || switching(h)) continue;
         if (!u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; })) continue;
         if (!best || h.id<best.id) best=h;
       }
@@ -244,9 +244,9 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
 /** The armour barracks u still wants: reinforced for every rack, then heavy for every rack (as far
     as research allows), and before infantry research padded armour; `pending` counts pieces already being made for it. Returns 0, 1, 2 or 3. */
 export function armorWanted(n: Nation, u: Unit, pending: number[]){
-  const top=n.tier[R_INFANTRY], racks=u.cap-u.archCap-u.eliteCap;   // (the archers' and elites' places want no armour)
+  const top=n.tier[R_INFANTRY], racks=u.cap-u.eliteCap;   // (the elites' places want no armour; the archers' do since v131)
   if (top<2){   // before infantry research: padded armour, free, for every rack (since v115)
-    let padded=0; for (const h of u.members) if (h.pad && h.tier===1 && !h.arch && !h.elite && !h.militia) padded++;
+    let padded=0; for (const h of u.members) if (h.pad && h.tier===1 && !h.elite && !h.militia) padded++;
     return padded+u.stored[1]+pending[1]<racks ? 1 : 0;
   }
   const has2=u.tiers[2]+u.tiers[3]+u.stored[2]+u.stored[3]+pending[2]+pending[3];
@@ -255,11 +255,11 @@ export function armorWanted(n: Nation, u: Unit, pending: number[]){
   return 0;
 }
 
-/** An army's quality and strength (the armies panel): the average tier of its soldiers (an archer tier I, an elite tier 4), as a level, 0 low
-    (under 1.75), 1 medium (under 2.5), 2 high (under 3.25), 3 elite; and what they count for (STR_SOLDIER by tier, an elite ELITE_STR). -1 with
-    nobody. */
+/** An army's quality and strength (the armies panel): the average tier of its soldiers (by their armour, archers too; an elite tier 4), as a
+    level, 0 low (under 1.75), 1 medium (under 2.5), 2 high (under 3.25), 3 elite; and its strength, the sum of its men's hit points (whole:
+    maxHp; since v131). -1 with nobody. */
 export function qualityOf(men: Human[]){
   if (!men.length) return { level:-1, avg:0, str:0 };
-  let t=0, str=0; for (const h of men){ t+=h.elite ? 4 : h.arch ? 1 : h.tier || 1; str+=h.elite ? ELITE_STR : STR_SOLDIER[h.tier] ?? STR_SOLDIER[1]; }
+  let t=0, str=0; for (const h of men){ t+=h.elite ? 4 : h.tier || 1; str+=maxHp(h); }
   const avg=t/men.length; return { level: avg<1.75 ? 0 : avg<2.5 ? 1 : avg<3.25 ? 2 : 3, avg, str };
 }

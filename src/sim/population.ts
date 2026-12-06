@@ -41,7 +41,7 @@ import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_
 import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
-import { ELITES, ELITE_TRAIN_TICKS, ELITE_STR, T_FAST, unlocked } from './elite';
+import { ELITES, ELITE_TRAIN_TICKS, T_FAST, unlocked } from './elite';
 import { hypot } from '../core/dmath';
 import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, units, unitAt, UNIT_SIZE, type Unit } from './army';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
@@ -131,7 +131,7 @@ const ownFree = (o: number, x: number, y: number) => { const t=tileOf(x,y); retu
 /** Pixel position at the front of building plot q (barracks door, foot of a watchtower). */
 export const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** How fast h walks, pixels a second: soldiers are quicker at home, so defenders can catch invaders. */
-export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite && ELITES[h.elite].trait===T_FAST ? 1.4 : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f*(h.kind===H_SOLDIER ? FIGHT_PACE : 1); };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
+export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite && ELITES[h.elite].trait===T_FAST ? 1.5 : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f*(h.kind===H_SOLDIER ? FIGHT_PACE : 1); };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
 const standing = (q: number, type: number, id: number) => pType[q]===type && pOwner[q]===id && pBurn[q]<=0;
 /** Does the barracks (or castle) h is training at still stand? */
 const siteStands = (h: Human) => { const n=W.nations[h.o]; return h.site>=0 && ((standing(h.site,B_BARRACKS,h.o) && !occ[pCenter[h.site]]) || (h.site===n.capPlot && n.capTile>=0)); };
@@ -1079,9 +1079,10 @@ export function updatePopulation(){
   countNow=false;
   for (const n of N){ n.villagers=0; n.soldiers=0; n.militia=0; n.called=0; n.wageS=0; n.wageM=0; n.training=0; n.beggars=0; n.homeless=0; n.unhoused=0; n.taxpayers=0; n.might=0; n.jobs[0]=n.jobs[1]=n.jobs[2]=n.jobs[3]=n.jobs[4]=0; n.studying=0; }
   for (const n of N){ n.villagers+=n.sleepers; n.taxpayers+=n.sleepers; }   // (asleep at home: housed villagers, who pay their tax)
+  // (since v131 a kingdom's strength is its soldiers' hit points, whole: summed here with the headcount, every BOOK ticks, at no extra cost)
   for (const h of H){
     const n=N[h.o]; if (h.gar) continue;
-    if (h.kind===H_SOLDIER){ n.soldiers++; if (h.militia){ n.militia++; n.might+=STR_MILITIA; if (h.war>=0) n.called++; n.wageM+=wageOf(h); } else { n.wageS+=wageOf(h); n.might+=h.elite ? ELITE_STR : STR_SOLDIER[h.tier] ?? STR_SOLDIER[1]; } } else if (h.beggar) n.beggars++; else { n.villagers++; n.might+=STR_VILLAGER; if (h.housed) n.taxpayers++; }
+    if (h.kind===H_SOLDIER){ n.soldiers++; if (h.militia){ n.militia++; n.might+=maxHp(h); if (h.war>=0) n.called++; n.wageM+=wageOf(h); } else { n.wageS+=wageOf(h); n.might+=maxHp(h); } } else if (h.beggar) n.beggars++; else { n.villagers++; n.might+=STR_VILLAGER; if (h.housed) n.taxpayers++; }
     if (!h.housed && !(h.home>=0 && h.kind===H_VILLAGER && !h.beggar)){ n.homeless++; if (h.homeless>=100) n.unhoused++; }   // (one on his way to build himself a home is not homeless yet; the screen counts only those without one for 10 seconds)
     if (h.kind===H_VILLAGER && !h.beggar && h.work>=0){ const t=pType[h.work]; n.jobs[t===B_GUILD ? 0 : t===B_SMITHY ? 1 : t===B_HOSPITAL ? 2 : t===B_RESEARCH ? 4 : 3]++; }
     if (studying(h)) n.studying++;

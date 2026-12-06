@@ -29,39 +29,40 @@ import { findWay, rideWay } from './roads';
 export { findWay };
 import { census } from './census';
 import { deliver, isTraitor } from './goods';
-import { ELITES, ELITE_BLOW, ELITE_R_BLOW, ELITE_ARROW, ELITE_WAGE, hasTrait, T_CHARGE, T_FAST, T_FURY, T_PIERCE, T_PIKE, T_HEAVY, T_SHIELD, T_VOLLEY, T_ACCURATE, T_SKIRMISH } from './elite';
+import { ELITES, ELITE_WAGE, LOYAL_WAGE, T_LOYAL, hasTrait, T_CHARGE, T_FAST, T_FURY, T_PIERCE, T_PIKE, T_HEAVY, T_SHIELD, T_VOLLEY, T_ACCURATE, T_SKIRMISH } from './elite';
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
 const DUEL_R = 8;                     // pixels apart a duel holds: further, one has run and it is over
-export const HIT_CHANCE = 0.7;
+export const HIT_CHANCE = 0.8;       // a blow lands 8 times in 10 (7 before v131)
 export const HIT_DMG = SOLDIER_DMG;   // a soldier's blow, by tier
-export const MILITIA_DMG = 0.75;      // a villager with a pitchfork
-/** What a man's blow does: a spearman 2 (whatever his armour), an archer hand to hand 0.8, a militiaman 0.8, a villager 0.75. */
-export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia ? MILITIA_HIT : h.elite ? (ELITES[h.elite].ranged ? ELITE_R_BLOW : ELITE_BLOW) : h.arch ? ARCHER_HIT : HIT_DMG[h.tier];
+export const MILITIA_DMG = 7.5;       // a villager with a pitchfork
+/** What a man's blow does (since v131): a spearman 20 (whatever his armour), an archer hand to hand 8, a militiaman 8, a villager 7.5, an elite
+    his own (ELITES). */
+export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia ? MILITIA_HIT : h.elite ? ELITES[h.elite].blow : h.arch ? ARCHER_HIT : HIT_DMG[h.tier];
+/** What a blow or a missile does to a building or a castle's walls: a tenth of a blow, a thirtieth of a missile (since v131, when the men's
+    numbers went up tenfold and more: the buildings stand as long as before). */
+const BLD_BLOW = 0.1, BLD_ARROW = 1/30;
 /* ---------- the elites' traits in a battle (sim/elite.ts) ---------- */
-const isCav = (h: Human) => hasTrait(h,T_CHARGE) || hasTrait(h,T_FAST);
 const armoured = (e: Human) => e.tier>=2 || !!e.elite;
-/** What h's blow on e is multiplied by, by their traits: a charge doubles it in the battle's first melee phase, fury adds half once below half
-    health, armour-piercing half against the armoured and elites, a pike a quarter against charging or fast troops; heavy troops take a quarter
-    less, and pikes half from charging or fast troops. */
-function meleeMul(h: Human, e: Human, line: Army | null){
+/** What h's blow on e is multiplied by, by their traits (since v131): a charge doubles it through the first melee phase in which the lines
+    meet (all its strikes: the clash), fury adds half once below half health, armour-piercing 15% against the armoured and elites; heavy
+    troops take a fifth less. */
+export function meleeMul(h: Human, e: Human, line: Army | null){
   let k=1;
-  if (line && hasTrait(h,T_CHARGE)){ const t=W.tickN-line.since; if (t>=PHASE_TICKS && t<2*PHASE_TICKS) k*=2; }
+  if (line && hasTrait(h,T_CHARGE) && line.clash!==undefined && line.clash>=0 && W.tickN-line.clash<PHASE_TICKS) k*=2;
   if (hasTrait(h,T_FURY) && h.hp<maxHp(h)/2) k*=1.5;
-  if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.5;
-  if (hasTrait(h,T_PIKE) && isCav(e)) k*=1.25;
-  if (hasTrait(e,T_HEAVY)) k*=0.75;
-  if (hasTrait(e,T_PIKE) && isCav(h)) k*=0.5;
+  if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.15;
+  if (hasTrait(e,T_HEAVY)) k*=0.8;
   return k;
 }
-/** What an arrow (bolt, shot, stone, javelin) of h's on e does: an elite's 1, a volley's 1.5, an archer's 0.5; armour-piercing half again on the
-    armoured, and a shield wall takes 40% less. */
-export const arrowOf = (h: Human) => h.elite ? (hasTrait(h,T_VOLLEY) ? ELITE_ARROW*3 : ELITE_ARROW) : ARROW_DMG;
-function arrowMul(h: Human, e: Human){ let k=1; if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.5; if (hasTrait(e,T_SHIELD)) k*=0.6; return k; }
-const hitOf = (h: Human) => hasTrait(h,T_ACCURATE) ? 0.7 : ARROW_HIT;
+/** What an arrow (bolt, shot, stone, javelin) of h's on e does (since v131): an archer's 15, an elite's his own (ELITES), three times that for
+    a volley (every other one); armour-piercing 15% more on the armoured, a shield wall takes 65% less and heavy troops a fifth less. */
+export const arrowOf = (h: Human) => h.elite ? ELITES[h.elite].arrow*(hasTrait(h,T_VOLLEY) ? 3 : 1) : ARROW_DMG;
+export function arrowMul(h: Human, e: Human){ let k=1; if (hasTrait(h,T_PIERCE) && armoured(e)) k*=1.15; if (hasTrait(e,T_SHIELD)) k*=0.35; if (hasTrait(e,T_HEAVY)) k*=0.8; return k; }
+const hitOf = (h: Human) => hasTrait(h,T_ACCURATE) ? 0.8 : ARROW_HIT;
 export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
 export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4;
@@ -71,7 +72,7 @@ export const CAPTURE_TICKS = 10*GAME_SPEED*10;    // an invader sitting alone in
 export const ROLL_TICKS = 3*GAME_SPEED*10;        // every 3 s on the clock each watchtower of a region shoots (a battle's dice are rolled each phase, PHASE_TICKS)
 export const ROLL_MOD = 0.2;                      // a 6 is +20% to the blows of its line, a 1 is -20%, a 3 even
 export const FORT_SLOW = 0.4;                     // each tier of a region's fort makes its capture 40% slower (four towers of tier 1 are a fort of tier 1: one, a quarter of that)
-export const FORT_DMG = [0, 2, 4, 8];             // what a watchtower's shot does, by its tier (one every ROLL_TICKS, at a man of an army invading the region)
+export const FORT_DMG = [0, 25, 50, 100];            // what a watchtower's shot does, by its tier (one every ROLL_TICKS, at a man of an army invading the region)
 export const FORT_UPKEEP = 1;                     // gold a second a watchtower costs, a tier (since v121; a fort of four cost 2 a tier)
 export const P_WHITE = 1, P_GOALS = 2, P_INDEP = 3, P_SUBJ = 4;   // (an independence war's own terms: the protectorate's demand for independence, the overlord's subjugation)
 // (P_WHITE, P_GOALS: peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it))
@@ -82,7 +83,7 @@ const FILE_GAP = 2.8, RANK_GAP = 2.6;             // pixels between the men of a
 export const WIDTH = 10;                          // the combat width: a row is at most 10 men, the rest in rows behind
 export const MARCH_FILES = WIDTH;                 // (a marching column is as wide)
 const MARCH_GAP = 2.4;                            // pixels between the men of a row of a marching column
-export const LINE_SPEAR = 1, LINE_ARCHER = 4;     // the priority lines of a formation, front to back: 1 the spearmen, 2 and 3 kept for units to come (an empty row stands for 3), 4 the archers (5 is a capital's castle, the last to be fought)
+export const LINE_SPEAR = 1, LINE_PIKE = 2, LINE_ARCHER = 4;     // the priority lines of a formation, front to back: 1 the spearmen, 2 the pikes (since v131), 3 kept for units to come (an empty row stands for it), 4 the archers (5 is a capital's castle, the last to be fought)
 export const BATTLE_TICK = GAME_SPEED*15/2;       // a battle's tick: 0.75 s on the clock (1 s before v114); every man acts once in each (at his own beat of it)
 export const PHASE_TICKS = 3*BATTLE_TICK;         // a battle goes by phases of three ticks: fire (archers shoot), then melee (the front rows strike), and so on; each side rolls a die for each phase
 export const PH_FIRE = 1, PH_MELEE = 2;
@@ -98,8 +99,8 @@ const FIELD_HEAL_TICKS = 180*GAME_SPEED*10;       // on the march or holding a r
 export const ARROW_HIT = 0.5;                     // an arrow lands one time in two (a blow hand to hand: HIT_CHANCE)
 export const ARCHER_ROWS = 2;                     // the archer rows that can shoot: the two nearest the front (20 archers; those behind can't see the enemy)
 export const STRIKE_BEAT = 0;                     // the beat of each battle tick on which the fighting rows strike, all at once, and the archers loose their volley
-export const ARROW_DMG = 0.5;                     // what an archer's arrow does (by his line's die, in a battle)
-export const ARCHER_WAGE = 1.1;                   // an archer is paid a tenth more than a spearman
+export const ARROW_DMG = 15;                      // what an archer's arrow does (by his line's die, in a battle; since v131)
+export const ARCHER_WAGE = 1;                     // an archer is paid as a spearman (a tenth more before v131)
 export const GARRISON = [0, 10, 20, 30];          // a castle's garrison by its tier: tier I spearmen, who come out to fight a siege
 export const GARRISON_TICKS = [0, 30, 25, 20].map(s => s*GAME_SPEED*10);   // ...and how long (on the clock: 30, 25, 20 s) it takes to raise one more after losses
 export const WORKS_YIELD = 1;                     // what a region's works deliver each PRODUCE_TICKS: 1 wood, stone or copper
@@ -168,7 +169,7 @@ export function mayStand(h: Human, o: number){
 /** What soldier h costs a second: a flat 0.22 wherever he is and whatever he does (since v115), an archer a tenth more; militia nothing. */
 export function wageOf(h: Human){
   if (h.kind!==H_SOLDIER || h.militia || h.gar) return 0;   // (militia and a castle's garrison are unpaid)
-  return WAGE*(h.arch ? ARCHER_WAGE : 1)*(h.elite ? ELITE_WAGE : 1);
+  return h.elite ? ELITE_WAGE*(hasTrait(h,T_LOYAL) ? LOYAL_WAGE : 1) : WAGE*(h.arch ? ARCHER_WAGE : 1);   // (an elite is a professional: since v131)
 }
 
 /* ---------- war: declared, a crisis, then fought ---------- */
@@ -483,11 +484,14 @@ function membersOf(x: Army): Human[] {
 }
 const fit = (h: Human) => h.hp>0 && !indoors(h) && !switching(h) && h.boat<0;
 /** How many files a phalanx of n men has: wide and shallow. */
-/** The priority line of a man: spearmen fight in front, archers stand at the back. */
-const lineOf = (h: Human) => h.arch ? LINE_ARCHER : LINE_SPEAR;
-const isArcher = (id: number) => byId.get(id)?.arch===true;
+/** The priority line of a man: spearmen fight in front, pikes behind them (since v131), archers stand at the back. */
+export const lineOf = (h: Human) => h.arch ? LINE_ARCHER : hasTrait(h,T_PIKE) ? LINE_PIKE : LINE_SPEAR;
+/** The kind of rows a man stands in: 0 the spearmen's, 1 the pikes', 2 the archers'. */
+const kindOf = (h: Human) => h.arch ? 2 : hasTrait(h,T_PIKE) ? 1 : 0;
+/** The kind of a row (by its first man). */
+function rowKind(row: number[]){ for (const id of row) if (id){ const h=byId.get(id); return h ? kindOf(h) : 0; } return 0; }
 /** Is this row an archers' row (by its first man)? */
-function archerRow(row: number[]){ for (const id of row) if (id) return isArcher(id); return false; }
+const archerRow = (row: number[]) => rowKind(row)===2;
 /** Keeps x's rows to its men. A formation is rows of at most WIDTH men: the spearmen's rows first (line 1), then one empty row (kept for line 3),
     then the archers' rows (line 4). Rows are kept full from the back: a gap in a row is filled by the nearest man of the last row of his kind
     (he steps forward), and the last row closes up; newcomers join the last row. In a battle the front row is the fighting row and is left as
@@ -501,10 +505,10 @@ function tidyRows(x: Army, men: Human[]){
   const placed=PLACED, frozen=x.mode===A_BATTLE && x.phase===PH_MELEE, hadSpears=x.spearRows; placed.clear();
   for (const row of x.rows) for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; if (!alive.has(id) || placed.has(id)) row[i]=0; else placed.add(id); }
   const front=frozen && x.rows.length && x.rows[0].some(id => id) ? x.rows[0] : null;   // the fighting row, while a man of it stands
-  const kinds: number[][][]=[[],[]];   // the rows behind it: spearmen's, archers'
-  for (const row of x.rows){ if (row===front) continue; if (row.some(id => id)) kinds[archerRow(row) ? 1 : 0].push(row); }
-  const loose: number[][]=[[],[]]; for (const h of men) if (!placed.has(h.id)) loose[h.arch ? 1 : 0].push(h.id);
-  for (let k=0;k<2;k++){
+  const kinds: number[][][]=[[],[],[]];   // the rows behind it: spearmen's, pikes', archers'
+  for (const row of x.rows){ if (row===front) continue; if (row.some(id => id)) kinds[rowKind(row)].push(row); }
+  const loose: number[][]=[[],[],[]]; for (const h of men) if (!placed.has(h.id)) loose[kindOf(h)].push(h.id);
+  for (let k=0;k<3;k++){
     const rows=kinds[k];
     // gaps are filled from the last row, by its man nearest across; the last row closes up
     for (let r=0;r<rows.length;r++){
@@ -524,8 +528,8 @@ function tidyRows(x: Army, men: Human[]){
     for (const id of loose[k]){ if (!rows.length || rows[rows.length-1].length>=WIDTH) rows.push([]); rows[rows.length-1].push(id); }
   }
   const frontArch=front ? archerRow(front) : false;
-  x.rows=[...(front && !frontArch ? [front] : []), ...kinds[0], ...(front && frontArch ? [front] : []), ...kinds[1]];
-  x.spearRows=(front && !frontArch ? 1 : 0)+kinds[0].length;
+  x.rows=[...(front && !frontArch ? [front] : []), ...kinds[0], ...kinds[1], ...(front && frontArch ? [front] : []), ...kinds[2]];
+  x.spearRows=(front && !frontArch ? 1 : 0)+kinds[0].length+kinds[1].length;   // (the melee rows: spearmen's and pikes')
   if (frozen && hadSpears>0 && !x.spearRows && x.rows.length){ const back=(hadSpears+1)*RANK_GAP; x.x-=x.fx*back; x.y-=x.fy*back; }   // (the spearmen are gone: the archers hold their ground, and the front is theirs)
   x.men=men.length;
 }
@@ -581,7 +585,15 @@ function segBox(ax: number, ay: number, bx: number, by: number, x0: number, y0: 
 }
 /** A reinforcement's pace, pixels a second: RIDE_SP, slowed by rough ground as an army's march is (so half as fast again as an army there),
     as quick at sea as on open land; a fast elite 40% quicker (since v115). */
-export const riderPace = (h: Human) => { const t=tileOf(h.x,h.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1; return RIDE_SP/Math.sqrt(tm)*(hasTrait(h,T_FAST) ? 1.4 : 1); };
+export const riderPace = (h: Human) => { const t=tileOf(h.x,h.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1; return RIDE_SP/Math.sqrt(tm)*(hasTrait(h,T_FAST) ? 1.5 : 1); };
+/** How much faster an army marches for its fast men (since v131): all of them 50%, over half 33%, 30% to half 20%, fewer 10%, none 0. */
+export function fastPace(men: Human[]){
+  if (!men.length) return 1;
+  let k=0; for (const h of men) if (hasTrait(h,T_FAST)) k++;
+  if (!k) return 1;
+  const f=k/men.length;
+  return f>=1 ? 1.5 : f>0.5 ? 1.33 : f>=0.3 ? 1.2 : 1.1;
+}
 /** A reinforcement rides a step toward (gx,gy). */
 function ride(h: Human, gx: number, gy: number){
   const dx=gx-h.x, dy=gy-h.y, d=hypot(dx,dy); if (d<0.05) return;
@@ -948,8 +960,7 @@ function march(x: Army, men: Human[]){
   // how far the heads of its files are from their places: a column waits a little for its stragglers, never stops for them
   let lag=0, k=0; const head=x.rows[0] ?? []; for (let i=0;i<head.length;i++){ const h=byId.get(head[i]); if (h && ranksAt.length){ const [sx,sy]=slotOf(x,0,i); lag+=hypot(h.x-sx,h.y-sy); k++; } }
   lag/=Math.max(1,k);
-  const fast=men.length>0 && men.every(h => hasTrait(h,T_FAST));   // (an army of fast elites alone marches 40% quicker)
-  const t=tileOf(x.x,x.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1.6, sp=ARMY_SP/Math.sqrt(tm)*(lag>16 ? 0.5 : lag>8 ? 0.75 : 1)*0.1*(fast ? 1.4 : 1);
+  const t=tileOf(x.x,x.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1.6, sp=ARMY_SP/Math.sqrt(tm)*(lag>16 ? 0.5 : lag>8 ? 0.75 : 1)*0.1*fastPace(men);
   if (d<x.near-0.02){ x.near=d; x.stuck=0; } else if (++x.stuck>120){   // (no nearer for 12 s: the way is looked for again)
     const fx=x.path[x.path.length-2], fy=x.path[x.path.length-1];
     planWay(x,fx,fy); x.stuck=0; x.near=Infinity; return;
@@ -1182,7 +1193,7 @@ function engage(){
     if (!best) continue;
     const y=best;
     x.stand=x.mode===A_HOLD; y.stand=y.mode===A_HOLD;
-    x.mode=y.mode=A_BATTLE; x.foe=y.id; y.foe=x.id; x.roll=y.roll=0; x.phase=y.phase=0; x.since=y.since=now;   // (the battle begins with a fire phase; each line rolls its die as each phase begins)
+    x.mode=y.mode=A_BATTLE; x.foe=y.id; y.foe=x.id; x.roll=y.roll=0; x.phase=y.phase=0; x.since=y.since=now; x.clash=y.clash=-1;   // (the battle begins with a fire phase; each line rolls its die as each phase begins)
     const c=capitalIn(region[tileOf((x.x+y.x)/2,(x.y+y.y)/2)]); if (c && (x.o===c || y.o===c)) W.siegeFrom[c]=now;   // (a battle before a castle: its phases count from now; the castle's archers shoot only in the siege battle, its garrison against the besiegers)
     on.battle(x.o,y.o,(x.x+y.x)/2,(x.y+y.y)/2);
   }
@@ -1223,6 +1234,8 @@ function fight(x: Army, y: Army){
   const t=W.tickN-x.since, ph=((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, beat=t%BATTLE_TICK;
   if (t%PHASE_TICKS===0 || !x.roll || !y.roll) for (const m of [x,y]){ m.roll=1+((W.prand()*6)|0); m.rollAt=W.tickN; m.phase=ph; on.battleRoll(m.o,m.id,m.roll); }
   x.phase=y.phase=ph;
+  // the clash (since v131): the first melee phase in which the lines meet, whenever in the battle that is (a charge lasts through it)
+  if (contact && ph===PH_MELEE) for (const m of [x,y]) if (m.clash===undefined || m.clash<0) m.clash=W.tickN-t%PHASE_TICKS;
   // the fighting rows: who each man goes for
   const rx=-dy, ry=dx, mx=(x.x+y.x)/2, my=(x.y+y.y)/2;
   const rowOf=(m: Army, foe: Army) => {
@@ -1258,10 +1271,10 @@ function fight(x: Army, y: Army){
     if (h.duel>=0) unbind(h);
     h.foe=e ? e.h.id : -1;
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);
-    if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }
+    if (e && (ph===PH_MELEE || (hasTrait(h,T_SKIRMISH) && !h.arch)) && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }   // (a melee skirmisher strikes in the fire phases too: since v131)
     else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
       const q=W.nations[sc].capPlot; on.swing(h.id,-1);
-      if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }
+      if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }
     }
   }
   // the pikes: in a melee phase the men of the second row who carry pikes strike over the front row's shoulders, at the enemy before it
@@ -1304,7 +1317,7 @@ function fight(x: Army, y: Army){
     if (e.hp<=0){ W.kills[o*W.M+e.o]++; foe.hitAt=W.tickN; on.hit(e.x,e.y-2,true,e.id,-1); }
   }
 }
-/** A blow in a battle line: h strikes e (it lands 7 times in 10), for his damage by his kind, the swing of the blow, and his line's die. Returns the
+/** A blow in a battle line: h strikes e (it lands 8 times in 10), for his damage by his kind, the swing of the blow, and his line's die. Returns the
     damage it does (0 if it misses); it lands at the end of the tick. */
 function blow(h: Human, e: Human, line: Army){
   if (e.hp<=0) return 0;
@@ -1570,7 +1583,7 @@ function siegePhase(c: number): [number, number] {
   const t=W.tickN-W.siegeFrom[c];
   return [((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, t%BATTLE_TICK];
 }
-/** A blow in a siege (at the walls, or between a militiaman and a besieger): lands 7 times in 10, for the man's blow and its swing. */
+/** A blow in a siege (at the walls, or between a militiaman and a besieger): lands 8 times in 10, for the man's blow and its swing. */
 function siegeBlow(h: Human, e: Human){
   if (h.hp<=0 || e.hp<=0) return;
   on.swing(h.id,e.id);
@@ -1606,10 +1619,10 @@ function siegeStep(x: Army){
         if (ph!==PH_FIRE || beat!==STRIKE_BEAT) continue;
         const e=foes.length ? foes[(W.prand()*foes.length)|0] : undefined;
         if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id); continue; } e.hp-=arrowOf(h)*arrowMul(h,e)*dmgMul(x.o); e.by=x.o; if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id); }
-        else { pHp[q]+=arrowOf(h)*dmgMul(x.o); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1); }
+        else { pHp[q]+=arrowOf(h)*BLD_ARROW*dmgMul(x.o); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1); }
       } else if (r===0 && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(sx-h.x,sy-h.y)<2.5){
         on.swing(h.id,-1);
-        if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }
+        if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }
       }
     }
   }

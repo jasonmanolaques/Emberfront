@@ -48,7 +48,7 @@ export const BASE_GOODS = 1;              // and each kingdom makes 1 of each ev
 export const FIELD_FARMS = 4;             // a region of farmland held counts as this many farms (since v111)
 export const MINTER_BONUS = 0.05;         // each coin minter adds this share to the taxes
 export const MARKET_BONUS = 0.075;        // each region market its holder holds adds this share to them (since v122)
-export const WAGE = 0.22;                 // gold a second each soldier is paid: a flat fee, at home, on the march or in a battle (since v115; it rose to 0.3 and 0.4 in the field before)
+export const WAGE = 0.2;                  // gold a second each soldier is paid: a flat fee, at home, on the march or in a battle (since v115; it rose to 0.3 and 0.4 in the field before)
 export const WAGE_IDLE = WAGE;            // (the same: kept for the bots' sums)
 export const MIL_WAGE = 0.1;              // a militiaman called up and out on a border or defending (at home he is unpaid)
 export const MIL_ATTACK = 0.2;            // ...on the offensive
@@ -62,7 +62,7 @@ export const LAND_TAX = 0.0004;           // gold a second a kingdom earns for e
 export const GOLD_PER_TILE = 0.36;        // cost of settling one unclaimed tile
 // kingdom strength: what the leaderboard and labels show, and what makes land costly to take
 /* A kingdom's strength is its military might alone: each villager and each militiaman counts 100, a soldier 200, 300 or 500 by his armour tier (sim/population.ts). */
-export const STR_VILLAGER = 0, STR_MILITIA = 100, STR_SOLDIER = [0, 200, 300, 500];
+export const STR_VILLAGER = 0, STR_MILITIA = 100, STR_SOLDIER = [0, 100, 160, 200];   // (since v131 a man's strength is his hit points: maxHp in sim/army.ts)
 
 export let PLAYER = 1;                    // nation id of this browser's player (online, the server gives each player his: setPlayer)
 export function setPlayer(id: number){ PLAYER=id; }

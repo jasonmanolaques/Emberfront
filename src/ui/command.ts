@@ -54,7 +54,7 @@ function strength(x: Army){
 function status(x: Army){ return `${armyStatus(x)} · ${strength(x)}`; }
 /* ---------- an army's quality and strength ----------
    Quality: the average tier of its soldiers (an archer tier I, an elite tier 4): under 1.75 low, under 2.5 medium, under 3.25 high, else elite,
-   shown as rank stripes, one to four, in bronze, silver, gold and purple. Strength: what its soldiers count for (STR_SOLDIER, an elite ELITE_STR). */
+   shown as rank stripes, one to four, in bronze, silver, gold and purple. Strength: its soldiers' hit points, summed (since v131). */
 const QUALITY = [['Low','#b07a4a'],['Medium','#c9d0d6'],['High','#e8c24a'],['Elite','#c58bff']] as const;
 function armyMen(x: Army){ const out: Human[]=[]; for (const k of groupKeys(PLAYER,x.id)){ const u=unitAt(k); if (u) for (const h of u.members) if (h.hp>0) out.push(h); } return out; }
 /** The stripes (1 to 4, filled by the level) and the strength, as HTML. */
