@@ -2,17 +2,18 @@
    Tiny ones are the 12×8 flags drawn as pixels on the map (a boat's, an embassy's; a standard's 6×4). Big ones are the 36×24 flags
    (core/flaghi.ts, since v138): in the panels (`flagURL`, for a CSS background) and beside the names on the map (`drawFlag`). */
 import { FLAG_W, FLAG_H, flagPixels, flagSmall } from '../core/countries';
-import { HI_W, HI_H, flagHiPixels } from '../core/flaghi';
+import { flagHi } from '../core/flaghi';
 
 const BIG = 4;   // the big flag is kept at 4 canvas pixels a flag pixel, so scaling it down or up keeps its edges clean
 const bigs = new Map<string, HTMLCanvasElement>();
-/** The full-size flag as a canvas (144×96: its 36×24 pixels, each 4×4). */
+/** The full-size flag as a canvas (its pixels, each 4×4: 144×96 for most). */
 export function flagBig(code: string){
   let c=bigs.get(code);
   if (!c){
-    c=document.createElement('canvas'); c.width=HI_W*BIG; c.height=HI_H*BIG;
-    const x=c.getContext('2d')!, p=flagHiPixels(code);
-    for (let i=0;i<p.length;i++){ x.fillStyle=p[i]; x.fillRect((i%HI_W)*BIG,((i/HI_W)|0)*BIG,BIG,BIG); }
+    const { w, h, px }=flagHi(code);
+    c=document.createElement('canvas'); c.width=w*BIG; c.height=h*BIG;
+    const x=c.getContext('2d')!;
+    for (let i=0;i<px.length;i++){ x.fillStyle=px[i]; x.fillRect((i%w)*BIG,((i/w)|0)*BIG,BIG,BIG); }
     bigs.set(code,c);
   }
   return c;

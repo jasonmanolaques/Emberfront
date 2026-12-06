@@ -9,7 +9,7 @@ import { STYLE_LIST } from '../src/core/cultures';
 import { hasCultureHouse } from '../src/render/houses';
 import { beginPick } from '../src/sim/pick';
 import { COUNTRIES, HISTORICAL, FANTASY, REALMS, countryByCode, flagPixels, flagSmall, colourGap } from '../src/core/countries';
-import { HI_W, HI_H, flagHiPixels, hiDrawn, scale3x } from '../src/core/flaghi';
+import { HI_W, HI_H, flagHi, hiDrawn, scale3x } from '../src/core/flaghi';
 import { cultureOf, TRADITIONS } from '../src/render/capitals';
 import { EUROPE } from '../src/sim/maps';
 
@@ -190,22 +190,28 @@ describe('countries', () => {
     expect(countryByCode.get('BYZ')!.name).toBe('Byzantine Empire');
   });
 
-  it('have a full-size 36 by 24 flag each, drawn in shapes for every country (since v138)', () => {
+  it('have a full-size flag each, scanned from the real one for every country (since v138, v139)', () => {
     expect([HI_W,HI_H]).toEqual([36,24]);
     const looks=new Set<string>();
     for (const k of REALMS){
-      const p=flagHiPixels(k.code);
-      expect(p).toHaveLength(36*24);
+      const { w, h, px:p }=flagHi(k.code);
+      expect(p).toHaveLength(w*h);
+      expect(Math.abs(w/h-1.5)).toBeLessThan(0.04);                // (all shown in a 3:2 box)
       expect(p.every(c => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
       expect(new Set(p).size).toBeGreaterThan(1);
       looks.add(p.join(''));
     }
     expect(looks.size).toBe(REALMS.length-1);                      // (every flag different, but Indonesia's and Monaco's, alike in life too)
-    expect(flagHiPixels('ID').join('')).toBe(flagHiPixels('MC').join(''));
-    expect(COUNTRIES.every(k => hiDrawn(k.code))).toBe(true);      // (every country of today drawn anew, none merely enlarged)
-    expect(REALMS.filter(k => !hiDrawn(k.code)).length).toBeLessThan(5);
+    expect(flagHi('ID').px.join('')).toBe(flagHi('MC').px.join(''));
+    expect(COUNTRIES.every(k => hiDrawn(k.code))).toBe(true);      // (every country of today scanned, none merely enlarged)
+    expect(REALMS.every(k => hiDrawn(k.code))).toBe(true);
+    // a symmetric design is exactly symmetric in pixels, left to right
+    const mirrored=(code: string) => { const { w, h, px }=flagHi(code); for (let y=0;y<h;y++) for (let x=0;x<w;x++) if (px[y*w+x]!==px[y*w+w-1-x]) return false; return true; };
+    for (const c of ['JP','CH','CA','LB','GE','IL','MK','FRS','SUN','JER','BYZ','LIO','SAL']) expect([c,mirrored(c)]).toEqual([c,true]);
+    // the United States: 13 stripes of 3 pixels, 50 stars
+    const us=flagHi('US'); expect([us.w,us.h]).toEqual([58,39]); expect(us.px.filter((c,i) => c==='#ffffff' && (i%58)<29 && i<21*58).length).toBe(50);
     // the big flag keeps the small one's colours where they are plain: the stripes of France, the field of Japan
-    expect(flagHiPixels('FR')[0]).toBe(flagPixels('FR')[0]); expect(flagHiPixels('JP')[0]).toBe('#ffffff'); expect(flagHiPixels('JP')[12*36+18]).toBe('#bc002d');
+    expect(flagHi('FR').px[0]).toBe(flagPixels('FR')[0]); expect(flagHi('JP').px[0]).toBe('#ffffff'); expect(flagHi('JP').px[12*36+18]).toBe('#bc002d');
     // Scale3x: a lone pixel stays a 3×3 block, a diagonal step is rounded
     expect(scale3x(['a','b','b','b'],2,2)).toHaveLength(36);
     expect(scale3x(['a','a','a','a'],2,2).every(c => c==='a')).toBe(true);
