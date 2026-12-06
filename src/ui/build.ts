@@ -8,7 +8,7 @@ import { RG } from '../sim/regions';
 import { eliteSprite } from '../render/people';
 import { R_HOUSING, R_INFANTRY, hasMedics } from '../sim/research';
 import { TASK_FORGE, TASK_HOME_GO, ARMOR_COPPER, improvements } from '../sim/population';
-import { units, armorWanted } from '../sim/army';
+import { units, armorWanted, smithReaches } from '../sim/army';
 import { openResearch } from './research';
 import { openArmy } from './army';
 import { openNaval, closeNaval } from './naval';
@@ -224,7 +224,8 @@ export function clickOwnBuilding(t: number){
     toast(!b ? 'Waiting for a smith'
       : b.load>=1 ? 'Delivering armour' : b.task===TASK_FORGE ? 'Forging armour'
       : !pad && me.stock[2]<ARMOR_COPPER ? 'Needs copper'
-      : (units[PLAYER] ?? []).some(u => armorWanted(me,u,[0,0,0,0])) ? 'No path to the barracks' : 'All armour racks full');
+      : !(units[PLAYER] ?? []).some(u => smithReaches(u,(q%PW)*8+4,((q/PW)|0)*8+7.5)) ? 'No barracks in range'
+      : (units[PLAYER] ?? []).some(u => smithReaches(u,(q%PW)*8+4,((q/PW)|0)*8+7.5) && armorWanted(me,u,[0,0,0,0])) ? 'No path to the barracks' : 'All armour racks full and up to date');
     return true;
   }
   if (pType[q]===B_HOSPITAL){

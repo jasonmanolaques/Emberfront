@@ -8,13 +8,13 @@
    only when called up as reserves (sim/war.ts). Militia are weaker: 5 hit points and 1 a blow, and no armour.
    Soldiers come in three tiers: archaic (tier 1, everyone starts there), reinforced (tier 2)
    and heavy armour (tier 3). The blacksmith forges armour once infantry research allows it and
-   carries it to the barracks; a soldier of that barracks who comes by takes the best piece on the
-   racks that beats what he wears, and his old armour is thrown away. Reinforced armour comes
-   first, for every rack of the barracks; only then heavy armour, which replaces it.
+   carries it to the barracks in reach; a soldier of that barracks who comes home takes the best piece on the
+   racks that beats what he wears, and hangs his old one there. The smiths fill the racks with the best they forge,
+   then replace the outdated pieces there, the nearest barracks first (since v133).
    Archer barracks (barracks plots marked in pArch) join the others like any barracks: each of their modules makes 5 of the army's places
    archers' places. A soldier takes a spearman's or an archer's place as he joins his army, whichever it is shorter of; archers have half a
    spearman's hit points and blows, wear no armour, and stand at the back of the phalanx, shooting (sim/war.ts). */
-import { PW, PH, B_BARRACKS } from '../core/constants';
+import { PW, PH, B_BARRACKS, B_SMITHY } from '../core/constants';
 import { W, occ, pType, pOwner, pBurn, pCenter, pArmor, pArch, pElite, type Human, type Nation } from './state';
 import { ELITES } from './elite';
 import { on } from './events';
@@ -30,6 +30,7 @@ export const MILITIA_HP = 100, MILITIA_HIT = 8;           // a militiaman's hit 
 export const TIER_NAME = ['', 'I', 'II', 'III'];
 const H_SOLDIER = 1;                                // (population.ts; repeated here to keep this module standalone)
 const RACK_R = 14;                                  // pixels from a barracks door a soldier picks up armour
+export const SMITH_RANGE = 200;                     // pixels: a blacksmith supplies the barracks this near his forge (since v133)
 
 /* ---------- order groups: armies merged under one name, like the armies of a field marshal ----------
    Merged armies stay what they are (each barracks keeps its own soldiers and recruits its own): they are only given orders together. A group has up to a lead and
@@ -207,52 +208,82 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
   return joined;
 }
 
-/** Soldiers at their barracks take armour from its racks: the best piece first, to whoever wears
-    the least, oldest hands first. */
+/** The armour h wears: 0 none, 1 padded, 2 reinforced, 3 heavy (elites and militia none of the smith's). */
+export const armorOf = (h: Human) => h.elite || h.militia ? 0 : h.tier>=2 ? h.tier : h.pad ? 1 : 0;
+/** Barracks u's armour racks: 5 for each module (the elites' modules have none: since v133). */
+export const racksOf = (u: Unit) => u.cap-u.eliteCap;
+/** The armour on u's racks. */
+export const storedOf = (u: Unit) => u.stored[1]+u.stored[2]+u.stored[3];
+/** The best armour kingdom n's blacksmiths forge: padded before infantry research, then reinforced, then heavy. */
+export const bestArmor = (n: Nation) => Math.max(1, Math.min(3, n.tier[R_INFANTRY]));
+/** Does barracks u take a piece of tier t on its racks: a free rack, or a worse piece there for it to replace. */
+export const takesArmor = (u: Unit, t: number) => storedOf(u)<racksOf(u) || [1,2,3].some(k => k<t && u.stored[k]>0);
+/** Puts a piece of tier t on u's racks (since v133): on a free rack (the module with the fewest pieces), or, the racks full, in place of
+    the most outdated piece there, which is thrown away. False if it has no place (the racks full of as good or better). */
+export function rackArmor(u: Unit, t: number){
+  const on = (k: number) => pArmor[1][k]+pArmor[2][k]+pArmor[3][k];
+  if (storedOf(u)<racksOf(u)){
+    let q=u.plots[0]; for (const k of u.plots) if (on(k)<on(q)) q=k;
+    pArmor[t][q]++; u.stored[t]++; return true;
+  }
+  for (let w=1;w<t;w++){
+    if (u.stored[w]<=0) continue;
+    const q=u.plots.find(k => pArmor[w][k]>0); if (q===undefined) continue;
+    pArmor[w][q]--; u.stored[w]--; pArmor[t][q]++; u.stored[t]++; return true;
+  }
+  return false;
+}
+/** h puts on armour of level L (0..3): his hit points rise (or fall) with it. */
+function wear(h: Human, L: number){
+  const was=maxHp(h); h.tier=L>=2 ? L : 1; h.pad=L===1;
+  h.hp=Math.max(1,Math.min(maxHp(h),h.hp+maxHp(h)-was));   // the new armour takes the blows his old didn't
+}
+/** Is h at his barracks: his army stands in front of it. */
+const atRacks = (u: Unit, h: Human) => h.war<0 && u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; });
+/** Soldiers at their barracks (a recruit just trained, an army come home) look at the racks (since v133): whoever wears worse armour
+    than the best piece there takes it, the worst-armoured first (then the oldest hands), and hangs his own on the rack in its place, for
+    the next man; padded armour, reinforced and heavy alike, spearmen and archers alike; elites none. */
 export function armUp(n: Nation, switching: (h: Human) => boolean){
   for (const u of units[n.id] ?? []){
-    for (const t of [3,2]){
+    if (!storedOf(u)) continue;
+    for (let t=3;t>=1;t--){
       while (u.stored[t]>0){
-        let best: Human | undefined;
+        let best: Human | undefined, bl=t;
         for (const h of u.members){
-          if (h.elite || h.tier>=t || h.war>=0 || h.hp<=0 || switching(h)) continue;   // (archers too since v131; elites none of the smith's: they are stronger as they are)
-          if (!u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; })) continue;   // (at home: his army stands in front of its barracks)
-          if (!best || h.tier<best.tier || (h.tier===best.tier && h.id<best.id)) best=h;
+          if (h.elite || h.militia || h.hp<=0) continue;
+          const L=armorOf(h); if (L>=t || (best && (L>bl || (L===bl && h.id>best.id)))) continue;
+          if (!atRacks(u,h) || switching(h)) continue;
+          best=h; bl=L;
         }
         if (!best) break;
         const q=u.plots.find(k => pArmor[t][k]>0)!; pArmor[t][q]--; u.stored[t]--;
-        const was=maxHp(best); u.tiers[best.tier]--; best.tier=t; u.tiers[t]++;
-        best.hp=Math.min(maxHp(best),best.hp+maxHp(best)-was);   // the new armour takes the blows his old didn't
+        u.tiers[best.tier]--; wear(best,t); u.tiers[best.tier]++;
+        if (bl>0){ pArmor[bl][q]++; u.stored[bl]++; }   // his old armour on the rack, not thrown away
         on.armored(best.id,best.x,best.y,t);
       }
     }
-    while (u.stored[1]>0){   // padded armour (since v115): to a spearman or an archer (since v131) in none, oldest hands first
-      let best: Human | undefined;
-      for (const h of u.members){
-        if (h.elite || h.militia || h.tier!==1 || h.pad || h.war>=0 || h.hp<=0 || switching(h)) continue;
-        if (!u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; })) continue;
-        if (!best || h.id<best.id) best=h;
-      }
-      if (!best) break;
-      const q=u.plots.find(k => pArmor[1][k]>0)!; pArmor[1][q]--; u.stored[1]--;
-      best.pad=true; best.hp+=PAD_HP;
-      on.armored(best.id,best.x,best.y,1);
-    }
   }
 }
+/** Could some of u's army away wear better armour than they do, from its racks, once home (the "+" by the barracks; since v133). */
+export function upgradesWaiting(u: Unit){
+  const top=u.stored[3] ? 3 : u.stored[2] ? 2 : u.stored[1] ? 1 : 0; if (!top) return false;
+  for (const h of u.members) if (h.war>=0 && h.hp>0 && !h.elite && !h.militia && armorOf(h)<top) return true;
+  return false;
+}
 
-/** The armour barracks u still wants: reinforced for every rack, then heavy for every rack (as far
-    as research allows), and before infantry research padded armour; `pending` counts pieces already being made for it. Returns 0, 1, 2 or 3. */
+/** The armour barracks u wants from the smiths (since v133): the best they forge, while its racks are not full, then to replace the
+    outdated pieces on them, padded first; `pending` counts the pieces already being made for it. Returns 0, 1, 2 or 3. */
 export function armorWanted(n: Nation, u: Unit, pending: number[]){
-  const top=n.tier[R_INFANTRY], racks=u.cap-u.eliteCap;   // (the elites' places want no armour; the archers' do since v131)
-  if (top<2){   // before infantry research: padded armour, free, for every rack (since v115)
-    let padded=0; for (const h of u.members) if (h.pad && h.tier===1 && !h.elite && !h.militia) padded++;
-    return padded+u.stored[1]+pending[1]<racks ? 1 : 0;
-  }
-  const has2=u.tiers[2]+u.tiers[3]+u.stored[2]+u.stored[3]+pending[2]+pending[3];
-  if (has2<racks) return 2;
-  if (top>=3 && u.tiers[3]+u.stored[3]+pending[3]<racks) return 3;
-  return 0;
+  const top=bestArmor(n), coming=pending[1]+pending[2]+pending[3];
+  let worse=0; for (let t=1;t<top;t++) worse+=u.stored[t];
+  return coming<Math.max(0,racksOf(u)-storedOf(u))+worse ? top : 0;
+}
+/** Is barracks u within reach of the blacksmith whose forge stands at (x,y) (pixels). */
+export const smithReaches = (u: Unit, x: number, y: number) => (u.x-x)**2+(u.y-y)**2<=SMITH_RANGE*SMITH_RANGE;
+/** The blacksmiths (their plots) whose smiths supply barracks u: its kingdom's, standing, within reach. */
+export function smithsOf(u: Unit){
+  const n=W.nations[u.o]; if (!n) return [];
+  return n.blds.filter(q => pType[q]===B_SMITHY && pOwner[q]===u.o && pBurn[q]<=0 && smithReaches(u,...frontOf(q)));
 }
 
 /** An army's quality and strength (the armies panel): the average tier of its soldiers (by their armour, archers too; an elite tier 4), as a

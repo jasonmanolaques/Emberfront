@@ -43,7 +43,7 @@ import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
 import { ELITES, ELITE_TRAIN_TICKS, T_FAST, unlocked } from './elite';
 import { hypot } from '../core/dmath';
-import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, units, unitAt, UNIT_SIZE, type Unit } from './army';
+import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
 
 export const H_VILLAGER = 0, H_SOLDIER = 1;
@@ -879,21 +879,22 @@ function forging(n: Nation){
 /** A smith between jobs: carries on with what he holds, or takes the next piece the barracks want. */
 function goForge(h: Human){
   const n=W.nations[h.o];
-  if (h.load>=1){    // armour in hand: to the barracks it was made for, or the nearest one left
+  if (h.load>=1){    // armour in hand: to the barracks it was made for, or the nearest one left that has a place for it
     let u=unitAt(h.dest);
-    if (!u || u.o!==h.o){ const U=units[h.o] ?? []; u=U.slice().sort((a,b)=>((a.x-h.x)**2+(a.y-h.y)**2)-((b.x-h.x)**2+(b.y-h.y)**2) || a.key-b.key)[0]; }
-    if (!u) return false;   // no barracks at all: he waits with it
+    if (!u || u.o!==h.o || !takesArmor(u,h.load)){ const U=(units[h.o] ?? []).filter(v => takesArmor(v,h.load)); u=U.sort((a,b)=>((a.x-h.x)**2+(a.y-h.y)**2)-((b.x-h.x)**2+(b.y-h.y)**2) || a.key-b.key)[0]; }
+    if (!u){ if ((units[h.o] ?? []).length) { h.load=0; h.make=0; h.dest=-1; } return false; }   // racks full everywhere: the piece is scrapped (no barracks at all: he waits with it)
     if (unitAt(h.dest)!==u) h.dest=nearestPlot(u.plots,h.x,h.y);
     const [x,y]=frontOf(h.dest); h.tx=x; h.ty=y; h.task=TASK_SMITH_DELIVER; walkTo(h,x,y); h.wait=0; return true;
   }
-  const price=n.tier[R_INFANTRY]>=2 ? ARMOR_COPPER : 0;   // (padded armour, before infantry research, costs nothing)
+  const price=bestArmor(n)>=2 ? ARMOR_COPPER : 0;   // (padded armour, before infantry research, costs nothing)
   if (n.capTile<0 || n.stock[2]<price) return false;
-  // the barracks nearest the smithy that still wants armour, and that he can walk to (one across the water or behind the enemy's lines is passed over)
+  // the barracks nearest the smithy that still wants armour (racks to fill, or outdated pieces to replace), within his reach, and that he can walk to
+  // (one across the water or behind the enemy's lines is passed over): the nearest is made full and up to date before the next (since v133)
   const made=forging(n), [sx,sy]=frontOf(h.work), f=walkOf(n).f;
   let best: Unit | undefined, tier=0, bd=Infinity;
   for (const u of units[h.o] ?? []){
+    const d=(u.x-sx)**2+(u.y-sy)**2; if (d>=bd || !smithReaches(u,sx,sy)) continue;
     const t=armorWanted(n,u,made.get(u) ?? [0,0,0,0]); if (!t) continue;
-    const d=(u.x-sx)**2+(u.y-sy)**2; if (d>=bd) continue;
     const [bx,by]=frontOf(nearestPlot(u.plots,sx,sy));
     if (f.at(tileOf(bx,by))<0 && !safeWalk(h.o,sx,sy,bx,by)) continue;
     bd=d; best=u; tier=t;
@@ -921,7 +922,7 @@ function step(h: Human){
     if (--h.wait<=0){
       const to=h.to, was=h.kind!==H_SOLDIER ? T_VILLAGER : h.militia ? T_MILITIA : T_SOLDIER;
       h.sp+=SPEED_UP[to]-SPEED_UP[was];
-      if (to===T_VILLAGER){ if (was===T_SOLDIER && h.tier>=2) pArmor[h.tier][h.site]++; else if (was===T_SOLDIER && h.pad) pArmor[1][h.site]++; h.pad=false; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; h.elite=0; h.arch=false; }   // his armour goes back on the racks
+      if (to===T_VILLAGER){ const L=was===T_SOLDIER ? armorOf(h) : 0, u=unitAt(h.site); if (L && u) rackArmor(u,L); h.pad=false; h.kind=H_VILLAGER; h.militia=false; h.tier=0; h.base=-1; h.elite=0; h.arch=false; }   // his armour goes back on the racks
       else { h.kind=H_SOLDIER; h.militia=to===T_MILITIA; h.tier=1; h.base=to===T_SOLDIER ? h.site : -1; const e=to===T_SOLDIER ? pElite[h.site] : 0; h.elite=e; if (e) h.arch=ELITES[e].ranged; }   // a new soldier takes the place he trained for (an elite barracks: he is that elite)
       h.to=T_VILLAGER; h.hp=maxHp(h); backToRoam(h); on.roleChanged(h.x,h.y,h.kind);
     }
@@ -969,7 +970,9 @@ function step(h: Human){
     }
     if (h.task===TASK_SMITH_BACK){ h.task=TASK_FORGE; h.wait=FORGE_TICKS; return; }
     if (h.task===TASK_SMITH_DELIVER){
-      if (standing(h.dest,B_BARRACKS,h.o)){ pArmor[h.load][h.dest]++; const u=unitAt(h.dest); if (u) u.stored[h.load]++; on.forged(h.dest,h.o,h.load); h.load=0; h.make=0; h.dest=-1; }   // on the racks at once, so the next job counts it
+      const u=standing(h.dest,B_BARRACKS,h.o) ? unitAt(h.dest) : undefined;
+      if (u && rackArmor(u,h.load)){ on.forged(h.dest,h.o,h.load); h.load=0; h.make=0; h.dest=-1; }   // on the racks at once (on a free rack, or in place of an outdated piece), so the next job counts it
+      else h.dest=-1;   // (no place for it there any more: to another barracks, or scrapped)
       think(h); return;
     }
     if (h.task===TASK_REST_GO){ h.task=TASK_REST; h.wait=lookAgain(); return; }   // home: in he goes

@@ -3,8 +3,8 @@
    its soldiers and waiting on the racks, and what the blacksmith is doing about it. */
 import { PLAYER, PS, B_BARRACKS, GAME_SPEED } from '../core/constants';
 import { W, pType, pOwner } from '../sim/state';
-import { unitAt, units, armorWanted, TIER_NAME, UNIT_SIZE } from '../sim/army';
-import { R_INFANTRY } from '../sim/research';
+import { unitAt, armorWanted, armorOf, racksOf, storedOf, bestArmor, smithsOf, TIER_NAME, UNIT_SIZE } from '../sim/army';
+import { client } from '../client';
 import { A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_RETURN, O_RETREAT } from '../sim/war';
 import { regionName } from '../sim/regions';
 import { drawIcon } from '../render/sprites';
@@ -22,9 +22,9 @@ export function openArmy(q: number){
   const c=$('aIcon') as HTMLCanvasElement; c.width=PS; c.height=PS; drawIcon(c.getContext('2d')!,B_BARRACKS,styleOf(PLAYER));
   if (diplomacyOpen()) closeDiplomacy();
   closeResearch();
-  plot=q; panel.hidden=false; refreshArmy();
+  plot=q; client.barracks=q; panel.hidden=false; refreshArmy();
 }
-export function closeArmy(){ panel.hidden=true; plot=-1; }
+export function closeArmy(){ panel.hidden=true; plot=-1; client.barracks=-1; }
 $('aClose').addEventListener('click', closeArmy);
 
 /** What this barracks' army is doing out there. */
@@ -48,7 +48,8 @@ function armyLine(x: import('../sim/state').Army, r: string, men: string){
   if (x.mode===A_HOLD) return x.order===O_ATTACK ? `${men} · taking ${r}` : x.order===O_DEFEND ? `${men} · holding ${r}` : `${men} · idle`;
   return men;
 }
-const pieces = (n: number[]) => [3,2].filter(t => n[t]).map(t => `${n[t]} ${TIER_NAME[t]}`).join(' · ') || 'none';
+const ARMOR_NAME = ['', 'padded', 'reinforced', 'heavy'];
+const pieces = (n: number[]) => [3,2,1].filter(t => n[t]).map(t => `${n[t]} ${ARMOR_NAME[t]}`).join(' · ') || 'none';
 
 /** Brings the panel up to date (cheap; skipped while it is closed). */
 export function refreshArmy(){
@@ -61,16 +62,16 @@ export function refreshArmy(){
   $('aMods').textContent=String(u.plots.length);
   $('aField').textContent=fieldReport(u.key);
   $('aTiers').textContent=[1,2,3].map(t => `${t===1 ? u.tiers[1]-u.archers : u.tiers[t]} ${TIER_NAME[t]}`).join(' · ')+(u.archCap ? ` · ${u.archers}/${u.archCap} archers` : '');
-  $('aWorn').textContent=pieces(u.tiers);
-  $('aRacks').textContent=pieces(u.stored);
-  $('aFree').textContent=String(Math.max(0,u.cap-u.archCap-u.tiers[2]-u.tiers[3]-u.stored[2]-u.stored[3]));
-  const want=armorWanted(me,u,[0,0,0,0]);
+  const worn=[0,0,0,0]; for (const h of u.members) worn[armorOf(h)]++;
+  $('aWorn').textContent=pieces(worn);
+  $('aRacks').textContent=`${storedOf(u)}/${racksOf(u)}`+(storedOf(u) ? ` · ${pieces(u.stored)}` : '');
+  $('aFree').textContent=String(Math.max(0,racksOf(u)-storedOf(u)));
+  const want=armorWanted(me,u,[0,0,0,0]), smiths=smithsOf(u).length, full=storedOf(u)>=racksOf(u);
   $('aSmith').textContent = !me.smithies ? 'Build a blacksmith for armour.'
-    : want===1 ? 'Forging padded armour.'
-    : me.tier[R_INFANTRY]<2 ? 'Fully armoured. Research infantry for more.'
-    : want===2 ? 'Forging reinforced armour.'
-    : want===3 ? 'Forging heavy armour.'
-    : 'Fully armoured.';
+    : !smiths ? 'No blacksmith in range.'
+    : want ? `${smiths} blacksmith${smiths>1 ? 's' : ''} ${full ? 'replacing old armour with' : 'forging'} ${ARMOR_NAME[want]} armour.`
+    : bestArmor(me)<3 ? 'Racks full. Research infantry for better armour.'
+    : 'Racks full of the best armour.';
   const patrol=W.humans.filter(h => h.o===PLAYER && h.kind===1 && h.base<0).length;
   $('aNote').textContent=(patrol ? `${patrol} without barracks. ` : '')+`Build barracks next to it to grow this army (+${UNIT_SIZE} each).`;
 }

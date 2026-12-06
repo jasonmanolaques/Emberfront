@@ -12,6 +12,7 @@ export const client = {
   elite: 0,              // the elite whose barracks is being placed (with placing B_ELITE)
   placing: 0,            // building type being placed from the buildings panel, 0 when not placing
   selected: -1,          // the army (its id) the player has in hand
+  barracks: -1,          // a plot of the barracks whose panel is open (-1 none): lines to its blacksmiths are drawn (since v133)
   coalView: 0,           // the coalition shown on the overview map (its key: its oldest member's id; 0 none): the map grey, its members blue (since v125)
   overview: 0,           // how far the map is into its overview (0 close up .. 1 the overview), as last drawn (since v125)
   settling: 0,           // a naval settlement is chosen (1; 0 when not choosing): the next click on land picks where the ship lands

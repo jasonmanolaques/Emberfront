@@ -9,7 +9,7 @@ import { W, owner, isLand, pArmor, pType, pOwner, pTimer, type Human } from '../
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import { build, placeProblem } from '../src/sim/buildings';
 import { H_SOLDIER, H_VILLAGER, REHIRE_TICKS, FORGE_TICKS, TASK_SMITH_FETCH, ARMOR_COPPER, makeHuman, doorOf, frontOf } from '../src/sim/population';
-import { units, unitAt, UNIT_SIZE, SOLDIER_HP, PAD_HP, maxHp } from '../src/sim/army';
+import { units, unitAt, UNIT_SIZE, SOLDIER_HP, PAD_HP, SMITH_RANGE, maxHp, armUp, armorWanted, armorOf, racksOf, rackArmor, takesArmor, upgradesWaiting, smithReaches, type Unit } from '../src/sim/army';
 import { R_INFANTRY } from '../src/sim/research';
 import { sleepRule } from '../src/sim/population';
 sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
@@ -105,14 +105,15 @@ describe('soldier tiers and the blacksmith', () => {
   }
 
   it('takes a villager as its smith, who before infantry research forges padded armour for free: +20 hit points (since v115; +1 before v131)', () => {
-    const { smith, men }=armoury(5);
+    const { b, smith, men }=armoury(5);
     expect(smith.kind).toBe(H_VILLAGER);
     me().stock=[0,0,20]; const t0=W.tickN;
     until(() => men.every(h => h.pad), (FORGE_TICKS+600)*6);
     expect(me().stock[2]).toBe(20+Math.floor(W.tickN/300)-Math.floor(t0/300));   // (padding costs nothing; the kingdom's own copper comes in, since v111)
     expect(men.every(h => h.tier===1 && h.pad && maxHp(h)===SOLDIER_HP[1]+PAD_HP && h.hp===SOLDIER_HP[1]+PAD_HP)).toBe(true);
     expect(PAD_HP).toBe(20);   // (since v131)
-    const before=W.tickN; run(600); expect(smith.make).toBe(0); void before;   // (every spearman padded: he rests)
+    until(() => unitAt(b)!.stored[1]===5, (FORGE_TICKS+600)*6);   // then the racks filled too: 5 a module (since v133)
+    run(600); expect(smith.make).toBe(0);   // (every spearman padded, every rack full: he rests)
   });
 
   it('pays 1 copper at once (5 before v115), forges 20 seconds at his own forge (no trip to the castle), and brings the armour to the barracks, where a soldier puts it on', () => {
@@ -128,23 +129,25 @@ describe('soldier tiers and the blacksmith', () => {
     expect(SOLDIER_HP[2]).toBe(160);
     until(() => t2.hp>=160, 800);
     expect(FORGE_TICKS).toBe(20*GAME_SPEED*10);
-    // reinforced armour for every rack, then no more
+    // reinforced armour for every man, then for every rack (since v133), then no more
     until(() => men.every(h => h.tier===2), 8000);
+    me().stock[2]+=10;
+    until(() => unitAt(b)!.stored[2]===5, 8000);
     let made=0; listen({ forged: () => { made++; } });
     run(1500);
     expect(made).toBe(0);                            // nothing more to make
-    expect(pArmor[2][b]+pArmor[3][b]).toBe(0);
+    expect([pArmor[1][b], pArmor[2][b], pArmor[3][b]]).toEqual([0,5,0]);
     listen({ forged: () => {} });
   });
 
-  it('with heavy armour researched, fills every rack with reinforced first, then replaces it with heavy', () => {
-    const { men }=armoury(5);
-    me().tier[R_INFANTRY]=3; me().stock=[0,0,50];   // copper for 5 reinforced suits and 5 heavy
-    until(() => men.some(h => h.tier>=2), 3000);
-    expect(men.some(h => h.tier===3)).toBe(false);   // reinforced comes first
-    until(() => men.every(h => h.tier===2) || men.some(h => h.tier===3), 9000);
-    expect(men.every(h => h.tier>=2)).toBe(true);    // every rack got reinforced before any heavy
+  it('with heavy armour researched, forges heavy: the men in reinforced swap it, hang theirs on the racks, and the smith then replaces those (since v133)', () => {
+    const { b, men }=armoury(5);
+    for (const h of men){ h.tier=2; h.hp=SOLDIER_HP[2]; }
+    me().tier[R_INFANTRY]=3; me().stock=[0,0,50];   // copper for 10 heavy suits
     until(() => men.every(h => h.tier===3), 9000);
+    expect(unitAt(b)!.stored[2]).toBeGreaterThan(0);   // their reinforced armour on the racks, not thrown away
+    until(() => unitAt(b)!.stored[3]===5, 9000);       // then replaced by heavy, piece by piece
+    expect(unitAt(b)!.stored[2]).toBe(0);
     expect(men[0].hp).toBeLessThanOrEqual(SOLDIER_HP[3]);
     expect(SOLDIER_HP[3]).toBe(200);
   });
@@ -164,5 +167,64 @@ describe('soldier tiers and the blacksmith', () => {
     until(() => mine().some(h => h.work===s), 600);   // the first villager free after that (not one building his house)
     expect(mine().filter(h => h.work===s)).toHaveLength(1);
     expect([pType[s], pOwner[s]]).toEqual([B_SMITHY, 1]);
+  });
+});
+
+describe('v133 armour racks', () => {
+  /** A barracks of cap/5 modules, all on plot q, with `stored` pieces on its racks. */
+  function rack(cap: number, stored: number[], q=200): Unit {
+    for (const t of [1,2,3]) pArmor[t][q]=stored[t];
+    return { key:q, o:1, plots:[q], cap, x:0, y:0, members:[], home:0, tiers:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0, stored:[...stored] };
+  }
+  it('5 racks a module: 34 padded on 40 racks wants 6 more, before infantry research', () => {
+    start(12345); me().tier[R_INFANTRY]=1;
+    const u=rack(40,[0,34,0,0]);
+    expect(racksOf(u)).toBe(40);
+    expect(armorWanted(me(),u,[0,0,0,0])).toBe(1);
+    expect(armorWanted(me(),u,[0,5,0,0])).toBe(1);
+    expect(armorWanted(me(),u,[0,6,0,0])).toBe(0);   // 6 being made: enough
+    u.eliteCap=10; expect(racksOf(u)).toBe(30);   // (an elite module has no racks)
+  });
+  it('after research: fills the racks with the new armour, then replaces the most outdated, padded first', () => {
+    start(12345); me().tier[R_INFANTRY]=2;
+    const u=rack(40,[0,27,0,0]);
+    expect(armorWanted(me(),u,[0,0,0,0])).toBe(2);
+    for (let i=0;i<13;i++) expect(rackArmor(u,2)).toBe(true);
+    expect(u.stored).toEqual([0,27,13,0]);           // full now
+    expect(armorWanted(me(),u,[0,0,0,0])).toBe(2);   // its 27 padded to replace
+    expect(armorWanted(me(),u,[0,0,27,0])).toBe(0);
+    rackArmor(u,2); expect(u.stored).toEqual([0,26,14,0]);
+    me().tier[R_INFANTRY]=3;
+    expect(armorWanted(me(),u,[0,0,0,0])).toBe(3);
+    rackArmor(u,3); expect(u.stored).toEqual([0,25,14,1]);   // the padded first
+    const v=rack(40,[0,0,39,1],201); rackArmor(v,3); expect(v.stored).toEqual([0,0,38,2]);   // then the reinforced
+    const w=rack(40,[0,0,0,40],202);
+    expect(armorWanted(me(),w,[0,0,0,0])).toBe(0); expect(takesArmor(w,3)).toBe(false); expect(rackArmor(w,3)).toBe(false);
+    expect(pArmor[3][202]).toBe(40);
+  });
+  it('a man at the barracks takes the best piece better than his, the worst-armoured first, and hangs his old one on the rack', () => {
+    start(12345);
+    const q=me().plots[0], u=rack(10,[0,0,1,1],q), [x,y]=frontOf(q);
+    const b=makeHuman(me(),H_SOLDIER,x,y), c=makeHuman(me(),H_SOLDIER,x,y), d=makeHuman(me(),H_SOLDIER,x,y), e=makeHuman(me(),H_SOLDIER,x,y);
+    b.tier=2; c.pad=true; e.elite=1;
+    u.members.push(b,c,d,e); units[1].push(u);
+    armUp(me(),() => false);
+    units[1].pop();
+    expect([armorOf(b),armorOf(c),armorOf(d),armorOf(e)]).toEqual([2,2,3,0]);   // heavy to the man in none, reinforced to the padded one; elites none
+    expect(u.stored).toEqual([0,1,0,0]);              // the padded armour back on the rack
+    expect(pArmor[1][q]+pArmor[2][q]+pArmor[3][q]).toBe(1);
+    expect(maxHp(d)).toBe(SOLDIER_HP[3]);
+  });
+  it('the army away takes nothing, but a "+" tells there is better armour waiting; smiths reach barracks within SMITH_RANGE', () => {
+    start(12345);
+    const q=me().plots[0], u=rack(10,[0,3,0,0],q), [x,y]=frontOf(q);
+    const a=makeHuman(me(),H_SOLDIER,x,y); a.war=7; u.members.push(a); units[1].push(u);
+    expect(upgradesWaiting(u)).toBe(true);
+    armUp(me(),() => false);
+    expect(armorOf(a)).toBe(0); expect(u.stored[1]).toBe(3);
+    a.war=-1; armUp(me(),() => false); units[1].pop();
+    expect(armorOf(a)).toBe(1); expect(u.stored[1]).toBe(2);   // home: he takes one
+    expect(upgradesWaiting(u)).toBe(false);
+    expect(smithReaches(u,u.x+SMITH_RANGE,u.y)).toBe(true); expect(smithReaches(u,u.x+SMITH_RANGE+1,u.y)).toBe(false);
   });
 });

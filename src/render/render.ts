@@ -22,7 +22,7 @@ import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, 
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
 import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, inBarracks, maxHp } from '../sim/population';
-import { units, unitLabel, occupiedUnit } from '../sim/army';
+import { units, unitLabel, occupiedUnit, smithsOf, upgradesWaiting } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage } from './flags';
 import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
@@ -608,6 +608,15 @@ function drawArmyFlags(alpha: number){
   }
   ctx.globalAlpha=1; ctx.textAlign='center';
 }
+/** The open barracks' blacksmiths (since v133): a thin brown line from the barracks to each blacksmith that supplies it. */
+function drawSmithLinks(zoom: number, dpr: number){
+  const u=unitAt(client.barracks); if (!u) return;
+  const S=smithsOf(u); if (!S.length) return;
+  ctx.strokeStyle='rgba(120,72,30,.95)'; ctx.lineWidth=2*dpr/zoom; ctx.setLineDash([]);
+  ctx.beginPath();
+  for (const q of S){ const [bw,bh]=dims(q); ctx.moveTo(u.x*K,u.y*K); ctx.lineTo((q%PW)*PS+bw*PS/2,((q/PW)|0)*PS+bh*PS/2); }
+  ctx.stroke();
+}
 export function render(now: number, dt: number){
   stepCamAnim(now);
   flushWorld();
@@ -676,6 +685,7 @@ export function render(now: number, dt: number){
   drawEmbassyFlags(now,vx0,vy0,vx1,vy1);
   if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
   drawInvasions();
+  if (client.barracks>=0) drawSmithLinks(zoom,dpr);
 
   // people and armies, once close enough to tell them apart
   if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
@@ -839,6 +849,7 @@ export function render(now: number, dt: number){
       ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-tw/2-sq-5*dpr,sy-sq/2-1*dpr,sq+2*dpr,sq+2*dpr);
       ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(N[i].code),sx-tw/2-sq*1.5-4*dpr,sy-sq/2,sq*1.5,sq);   // the kingdom's flag
       ctx.fillStyle=occupiedUnit(u) ? '#ffa04a' : i===PLAYER ? '#ffe27a' : '#f2f5f8'; ctx.strokeText(text,sx,sy); ctx.fillText(text,sx,sy);   // (orange: its barracks occupied, no recruits reach it)
+      if (i===PLAYER && upgradesWaiting(u)){ ctx.fillStyle='#8fe39b'; const t='+'; ctx.strokeText(t,sx+tw/2+fs*0.45,sy); ctx.fillText(t,sx+tw/2+fs*0.45,sy); }   // better armour on its racks for some of its army away (since v133)
     }
   }
   // each army in the field, its men under its standard, once close enough
