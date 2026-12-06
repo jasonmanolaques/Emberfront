@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { FANTASY_FLAGS, FANTASY_STYLES, xpForLevel, levelOf, matchXp } from '../src/net/protocol';
 import { REALMS } from '../src/core/countries';
 import { STYLE_LIST } from '../src/core/cultures';
+import { FONT_LIST, DEFAULT_FONT, fontById } from '../src/core/fonts';
 
 describe('accounts (v147)', () => {
   it('locks exactly the fantasy flags and styles the game marks fantasy', () => {
@@ -20,5 +21,16 @@ describe('accounts (v147)', () => {
     expect(matchXp(60,1,true)).toBe(1000);
     expect(matchXp(500,5,false)).toBe(850);          // (time counts up to 90 minutes, land up to all of it)
     expect(matchXp(10,NaN,false)).toBe(50);
+  });
+});
+
+describe('letterings of kingdom names (v150)', () => {
+  it('are 15, each its own face, with ids the server keeps as they are', () => {
+    expect(FONT_LIST.length).toBe(15);
+    expect(new Set(FONT_LIST.map(f => f.id)).size).toBe(15);
+    expect(new Set(FONT_LIST.map(f => f.family)).size).toBe(15);
+    expect(FONT_LIST.some(f => f.family===DEFAULT_FONT.family)).toBe(false);
+    for (const f of FONT_LIST) expect(f.id).toBe(f.id.replace(/[^a-z]/g,'').slice(0,16));   // (server.ts and accounts.ts clean them so)
+    expect(fontById('')).toBe(DEFAULT_FONT); expect(fontById('nonsense')).toBe(DEFAULT_FONT); expect(fontById('imperial').family).toBe('Cinzel');
   });
 });

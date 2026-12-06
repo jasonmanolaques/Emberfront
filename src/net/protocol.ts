@@ -35,7 +35,7 @@ export interface LobbyInfo { id: string; map: string; left: number; players: { n
 /** From the browser. */
 export type ToServer =
   | { type: 'hello'; v: number }
-  | { type: 'join'; name: string; code: string; style: string }                  // into the next match (again while in it: a new name or flag)
+  | { type: 'join'; name: string; code: string; style: string; font?: string }                  // into the next match (again while in it: a new name or flag)
   | { type: 'leave' }                                             // out of the lobby (in a match: close the socket, there is no coming back)
   | { type: 'cmd'; c: unknown }                                   // a command for the game (sim/state.ts Command; the server sets its nation)
   | { type: 'hash'; turn: number; h: number }
@@ -45,7 +45,7 @@ export type ToServer =
 export type ToClient =
   | { type: 'welcome'; v: number; online: number; playing: number }
   | { type: 'lobby'; lobby: LobbyInfo | null; you: boolean; online: number; playing: number }   // the next match (you: this browser has joined it)
-  | { type: 'start'; seed: number; map: string; me: number; humans: string[]; nicks: string[]; styles: string[]; rivals: number; turnMs: number; ticksPerTurn: number }
+  | { type: 'start'; seed: number; map: string; me: number; humans: string[]; nicks: string[]; styles: string[]; fonts?: string[]; rivals: number; turnMs: number; ticksPerTurn: number }
   | { type: 'turn'; n: number; c: unknown[] }
   | { type: 'desync'; turn: number }
   | { type: 'xp'; gained: number; xp: number; level: number }      // a logged-in player's XP for the match (after his 'result')

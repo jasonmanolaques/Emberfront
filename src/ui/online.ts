@@ -16,6 +16,7 @@ import { flagCSS } from '../render/flags';
 import { openFlags, chooseFlag, shutNations } from './nations';
 import { shutUnits } from './units';
 import { setupStyles, styleSlot, setStyle, shutStyles } from './styles';
+import { setupFonts, setFont, shutFonts } from './fonts';
 import { setupAccount, settingsChanged, gainedXp, shutAccount } from './account';
 import { PLAYER } from '../core/constants';
 
@@ -65,7 +66,7 @@ function connect(){
 /** A match begins: every window opened from the title goes at once (the flags, the styles, the unit browser, the account menu,
     feedback), choosing nothing and showing the title nowhere again; a field being typed in lets go of the keyboard. */
 function closeTitleWindows(){
-  shutNations(); shutStyles(); shutUnits(); shutAccount();
+  shutNations(); shutStyles(); shutFonts(); shutUnits(); shutAccount();
   const a=document.activeElement; if (a instanceof HTMLElement && a!==document.body) a.blur();
 }
 
@@ -77,7 +78,7 @@ function onMessage(m: ToClient){
     net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
     closeTitleWindows();
-    startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals);
+    startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? []);
   }
   else if (m.type==='turn') net.turns.push({ n:m.n, c:m.c });
   else if (m.type==='desync'){ net.desync=true; toast('Out of sync with other players'); }
@@ -153,7 +154,7 @@ function flagSlot(){
   $('olFlagImg').classList.toggle('none',!k);
   $('olFlagName').textContent=k?.name ?? 'Choose a flag';
 }
-const me = () => ({ name: client.name, code: client.me, style: client.style });
+const me = () => ({ name: client.name, code: client.me, style: client.style, font: client.font });
 /** Joined, a new name or flag is sent at once (the list shows it). */
 const resend = () => { if (net.inLobby) send({ type:'join', ...me() }); };
 
@@ -170,14 +171,16 @@ export function setupOnline(){
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
   setupStyles(() => { resend(); settingsChanged(); });
+  setupFonts(() => { resend(); settingsChanged(); });
   flagSlot(); panel(); connect();
-  void setupAccount(() => ({ name: client.name, flag: client.me, style: client.style }), s => {   // (logged in: the account's settings)
+  void setupAccount(() => ({ name: client.name, flag: client.me, style: client.style, font: client.font }), s => {   // (logged in: the account's settings)
     name.value=s.name; typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ }
     if (s.flag){ chooseFlag(s.flag); try { localStorage.setItem(FLAG_KEY,s.flag); } catch { /* no storage */ } }
-    setStyle(s.style); flagSlot(); resend();
+    setStyle(s.style); setFont(s.font ?? ''); flagSlot(); resend();
   }, () => {   // (a guest where accounts are on: the fantasy flags and styles are for accounts)
     if (FANTASY_FLAGS.includes(client.me)) client.me='';
     if (FANTASY_STYLES.includes(client.style)) client.style='';
+    setFont('');   // (and a lettering of one's own)
     flagSlot(); styleSlot(); resend();
   });
   setInterval(() => { if (client.state==='intro'){ panel(); flagSlot(); styleSlot(); } },250);

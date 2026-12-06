@@ -8,6 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Marcellus+SC&display=swap">
+<!-- the letterings a logged-in player may give his kingdom's name (core/fonts.ts, since v150): each face is fetched only once used -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Cinzel+Decorative:wght@700&family=Uncial+Antiqua&family=UnifrakturMaguntia&family=Grenze+Gotisch:wght@700&family=Pirata+One&family=MedievalSharp&family=IM+Fell+English+SC&family=Metamorphous&family=Berkshire+Swash&family=Fondamento&family=Germania+One&family=Rye&family=Pixelify+Sans:wght@700&display=swap">
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
@@ -210,6 +212,7 @@
       <div class="idrow">
         <span class="idlabel">Name</span>
         <input id="olName" maxlength="16" placeholder="Your kingdom's name" aria-label="Your kingdom's name" autocomplete="nickname" spellcheck="false">
+        <button id="olFont" class="flagslot fontslot" type="button" title="Choose how your kingdom's name is written on the map" aria-label="Choose your kingdom's lettering"><b id="olFontImg" aria-hidden="true">Aa</b><span><em>Lettering</em><span id="olFontName">Classic</span></span></button>
       </div>
       <div class="idrow">
         <button id="olFlag" class="flagslot" type="button" title="Choose your flag" aria-label="Choose your flag"><i class="flag" id="olFlagImg"></i><span><em>Flag</em><span id="olFlagName">Flag</span></span></button>
@@ -263,6 +266,12 @@
     <p class="dnote">Looks only.</p>
     <div class="nkind" id="sKind" role="group" aria-label="Which styles"><button data-kind="historical" class="on" aria-pressed="true">Historical</button><button data-kind="fantasy" aria-pressed="false">Fantasy</button></div>
     <div id="sList"></div>
+  </section>
+
+  <section id="fonts" class="plate card" hidden aria-label="Choose your kingdom's lettering">
+    <div class="dhead"><h2>Lettering</h2><button id="fClose" class="x" aria-label="Close">×</button></div>
+    <p class="dnote">How your kingdom's name is written on the map. Looks only.</p>
+    <div id="fList"></div>
   </section>
 
   <section id="fb" class="plate card" hidden aria-label="Send feedback">

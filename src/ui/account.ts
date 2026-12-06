@@ -9,13 +9,13 @@ import { $ } from './dom';
 import { toast } from './hud';
 import { xpForLevel } from '../net/protocol';
 
-export interface Settings { name: string; flag: string; style: string }
+export interface Settings { name: string; flag: string; style: string; font?: string }
 interface Me { name: string; avatar: string; settings: Settings; xp: number; level: number; matches: number; wins: number }
 
 let me: Me | null = null;
 let enabled = false;
 const FLASH='emberfront.flash';
-/** The fantasy flags and styles are shut: accounts are on here and he is not logged in. */
+/** The fantasy flags and styles, and the letterings of names, are shut: accounts are on here and he is not logged in. */
 export const fantasyLocked = () => enabled && !me;
 /** Back from the server after a match: his XP for it, and his totals. */
 export function gainedXp(r: { gained: number; xp: number; level: number }){
@@ -23,13 +23,13 @@ export function gainedXp(r: { gained: number; xp: number; level: number }){
   const up=r.level>me.level; me.xp=r.xp; me.level=r.level; me.matches++; render();
   toast(up ? `Level ${r.level}! (+${r.gained} XP)` : `+${r.gained} XP`);
 }
-let getLocal: () => Settings = () => ({ name:'', flag:'', style:'' });
+let getLocal: () => Settings = () => ({ name:'', flag:'', style:'', font:'' });
 let saveTimer = 0;
 
 async function api(path: string, method='POST', body: unknown={}): Promise<Response>{
   return fetch(path,{ method, credentials:'same-origin', headers:{ 'content-type':'application/json' }, body: JSON.stringify(body) });
 }
-const empty = (s: Settings) => !s.name && !s.flag && !s.style;
+const empty = (s: Settings) => !s.name && !s.flag && !s.style && !s.font;
 
 /** A setting changed here: saved to the account a moment later (several changes at once go as one). */
 export function settingsChanged(){

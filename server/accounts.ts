@@ -1,5 +1,5 @@
 /* ---------- accounts (since v146) ----------
-   Players may log in with Discord; nobody has to. An account keeps the player's settings (kingdom name, flag, style) so they follow him
+   Players may log in with Discord; nobody has to. An account keeps the player's settings (kingdom name, flag, style, lettering) so they follow him
    to any browser, and lets him send feedback. Without DATABASE_URL, DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET the server runs with
    accounts off (/api/me says so and the page shows no login).
 
@@ -99,7 +99,8 @@ const clean = (s: unknown, n: number) => String(s ?? '').replace(/[^\p{L}\p{N} _
 /** The settings an account keeps: only these, cleaned as the game cleans them. */
 function settingsOf(v: unknown){
   const s=(v && typeof v==='object' ? v : {}) as Record<string, unknown>;
-  return { name: clean(s.name,16), flag: String(s.flag ?? '').replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase(), style: String(s.style ?? '').replace(/[^a-z]/g,'').slice(0,16) };
+  return { name: clean(s.name,16), flag: String(s.flag ?? '').replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase(), style: String(s.style ?? '').replace(/[^a-z]/g,'').slice(0,16),
+    font: String(s.font ?? '').replace(/[^a-z]/g,'').slice(0,16) };
 }
 function avatarUrl(id: string, hash: string | null){
   if (hash && /^(a_)?[0-9a-f]{32}$/.test(hash)) return `https://cdn.discordapp.com/avatars/${id}/${hash}.png?size=64`;

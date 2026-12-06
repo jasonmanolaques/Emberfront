@@ -31,6 +31,7 @@ import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
 import { updateNames, nameLay, coalitionMap } from './overview';
+import { fontById, fontCss, fontReady } from '../core/fonts';
 /** The look of a soldier (personSprite's code, since v131): militia 0; a spearman by his armour 1-3, padded 5; an archer 4, padded 6, in mail 7, in plate 8. */
 const spriteTier = (h: { militia: boolean; arch: boolean; tier: number; pad: boolean }) =>
   h.militia ? 0 : h.arch ? (h.tier>=3 ? 8 : h.tier===2 ? 7 : h.pad ? 6 : 4) : (h.tier===1 && h.pad ? 5 : h.tier || 1);
@@ -545,6 +546,22 @@ const bidAt=new Map<number, { x: number; y: number; fx: number; fy: number; tx: 
 const BID_MOVE_MS = 3000;
 const OV_BLEND = 1;   // screen pixels a map tile covers over the switch to the overview, through which the two fade into each other
 
+/** The lettering of kingdom i's name at about `px` pixels (since v150): a player's chosen face (core/fonts.ts), sized so the name runs as
+    wide as in the game's own lettering (a wide face smaller, a narrow one a little bigger); the game's own for bots, and while a face loads. */
+const fontFit=new Map<string, number>();
+function nameFont(i: number, px: number, name: string, weight: number): string {
+  const f=fontById(client.fonts[i]);
+  if (!f.id || !fontReady(f)) return `${weight} ${px|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
+  const key=f.id+'|'+name;
+  let r=fontFit.get(key);
+  if (r===undefined){
+    ctx.font=`${weight} 100px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`; const a=ctx.measureText(name).width;
+    ctx.font=fontCss(f,100); const b=ctx.measureText(name).width;
+    r=b>0 ? clamp(a/b,0.62,1.2) : 1; fontFit.set(key,r);
+  }
+  return fontCss(f,Math.max(1,(px*r)|0));
+}
+
 /** The overview's kingdom names (since v124): each over the biggest block of the regions it holds whole, along its length on a gentle curve,
     its letters spread out, its flag above. Screen space. */
 function drawLandNames(alpha: number, now: number){
@@ -556,8 +573,9 @@ function drawLandNames(alpha: number, now: number){
     const [x0,y0]=at(L.a0), [x1,y1]=at(L.a1), [xm,ym]=at((L.a0+L.a1)/2), pad=fs*2;
     if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
     const st=client.state==='play' ? standing0(i) : null, traitor=isTraitor(i);
-    ctx.font=`700 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
-    const ws=[...L.name].map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1;
+    const text=fontById(client.fonts[i]).lower && [...n.name].length===[...L.name].length ? n.name : L.name;   // (blackletter as typed)
+    ctx.font=nameFont(i,fs,text,700);
+    const cs=[...text], ws=cs.map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1;
     ctx.globalAlpha=alpha*0.92; ctx.lineWidth=Math.max(2,fs*0.14); ctx.lineJoin='round';
     ctx.strokeStyle=traitor ? 'rgba(70,0,0,.9)' : 'rgba(8,14,22,.72)';
     ctx.fillStyle=traitor ? '#ff5a4a' : i===PLAYER ? '#ffe27a' : st==='ally' ? '#a6efb0' : st ? '#ffb2a4' : '#f4f1e8';
@@ -565,7 +583,7 @@ function drawLandNames(alpha: number, now: number){
     for (let k=0;k<ws.length;k++){
       const a=L.a0+(L.a1-L.a0)*(cum+ws[k]/2)/tot; cum+=ws[k];
       const [px,py]=at(a), [qx,qy]=at(a+0.5), ang=Math.atan2(qy-py,qx-px);
-      ctx.save(); ctx.translate(px,py); ctx.rotate(ang); ctx.strokeText(L.name[k],0,0); ctx.fillText(L.name[k],0,0); ctx.restore();
+      ctx.save(); ctx.translate(px,py); ctx.rotate(ang); ctx.strokeText(cs[k],0,0); ctx.fillText(cs[k],0,0); ctx.restore();
     }
     // the flag over the middle of the name
     const fh=clamp(fs*0.7,10*dpr,52*dpr), fw=Math.round(fh*1.5);
@@ -797,10 +815,10 @@ export function render(now: number, dt: number){
     const nearCap = n.capTile>=0 && Math.abs(lx-n.capTile%TW)<7 && Math.abs(ly-((n.capTile/TW)|0))<7;
     const sx=((lx*RS+RS/2)-camX)*zoom, sy=((ly*RS+RS/2)-camY)*zoom-(nearCap?13*K*zoom:0);
     if (sx<-100||sy<-50||sx>w+100||sy>h+50) continue;
-    ctx.font=`600 ${fs|0}px "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif`;
+    const label=n.name;   // (a player's kingdom carries the name he gave it, since v117)
+    ctx.font=nameFont(i,fs,label,600);   // (in the lettering he chose, since v150)
     // your name in gold, allies in green, kingdoms at war with you in red
     const st=client.state==='play' ? standing0(i) : null, rel=st==='ally' ? '#8fe39b' : st ? '#ff9a8a' : null;
-    const label=n.name;   // (a player's kingdom carries the name he gave it, since v117)
     const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
     ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : i===PLAYER?'#ffe27a':rel ?? '#ffffff';
     ctx.strokeText(label,sx,sy-fs*0.35); ctx.fillText(label,sx,sy-fs*0.35);

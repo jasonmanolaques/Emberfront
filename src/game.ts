@@ -232,7 +232,7 @@ export const MAPS: { name: string; map: string; seed?: number }[] = [
 /** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it (or on `map`, from that seed: online). */
 export function newGame(seed?: number, map?: string){
   const m=MAPS[client.mapIndex];
-  cancelPick();
+  cancelPick(); client.fonts=[];
   if (seed!==undefined) newWorld(seed,map);
   else newWorld(m.seed ?? (Math.random()*2147483647)|0, m.map);
   fitChoice();
@@ -257,12 +257,13 @@ export function step(){
 
 /** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
     (kingdoms 1, 2, ...), the bots after them; the 15 seconds of choosing, moved by the server's turns like the rest of the match. */
-export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], styles: string[], rivals: number){
+export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], styles: string[], rivals: number, fonts: string[] = []){
   const i=MAPS.findIndex(m => m.map===map); if (i>=0) client.mapIndex=i;
   client.online=true;
   newGame(seed,map);
   setPlayer(me);
   beginPick(humans,rivals,nicks,styles);
+  client.fonts=['',...humans.map((_,i) => fonts[i] ?? '')];   // (the players are kingdoms 1, 2, ... in order; the bots keep the game's lettering)
   client.me=W.nations[me]?.code ?? client.me;
   $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
   client.state='pick'; ui.banner.hidden=false; pickBanner();
@@ -274,6 +275,7 @@ export function startGame(){
   $('intro').hidden=true; $('scrim').hidden=true;
   if (!handPicked()) client.rivals=randomRivals();   // (the standard match: the rivals drawn at random, afresh for each game)
   beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name], [client.style]);
+  client.fonts=[]; client.fonts[PLAYER]=client.font;
   client.state='pick'; ui.banner.hidden=false; pickBanner();
   showHUD(false); fitCam();
 }

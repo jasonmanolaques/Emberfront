@@ -22,6 +22,8 @@ export const client = {
   me: '',                // the country the player chose (core/countries.ts code): his flag
   style: '',             // the culture he builds in ('' for his flag's; core/cultures.ts; since v119)
   name: '',              // the name he gives his kingdom ('' keeps the country's; since v117)
+  font: '',              // the lettering of his kingdom's name on the map ('' the game's own; core/fonts.ts; since v150)
+  fonts: [] as string[], // [kingdom] the lettering of each kingdom's name in this match: the players' choices, '' for the rest (bots)
   placement: 'real' as 'real' | 'random' | 'near',   // where the rivals are founded on a real map: at their capitals, at random, or at random but near each other
   rivals: [] as string[],   // the countries chosen to play against
   choices: {} as Record<number, { me: string; rivals: string[]; hand?: boolean }>,   // what was chosen on each map (by MAPS index)          // the army (campaign id) the player has taken in hand with a right-click, or -1
