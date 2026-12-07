@@ -250,13 +250,16 @@ export function flagPixels(code: string): string[] {
   return p;
 }
 /** The flag at half size, 6×4: each pixel the commonest of the 2×2 it stands for (top-left on a tie). */
+const smallCache=new Map<string, string[]>();
 export function flagSmall(code: string): string[] {
+  const hit=smallCache.get(code); if (hit) return hit;   // (worked out once a flag: since v152, again for every flag drawn every frame before)
   const p=flagPixels(code), out: string[]=[];
   for (let y=0;y<4;y++) for (let x=0;x<6;x++){
     const q=[p[(2*y)*12+2*x], p[(2*y)*12+2*x+1], p[(2*y+1)*12+2*x], p[(2*y+1)*12+2*x+1]];
     let best=q[0], bc=0; for (const v of q){ const k=q.filter(u => u===v).length; if (k>bc){ bc=k; best=v; } }
     out.push(best);
   }
+  smallCache.set(code,out);
   return out;
 }
 

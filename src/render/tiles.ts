@@ -19,6 +19,7 @@ export interface Tile {
   img: ImageData; buf: Uint32Array;   // the ground's pixels, uploaded when dirty
   base: Uint32Array;               // the terrain and roads, before the territory's tint
   dirty: boolean;
+  dx0: number; dy0: number; dx1: number; dy1: number;   // the part of its ground still to upload (render pixels in the tile; empty while dx1<dx0)
   nature: HTMLCanvasElement | null; nctx: CanvasRenderingContext2D | null;   // made when something stands there
   objects: HTMLCanvasElement | null; octx: CanvasRenderingContext2D | null;
   seen: number;                    // the frame it was last drawn
@@ -48,7 +49,7 @@ const canvas = (w: number, h: number) => { const c=document.createElement('canva
 /** Makes tile (cx,cy) and paints it. */
 export function makeTile(cx: number, cy: number): Tile {
   const ground=canvas(CH,CH), gctx=ground.getContext('2d') as CanvasRenderingContext2D, img=gctx.createImageData(CH,CH);
-  const t: Tile={ cx, cy, x0:cx*CH, y0:cy*CH, ground, gctx, img, buf:new Uint32Array(img.data.buffer), base:new Uint32Array(CH*CH), dirty:true,
+  const t: Tile={ cx, cy, x0:cx*CH, y0:cy*CH, ground, gctx, img, buf:new Uint32Array(img.data.buffer), base:new Uint32Array(CH*CH), dirty:true, dx0:0, dy0:0, dx1:CH-1, dy1:CH-1,
     nature:null, nctx:null, objects:null, octx:null, seen:frame };
   grid[cy*cols+cx]=t; count++;
   painters.ground(t); painters.nature(t); painters.objects(t);

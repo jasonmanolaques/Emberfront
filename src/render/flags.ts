@@ -34,10 +34,18 @@ export function flagURL(code: string){
 /** CSS for an element showing the flag. */
 export const flagCSS = (code: string) => `background:url(${flagURL(code)}) center/100% 100% no-repeat;image-rendering:auto`;
 
-/** Paints the flag 6×4 at (x,y) on a canvas, mirrored if it flies to the left of its pole. */
+const smalls = new Map<string, HTMLCanvasElement>();
+/** Paints the flag 6×4 at (x,y) on a canvas, mirrored if it flies to the left of its pole. Since v152 from a 6×4 canvas made once a flag
+    (the same pixels; before, 24 rectangles for each flag every frame: some 15,000 a frame over a map whose every region is held). */
 export function paintSmallFlag(ctx: CanvasRenderingContext2D, code: string, x: number, y: number, mirror=false){
-  const p=flagSmall(code);
-  for (let j=0;j<4;j++) for (let i=0;i<6;i++){ ctx.fillStyle=p[j*6+(mirror ? 5-i : i)]; ctx.fillRect(x+i,y+j,1,1); }
+  const key=mirror ? code+'|m' : code;
+  let c=smalls.get(key);
+  if (!c){
+    const p=flagSmall(code); c=document.createElement('canvas'); c.width=6; c.height=4; const g=c.getContext('2d')!;
+    for (let j=0;j<4;j++) for (let i=0;i<6;i++){ g.fillStyle=p[j*6+(mirror ? 5-i : i)]; g.fillRect(i,j,1,1); }
+    smalls.set(key,c);
+  }
+  const sm=ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled=false; ctx.drawImage(c,x,y); ctx.imageSmoothingEnabled=sm;
 }
 const imgs = new Map<string, HTMLCanvasElement>();
 /** The small flag as a 12×8 canvas, for the tiny flags on the map (a boat's, an embassy's). */

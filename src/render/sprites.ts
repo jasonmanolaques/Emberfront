@@ -876,7 +876,21 @@ function plaza(cx: number, cy: number){
   R(cx-1,cy-1,3,2,'#625e57');   // the socket the flagpole stands in
 }
 /** A wheel (a water wheel or a treadwheel) of radius r at (cx,cy): its rim, and its spokes turned by angle a. */
+/** The works' turning wheels, kept as pictures (since v152): a wheel's look only changes as a spoke moves on a pixel, so its turn is cut into
+    WHEEL_STEPS steps of a quarter turn (its look repeats every quarter turn), each made once; every frame then draws one picture rather than
+    some sixty pixels a wheel. */
+const WHEEL_STEPS=48, wheels=new Map<string, HTMLCanvasElement>();
 function wheel(cx: number, cy: number, r: number, a: number, rim: string, spoke: string, fill: string){
+  const q=Math.PI/2, st=((Math.round(((a%q)+q)%q/q*WHEEL_STEPS))%WHEEL_STEPS), key=`${r}|${rim}|${spoke}|${fill}|${st}`;
+  let c=wheels.get(key);
+  if (!c){
+    c=document.createElement('canvas'); c.width=c.height=2*r+1;
+    const g=G; G=c.getContext('2d')!; wheelPx(r,r,r,st/WHEEL_STEPS*q,rim,spoke,fill); G=g;
+    wheels.set(key,c);
+  }
+  const sm=G.imageSmoothingEnabled; G.imageSmoothingEnabled=false; G.drawImage(c,cx-r,cy-r); G.imageSmoothingEnabled=sm;
+}
+function wheelPx(cx: number, cy: number, r: number, a: number, rim: string, spoke: string, fill: string){
   for (let j=-r+1;j<r;j++){ const hw=Math.floor(Math.sqrt((r-0.5)**2-j*j)); R(cx-hw,cy+j,hw*2+1,1,fill); }
   for (let t=0;t<24;t++){ const u=t/24*Math.PI*2; P(cx+Math.round(Math.cos(u)*r),cy+Math.round(Math.sin(u)*r),rim); }
   for (let s=0;s<4;s++){ const u=a+s*Math.PI/4; for (let d=1;d<r;d++){ P(cx+Math.round(Math.cos(u)*d),cy+Math.round(Math.sin(u)*d),spoke); P(cx-Math.round(Math.cos(u)*d),cy-Math.round(Math.sin(u)*d),spoke); } }

@@ -9,3 +9,14 @@ export const css = (c: RGB) => `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;
 export const pack = (r: number, g: number, b: number) => (255<<24 | clamp(b|0,0,255)<<16 | clamp(g|0,0,255)<<8 | clamp(r|0,0,255)) >>> 0;
 export const fmt = (n: number): string => { if (n<0) return '-'+fmt(-n); return n >= 1e6 ? (n/1e6).toFixed(n >= 1e7 ? 0 : 1)+'M' : n >= 1e4 ? Math.round(n/1e3)+'k' : n >= 1e3 ? (n/1e3).toFixed(1)+'k' : String(Math.round(n)); };
 export const fmtTime = (s: number) => { s = Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+
+/** A set of small non-negative whole numbers (people's ids, plots) that is emptied in no time: each member is marked with the set's current
+    round, and emptying it starts a new round (since v152, for the sets the simulation fills and empties every tick: no hashing, no garbage).
+    Only add, has and clear: it cannot be listed. */
+export class StampSet {
+  private m: Uint32Array; private round=1;
+  constructor(size=1024){ this.m=new Uint32Array(size); }
+  add(k: number){ if (k>=this.m.length){ const g=new Uint32Array(Math.max(k+1,this.m.length*2)); g.set(this.m); this.m=g; } this.m[k]=this.round; return this; }
+  has(k: number){ return k>=0 && k<this.m.length && this.m[k]===this.round; }
+  clear(){ if (++this.round===0xffffffff){ this.m.fill(0); this.round=1; } }
+}

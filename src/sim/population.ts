@@ -36,6 +36,7 @@ import { FIELD_FARMS, STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TI
 import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pSleep, pSleepO, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation, pElite } from './state';
 import { homeScore, startSite, cancelSite, finishHouse, plotProblem } from './buildings';
 import { on } from './events';
+import { StampSet } from '../core/util';
 import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
 import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
@@ -487,6 +488,7 @@ function canSleep(h: Human){
 function fallAsleep(h: Human){   // (the caller takes him off W.humans)
   const q=h.rest; if (!pSleep[q]) W.sleepQ.push(q);
   pSleep[q]++; pSleepO[q]=h.o; W.nations[h.o].sleepers++;
+  if (sleepIdxTick===W.tickN && sleepIdxQ===W.sleepQ) (sleepIdx[h.o] ??= []).push(q);   // (this tick's index of them by kingdom kept up to date)
 }
 function wakeAt(q: number){
   const n=W.nations[pSleepO[q]], [x,y]=frontOf(q), h=makeHuman(n,H_VILLAGER,x,y);
@@ -494,10 +496,22 @@ function wakeAt(q: number){
   pSleep[q]--; n.sleepers--; W.humans.push(h);
   return h;
 }
+/* The houses with sleepers by kingdom (since v152): W.sleepQ sorted out by kingdom once a tick, when first wanted, and kept up to date as people
+   fall asleep in that tick. A kingdom's list may hold houses no longer its or emptied (the caller looks again); never misses one. Before, every
+   call looked through the sleeping houses of every kingdom. */
+let sleepIdx: number[][]=[], sleepIdxTick=-1, sleepIdxQ: number[] | null=null;
+function sleepHouses(o: number): number[] {
+  if (sleepIdxTick!==W.tickN || sleepIdxQ!==W.sleepQ){
+    sleepIdxTick=W.tickN; sleepIdxQ=W.sleepQ;
+    for (const a of sleepIdx) if (a) a.length=0;
+    for (const q of W.sleepQ) (sleepIdx[pSleepO[q]] ??= []).push(q);
+  }
+  return sleepIdx[o] ?? [];
+}
 /** Up to k of kingdom n's sleepers wake, those in the houses nearest (x,y) first (ties by plot). */
 export function wakeNear(n: Nation, k: number, x: number, y: number): Human[] {
   const out: Human[]=[]; if (k<=0 || n.sleepers<=0) return out;
-  const qs=W.sleepQ.filter(q => pSleep[q] && pSleepO[q]===n.id);
+  const qs=sleepHouses(n.id).filter(q => pSleep[q] && pSleepO[q]===n.id);
   const d=(q: number) => { const [fx,fy]=frontOf(q); return (fx-x)**2+(fy-y)**2; };
   qs.sort((a,b) => d(a)-d(b) || a-b);
   for (const q of qs){ while (pSleep[q] && out.length<k) out.push(wakeAt(q)); if (out.length>=k) break; }
@@ -512,9 +526,10 @@ export function takeSleeper(n: Nation){
 }
 /** Every BOOK ticks: the houses with sleepers looked at. A house lost (burnt, run down, taken, gone) wakes them (they go elsewhere, or die on
     the enemy's ground); a fallen kingdom's are gone. The counts are made exact again. */
+const SEEN=new StampSet(1<<14);   // (plots: since v152, a new Set every look before)
 function checkSleepers(){
   const N=W.nations; for (const n of N) n.sleepers=0;
-  const keep: number[]=[], seen=new Set<number>();
+  const keep: number[]=[], seen=SEEN; seen.clear();
   for (const q of W.sleepQ){
     if (!pSleep[q] || seen.has(q)) continue;   // (a house emptied and slept in again is in the list twice: counted once)
     seen.add(q);
@@ -1030,6 +1045,7 @@ const groups: Human[][]=[];   // each kingdom's people, this tick
 let countNow=true;   // (the next tick counts heads whatever: a new match, or a test that needs the counts)
 /** The next tick counts every kingdom's people, soldiers and the rest, rather than waiting its turn. */
 export const countHeads = () => { countNow=true; };
+let builders=new Int32Array(0);
 export function updatePopulation(){
   const N=W.nations, H=W.humans;
   // people die when their kingdom falls, the ground under them is taken, or they fall in battle
@@ -1052,13 +1068,14 @@ export function updatePopulation(){
   buildUnits();  // which barracks stand, and their armies
   while (groups.length<N.length) groups.push([]);
   for (let i=0;i<N.length;i++) groups[i].length=0;   // (the same arrays every tick: no garbage)
-  for (const h of H) if (!h.gar) groups[h.o].push(h);   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)
+  if (builders.length<N.length) builders=new Int32Array(N.length+8); else builders.fill(0);
+  for (const h of H) if (!h.gar){ groups[h.o].push(h); if (h.home>=0) builders[h.o]++; }   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)   // (and those building a home of their own, counted on the way: since v152)
   for (let i=1;i<N.length;i++){
     const n=N[i], mine=groups[i];
     if (!n.alive) continue;
     const k=housing[i] ??= { people:0, builders:0 };
     const people=mine.length+n.sleepers;   // (the sleepers are people too: numbers in their houses)
-    k.people=people; k.builders=0; for (const h of mine) if (h.home>=0) k.builders++;
+    k.people=people; k.builders=builders[i];
     if ((W.tickN+i)%30===3) upkeepHouses(n, people);   // (every 3 s, the kingdoms taking turns: since v112, every second)
     const turn=(W.tickN+i)%BOOK===0;   // (the kingdom's bookkeeping, every BOOK ticks, the kingdoms taking turns)
     if (turn) house(n, mine);

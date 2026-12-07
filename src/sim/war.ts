@@ -17,6 +17,7 @@
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, isStructure } from '../core/constants';
+import { StampSet } from '../core/util';
 import { R_CASTLE } from './research';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
@@ -134,7 +135,7 @@ const byId = new IdMap();
 export const humanById = (id: number) => byId.get(id);
 const armyById = new Map<number, Army>();
 let warring = new Uint8Array(1);                // per nation: at war with anyone
-const led = new Set<number>();                  // soldiers moved by their army this tick
+const led = new StampSet();                     // soldiers moved by their army this tick (by id: since v152 a StampSet, emptied in no time)
 let soldiersOf: Human[][] = [];                 // per nation: soldiers out of doors and alive
 export const armyOf = (id: number) => armyById.get(id);
 let upkeep=new Float64Array(1);                 // per nation: what its forts cost a second (worked out every 10 ticks)
@@ -453,20 +454,23 @@ function homeSpot(x: Army): [number, number, number, number] {
   return sides.find(clear) ?? sides[0];
 }
 /** The armies follow the barracks: one for each order group (or barracks on its own), found again by any of its plots. */
+const plotArmy: (Army | undefined)[]=[], plotArmyK: number[]=[];   // (army by plot, filled and emptied every tick: since v152, a new Map every tick before)
 function syncArmies(){
-  const byPlot=new Map<number, Army>(); for (const x of W.armies) for (const q of x.plots) byPlot.set(q,x);
-  const seen=new Set<Army>(), keep: Army[]=[];
+  for (const q of plotArmyK) plotArmy[q]=undefined; plotArmyK.length=0;
+  for (const x of W.armies) for (const q of x.plots){ if (plotArmy[q]===undefined) plotArmyK.push(q); plotArmy[q]=x; }
+  const byPlot={ get: (q: number) => plotArmy[q] };
+  const seen=new Set<Army>(), seenIds=new Set<number>(), keep: Army[]=[];
   for (const n of W.nations){
     if (!n.alive) continue;
     for (const u of units[n.id] ?? []){
       if (groupLead(n.id,u.key)!==u.key) continue;
-      const us=groupKeys(n.id,u.key).map(k => unitAt(k)).filter((v): v is Unit => !!v), plots=us.flatMap(v => v.plots);
+      const plots: number[]=[]; for (const k of groupKeys(n.id,u.key)){ const v=unitAt(k); if (v) for (const p of v.plots) plots.push(p); }
       let x: Army | undefined;
       for (const q of u.plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
       if (!x) for (const q of plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
       if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], pend:[] }; }
-      if (W.armies.some(y => y!==x && y.id===x!.id && seen.has(y))) x.id=u.key;   // (two with one name: the new one takes its lead's)
-      x.plots=plots; seen.add(x); keep.push(x);
+      if (seenIds.has(x.id)) x.id=u.key;   // (two with one name: the new one takes its lead's; the ids of those kept so far, since v152: a search of every army before)
+      x.plots=plots; seen.add(x); seenIds.add(x.id); keep.push(x);
     }
   }
   for (const x of W.armies) if (x.garrison && W.nations[x.o]?.alive){ seen.add(x); keep.push(x); }   // (a castle's garrison has no barracks: it is kept while it is out)
@@ -496,7 +500,7 @@ const archerRow = (row: number[]) => rowKind(row)===2;
     (he steps forward), and the last row closes up; newcomers join the last row. In a battle the front row is the fighting row and is left as
     it is: its fallen leave gaps, and only when every man of it is down does the next row move up into the fighting zone. When the last
     spearmen's row falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
-const ALIVE=new Set<number>(), PLACED=new Set<number>();   // (reused every call: no garbage; since v112)
+const ALIVE=new StampSet(), PLACED=new StampSet();   // (reused every call: no garbage; since v112; StampSets since v152)
 function tidyRows(x: Army, men: Human[]){
   const alive=ALIVE; alive.clear(); for (const h of men) alive.add(h.id);
   // the fighting row holds its men through a melee phase (gaps stay gaps); between the melee phases every row closes up and the front row is
@@ -821,9 +825,10 @@ function breakOff(x: Army, beaten=false){
 /* ---------- each tick ---------- */
 export function updateWar(){
   const N=W.nations, M=W.M;
-  byId.clear(); for (const h of W.humans) byId.set(h.id,h);
-  soldiersOf=N.map(() => []);
-  for (const h of W.humans) if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o].push(h);
+  byId.clear();
+  while (soldiersOf.length<N.length) soldiersOf.push([]);
+  soldiersOf.length=N.length; for (const s of soldiersOf) s.length=0;   // (the same arrays every tick, and one pass over the people for both: since v152)
+  for (const h of W.humans){ byId.set(h.id,h); if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o].push(h); }
   warring.fill(0); for (let a=1;a<M;a++) for (let b=1;b<M;b++) if (W.wars[a*M+b]){ warring[a]=1; break; }
   // crises: when the time is up, it is war
   for (let a=1;a<M;a++) for (let d=1;d<M;d++){ const k=a*M+d; if (W.aggr[k] && !W.wars[k] && W.tickN-W.crisisAt[k]>=CRISIS_TICKS){ if (N[a].alive && N[d].alive) startWar(a,d); else W.aggr[k]=0; } }
@@ -877,8 +882,8 @@ function stepArmy(x: Army){
   if (x.mode===A_HOME && !x.garrison && !x.coming.length && x.rows.length && (W.tickN+x.id)%BOOK!==0){ homeStep(x); return; }   // (an army at home is counted afresh every BOOK ticks: in between its men keep their places)
   const all=membersOf(x);
   if (x.coming.length) bringUp(x);
-  const coming=new Set(x.coming);
-  const men=x.mode===A_HOME ? all.filter(h => fit(h) && h.war<0) : all.filter(h => h.war===x.id && h.hp>0 && !indoors(h) && !coming.has(h.id));
+  const coming=x.coming.length ? new Set(x.coming) : null;   // (no reinforcements on their way, no set: since v152)
+  const men=x.mode===A_HOME ? all.filter(h => fit(h) && h.war<0) : all.filter(h => h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id)));
   for (const gid of x.guests){ const G=armyById.get(gid); if (G) for (const id of G.lent){ const h=byId.get(id); if (h && h.war===x.id && h.hp>0 && !indoors(h)) men.push(h); } }   // (the men of the armies that joined its battle)
   if (x.garrison){
     if (!men.length){ breakOff(x); x.mode=A_HOME; x.men=0; x.rows=[]; return; }   // (all fallen: the castle fights on alone)

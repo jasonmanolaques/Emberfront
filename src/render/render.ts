@@ -69,6 +69,16 @@ const TRAIL_MS=3500, DROP_MS=260;
 const blows = new Map<number, { t: number; from: number; dx: number; dy: number }>();
 const swings = new Map<number, number>();
 const BLOW_MS=220, SWING_MS=240;
+/** Every couple of seconds the per-person notes above are let go for those no longer about (since v152): blows and swings are noted for fights
+    all over the map, but only those drawn were ever cleared, so late in a game they had grown by every blow of the match. */
+let prunedAt=0;
+function pruneNotes(now: number){
+  if (now-prunedAt<2000) return; prunedAt=now;
+  for (const [id,b] of blows) if (now-b.t>BLOW_MS) blows.delete(id);
+  for (const [id,t] of swings) if (now-t>SWING_MS) swings.delete(id);
+  for (const id of facing.keys()) if (!humanById(id)) facing.delete(id);
+  for (const id of bleeding.keys()) if (!humanById(id)) bleeding.delete(id);
+}
 export function noteBlow(victim: number, attacker: number){ blows.set(victim,{ t:performance.now(), from:attacker, dx:0, dy:0 }); }
 export function noteSwing(attacker: number){ swings.set(attacker,performance.now()); }
 /** An arrow from (x0,y0) to (x1,y1) (simulation pixels) hits `victim` when it lands. */
@@ -479,16 +489,39 @@ function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy
     }
   }
 }
+/** A region's flag pole, 10×20 pixels from a corner one left of the pole and 19 above the ground: with the flag `code` (none: bare, the
+    region occupied) flying `dy` pixels above the ground, `wave` its flutter. Kept once made. */
+const poles=new Map<string, HTMLCanvasElement>();
+function flagPole(code: string, dy: number, wave: number){
+  const key=`${code}|${dy}|${wave}`; let c=poles.get(key);
+  if (!c){
+    c=document.createElement('canvas'); c.width=10; c.height=20; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false;
+    g.fillStyle=INK; g.fillRect(0,0,3,20);
+    g.fillStyle='#7a5634'; g.fillRect(1,1,1,18);
+    g.fillStyle='#e8c860'; g.fillRect(1,0,1,1);
+    if (code){
+      const t=dy+19;
+      g.fillStyle=INK; g.fillRect(2,t-1,8,6);
+      paintSmallFlag(g,code,3,t,false);
+      g.fillStyle=INK; g.globalAlpha=0.3; g.fillRect(8,t+1+wave,1,2); g.globalAlpha=1;
+    }
+    if (poles.size>4000) poles.clear();
+    poles.set(key,c);
+  }
+  return c;
+}
 function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
+  ctx.imageSmoothingEnabled=false;
   for (let r=1;r<RG.n;r++){
     const o=W.rOwner[r], f=RG.flag[r]; if (!o || f<0) continue;
     if (capitalIn(r)) continue;   // (a capital's region has no flag: its castle stands for it)
     const x=(f%TW)*RS+2, gy=((f/TW)|0)*RS+RS;
     if (x<vx0-12||gy<vy0||x>vx1+12||gy-20>vy1) continue;
-    ctx.fillStyle=INK; ctx.fillRect(x-1,gy-19,3,20);
-    ctx.fillStyle='#7a5634'; ctx.fillRect(x,gy-18,1,18);
-    ctx.fillStyle='#e8c860'; ctx.fillRect(x,gy-19,1,1);
+    // the pole and its flag as one picture, made once for each flag, height and flutter (since v152: the same pixels, from six drawing calls
+    // a flag every frame before, over every region on screen)
+    const up=!W.rOcc[r], top=up ? Math.round(gy-17+(1-W.rFlag[r])*12) : 0;
+    ctx.drawImage(flagPole(up ? W.nations[o].code : '',top-gy,wave),x-1,gy-19);
     const v=W.rFlagV[r];
     if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
       const f=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
@@ -496,13 +529,8 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
       ctx.fillStyle='#2a1d14'; ctx.fillRect(bx,by,bw,3);
       ctx.fillStyle=v<0 ? '#ff6a4a' : '#7fd06a'; ctx.fillRect(bx,by,Math.round(bw*(v<0 ? 1-f : f)),3);
       ctx.font='600 6px "Barlow Semi Condensed", sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom';
-      const txt=`${v<0 ? '▼' : '▲'} ${Math.ceil(left)} s`; ctx.lineWidth=2; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.strokeText(tr(txt),x+1,by-1); ctx.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; ctx.fillText(txt,x+1,by-1);
+      const txt=tr(`${v<0 ? '▼' : '▲'} ${Math.ceil(left)} s`); ctx.lineWidth=2; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.strokeText(txt,x+1,by-1); ctx.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; ctx.fillText(txt,x+1,by-1);   // (the outline and the letters in one language: v151 filled them in English)
     }
-    if (W.rOcc[r]) continue;   // (occupied: the flag is down)
-    const h=W.rFlag[r], top=Math.round(gy-17+(1-h)*12);
-    ctx.fillStyle=INK; ctx.fillRect(x+1,top-1,8,6);
-    paintSmallFlag(ctx,W.nations[o].code,x+2,top,false);
-    ctx.fillStyle=INK; ctx.globalAlpha=0.3; ctx.fillRect(x+7,top+1+wave,1,2); ctx.globalAlpha=1;
   }
   // a castle under siege: how much of it still stands, in a bar over its keep
   for (let i=1;i<W.nations.length;i++){
@@ -565,7 +593,10 @@ function nameFont(i: number, px: number, name: string, weight: number): string {
 
 /** The overview's kingdom names (since v124): each over the biggest block of the regions it holds whole, along its length on a gentle curve,
     its letters spread out, its flag above. Screen space. */
+const nameArt=new Map<number, { key: string; c: HTMLCanvasElement; dx: number; dy: number }>();
+let fontsVer=0; try { document.fonts.addEventListener('loadingdone',() => { fontsVer++; }); } catch { /* no font loading events */ }   // (a face that came in late: the names are drawn again in it)
 function drawLandNames(alpha: number, now: number){
+  if (nameArt.size>W.nations.length+8) nameArt.clear();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n?.alive) continue; const L=nameLay(i); if (!L) continue;
@@ -575,17 +606,29 @@ function drawLandNames(alpha: number, now: number){
     if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
     const st=client.state==='play' ? standing0(i) : null, traitor=isTraitor(i);
     const own=trName(n.name), text=fontById(client.fonts[i]).lower && [...own].length===[...L.name].length ? own : L.name;   // (blackletter as typed)
-    ctx.font=nameFont(i,fs,text,700);
-    const cs=[...text], ws=cs.map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1;
-    ctx.globalAlpha=alpha*0.92; ctx.lineWidth=Math.max(2,fs*0.14); ctx.lineJoin='round';
-    ctx.strokeStyle=traitor ? 'rgba(70,0,0,.9)' : 'rgba(8,14,22,.72)';
-    ctx.fillStyle=traitor ? '#ff5a4a' : i===PLAYER ? '#ffe27a' : st==='ally' ? '#a6efb0' : st ? '#ffb2a4' : '#f4f1e8';
-    let cum=0;
-    for (let k=0;k<ws.length;k++){
-      const a=L.a0+(L.a1-L.a0)*(cum+ws[k]/2)/tot; cum+=ws[k];
-      const [px,py]=at(a), [qx,qy]=at(a+0.5), ang=Math.atan2(qy-py,qx-px);
-      ctx.save(); ctx.translate(px,py); ctx.rotate(ang); ctx.strokeText(cs[k],0,0); ctx.fillText(cs[k],0,0); ctx.restore();
+    const font=nameFont(i,fs,text,700);
+    const stroke=traitor ? 'rgba(70,0,0,.9)' : 'rgba(8,14,22,.72)', fill=traitor ? '#ff5a4a' : i===PLAYER ? '#ffe27a' : st==='ally' ? '#a6efb0' : st ? '#ffb2a4' : '#f4f1e8';
+    // the name's letters, drawn once into a canvas of their own and kept while nothing about them changes (since v152): moving the map only
+    // moves the name, so a frame draws it with one image; before, every frame measured, stroked and filled each letter of every name
+    const key=`${fontsVer}|${font}|${text}|${stroke}|${fill}|${zoom}|${L.a0}|${L.a1}|${L.c0}|${L.c1}|${L.c2}|${L.mx}|${L.my}|${L.ux}|${L.uy}`;
+    let art=nameArt.get(i);
+    if (!art || art.key!==key){
+      ctx.font=font;
+      const cs=[...text], ws=cs.map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1, lw=Math.max(2,fs*0.14);
+      const P: [number, number, number][]=[]; let cum=0, bx0=Infinity, by0=Infinity, bx1=-Infinity, by1=-Infinity;
+      for (let k=0;k<ws.length;k++){
+        const a=L.a0+(L.a1-L.a0)*(cum+ws[k]/2)/tot; cum+=ws[k];
+        const [px,py]=at(a), [qx,qy]=at(a+0.5); P.push([px,py,Math.atan2(qy-py,qx-px)]);
+        bx0=Math.min(bx0,px); by0=Math.min(by0,py); bx1=Math.max(bx1,px); by1=Math.max(by1,py);
+      }
+      const m=fs*1.6+lw, ox=Math.floor(bx0-m), oy=Math.floor(by0-m), cw=Math.ceil(bx1+m)-ox, chh=Math.ceil(by1+m)-oy;
+      const c=art?.c ?? document.createElement('canvas'); c.width=Math.max(1,cw); c.height=Math.max(1,chh);
+      const g=c.getContext('2d')!;
+      g.font=font; g.textAlign=ctx.textAlign; g.textBaseline=ctx.textBaseline; g.globalAlpha=0.92; g.lineWidth=lw; g.lineJoin='round'; g.strokeStyle=stroke; g.fillStyle=fill;
+      for (let k=0;k<cs.length;k++){ const [px,py,ang]=P[k]; g.save(); g.translate(px-ox,py-oy); g.rotate(ang); g.strokeText(cs[k],0,0); g.fillText(cs[k],0,0); g.restore(); }
+      art={ key, c, dx:ox-xm, dy:oy-ym }; nameArt.set(i,art);
     }
+    ctx.globalAlpha=alpha; ctx.drawImage(art.c,Math.round(xm+art.dx),Math.round(ym+art.dy));
     // the flag over the middle of the name
     const fh=clamp(fs*0.7,10*dpr,52*dpr), fw=Math.round(fh*1.5);
     ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
@@ -638,6 +681,7 @@ function drawSmithLinks(zoom: number, dpr: number){
 }
 export function render(now: number, dt: number){
   stepCamAnim(now);
+  pruneNotes(now);
   flushWorld();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, zs=zoom*K/dpr;
   const vx0=camX, vy0=camY, vx1=camX+w/zoom, vy1=camY+h/zoom;
@@ -727,6 +771,7 @@ export function render(now: number, dt: number){
     const s=shots[i], age=Math.max(0,now-s.t0);
     const x0=s.x0*K, y0=s.y0*K, x1=s.x1*K, y1=s.y1*K, L=Math.hypot(x1-x0,y1-y0)||1, fly=Math.min(700,220+L*6);
     if (age>fly+260){ shots.splice(i,1); continue; }
+    if (Math.max(x0,x1)<vx0-24 || Math.min(x0,x1)>vx1+24 || Math.max(y0,y1)<vy0-24 || Math.min(y0,y1)>vy1+24) continue;   // (off screen: nothing to draw; late in a game most of the map's arrows fly elsewhere)
     if (s.small){   // an archer's arrow: a thin dark shaft with a pale head, on a low arc; a tiny fleck where it lands
       if (age<fly){
         const lift=Math.min(6,L*0.18), at=(k: number): [number, number] => [x0+(x1-x0)*k, y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift];
@@ -756,6 +801,7 @@ export function render(now: number, dt: number){
   // blows landing in a fight: a white spark, red when it kills
   for (let i=hits.length-1;i>=0;i--){
     const s=hits[i], age=Math.max(0,now-s.t0); if (age>280){ hits.splice(i,1); continue; }
+    if (s.x*K<vx0-4 || s.y*K<vy0-4 || s.x*K>vx1+4 || s.y*K>vy1+4) continue;   // (off screen)
     ctx.globalAlpha=1-age/280; ctx.fillStyle=s.kill?'#ff3b2b':'#fff4d0';
     const x=Math.floor(s.x*K), y=Math.floor(s.y*K), r=age<140 ? 2 : 1;
     ctx.fillRect(x,y,1,1); ctx.fillRect(x-r,y-r,1,1); ctx.fillRect(x+r,y-r,1,1); ctx.fillRect(x-r,y+r,1,1); ctx.fillRect(x+r,y+r,1,1);

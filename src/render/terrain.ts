@@ -212,6 +212,8 @@ export function ovPlot(q: number){
 function paintIn(c: Tile, t: number){
   const x=t%TW, y=(t/TW)|0, o=owner[t], i0=(y*RS-c.y0)*CH+x*RS-c.x0, base=c.base, wbuf=c.buf, RW=CH;
   dirtyTiles.add(c);
+  const px=x*RS-c.x0, py=y*RS-c.y0;   // (only the part that changed is uploaded: since v152, the whole tile for every changed map tile before)
+  if (px<c.dx0) c.dx0=px; if (py<c.dy0) c.dy0=py; if (px+RS-1>c.dx1) c.dx1=px+RS-1; if (py+RS-1>c.dy1) c.dy1=py+RS-1;
   // the thin line between two regions: on the tile's left and top edges where the region changes (land on both sides)
   const rg=region[t], rl=rg && x>0 && isLand[t-1] && region[t-1]!==rg, ru=rg && y>0 && isLand[t-TW] && region[t-TW]!==rg;
   if (!o){ for (let sy=0;sy<RS;sy++){ const i=i0+sy*RW; for (let sx=0;sx<RS;sx++) wbuf[i+sx]=base[i+sx]; } }
@@ -252,6 +254,9 @@ export function paintAll(){ for (let t=0;t<NT;t++) ovPaint(t); }
 /** Uploads what changed: the overview's changed part, and the ground of each tile that changed. */
 export function flushWorld(){
   if (ox1>=0){ ovctx.putImageData(ovImg,0,0,ox0,oy0,ox1-ox0+1,oy1-oy0+1); ox0=TW; oy0=TH; ox1=-1; oy1=-1; }
-  for (const c of dirtyTiles) c.gctx.putImageData(c.img,0,0);
+  for (const c of dirtyTiles){
+    if (c.dx1>=c.dx0) c.gctx.putImageData(c.img,0,0,c.dx0,c.dy0,c.dx1-c.dx0+1,c.dy1-c.dy0+1);
+    c.dx0=CH; c.dy0=CH; c.dx1=-1; c.dy1=-1;
+  }
   dirtyTiles.clear();
 }
