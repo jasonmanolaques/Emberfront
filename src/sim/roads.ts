@@ -16,8 +16,8 @@ let gCost=new Float32Array(0), gSeen=new Int32Array(0), gFrom=new Int32Array(0),
 let heap=new Int32Array(0), heapK=new Float32Array(0);
 // each tile's (or block's) cost, worked out once a search (since v152): the same numbers, but a tile was costed again for each of its eight
 // neighbours, and again each time the search reached it (the searches were most of the long ticks late in a game)
-let cSeen=new Int32Array(0), cVal=new Float64Array(0);
-function fit(){ if (gCost.length!==NT){ gCost=new Float32Array(NT); gSeen=new Int32Array(NT); gFrom=new Int32Array(NT); heap=new Int32Array(NT); heapK=new Float32Array(NT); cSeen=new Int32Array(NT); cVal=new Float64Array(NT); } }
+let cSeen=new Int32Array(0), cVal=new Float64Array(0), cShut=new Int32Array(0);
+function fit(){ if (gCost.length!==NT){ gCost=new Float32Array(NT); gSeen=new Int32Array(NT); gFrom=new Int32Array(NT); heap=new Int32Array(NT); heapK=new Float32Array(NT); cSeen=new Int32Array(NT); cVal=new Float64Array(NT); cShut=new Int32Array(NT); } }
 
 /** The best way over tiles from s to g (A*, a little greedy), within the box, only over the regions of `lane` (water always) if given;
     the ground of a kingdom `o` is neither at war with nor allied to costs more (o 0: no one's ground is dearer). Tiles from s to g, or null. */
@@ -74,6 +74,7 @@ export function rideWay(sx: number, sy: number, gx: number, gy: number): number[
   out.push(gx,gy);
   return out;
 }
+const REOPEN = 10000;
 /** The way from tile s to tile g on blocks of 4×4 tiles (land or water by the tile in the middle of each), as the tiles in the middle of the blocks. */
 function coarse(s: number, g: number): number[] {
   fit();
@@ -88,6 +89,11 @@ function coarse(s: number, g: number): number[] {
   let found=false, it=0;
   while (n>0 && it++<2000000){
     const c=pop(); if (c===bg){ found=true; break; }
+    // (a little greedy, the search may come back to a block it has done, by a way a little shorter, and go on from it again: on a long
+    // way round a sea that came to a million and more, half a second at a time. Past REOPEN steps each block is gone on from once only
+    // (since v153); a way as good, give or take, and the ways found within REOPEN steps, nearly all of them, are what they were)
+    if (it>REOPEN && cShut[c]===stamp) continue;
+    cShut[c]=stamp;
     const cx=c%BW, cy=(c/BW)|0, base=gCost[c], cc=cost(c);
     for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){
       if (!dx && !dy) continue;

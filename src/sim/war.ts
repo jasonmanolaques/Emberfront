@@ -478,6 +478,30 @@ function syncArmies(){
   W.armies=keep.sort((a,b) => a.o-b.o || a.id-b.id);
   armyById.clear(); for (const x of W.armies) armyById.set(x.id,x);
 }
+/** Soldiers out with an army that is no longer theirs (since v153): an army's barracks change while it is out (a module built or lost moves
+    the barracks' name, a group of barracks is split up), and the men of a barracks that left it went on bearing its name. No army led
+    them, and their own barracks' army, at home, never called them in: they stood outside for good, and Home did nothing ('It is at home').
+    Now each rides back to his own barracks' army, home or in the field, as reinforcements do. One whose barracks place was lost while he
+    was out (the barracks burnt or shrank) is on his own, as when an army's barracks are all gone, and is given a place again like any
+    soldier without one (brought in to the castle first if he stands on an enemy's ground, where a man without an army can't stand). */
+function strays(){
+  for (const S of soldiersOf) for (const h of S){
+    if (h.war<0 || h.militia || h.gar) continue;
+    const x=armyById.get(h.war);
+    if (x && (x.garrison || (h.base>=0 && x.plots.includes(h.base)))) continue;   // (his own army's: all is well)
+    if (x && x.guests.some(g => armyById.get(g)?.lent.includes(h.id))) continue;   // (lent to the battle of the army x, with his own army)
+    if (h.base>=0){
+      let y: Army | undefined; for (const a of W.armies) if (a.o===h.o && !a.garrison && a.plots.includes(h.base)){ y=a; break; }
+      if (!y) continue;   // (his barracks gone this tick: he loses his place there, and is seen to then)
+      h.war=y.id; h.foe=-1; if (h.duel>=0) unbind(h); h.path=[];
+      if (!y.coming.includes(h.id)) y.coming.push(h.id);
+      continue;
+    }
+    const t=tileOf(h.x,h.y), o=owner[t], n=W.nations[h.o];
+    if (o && o!==h.o && W.atWar[o*W.M+h.o] && n.capTile>=0){ const [dx,dy]=doorOf(n); h.x=dx; h.y=dy; h.tx=dx; h.ty=dy; }
+    h.war=-1; h.foe=-1; if (h.duel>=0) unbind(h); h.path=[]; h.task=TASK_ROAM;
+  }
+}
 /** The soldiers of army x: everyone of its barracks. */
 function membersOf(x: Army): Human[] {
   if (x.garrison){ const out: Human[]=[]; for (const id of x.crew){ const h=byId.get(id); if (h) out.push(h); } return out; }
@@ -836,6 +860,7 @@ export function updateWar(){
   for (let i=1;i<N.length;i++){ const n=N[i], q=n.capPlot; if (!n.alive || n.capTile<0 || pHp[q]<=0 || W.siege[i] || enemyAtCastle(i)) continue; const was=wear(q); pHp[q]=Math.max(0,pHp[q]-CASTLE_MEND); if (wear(q)!==was) on.plotChanged(q); }
   if (W.tickN%10===1) countForts();
   syncArmies();
+  if (W.tickN%BOOK===2) strays();
   findSieges();
   garrisons();
   led.clear();

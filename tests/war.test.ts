@@ -9,7 +9,7 @@ import { tileCost, setOwner, touches, settleRegion, touchesFree } from '../src/s
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
-import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP, humanRate, FARM_BONUS, tileOf } from '../src/sim/population';
+import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP, humanRate, FARM_BONUS, tileOf, inBarracks } from '../src/sim/population';
 import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
 import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, O_NONE, O_RETREAT, partner } from '../src/sim/war';
@@ -1624,5 +1624,36 @@ describe('v128', () => {
     for (const x of xs){ const r=deployTarget(1,x.id,2); expect(r).toBeGreaterThan(0); expect(armyOrder(1,x.id,'station',r)).toBe(true); went.push(r); }
     expect(new Set(went).size).toBe(3);
     expect(went[0]).toBe(near);
+  });
+});
+
+describe('soldiers out with an army that is not theirs (since v153)', () => {
+  it('ride back to their own barracks: none is left outside, and Home brings everyone in', () => {
+    world(); const { home }=lands(1);
+    const [bx,by]=blockOf(N(1).capTile), other=regionAt(bx,by+1), third=regionAt(bx,by-1); cedeRegion(other,1); cedeRegion(third,1); census();
+    const a=army(1,10,home,0), b=army(1,10,home,1);
+    expect(a.id).not.toBe(b.id);
+    expect(armyOrder(1,a.id,'station',other)).toBe(true); expect(armyOrder(1,b.id,'station',third)).toBe(true);
+    until(() => a.mode===A_HOLD && b.mode===A_HOLD, 3000);
+    // b's barracks drop out of the army its men bear the name of (as when an army's barracks change while it is out)
+    const bMen=W.humans.filter(h => h.war===b.id);
+    expect(bMen.length).toBe(10);
+    for (const h of bMen) h.war=a.id;
+    expect(armyOrder(1,a.id,'return')).toBe(true);
+    until(() => a.mode===A_HOME && bMen.every(h => h.hp<=0 || inBarracks(h)), 4000);
+    for (const h of W.humans.filter(h => h.o===1 && h.kind===H_SOLDIER)) expect(h.war<0 && inBarracks(h)).toBe(true);
+  });
+
+  it('one who lost his barracks place while out is on his own again, and given a place like any soldier', () => {
+    world(); const { home }=lands(1);
+    const [bx,by]=blockOf(N(1).capTile), other=regionAt(bx,by+1); cedeRegion(other,1); census();
+    const a=army(1,10,home);
+    expect(armyOrder(1,a.id,'station',other)).toBe(true);
+    until(() => a.mode===A_HOLD, 3000);
+    const h=W.humans.find(h => h.war===a.id)!;
+    h.base=-1; run(1); h.base=-1;   // (no place: as when his barracks shrank)
+    until(() => h.war<0, 2*BOOK+2);
+    expect(armyOrder(1,a.id,'return')).toBe(true);
+    until(() => a.mode===A_HOME && inBarracks(h), 4000);
   });
 });
