@@ -14,18 +14,22 @@ const THIRD_COST = 3;            // a third kingdom's ground (neither ours, an a
 
 let gCost=new Float32Array(0), gSeen=new Int32Array(0), gFrom=new Int32Array(0), gSeq=0;
 let heap=new Int32Array(0), heapK=new Float32Array(0);
-function fit(){ if (gCost.length!==NT){ gCost=new Float32Array(NT); gSeen=new Int32Array(NT); gFrom=new Int32Array(NT); heap=new Int32Array(NT); heapK=new Float32Array(NT); } }
+// each tile's (or block's) cost, worked out once a search (since v152): the same numbers, but a tile was costed again for each of its eight
+// neighbours, and again each time the search reached it (the searches were most of the long ticks late in a game)
+let cSeen=new Int32Array(0), cVal=new Float64Array(0);
+function fit(){ if (gCost.length!==NT){ gCost=new Float32Array(NT); gSeen=new Int32Array(NT); gFrom=new Int32Array(NT); heap=new Int32Array(NT); heapK=new Float32Array(NT); cSeen=new Int32Array(NT); cVal=new Float64Array(NT); } }
 
 /** The best way over tiles from s to g (A*, a little greedy), within the box, only over the regions of `lane` (water always) if given;
     the ground of a kingdom `o` is neither at war with nor allied to costs more (o 0: no one's ground is dearer). Tiles from s to g, or null. */
 function search(o: number, s: number, g: number, x0: number, y0: number, x1: number, y1: number, lane: Uint8Array | null, cap=300000): number[] | null {
   fit();
-  const stamp=++gSeq, gx=g%TW, gy=(g/TW)|0, M=W.M;
+  const stamp=++gSeq, gx=g%TW, gy=(g/TW)|0, M=W.M, atWar=W.atWar, ally=W.ally;
   const cost=(t: number) => {
-    if (!isLand[t]) return WATER_COST;
-    let c=TMULT[terr[t]] || 1;
-    if (o){ const w=owner[t]; if (w && w!==o && !W.atWar[o*M+w] && !W.ally[o*M+w]) c*=THIRD_COST; }
-    return c;
+    if (cSeen[t]===stamp) return cVal[t];
+    let c: number;
+    if (!isLand[t]) c=WATER_COST;
+    else { c=TMULT[terr[t]] || 1; if (o){ const w=owner[t]; if (w && w!==o && !atWar[o*M+w] && !ally[o*M+w]) c*=THIRD_COST; } }
+    cSeen[t]=stamp; cVal[t]=c; return c;
   };
   const h=(t: number) => { const dx=Math.abs(t%TW-gx), dy=Math.abs(((t/TW)|0)-gy); return (dx+dy-0.59*Math.min(dx,dy))*1.3; };
   let n=0;
@@ -35,14 +39,14 @@ function search(o: number, s: number, g: number, x0: number, y0: number, x1: num
   let found=false, steps=0;
   while (n>0 && steps++<cap){
     const c=pop(); if (c===g){ found=true; break; }
-    const cx=c%TW, cy=(c/TW)|0, base=gCost[c];
+    const cx=c%TW, cy=(c/TW)|0, base=gCost[c], cc=cost(c), lc=isLand[c];
     for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){
       if (!dx && !dy) continue;
       const nx=cx+dx, ny=cy+dy; if (nx<x0 || ny<y0 || nx>x1 || ny>y1) continue;
-      const k=ny*TW+nx;
-      if (lane && isLand[k] && !lane[region[k]] && k!==g) continue;
-      if (dx && dy && isLand[c]!==isLand[k] && (isLand[cy*TW+nx]!==isLand[k] || isLand[ny*TW+cx]!==isLand[k])) continue;   // (no slipping between land and sea across a corner)
-      const ng=base+(cost(k)+cost(c))*0.5*(dx && dy ? 1.414 : 1);
+      const k=ny*TW+nx, lk=isLand[k];
+      if (lane && lk && !lane[region[k]] && k!==g) continue;
+      if (dx && dy && lc!==lk && (isLand[cy*TW+nx]!==lk || isLand[ny*TW+cx]!==lk)) continue;   // (no slipping between land and sea across a corner)
+      const ng=base+(cost(k)+cc)*0.5*(dx && dy ? 1.414 : 1);
       if (gSeen[k]===stamp && gCost[k]<=ng+1e-3) continue;   // (costs are kept in single precision: a way no better than the one known is no better)
       gSeen[k]=stamp; gCost[k]=ng; gFrom[k]=c; push(k,ng+h(k));
     }
@@ -75,20 +79,20 @@ function coarse(s: number, g: number): number[] {
   fit();
   const BW=Math.ceil(TW/4), BH=Math.ceil(TH/4), mid=(b: number) => Math.min(TH-1,((b/BW)|0)*4+2)*TW+Math.min(TW-1,(b%BW)*4+2);
   const bs=(((s/TW)|0)>>2)*BW+((s%TW)>>2), bg=(((g/TW)|0)>>2)*BW+((g%TW)>>2), gx=bg%BW, gy=(bg/BW)|0;
-  const cost=(b: number) => { const t=mid(b); return isLand[t] ? TMULT[terr[t]] || 1 : WATER_COST; };
   const h=(b: number) => { const dx=Math.abs(b%BW-gx), dy=Math.abs(((b/BW)|0)-gy); return (dx+dy-0.59*Math.min(dx,dy))*1.2; };
   const stamp=++gSeq; let n=0;
+  const cost=(b: number) => { if (cSeen[b]===stamp) return cVal[b]; const t=mid(b), c=isLand[t] ? TMULT[terr[t]] || 1 : WATER_COST; cSeen[b]=stamp; cVal[b]=c; return c; };
   const push=(t: number, k: number) => { if (n>=heap.length) return; let i=n++; while (i>0){ const p=(i-1)>>1; if (heapK[p]<=k) break; heap[i]=heap[p]; heapK[i]=heapK[p]; i=p; } heap[i]=t; heapK[i]=k; };
   const pop=() => { const top=heap[0], lt=heap[--n], lk=heapK[n]; let i=0; for (;;){ let c=2*i+1; if (c>=n) break; if (c+1<n && heapK[c+1]<heapK[c]) c++; if (heapK[c]>=lk) break; heap[i]=heap[c]; heapK[i]=heapK[c]; i=c; } heap[i]=lt; heapK[i]=lk; return top; };
   gSeen[bs]=stamp; gCost[bs]=0; gFrom[bs]=-1; push(bs,h(bs));
   let found=false, it=0;
   while (n>0 && it++<2000000){
     const c=pop(); if (c===bg){ found=true; break; }
-    const cx=c%BW, cy=(c/BW)|0, base=gCost[c];
+    const cx=c%BW, cy=(c/BW)|0, base=gCost[c], cc=cost(c);
     for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){
       if (!dx && !dy) continue;
       const nx=cx+dx, ny=cy+dy; if (nx<0 || ny<0 || nx>=BW || ny>=BH) continue;
-      const k=ny*BW+nx, ng=base+(cost(k)+cost(c))*0.5*(dx && dy ? 1.414 : 1);
+      const k=ny*BW+nx, ng=base+(cost(k)+cc)*0.5*(dx && dy ? 1.414 : 1);
       if (gSeen[k]===stamp && gCost[k]<=ng+1e-3) continue;   // (costs are kept in single precision: a way no better than the one known is no better)
       gSeen[k]=stamp; gCost[k]=ng; gFrom[k]=c; push(k,ng+h(k));
     }
@@ -117,14 +121,21 @@ function regionsBetween(o: number, a: number, b: number): number[] {
   const n=RG.n, M=W.M, dist=new Float64Array(n).fill(Infinity), from=new Int32Array(n).fill(-1), done=new Uint8Array(n);
   const fx=(r: number) => RG.flag[r]%TW, fy=(r: number) => (RG.flag[r]/TW)|0;
   dist[a]=0;
+  // the nearest region not yet done, lowest number first among equals: from a heap of (distance, region) since v152 (a look over every
+  // region for each, before: the same order, the same way)
+  let hn=0; const hd: number[]=[], hr: number[]=[];
+  const less=(d1: number, r1: number, d2: number, r2: number) => d1<d2 || (d1===d2 && r1<r2);
+  const push=(d: number, r: number) => { let i=hn++; while (i>0){ const p=(i-1)>>1; if (!less(d,r,hd[p],hr[p])) break; hd[i]=hd[p]; hr[i]=hr[p]; i=p; } hd[i]=d; hr[i]=r; };
+  const pop=() => { const top=hr[0], ld=hd[--hn], lr=hr[hn]; let i=0; for (;;){ let c=2*i+1; if (c>=hn) break; if (c+1<hn && less(hd[c+1],hr[c+1],hd[c],hr[c])) c++; if (!less(hd[c],hr[c],ld,lr)) break; hd[i]=hd[c]; hr[i]=hr[c]; i=c; } hd[i]=ld; hr[i]=lr; return top; };
+  if (a>=1 && a<n) push(0,a);
   for (;;){
-    let u=-1, bd=Infinity; for (let r=1;r<n;r++) if (!done[r] && dist[r]<bd){ bd=dist[r]; u=r; }
+    let u=-1; while (hn>0){ const r=pop(); if (!done[r]){ u=r; break; } }
     if (u<0 || u===b) break;
     done[u]=1;
     for (const v of RG.adj[u]){
       const w=W.rOwner[v], third=o && w && w!==o && !W.atWar[o*M+w] && !W.ally[o*M+w] ? THIRD_COST : 1;
       const nd=dist[u]+hypot(fx(u)-fx(v),fy(u)-fy(v))*third;
-      if (nd<dist[v]){ dist[v]=nd; from[v]=u; }
+      if (nd<dist[v]){ dist[v]=nd; from[v]=u; if (v>=1 && !done[v]) push(nd,v); }
     }
   }
   if (!isFinite(dist[b])) return [];
