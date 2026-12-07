@@ -7,7 +7,7 @@ import { W, owner, occ, terr, isLand } from '../sim/state';
 import { allied, atWar } from '../sim/war';
 import { queueCommand } from '../sim/sim';
 import { client } from '../client';
-import { view, cam, clampCam, zoomAt, tileAt } from '../render/camera';
+import { view, cam, clampCam, zoomAt, zoomSmooth, tileAt } from '../render/camera';
 import { hover } from '../render/render';
 import { ui, showHUD, toast } from './hud';
 import { $ } from './dom';
@@ -163,7 +163,7 @@ export function bindInput(){
   view.addEventListener('pointerup',endPointer);
   view.addEventListener('pointercancel',endPointer);
   view.addEventListener('pointerleave',()=>{ hover.tile=-1; ui.tip.hidden=true; });
-  view.addEventListener('wheel',e=>{ e.preventDefault(); const [sx,sy]=devXY(e); zoomAt(Math.exp(-e.deltaY*0.0018),sx,sy); },{passive:false});
+  view.addEventListener('wheel',e=>{ e.preventDefault(); const [sx,sy]=devXY(e); const dy=e.deltaMode===1 ? e.deltaY*33 : e.deltaMode===2 ? e.deltaY*300 : e.deltaY; zoomSmooth(Math.exp(-dy*0.0018),sx,sy); },{passive:false});   // (eased: a glide, not a jump, since v160; lines and pages counted in pixels)
 
   const soldiersEl=$('soldiers') as HTMLInputElement;
   soldiersEl.addEventListener('input',()=>{ if (client.autoDraft){ client.autoDraft=false; } setSoldierShare(+soldiersEl.value/100); });   // (sliding by hand lets go of the lock)
@@ -187,7 +187,7 @@ export function bindInput(){
     else if (e.key==='Escape' && client.coalView) client.coalView=0;   // (the coalition shown on the map let go: since v125)
     else if (e.key==='Escape' && client.selected>=0) deselect();   // let go of the army first
     else if (e.key==='Escape'){ closePop(); closeExpand(); if (client.placing) stopPlacing(); else if (researchOpen()) closeResearch(); else if (diplomacyOpen()) closeDiplomacy(); else toggleBuildPanel(false); }
-    else if (e.key==='+' || e.key==='='){ zoomAt(1.3,view.width/2,view.height/2); }
-    else if (e.key==='-'){ zoomAt(1/1.3,view.width/2,view.height/2); }
+    else if (e.key==='+' || e.key==='='){ zoomSmooth(1.3,view.width/2,view.height/2); }
+    else if (e.key==='-'){ zoomSmooth(1/1.3,view.width/2,view.height/2); }
   });
 }

@@ -7,7 +7,8 @@ export const view = document.getElementById('view') as HTMLCanvasElement;
 export const ctx = view.getContext('2d') as CanvasRenderingContext2D;
 
 interface CamAnim { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t0: number; d: number; }
-export const cam = { dpr: 1, x: 0, y: 0, zoom: 1, fitZ: 1, anim: null as CamAnim | null };
+export const cam = { dpr: 1, x: 0, y: 0, zoom: 1, fitZ: 1, anim: null as CamAnim | null,
+  zt: 0, zsx: 0, zsy: 0, zat: 0 };   // (a zoom being eased to: the zoom it goes to (0 none), the screen point that stays put, when it last stepped)
 
 // the camera works in render pixels (RS per tile); zoom is screen pixels per render pixel
 export function fitCam(){
@@ -22,21 +23,39 @@ export function clampCam(){
   cam.x = w>=RW ? (RW-w)/2 : clamp(cam.x,-mx,RW-w+mx);
   cam.y = h>=RH ? (RH-h)/2 : clamp(cam.y,-my,RH-h+my);
 }
-export function zoomAt(f: number, sx: number, sy: number){ const nz=clamp(cam.zoom*f,cam.fitZ,maxZ()); const wx=cam.x+sx/cam.zoom, wy=cam.y+sy/cam.zoom; cam.zoom=nz; cam.x=wx-sx/cam.zoom; cam.y=wy-sy/cam.zoom; cam.anim=null; clampCam(); }
+export function zoomAt(f: number, sx: number, sy: number){ const nz=clamp(cam.zoom*f,cam.fitZ,maxZ()); const wx=cam.x+sx/cam.zoom, wy=cam.y+sy/cam.zoom; cam.zoom=nz; cam.x=wx-sx/cam.zoom; cam.y=wy-sy/cam.zoom; cam.anim=null; cam.zt=0; clampCam(); }
+/** Zooms by f about screen point (sx,sy), eased over a few frames (the wheel, the keys; since v160): a notch of the wheel glides rather than
+    jumps, and notches in quick succession add up into one steady glide. */
+export function zoomSmooth(f: number, sx: number, sy: number){
+  if (reduceMotion){ zoomAt(f,sx,sy); return; }
+  const from=cam.zt || cam.zoom;
+  if (!cam.zt) cam.zat=performance.now();
+  cam.zt=clamp(from*f,cam.fitZ,maxZ()); cam.zsx=sx; cam.zsy=sy; cam.anim=null;
+}
+const ZOOM_EASE_MS = 90;   // (the glide's time constant: two thirds of the way in this time, all but done in three)
 export function focusOn(t: number, z: number){
   z=clamp(z,cam.fitZ,maxZ());
   const tx=(t%TW)*RS+RS/2, ty=((t/TW)|0)*RS+RS/2, x1=tx-view.width/z/2, y1=ty-view.height/z/2;
   if (reduceMotion){ cam.zoom=z; cam.x=x1; cam.y=y1; return; }
-  cam.anim={x0:cam.x,y0:cam.y,z0:cam.zoom,x1,y1,z1:z,t0:performance.now(),d:750};
+  cam.zt=0; cam.anim={x0:cam.x,y0:cam.y,z0:cam.zoom,x1,y1,z1:z,t0:performance.now(),d:750};
 }
 /** The camera glides to render pixel (wx,wy) in the middle of the screen, at zoom z. */
 export function flyTo(wx: number, wy: number, z: number){
   z=clamp(z,cam.fitZ,maxZ());
   const x1=wx-view.width/z/2, y1=wy-view.height/z/2;
+  cam.zt=0;
   if (reduceMotion){ cam.zoom=z; cam.x=x1; cam.y=y1; cam.anim=null; return; }
   cam.anim={x0:cam.x,y0:cam.y,z0:cam.zoom,x1,y1,z1:z,t0:performance.now(),d:750};
 }
 export function stepCamAnim(now: number){
+  if (cam.zt){
+    const dt=Math.min(100,Math.max(0,now-cam.zat)); cam.zat=now;
+    const k=1-Math.exp(-dt/ZOOM_EASE_MS), r=cam.zt/cam.zoom;
+    const nz=Math.abs(Math.log(r))<0.003 ? cam.zt : cam.zoom*Math.pow(r,k);
+    const wx=cam.x+cam.zsx/cam.zoom, wy=cam.y+cam.zsy/cam.zoom;
+    cam.zoom=nz; cam.x=wx-cam.zsx/nz; cam.y=wy-cam.zsy/nz; clampCam();
+    if (nz===cam.zt) cam.zt=0;
+  }
   const a=cam.anim; if (!a) return;
   const k=clamp((now-a.t0)/a.d,0,1), e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2, w=view.width, h=view.height;
   const c0x=a.x0+w/a.z0/2, c0y=a.y0+h/a.z0/2, c1x=a.x1+w/a.z1/2, c1y=a.y1+h/a.z1/2;
@@ -51,7 +70,7 @@ export function resize(){
   const cx=cam.x+oldW/cam.zoom/2, cy=cam.y+oldH/cam.zoom/2;
   cam.fitZ=Math.min(view.width/RW,view.height/RH);
   if (client.state==='intro' || client.state==='spawn' || client.state==='pick' || oldW<=1) fitCam();
-  else { cam.zoom=clamp(cam.zoom,cam.fitZ,maxZ()); cam.x=cx-view.width/cam.zoom/2; cam.y=cy-view.height/cam.zoom/2; clampCam(); }
+  else { cam.zt=0; cam.zoom=clamp(cam.zoom,cam.fitZ,maxZ()); cam.x=cx-view.width/cam.zoom/2; cam.y=cy-view.height/cam.zoom/2; clampCam(); }
 }
 /** Map tile under a point in device pixels, or -1. */
 export function tileAt(sx: number, sy: number){ const X=Math.floor((cam.x+sx/cam.zoom)/RS), Y=Math.floor((cam.y+sy/cam.zoom)/RS); if (X<0||Y<0||X>=TW||Y>=TH) return -1; return Y*TW+X; }

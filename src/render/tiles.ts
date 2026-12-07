@@ -9,8 +9,14 @@
 import { RW, RH } from '../core/constants';
 
 export const CH = 256;             // render pixels a side of a tile (64 map tiles, 16 plots)
-const MAX_TILES = 100;             // tiles kept before the least recently seen are let go
+let MAX_TILES = 100;               // tiles kept before the least recently seen are let go (more on a big screen: setTileCap)
 export const MAKE_PER_FRAME = 4;   // tiles made a frame at most (the rest show the overview until their turn)
+/** Keeps at least n tiles (since v160: what a big screen shows at the switch from the overview, and some around it; fewer and the tiles on
+    screen would be let go and made again every frame). */
+export function setTileCap(n: number){ MAX_TILES=Math.max(100,Math.ceil(n)); }
+export const tileCap = () => MAX_TILES, tileCount = () => count;
+/** How many tiles were made, and the milliseconds that took (ground, nature, buildings): for the zoom benchmark. */
+export const tileStats = { made: 0, ground: 0, nature: 0, objects: 0, worst: 0 };
 
 export interface Tile {
   cx: number; cy: number;          // its place in the grid of tiles
@@ -52,7 +58,8 @@ export function makeTile(cx: number, cy: number): Tile {
   const t: Tile={ cx, cy, x0:cx*CH, y0:cy*CH, ground, gctx, img, buf:new Uint32Array(img.data.buffer), base:new Uint32Array(CH*CH), dirty:true, dx0:0, dy0:0, dx1:CH-1, dy1:CH-1,
     nature:null, nctx:null, objects:null, octx:null, seen:frame };
   grid[cy*cols+cx]=t; count++;
-  painters.ground(t); painters.nature(t); painters.objects(t);
+  const t0=performance.now(); painters.ground(t); const t1=performance.now(); painters.nature(t); const t2=performance.now(); painters.objects(t); const t3=performance.now();
+  tileStats.made++; tileStats.ground+=t1-t0; tileStats.nature+=t2-t1; tileStats.objects+=t3-t2; tileStats.worst=Math.max(tileStats.worst,t3-t0);
   if (count>MAX_TILES) letGo();
   return t;
 }

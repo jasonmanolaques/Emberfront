@@ -15,7 +15,7 @@ import { view, ctx, cam, stepCamAnim } from './camera';
 import { ovC, flushWorld, SEA } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG } from './sprites';
 import './nature';   // (it paints the trees into the picture's tiles)
-import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, type Tile } from './tiles';
+import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, setTileCap, tileCap, tileCount, type Tile } from './tiles';
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
 import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW, hiX } from './hires';
@@ -641,30 +641,60 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
   }
 }
 
-const DETAIL_CSS = 2.5;   // screen (CSS) pixels a map tile must cover for the picture's tiles to be drawn
-/** The tiles of the picture on screen, made if need be (MAKE_PER_FRAME at most, nearest the middle
-    first); null where one isn't made yet. */
+/** Screen (CSS) pixels a map tile must cover for the picture's tiles to be drawn (since v160 4, a pixel of the picture to a pixel of the
+    screen at least: 2.5 before, where the picture was shrunk, its pixel art shimmering as the zoom moved, and a big screen needed so many tiles
+    at the switch that they were made and let go again frame after frame). */
+const DETAIL_CSS = 4;
+/** Milliseconds a frame may spend making the picture's tiles (since v160; a tile takes some 3 to 20, 5 as a rule): the first one missing on
+    screen is always made, another only if the time a tile has been taking still fits. Where one is missing the overview shows meanwhile. */
+const TILE_MS = 6;
+let tileMadeAt = 0, lastRenderAt = 0, tileEst = 5;   // (the frame a tile was last made in: one frame makes one batch; when the last frame was drawn; a tile's recent time)
+/** The tiles of the picture on screen, made if need be (nearest the middle first, TILE_MS a frame);
+    null where one isn't made yet. */
 function tilesOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
   nextFrame();
   const cx0=Math.max(0,Math.floor(vx0/CH)), cy0=Math.max(0,Math.floor(vy0/CH)), cx1=Math.min(tileCols()-1,Math.floor(vx1/CH)), cy1=Math.min(tileRows()-1,Math.floor(vy1/CH));
   const mx=(vx0+vx1)/2/CH-0.5, my=(vy0+vy1)/2/CH-0.5, want: [number, number][]=[], out: { cx: number; cy: number; t: Tile | undefined }[]=[];
   for (let cy=cy0;cy<=cy1;cy++) for (let cx=cx0;cx<=cx1;cx++) want.push([cx,cy]);
   want.sort((a,b) => (a[0]-mx)**2+(a[1]-my)**2-(b[0]-mx)**2-(b[1]-my)**2);
-  let made=0;
+  let made=0; const t0=performance.now();
   for (const [cx,cy] of want){
     let t=tileAt(cx,cy);
-    if (!t && made<MAKE_PER_FRAME){ t=makeTile(cx,cy); made++; }
+    if (!t && made<MAKE_PER_FRAME && (made===0 || performance.now()-t0+tileEst<TILE_MS)){ const a=performance.now(); t=makeTile(cx,cy); tileEst+=(performance.now()-a-tileEst)*0.2; made++; }
     if (t) t.seen=frame;
     out.push({ cx, cy, t });
   }
-  if (made) flushWorld();   // (a new tile's ground goes up at once)
+  if (made){ flushWorld(); tileMadeAt=frame; }   // (a new tile's ground goes up at once)
   return out;
+}
+/** In a frame with time to spare and nothing missing on screen, one tile is made ahead (since v160): around the view close up, so panning
+    and zooming out find them made; over the overview, once within reach of the switch, those that will be on screen when it is passed,
+    zooming in about the pointer (or the middle). Kept within three quarters of the tiles kept, so none made ahead is let go for another. */
+function tilesAhead(detail: boolean, w: number, h: number, zoom: number, dpr: number){
+  if (tileMadeAt===frame || tileCount()>=tileCap()*0.75) return;
+  const zd=DETAIL_CSS*dpr/RS, ax=cam.zt ? cam.zsx : hover.mouse ? hover.sx : w/2, ay=cam.zt ? cam.zsy : hover.mouse ? hover.sy : h/2;
+  let x0: number, y0: number, x1: number, y1: number, fx: number, fy: number;
+  if (detail){
+    const hw=Math.min(w/zoom,w/zd)/2, hh=Math.min(h/zoom,h/zd)/2, cx=cam.x+w/zoom/2, cy=cam.y+h/zoom/2;
+    const mx=Math.max(CH*0.75,Math.min(hw,w/zd/2-w/zoom/2)), my=Math.max(CH*0.75,Math.min(hh,h/zd/2-h/zoom/2));   // (half a view more each way, at most the view at the switch)
+    x0=cam.x-mx; x1=cam.x+w/zoom+mx; y0=cam.y-my; y1=cam.y+h/zoom+my; fx=cx; fy=cy;
+  } else {
+    if (zoom<zd/2.5) return;
+    const wx=cam.x+ax/zoom, wy=cam.y+ay/zoom; fx=wx; fy=wy;   // (the point zoomed about stays put: the view at the switch is round it)
+    x0=wx-ax/zd; x1=x0+w/zd; y0=wy-ay/zd; y1=y0+h/zd;
+  }
+  const cx0=Math.max(0,Math.floor(x0/CH)), cy0=Math.max(0,Math.floor(y0/CH)), cx1=Math.min(tileCols()-1,Math.floor(x1/CH)), cy1=Math.min(tileRows()-1,Math.floor(y1/CH));
+  let best=-1, bd=Infinity;
+  for (let cy=cy0;cy<=cy1;cy++) for (let cx=cx0;cx<=cx1;cx++){ if (tileAt(cx,cy)) continue; const d=((cx+0.5)*CH-fx)**2+((cy+0.5)*CH-fy)**2; if (d<bd){ bd=d; best=cy*tileCols()+cx; } }
+  if (best<0) return;
+  const a=performance.now(), t=makeTile(best%tileCols(),(best/tileCols())|0); tileEst+=(performance.now()-a-tileEst)*0.2; t.seen=frame; flushWorld(); tileMadeAt=frame;
 }
 
 /** Where each outbid counter stands, by region (since v124): moved to its border's middle every BID_MOVE_MS. */
 const bidAt=new Map<number, { x: number; y: number; fx: number; fy: number; tx: number; ty: number; t: number }>();
 const BID_MOVE_MS = 3000;
-const OV_BLEND = 1;   // screen pixels a map tile covers over the switch to the overview, through which the two fade into each other
+const OV_BLEND = 1.5;   // screen pixels a map tile covers over the switch to the overview, through which the two fade into each other
+const NAME_FADE = 1.5;  // ...and below the switch, over which the overview's names fade out
 
 /** The lettering of kingdom i's name at about `px` pixels (since v150): a player's chosen face (core/fonts.ts), sized so the name runs as
     wide as in the game's own lettering (a wide face smaller, a narrow one a little bigger); the game's own for bots, and while a face loads. */
@@ -684,51 +714,89 @@ function nameFont(i: number, px: number, name: string, weight: number): string {
 
 /** The overview's kingdom names (since v124): each over the biggest block of its land (overview.ts), along its length on a gentle curve,
     its letters spread out, its flag above. Screen space. */
-const nameArt=new Map<number, { key: string; c: HTMLCanvasElement; dx: number; dy: number }>();
+type NameCell = { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number };
+const nameArt=new Map<number, { look: string; z: number; c: HTMLCanvasElement; cells: NameCell[] }>();
 let fontsVer=0; try { document.fonts.addEventListener('loadingdone',() => { fontsVer++; }); } catch { /* no font loading events */ }   // (a face that came in late: the names are drawn again in it)
+// (since v160 a name's canvas is drawn for one zoom and scaled to the zoom shown: zooming, every name was drawn again letter by letter every
+// frame, most of the work of a frame of zooming over the overview. While the zoom moves, a name keeps the canvas it has as long as it is
+// within NAME_SLACK of the size shown, and is drawn again at one of a few zooms, a step of 2^(1/4) apart; once the zoom has stopped, at
+// the zoom itself, so a name at rest is sharp. At most NAME_BUILDS are drawn again in a frame)
+const NAME_STEPS = 4, NAME_SLACK = 1.45, NAME_BUILDS = 3, NAME_REST_MS = 180, NAME_ROW = 4096;
+let zoomSeen = 0, zoomMovedAt = 0;
 function drawLandNames(alpha: number, now: number){
   if (nameArt.size>W.nations.length+8) nameArt.clear();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
+  if (zoom!==zoomSeen){ zoomSeen=zoom; zoomMovedAt=now; }
+  const moving=now-zoomMovedAt<NAME_REST_MS, zt=moving ? Math.pow(2,Math.round(Math.log2(zoom)*NAME_STEPS)/NAME_STEPS) : zoom;
+  let builds=0; ctx.globalAlpha=alpha;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n?.alive) continue; const L=nameLay(i); if (!L) continue;
     const fs=L.h*RS*zoom; if (fs<2*dpr) continue;   // (every kingdom's, however small: since v157 a small one's may be too small to read)
-    const at=(a: number): [number, number] => { const b=L.c0+L.c1*a+L.c2*a*a; return [((L.mx+L.ux*a-L.uy*b)*RS+RS/2-camX)*zoom, ((L.my+L.uy*a+L.ux*b)*RS+RS/2-camY)*zoom]; };
+    const atZ=(a: number, z: number): [number, number] => { const b=L.c0+L.c1*a+L.c2*a*a; return [((L.mx+L.ux*a-L.uy*b)*RS+RS/2-camX)*z, ((L.my+L.uy*a+L.ux*b)*RS+RS/2-camY)*z]; };
+    const at=(a: number) => atZ(a,zoom);
     const [x0,y0]=at(L.a0), [x1,y1]=at(L.a1), [xm,ym]=at((L.a0+L.a1)/2), pad=fs*2;
     if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
     const st=client.state==='play' ? standing0(i) : null, traitor=isTraitor(i);
     const own=trName(n.name), text=fontById(client.fonts[i]).lower && [...own].length===[...L.name].length ? own : L.name;   // (blackletter as typed)
-    const font=nameFont(i,fs,text,700);
     const stroke=traitor ? 'rgba(70,0,0,.9)' : 'rgba(8,14,22,.72)', fill=traitor ? '#ff5a4a' : i===PLAYER ? '#ffe27a' : st==='ally' ? '#a6efb0' : st ? '#ffb2a4' : '#f4f1e8';
     // the name's letters, drawn once into a canvas of their own and kept while nothing about them changes (since v152): moving the map only
     // moves the name, so a frame draws it with one image; before, every frame measured, stroked and filled each letter of every name
-    const key=`${fontsVer}|${font}|${text}|${stroke}|${fill}|${zoom}|${L.a0}|${L.a1}|${L.c0}|${L.c1}|${L.c2}|${L.mx}|${L.my}|${L.ux}|${L.uy}`;
+    const look=`${fontsVer}|${client.fonts[i]}|${text}|${stroke}|${fill}|${L.a0}|${L.a1}|${L.c0}|${L.c1}|${L.c2}|${L.mx}|${L.my}|${L.ux}|${L.uy}|${L.h}`;
     let art=nameArt.get(i);
-    if (!art || art.key!==key){
+    const stale=!art || art.look!==look, off=art ? zoom/art.z : 1;
+    if (stale || (art!.z!==zt && (!moving || off>NAME_SLACK || off<1/NAME_SLACK) && builds<NAME_BUILDS)){
+      builds++;
+      const zb=zt, fb=L.h*RS*zb, font=nameFont(i,fb,text,700), atB=(a: number) => atZ(a,zb), [bxm,bym]=atB((L.a0+L.a1)/2);
       ctx.font=font;
-      const cs=[...text], ws=cs.map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1, lw=Math.max(2,fs*0.14);
-      const P: [number, number, number][]=[]; let cum=0, bx0=Infinity, by0=Infinity, bx1=-Infinity, by1=-Infinity;
+      const cs=[...text], ws=cs.map(c => ctx.measureText(c).width), tot=ws.reduce((p,q) => p+q,0) || 1, lw=Math.max(2,fb*0.14), gh=fb*1.3+2*lw+4;
+      // each letter's place on the curve, its angle, and the box round it turned that way
+      const P: [number, number, number, number, number][]=[]; let cum=0, bx0=Infinity, by0=Infinity, bx1=-Infinity, by1=-Infinity, cellArea=0;
       for (let k=0;k<ws.length;k++){
         const a=L.a0+(L.a1-L.a0)*(cum+ws[k]/2)/tot; cum+=ws[k];
-        const [px,py]=at(a), [qx,qy]=at(a+0.5); P.push([px,py,Math.atan2(qy-py,qx-px)]);
-        bx0=Math.min(bx0,px); by0=Math.min(by0,py); bx1=Math.max(bx1,px); by1=Math.max(by1,py);
+        const [px,py]=atB(a), [qx,qy]=atB(a+0.5), ang=Math.atan2(qy-py,qx-px);
+        const gw=ws[k]+2*lw+4, ca=Math.abs(Math.cos(ang)), sa=Math.abs(Math.sin(ang)), bw=Math.ceil(gw*ca+gh*sa)+2, bh=Math.ceil(gw*sa+gh*ca)+2;
+        P.push([px,py,ang,bw,bh]);
+        if (!cs[k].trim()) continue;
+        bx0=Math.min(bx0,px-bw/2); by0=Math.min(by0,py-bh/2); bx1=Math.max(bx1,px+bw/2); by1=Math.max(by1,py+bh/2); cellArea+=bw*bh;
       }
-      const m=fs*1.6+lw, ox=Math.floor(bx0-m), oy=Math.floor(by0-m), cw=Math.ceil(bx1+m)-ox, chh=Math.ceil(by1+m)-oy;
-      const c=art?.c ?? document.createElement('canvas'); c.width=Math.max(1,cw); c.height=Math.max(1,chh);
+      if (bx0>bx1){ bx0=bx1=bxm; by0=by1=bym; }
+      // (since v160 a name that runs aslant or bends is kept letter by letter, each in a box of its own in a strip, and drawn letter by
+      // letter where it goes: the one box round the whole of such a name was mostly empty, and scaled while zooming, every pixel of it was
+      // blended, many times the work of the letters. A name that runs straight and level is kept whole, one image to draw)
+      const ox=Math.floor(bx0)-1, oy=Math.floor(by0)-1, cw=Math.ceil(bx1)+1-ox, chh=Math.ceil(by1)+1-oy, whole=cw*chh<=cellArea*1.5;
+      const c=art?.c ?? document.createElement('canvas'), cells: NameCell[]=[];
+      const put: [number, number][]=[];   // where each letter's middle goes in the canvas
+      if (whole){ c.width=Math.max(1,cw); c.height=Math.max(1,chh); cells.push({ sx:0, sy:0, sw:c.width, sh:c.height, dx:Math.round(ox-bxm), dy:Math.round(oy-bym) }); for (const q of P) put.push([q[0]-ox,q[1]-oy]); }
+      else {
+        let X=0, Y=0, rowH=0, maxW=0;   // (rows of at most NAME_ROW pixels: no canvas wider than a graphics card takes)
+        for (let k=0;k<cs.length;k++){
+          const [px,py,,bw,bh]=P[k];
+          if (!cs[k].trim()){ put.push([0,0]); continue; }
+          if (X>0 && X+bw>NAME_ROW){ Y+=rowH; X=0; rowH=0; }
+          put.push([X+bw/2,Y+bh/2]); cells.push({ sx:X, sy:Y, sw:bw, sh:bh, dx:Math.round(px-bw/2-bxm), dy:Math.round(py-bh/2-bym) });   // (whole pixels: the letters keep together as the map moves)
+          X+=bw; rowH=Math.max(rowH,bh); maxW=Math.max(maxW,X);
+        }
+        c.width=Math.max(1,maxW); c.height=Math.max(1,Y+rowH);
+      }
       const g=c.getContext('2d')!;
-      g.font=font; g.textAlign=ctx.textAlign; g.textBaseline=ctx.textBaseline; g.globalAlpha=0.92; g.lineWidth=lw; g.lineJoin='round'; g.strokeStyle=stroke; g.fillStyle=fill;
-      for (let k=0;k<cs.length;k++){ const [px,py,ang]=P[k]; g.save(); g.translate(px-ox,py-oy); g.rotate(ang); g.strokeText(cs[k],0,0); g.fillText(cs[k],0,0); g.restore(); }
-      art={ key, c, dx:ox-xm, dy:oy-ym }; nameArt.set(i,art);
+      g.font=font; g.textAlign='center'; g.textBaseline='middle'; g.globalAlpha=0.92; g.lineWidth=lw; g.lineJoin='round'; g.strokeStyle=stroke; g.fillStyle=fill;
+      for (let k=0;k<cs.length;k++){ if (!cs[k].trim()) continue; g.save(); g.translate(put[k][0],put[k][1]); g.rotate(P[k][2]); g.strokeText(cs[k],0,0); g.fillText(cs[k],0,0); g.restore(); }
+      art={ look, z:zb, c, cells }; nameArt.set(i,art);
     }
-    ctx.globalAlpha=alpha; ctx.drawImage(art.c,Math.round(xm+art.dx),Math.round(ym+art.dy));
-    // the flag over the middle of the name
+    const A=art!, s=zoom/A.z;
+    if (s===1){ ctx.imageSmoothingEnabled=false; const rx=Math.round(xm), ry=Math.round(ym); for (const q of A.cells) ctx.drawImage(A.c,q.sx,q.sy,q.sw,q.sh,rx+q.dx,ry+q.dy,q.sw,q.sh); }
+    else { ctx.imageSmoothingEnabled=true; for (const q of A.cells) ctx.drawImage(A.c,q.sx,q.sy,q.sw,q.sh,xm+q.dx*s,ym+q.dy*s,q.sw*s,q.sh*s); }
+    // the flag over the middle of the name, drawn once all the names are (since v160: one kind of drawing after another, not the two in turn)
     const fh=clamp(fs*0.7,Math.min(10*dpr,fs*1.2),52*dpr), fw=Math.round(fh*1.5);
-    ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
-    ctx.fillStyle='rgba(8,14,22,.8)'; ctx.fillRect(xm-fw/2-1.5*dpr,ym-fs*0.62-fh-1.5*dpr,fw+3*dpr,fh+3*dpr);
-    drawFlag(ctx,n.code,xm-fw/2,ym-fs*0.62-fh,fw,fh);
+    flagCodes.push(n.code); flagBox.push(xm-fw/2,ym-fs*0.62-fh,fw,fh);
   }
+  ctx.imageSmoothingEnabled=false; ctx.globalAlpha=alpha; ctx.fillStyle='rgba(8,14,22,.8)';
+  for (let j=0;j<flagCodes.length;j++){ const x=flagBox[j*4], y=flagBox[j*4+1], fw=flagBox[j*4+2], fh=flagBox[j*4+3]; ctx.fillRect(x-1.5*dpr,y-1.5*dpr,fw+3*dpr,fh+3*dpr); }
+  for (let j=0;j<flagCodes.length;j++) drawFlag(ctx,flagCodes[j],flagBox[j*4],flagBox[j*4+1],flagBox[j*4+2],flagBox[j*4+3]);
+  flagCodes.length=0; flagBox.length=0;
   ctx.globalAlpha=1;
-  void now;
 }
+const flagCodes: string[]=[], flagBox: number[]=[];   // (the names' flags of this frame, to draw after the names)
 /** Where army x is, in the simulation's pixels: its men in the field, or its barracks at home. */
 export function armyWhere(x: import('../sim/state').Army): [number, number] {
   if (x.mode!==A_HOME) return [x.x,x.y];
@@ -780,6 +848,9 @@ export function render(now: number, dt: number){
   // the overview's share (since v124): from a little above the switch to the overview the map fades into it, and the names and army flags
   // of the overview fade in, so the switch itself shows nothing new (and zooming in, the other way round)
   const ov=detail ? clamp((DETAIL_CSS+OV_BLEND-css)/OV_BLEND,0,1) : 1;
+  // the overview's names fade out before the switch (since v160): closer in they are too big to read, and drawn that big they were half the
+  // work of a frame; the names of the closer view fade in as they go
+  const nameA=clamp((DETAIL_CSS-css)/NAME_FADE,0,1);
   updateEffects(dt, vx0,vy0,vx1,vy1, zs);
   if (client.state!=='intro') updateNames();
   client.overview=ov;
@@ -789,7 +860,10 @@ export function render(now: number, dt: number){
   ctx.fillStyle=SEA; ctx.fillRect(0,0,w,h);
   ctx.imageSmoothingEnabled=false;
   ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
+  { const zd=DETAIL_CSS*dpr/RS; setTileCap((Math.ceil(w/zd/CH)+3)*(Math.ceil(h/zd/CH)+3)*1.4); }   // (what the screen shows at the switch, and a ring round it)
   const shown=detail ? tilesOnScreen(vx0,vy0,vx1,vy1) : [];
+  const gap=now-lastRenderAt; lastRenderAt=now;
+  if (gap<20 && (!detail || shown.every(s => s.t))) tilesAhead(detail,w,h,zoom,dpr);   // (only in a frame on time: one running late is not made later still)
   if (!detail){
     const cm=client.coalView ? coalitionMap(client.coalView,now) : null; if (client.coalView && !cm) client.coalView=0;   // (a coalition shown: the map grey, its members blue)
     ctx.drawImage(cm ?? ovC,0,0,TW,TH,0,0,RW,RH);
@@ -842,7 +916,7 @@ export function render(now: number, dt: number){
 
   // people and armies, once close enough to tell them apart
   if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
-  if (zs>=1.5){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
+  if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
 
   // particles
@@ -968,7 +1042,7 @@ export function render(now: number, dt: number){
   const N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive || n.tiles<10) continue;
-    const fade=nameLay(i) ? 1-ov : 1; if (fade<=0.01) continue;   // (in the overview, a kingdom holding whole regions has its name over its land instead)
+    const fade=nameLay(i) ? 1-nameA : 1; if (fade<=0.01) continue;   // (in the overview, a kingdom holding whole regions has its name over its land instead)
     ctx.globalAlpha=fade;
     if (labX[i]<0){ labX[i]=n.ltx; labY[i]=n.lty; } else { const k=Math.min(1,dt*2.5); labX[i]+=(n.ltx-labX[i])*k; labY[i]+=(n.lty-labY[i])*k; }
     const lx=labX[i], ly=labY[i];
@@ -993,7 +1067,8 @@ export function render(now: number, dt: number){
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
   ctx.globalAlpha=1;
-  if (ov>0){ drawLandNames(ov,now); if (client.state==='play') drawArmyFlags(ov); }
+  if (nameA>0) drawLandNames(nameA,now);
+  if (ov>0 && client.state==='play') drawArmyFlags(ov);
   // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
   // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
   if (client.state==='play'){
