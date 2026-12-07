@@ -94,6 +94,6 @@ export function updateMedics(revive: (h: Human, x: number, y: number) => void){
       continue;
     }
     if (w.carried || w.medic>=0) continue;   // a doctor has him: the clock is stopped
-    if (--w.left<=0){ if (w.h.by>0) W.kills[w.h.by*W.M+w.o]++; on.died(w.x,w.y,w.o,w.id,1,w.h.militia ? 0 : w.h.tier,false); W.wounded.splice(i,1); }
+    if (--w.left<=0){ if (w.h.by>0) W.kills[w.h.by*W.M+w.o]++; on.died(w.x,w.y,w.o,w.id,1,w.h.militia ? 0 : w.h.tier,false,w.h); W.wounded.splice(i,1); }
   }
 }

@@ -5,7 +5,7 @@ import type { Nation } from '../sim/state';
 import { W, owner, pType, pTier, pOwner, pMain, pElite } from '../sim/state';
 import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf, unlocked } from '../sim/elite';
 import { RG } from '../sim/regions';
-import { eliteSprite } from '../render/people';
+import { elitePortrait } from '../render/hires';
 import { R_HOUSING, R_INFANTRY, hasMedics } from '../sim/research';
 import { TASK_FORGE, TASK_HOME_GO, ARMOR_COPPER, improvements } from '../sim/population';
 import { units, armorWanted, smithReaches } from '../sim/army';
@@ -67,8 +67,7 @@ export function setupBuildPanel(){
   for (let e=1;e<ELITES.length;e++){
     const s=eliteStructure(e), E=ELITES[e];
     const b=document.createElement('button'); b.className='bld elite'; b.dataset.type=String(B_ELITE); b.dataset.elite=String(e); b.dataset.cat='military';
-    const c=document.createElement('canvas'); c.width=PS; c.height=PS; const cx=c.getContext('2d')!; cx.imageSmoothingEnabled=false;
-    cx.drawImage(eliteSprite(PLAYER,e,0,0,false),0,0,13,15,1,0,13,15);
+    const c=elitePortrait(PLAYER,e,E.skin.horse,2,0,24,24);   // (his finer pixels, close up: shown 36 px across, 1.5 to each)
     const body=document.createElement('span'); body.style.display='grid'; body.style.gap='3px'; body.style.minWidth='0';
     body.innerHTML=`<span class="bn"><span></span><i></i></span><span class="costs"></span>`;
     (body.firstElementChild!.firstElementChild as HTMLElement).textContent=`${E.name}`;

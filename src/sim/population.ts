@@ -1058,7 +1058,7 @@ export function updatePopulation(){
     if (!doc && ot!==h.o && h.hp>0 && N[h.o].alive && shelter(h)) continue;   // (only off his own ground: since v112, a look at everyone every tick before)   // (a man on ground that is another's, not at war: set back on his own, not lost)
     if (!N[h.o].alive || (!doc && !mayStand(h,owner[tileOf(h.x,h.y)])) || h.hp<=0){
       const hurt=h.hp<=0 && N[h.o].alive && wound(h);   // (with field medics, some who fall are only wounded: no blood, and a cross)
-      if (h.hp<=0 && N[h.o].alive && !hurt) on.died(h.x,h.y,h.o,h.id,h.kind===H_SOLDIER ? 1 : h.beggar ? 2 : 0,h.militia ? 0 : h.tier,h.beggar && h.homeless>=STARVE_TICKS);   // they drop where they fell
+      if (h.hp<=0 && N[h.o].alive && !hurt) on.died(h.x,h.y,h.o,h.id,h.kind===H_SOLDIER ? 1 : h.beggar ? 2 : 0,h.militia ? 0 : h.tier,h.beggar && h.homeless>=STARVE_TICKS,h);   // they drop where they fell
       if (h.work>=0 && (pType[h.work]===B_GUILD || pType[h.work]===B_SMITHY || pType[h.work]===B_RESEARCH || pType[h.work]===B_HOSPITAL)) pTimer[h.work]=REHIRE_TICKS+1;   // the workshop waits a while for a new hand
       release(h); H[i]=H[H.length-1]; H.pop();
     }

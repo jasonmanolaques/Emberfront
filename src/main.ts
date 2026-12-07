@@ -22,7 +22,7 @@ import { openArmy } from './ui/army';
 import { newGame, step, trySpawn, playerAttack, setSoldierShare, pickBanner, finishPick } from './game';
 import { openDiplomacy } from './ui/diplomacy';
 import { ELITES } from './sim/elite';
-import { eliteSprite, horseSprite } from './render/people';
+import { elitePortrait } from './render/hires';
 import { setupPhone } from './ui/phone';
 import { setupUnits } from './ui/units';
 import { advance } from './sim/match';
@@ -91,10 +91,8 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   get armies(){return W.armies;}, get W(){return W;}, i18nMissing, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>cedeRegion(r,o), own:(t: number, o: number)=>setOwner(t,o), annex:(l: number, w: number)=>annex(l,w),
   get shots(){return shots;},
   setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
-  eliteSheet:()=>{ const c=document.createElement('canvas'), k=4, cols=11; c.width=cols*16*k; c.height=3*20*k; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
-    for (let e=1;e<ELITES.length;e++){ const i=e-1, x=(i%cols)*16*k, y=((i/cols)|0)*20*k, coat=ELITES[e].skin.horse; let fy=y+4*k;
-      if (coat){ const hs=horseSprite(1,0,false,coat); g.drawImage(hs,x+0*k,y+8*k,hs.width*k,hs.height*k); fy-=4*k; }
-      const sp=eliteSprite(1,e,(e*7)&15,e%3===0 ? 2 : 0,false); g.drawImage(sp,x+1*k,fy,sp.width*k,sp.height*k); }
+  eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=3*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
+    for (let e=1;e<ELITES.length;e++){ const i=e-1; g.drawImage(elitePortrait(1,e,ELITES[e].skin.horse,s,e%3===0 ? 2 : 0),(i%cols)*32*s,((i/cols)|0)*40*s); }
     return c.toDataURL(); },
   get net(){return net;}, newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
   navalSites:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (navalSite(n,q).orient>=0) out.push(q); return out; },

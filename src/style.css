@@ -596,6 +596,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #eliteHint{margin:6px 2px 0;font-size:11.5px;line-height:1.35}
 #eliteHint b{color:var(--gold)}
 .bld.elite .bn span{color:var(--gold)}
+.bld.elite canvas{width:36px;height:36px;margin:-2px}
 
 /* an army's quality and strength, and an army whose barracks the enemy occupies (v102) */
 #cmList .an{display:flex;align-items:center;gap:6px;min-width:0}
@@ -775,7 +776,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .ubUnit{width:100%;display:flex;align-items:center;gap:10px;padding:4px 8px;background:transparent;border:2px solid transparent;text-align:left;color:var(--text);cursor:pointer}
 .ubUnit:hover{border-color:var(--edge-hi)}
 .ubUnit.on{background:rgba(255,210,63,.16);border-color:var(--gold)}
-.ubPic{width:48px;height:60px;flex:none;image-rendering:pixelated;background:radial-gradient(ellipse at 50% 85%,rgba(0,0,0,.35) 0 30%,transparent 31%),rgba(74,106,58,.45);border:1px solid var(--ink)}
+.ubPic{width:60px;height:75px;flex:none;image-rendering:pixelated;background:radial-gradient(ellipse at 50% 85%,rgba(0,0,0,.35) 0 30%,transparent 31%),rgba(74,106,58,.45);border:1px solid var(--ink)}
 .ubTxt{display:grid;min-width:0;line-height:1.15}
 .ubTxt b{font-size:15px}
 .ubTxt small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

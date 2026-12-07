@@ -17,9 +17,8 @@ import { drawIcon, drawWorking, drawWorksLive, BIG } from './sprites';
 import './nature';   // (it paints the trees into the picture's tiles)
 import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, type Tile } from './tiles';
 import { styleOf } from './style';
-import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y } from './people';
-import { eliteHires, HI_TOP } from './hires';
-import { figureSprite, horseFigure, hasFigure, FW, FH, FIG_CX, FIG_FEET, HORSE_W, HORSE_HT, HORSE_CX, HORSE_H, HORSE_SEAT, HORSE_BACKX } from './figures';
+import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
+import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y } from './hires';
 import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
@@ -35,9 +34,6 @@ import { RG, region } from '../sim/regions';
 import { updateNames, nameLay, coalitionMap } from './overview';
 import { fontById, fontCss, fontReady } from '../core/fonts';
 import { tr, trName } from '../core/i18n';
-/** The look of a soldier (personSprite's code, since v131): militia 0; a spearman by his armour 1-3, padded 5; an archer 4, padded 6, in mail 7, in plate 8. */
-const spriteTier = (h: { militia: boolean; arch: boolean; tier: number; pad: boolean }) =>
-  h.militia ? 0 : h.arch ? (h.tier>=3 ? 8 : h.tier===2 ? 7 : h.pad ? 6 : 4) : (h.tier===1 && h.pad ? 5 : h.tier || 1);
 import { unitAt } from '../sim/army';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
@@ -174,12 +170,11 @@ function drawShips(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     ctx.drawImage(spr,x-SHIP_W/2,y-SHIP_H+3);
   }
 }
-/** Screen pixels a map pixel must cover for elite units to be drawn in finer detail (hires.ts): each of their pixels is then half a
-    map pixel, at least 1.5 screen pixels across; further out they would only flicker, and the 4×8 figure is drawn instead (since v154). */
+/** Screen pixels a map pixel must cover for people to be drawn in finer detail (hires.ts): each of their pixels is then half a map
+    pixel, at least 1.5 screen pixels across; further out they would only flicker, and the 4×8 figure is drawn instead (since v154; every
+    villager, beggar and soldier since v156). */
 const HI_ZOOM = 3;
 let hiNow = false;
-/** The 12×24 figures (figures.ts) are a prototype for now: drawn only with ?figures in the page's address, until every kind of person has one. */
-const FIGURES = typeof location!=='undefined' && new URLSearchParams(location.search).has('figures');
 function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const byId = { get: humanById };   // (the war's index of people: no Map of everyone rebuilt every frame)
   const lead = leaders();
@@ -225,22 +220,17 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     const coat = kind===1 && p.elite ? ELITES[p.elite].skin.horse : undefined;   // (a mounted elite rides always, on a horse of its own coat)
     const bx = Math.round(rx+px)-2;
     let fy = Math.floor(ry+py)+1;   // body's left column, and its feet row
-    // close up, the 12×24 figure where there is one (figures.ts)
-    const fk = !hiNow || !FIGURES ? undefined : kind===0 ? 'villager' : kind===1 && p.elite ? (hasFigure(p.elite) ? p.elite : undefined) : kind===1 && spriteTier(p)===2 ? 'mail' : undefined;
-    let fcx = bx+2;
     const mounted = (riding.has(p.id) || !!coat) && !!isLand[((p.y/2)|0)*TW+((p.x/2)|0)];
-    if (mounted){   // on horseback: the horse beneath him, his feet on its back
+    // close up, in finer detail: twice the pixels at half the size, standing exactly where the 4×8 figure would (hires.ts)
+    const hi = hiNow ? hiresSprite(p.o,hiresKey(kind,p.elite,spriteTier(p)),look,frame,left,wound,mounted) : undefined;
+    if (mounted){   // on horseback: the horse beneath him, his feet on its back (close up, astride it)
       const hf=reduceMotion || (coat && !moving) ? 0 : ((now/120+p.id)|0)&1;
-      if (fk!==undefined){ ctx.drawImage(horseFigure(p.o,hf,left,coat),fcx-HORSE_CX,fy+1-HORSE_H,HORSE_W/2,HORSE_HT/2); fy-=HORSE_SEAT; fcx+=left ? HORSE_BACKX : -HORSE_BACKX; }
+      if (hi){ ctx.drawImage(horseHires(p.o,hf,left,coat),bx+2-6,fy-8,12,9); fy-=HI_SEAT; }
       else { const hs=horseSprite(p.o,hf,left,coat); ctx.drawImage(hs,bx+2-6,fy-hs.height+1); fy-=HORSE_BACK; }
     }
-    const fig = fk!==undefined ? figureSprite(p.o,fk,look,frame,left,wound,mounted) : undefined;
     if (!isLand[((p.y/2)|0)*TW+((p.x/2)|0)]) drawBoat(ctx,bx+2,fy+1,left ? -1 : 1,reduceMotion ? 0 : ((now/500+p.id)|0)&1);   // on a sea lane: in a small boat
-    const sx = left ? bx-(spr.width-BODY_X-4) : bx-BODY_X;
-    // close up, an elite in finer detail: twice the pixels at half the size, standing exactly where the 4×8 figure would
-    const hi = !fig && hiNow && kind===1 && p.elite ? eliteHires(p.o,p.elite,look,frame,left,wound) : undefined;
-    const img = fig ?? hi ?? spr, ix = fig ? fcx-FIG_CX : sx, top = fig ? fy+1-FIG_FEET : hi ? fy-FEET_Y-HI_TOP : fy-FEET_Y;
-    const dw = fig ? FW/2 : hi ? hi.width/2 : spr.width, dh = fig ? FH/2 : hi ? hi.height/2 : spr.height;
+    const img = hi ?? spr, ix = left ? bx-(spr.width-BODY_X-4) : bx-BODY_X, top = hi ? fy-FEET_Y-HI_TOP : fy-FEET_Y;
+    const dw = hi ? hi.width/2 : spr.width, dh = hi ? hi.height/2 : spr.height;
     ctx.drawImage(img, ix, top, dw, dh);
     if (flash>0){ ctx.globalAlpha=flash*0.9; ctx.drawImage(flashOf(img), ix, top, dw, dh); ctx.globalAlpha=1; }
     if (kind!==0) { const r=lead.get(p.id); if (r) drawStandard(p.o,r,bx,fy,left,now); continue; }
@@ -316,7 +306,8 @@ function drawWounded(now: number, vx0: number, vy0: number, vx1: number, vy1: nu
     if (w.bed>=0) continue;
     const x=Math.round(w.x*K), y=Math.floor(w.y*K)+1; if (x<vx0-10||y<vy0-16||x>vx1+10||y>vy1+8) continue;
     const look=((w.id*7)&3) | (((w.id*13)%4)<<2);
-    ctx.drawImage(corpseSprite(w.o,1,look,spriteTier(w.h),true),x-7,y-7);
+    const hc=hiNow ? corpseHires(w.o,hiresKey(1,w.h.elite,spriteTier(w.h)),look,true) : undefined;
+    if (hc) ctx.drawImage(hc,x-7+HI_CORPSE_X,y-7+HI_CORPSE_Y,hc.width/2,hc.height/2); else ctx.drawImage(corpseSprite(w.o,1,look,spriteTier(w.h),true),x-7,y-7);
     const green=w.medic>=0 || w.carried, c=green ? '#46c260' : '#a4a9ad', bob=green && !reduceMotion ? (((now/300)|0)&1) : 0;
     ctx.fillStyle=INK; ctx.fillRect(x-3,y-13-bob,7,3); ctx.fillRect(x-1,y-15-bob,3,7);
     ctx.fillStyle=c; ctx.fillRect(x-2,y-12-bob,5,1); ctx.fillRect(x,y-14-bob,1,5);
@@ -341,7 +332,8 @@ function drawFallen(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       ctx.fillStyle='#9a1a14'; ctx.fillRect(x-Math.max(1,rx-2),y-Math.max(0,ry-1),Math.max(1,rx-2)*2,1);
     }
     ctx.globalAlpha=fade;
-    const s=corpseSprite(c.o,c.kind,c.look,c.tier,c.clean); ctx.drawImage(s,x-7,y-7);
+    const hc=hiNow ? corpseHires(c.o,hiresKey(c.kind,c.elite,c.tier),c.look,c.clean) : undefined;
+    if (hc) ctx.drawImage(hc,x-7+HI_CORPSE_X,y-7+HI_CORPSE_Y,hc.width/2,hc.height/2); else ctx.drawImage(corpseSprite(c.o,c.kind,c.look,c.tier,c.clean),x-7,y-7);
   }
   ctx.globalAlpha=1;
 }
@@ -557,8 +549,9 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     const foe=W.armies.find(a => a.o===W.siege[i] && a.mode!==A_HOME);
     castleArchers(n).forEach(([ax,ay],k) => {
       const left=foe ? foe.x<ax : k===0, frame=((W.tickN-W.siegeFrom[i])/PHASE_TICKS|0)%2===0 && !reduceMotion && ((now/400)|0)%2===k ? 2 : 0;
-      const spr=personSprite(i,1,(i*5+k)&15,frame,left,0,4), bx=Math.round(ax*K)-2, fy=Math.floor(ay*K)+1;
-      ctx.drawImage(spr, left ? bx-(spr.width-BODY_X-4) : bx-BODY_X, fy-FEET_Y);
+      const spr=personSprite(i,1,(i*5+k)&15,frame,left,0,4), bx=Math.round(ax*K)-2, fy=Math.floor(ay*K)+1, ix=left ? bx-(spr.width-BODY_X-4) : bx-BODY_X;
+      const hi=cam.zoom>=HI_ZOOM ? hiresSprite(i,'t4',(i*5+k)&15,frame,left) : undefined;
+      if (hi) ctx.drawImage(hi,ix,fy-FEET_Y-HI_TOP,hi.width/2,hi.height/2); else ctx.drawImage(spr,ix,fy-FEET_Y);
     });
     const w=Math.round(16*K), left=Math.max(0,1-pHp[q]/bldHp(q));
     ctx.fillStyle=INK; ctx.fillRect(x-1,y-1,w+2,5);
@@ -768,7 +761,7 @@ export function render(now: number, dt: number){
 
   // people and armies, once close enough to tell them apart
   if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
-  if (zs>=1.5){ drawFallen(now,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); hiNow=zoom>=HI_ZOOM; drawPeople(now,vx0,vy0,vx1,vy1); }
+  if (zs>=1.5){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
 
   // particles

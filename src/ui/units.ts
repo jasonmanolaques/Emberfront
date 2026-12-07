@@ -7,7 +7,7 @@ import { TW, TH } from '../core/constants';
 import { RG, region } from '../sim/regions';
 import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf } from '../sim/elite';
 import { groundColours } from '../render/terrain';
-import { eliteSprite, horseSprite } from '../render/people';
+import { elitePortrait } from '../render/hires';
 import { MAPS } from '../game';
 import { client } from '../client';
 import { $ } from './dom';
@@ -38,15 +38,8 @@ function baseMap(){
   base=c; baseFor=RG.tiles; return c;
 }
 
-/** An elite's picture: the man (on his horse, for a rider), facing right. */
-function portrait(e: number, k: number){
-  const c=document.createElement('canvas'); c.width=16*k; c.height=20*k;
-  const g=c.getContext('2d')!; g.imageSmoothingEnabled=false;
-  let fy=4*k; const coat=ELITES[e].skin.horse;
-  if (coat){ const hs=horseSprite(0,0,false,coat); g.drawImage(hs,0,8*k,hs.width*k,hs.height*k); fy-=4*k; }
-  const sp=eliteSprite(0,e,(e*7)&15,0,false); g.drawImage(sp,1*k,fy,sp.width*k,sp.height*k);
-  return c;
-}
+/** An elite's picture: the man (on his horse, for a rider), facing right, in the finer detail of close up (hires.ts). */
+const portrait = (e: number, s: number) => elitePortrait(0,e,ELITES[e].skin.horse,s);
 
 /** A map pin: a red drop with a pale heart, its point on (x,y). */
 function pin(g: CanvasRenderingContext2D, x: number, y: number, s: number){
@@ -104,7 +97,7 @@ function renderList(){
   for (const e of shown){
     const li=document.createElement('li'), b=document.createElement('button');
     b.type='button'; b.className='ubUnit'+(e.id===sel ? ' on' : ''); b.setAttribute('aria-pressed',String(e.id===sel));
-    const pic=portrait(e.id,3); pic.className='ubPic';
+    const pic=portrait(e.id,6); pic.className='ubPic';
     const txt=document.createElement('span'); txt.className='ubTxt';
     const n=document.createElement('b'); n.textContent=e.name;
     const sub=document.createElement('small'); sub.textContent=`${e.ranged ? 'Ranged' : 'Melee'} · ${TRAIT_NAMES[e.trait]}`;

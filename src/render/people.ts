@@ -9,7 +9,6 @@ import { rows, sprite, flipped, type Pal } from './pixel';
 import { styleOf } from './style';
 import { ELITES } from '../sim/elite';
 import { resetHires } from './hires';
-import { resetFigures } from './figures';
 
 const SKIN = ['#f1c9a5','#d9a679','#a8744f','#7a5236'];
 const SKIN_D = ['#d8a988','#bb875d','#8a5c3b','#5e3e28'];
@@ -184,7 +183,10 @@ export function horseSprite(o: number, frame: number, left: boolean, coat='#8a56
   c=sprite(12,9,ctx => rows(ctx,1,1,HORSE[frame&1],pal), n.outline);
   cache.set(key,c); return c;
 }
-export function resetPeople(){ cache.clear(); resetHires(); resetFigures(); }
+/** The look of a soldier (personSprite's code, since v131): militia 0; a spearman by his armour 1-3, padded 5; an archer 4, padded 6, in mail 7, in plate 8. */
+export const spriteTier = (h: { militia: boolean; arch: boolean; tier: number; pad: boolean }) =>
+  h.militia ? 0 : h.arch ? (h.tier>=3 ? 8 : h.tier===2 ? 7 : h.pad ? 6 : 4) : (h.tier===1 && h.pad ? 5 : h.tier || 1);
+export function resetPeople(){ cache.clear(); resetHires(); }
 /** A colour made lighter (k>0) or darker (k<0) by k of the way to white or black. */
 function shade(hex: string, k: number){
   const v=parseInt(hex.slice(1),16), ch=[v>>16&255, v>>8&255, v&255].map(c => Math.round(k>0 ? c+(255-c)*k : c*(1+k)));

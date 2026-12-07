@@ -1,6 +1,8 @@
 /* ---------- simulation events ----------
    The simulation announces what happened; rendering and UI subscribe. With no listeners
    (a server, a test) the simulation runs exactly the same, just without visuals. */
+/** Who fell, for drawing his body as he looked (a soldier's elite, bow and armour). */
+export interface Fallen { elite: number; militia: boolean; arch: boolean; tier: number; pad: boolean; }
 export interface SimEvents {
   tileChanged(t: number, o: number): void;      // tile t now belongs to nation o (0 = unclaimed)
   plotChanged(q: number): void;                 // building plot q changed type or owner
@@ -33,7 +35,7 @@ export interface SimEvents {
   hit(x: number, y: number, killed: boolean, victim: number, attacker: number): void;   // a blow landed in a fight (ids)
   swing(attacker: number, victim: number): void;               // someone struck at someone, hit or miss
   bldHit(q: number): void;                                     // a soldier struck the building on plot q
-  died(x: number, y: number, o: number, id: number, kind: number, tier: number, starved: boolean): void;   // someone fell (kind 0 villager, 1 soldier, 2 beggar; soldiers' tier, 0 militia), or a beggar died of want (starved)
+  died(x: number, y: number, o: number, id: number, kind: number, tier: number, starved: boolean, h?: Fallen): void;   // someone fell (kind 0 villager, 1 soldier, 2 beggar; soldiers' tier, 0 militia), or a beggar died of want (starved)
   occupied(t: number): void;                                   // tile t was occupied or freed
   counterReady(o: number, enemy: number): void;                // o's army has won its land back and is ready to counter-attack
   story(id: string, o: number, x: number, y: number, other: number): void;   // a story event in kingdom o at (x,y), sim/story.ts

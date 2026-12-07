@@ -17,7 +17,7 @@ import { PW, isEurope, standardKingdoms, GAME_SPEED } from './core/constants';
 import { resetStyles } from './render/style';
 import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow } from './render/render';
 import { onStory } from './ui/story';
-import { resetPeople } from './render/people';
+import { resetPeople, spriteTier } from './render/people';
 import { resetSpeech, say, pick, LINES } from './render/speech';
 import { regionName, RG, region } from './sim/regions';
 import { beginPick, pickProblem, picking, pickLeft, cancelPick } from './sim/pick';
@@ -59,8 +59,8 @@ listen({
   hit: (x,y,kill,victim,attacker) => { addHit(x,y,kill); noteBlow(victim,attacker); },
   swing: noteSwing,
   story: onStory,
-  died: (x,y,o,id,kind,tier,starved) => {
-    addCorpse(x,y,o,id,kind,tier,starved); noteDeath(id,o,kind);
+  died: (x,y,o,id,kind,tier,starved,h) => {
+    addCorpse(x,y,o,id,kind,h && kind===1 ? spriteTier(h) : tier,starved,h && kind===1 ? h.elite : 0); noteDeath(id,o,kind);
     if (starved && o===PLAYER && performance.now()-starvedAt>30000){ starvedAt=performance.now(); log('Your homeless are starving: build houses','bad'); }
   },
   occupied: paintTile,
