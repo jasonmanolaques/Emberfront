@@ -121,7 +121,7 @@ export const RU_LOG: Record<string, string> = {
   "{} thinks you're too weak":'{0} считает вас слишком слабым', 'That army is gone':'Этой армии больше нет', 'In battle: no retreat':'В бою: отступать нельзя',
   'It is at home':'Она дома', 'Already home':'Уже дома', 'Already on the way':'Уже в пути', 'Nobody home':'Дома никого',
   'Pick a stretch of sea':'Выберите участок моря', 'Not at war with them':'Вы с ними не воюете', 'Already yours':'Уже ваше', 'Held by {}':'Владеет: {0}',
-  'Unclaimed region':'Ничейный регион', 'Not your region':'Не ваш регион', 'Unknown order':'Неизвестный приказ',
+  'Unclaimed region':'Ничейный регион', 'Not your region':'Не ваш регион', 'Not your war':'Не ваша война', 'Unknown order':'Неизвестный приказ',
   'Build an embassy first':'Сначала постройте посольство', 'Build an embassy for {}':'Постройте посольство: {0}', '{} has no embassy':'{0}: нет посольства',
   '{} has no free embassy':'{0}: нет свободного посольства', 'There are no ties with them to cut':'С ними нет связей, которые можно разорвать',
   'That kingdom is gone':'Этого королевства больше нет', 'Settle your quarrel first':'Сначала уладьте ссору', 'Already proposed':'Уже предложено',

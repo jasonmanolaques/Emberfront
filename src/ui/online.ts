@@ -36,7 +36,16 @@ export const net = {
   retry: 0,
   resultSent: false,     // this match's result went to the server (once a match: protocol 'result')
 };
-const NAME_KEY='emberfront.name', FLAG_KEY='emberfront.flag', FLASH_KEY='emberfront.flash';
+const NAME_KEY='emberfront.name', FLAG_KEY='emberfront.flag', FLASH_KEY='emberfront.flash', SID_KEY='emberfront.sid';
+/** This browser's own id, kept for good and shared by all its tabs: the server counts a person once however many tabs he has open, and
+    lets him into one match at a time (since v157). */
+function browserId(){
+  try {
+    let s=localStorage.getItem(SID_KEY);
+    if (!s || !/^[a-z0-9]{16,40}$/.test(s)){ const b=new Uint8Array(12); crypto.getRandomValues(b); s=[...b].map(x => x.toString(36).padStart(2,'0')).join('').slice(0,24); localStorage.setItem(SID_KEY,s); }
+    return s;
+  } catch { return undefined; }   // (no storage: the tab counts alone)
+}
 const send = (m: ToServer) => { if (net.ws && net.ws.readyState===WebSocket.OPEN) net.ws.send(JSON.stringify(m)); };
 
 /** Where the server is: ?server=host:port, else the build's VITE_SERVER, else the page's own host (the server serves the site too). */
@@ -52,7 +61,7 @@ function connect(){
   const url=serverUrl(); if (!url){ panel(); return; }
   let ws: WebSocket; try { ws=new WebSocket(url); } catch { panel(); return; }
   net.ws=ws;
-  ws.onopen=() => { net.up=true; net.everUp=true; net.retry=0; send({ type:'hello', v:PROTOCOL }); panel(); };
+  ws.onopen=() => { net.up=true; net.everUp=true; net.retry=0; send({ type:'hello', v:PROTOCOL, sid:browserId() }); panel(); };
   ws.onmessage=e => { let m: ToClient; try { m=JSON.parse(String(e.data)); } catch { return; } onMessage(m); };
   ws.onclose=() => {
     const wasPlaying=client.online;
@@ -80,7 +89,7 @@ function onMessage(m: ToClient){
     closeTitleWindows();
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? []);
   }
-  else if (m.type==='turn') net.turns.push({ n:m.n, c:m.c });
+  else if (m.type==='turn'){ net.turns.push({ n:m.n, c:m.c }); if (document.hidden) keepUp(); }   // (a tab in the background plays each turn as it comes: since v157)
   else if (m.type==='desync'){ net.desync=true; toast('Out of sync with other players'); }
   else if (m.type==='xp'){
     gainedXp(m);
@@ -88,8 +97,11 @@ function onMessage(m: ToClient){
   }
 }
 
-/** Plays the turns that have come in (main.ts, every frame): all of them, or as many as fit in `budget` ms when far behind (a tab left in
-    the background catches up at speed). Returns how many were played. */
+/** A tab in the background (or just brought back): every turn that came in is played at once, nothing drawn, so the game there is always at the
+    moment the other players see (since v157: before, a hidden tab stopped, and on coming back fast-forwarded through all it had missed). */
+function keepUp(){ try { playTurns(1e9); } catch (e){ console.error(e); } }
+/** Plays the turns that have come in (main.ts, every frame): all of them, or as many as fit in `budget` ms when far behind. Returns how many
+    were played. */
 export function playTurns(budget: number): number {
   if (!client.online) return 0;
   const t0=performance.now(); let k=0;
@@ -159,6 +171,7 @@ const me = () => ({ name: client.name, code: client.me, style: client.style, fon
 const resend = () => { if (net.inLobby) send({ type:'join', ...me() }); };
 
 export function setupOnline(){
+  document.addEventListener('visibilitychange',() => { if (client.online) keepUp(); });
   const name=$('olName') as HTMLInputElement;
   try { name.value=localStorage.getItem(NAME_KEY) ?? ''; const f=localStorage.getItem(FLAG_KEY); if (f) chooseFlag(f); } catch { /* no storage */ }
   const typed=() => { client.name=name.value.replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,16); };

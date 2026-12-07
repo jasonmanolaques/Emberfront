@@ -601,7 +601,7 @@ function nameFont(i: number, px: number, name: string, weight: number): string {
   return fontCss(f,Math.max(1,(px*r)|0));
 }
 
-/** The overview's kingdom names (since v124): each over the biggest block of the regions it holds whole, along its length on a gentle curve,
+/** The overview's kingdom names (since v124): each over the biggest block of its land (overview.ts), along its length on a gentle curve,
     its letters spread out, its flag above. Screen space. */
 const nameArt=new Map<number, { key: string; c: HTMLCanvasElement; dx: number; dy: number }>();
 let fontsVer=0; try { document.fonts.addEventListener('loadingdone',() => { fontsVer++; }); } catch { /* no font loading events */ }   // (a face that came in late: the names are drawn again in it)
@@ -610,7 +610,7 @@ function drawLandNames(alpha: number, now: number){
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n?.alive) continue; const L=nameLay(i); if (!L) continue;
-    const fs=L.h*RS*zoom; if (fs<7*dpr) continue;
+    const fs=L.h*RS*zoom; if (fs<2*dpr) continue;   // (every kingdom's, however small: since v157 a small one's may be too small to read)
     const at=(a: number): [number, number] => { const b=L.c0+L.c1*a+L.c2*a*a; return [((L.mx+L.ux*a-L.uy*b)*RS+RS/2-camX)*zoom, ((L.my+L.uy*a+L.ux*b)*RS+RS/2-camY)*zoom]; };
     const [x0,y0]=at(L.a0), [x1,y1]=at(L.a1), [xm,ym]=at((L.a0+L.a1)/2), pad=fs*2;
     if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
@@ -640,7 +640,7 @@ function drawLandNames(alpha: number, now: number){
     }
     ctx.globalAlpha=alpha; ctx.drawImage(art.c,Math.round(xm+art.dx),Math.round(ym+art.dy));
     // the flag over the middle of the name
-    const fh=clamp(fs*0.7,10*dpr,52*dpr), fw=Math.round(fh*1.5);
+    const fh=clamp(fs*0.7,Math.min(10*dpr,fs*1.2),52*dpr), fw=Math.round(fh*1.5);
     ctx.globalAlpha=alpha; ctx.imageSmoothingEnabled=false;
     ctx.fillStyle='rgba(8,14,22,.8)'; ctx.fillRect(xm-fw/2-1.5*dpr,ym-fs*0.62-fh-1.5*dpr,fw+3*dpr,fh+3*dpr);
     drawFlag(ctx,n.code,xm-fw/2,ym-fs*0.62-fh,fw,fh);

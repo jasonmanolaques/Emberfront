@@ -7,7 +7,7 @@
 import { K, PLAYER } from '../core/constants';
 import { W, isLand, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById, crisisFoes, deployTarget } from '../sim/war';
+import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById, crisisFoes, deployTarget, orderFor } from '../sim/war';
 import { flagCSS } from '../render/flags';
 import { region, regionName, RG } from '../sim/regions';
 import { tileOf, inBarracks } from '../sim/population';
@@ -219,8 +219,7 @@ export function rightClick(sx: number, sy: number){
     queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'sail', region:z }); toast(`${rowName(x)} → ${RG.seaName[z]}`); return;
   }
   if (!r){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); else deselect(); return; }
-  const d=W.rOwner[r];
-  const order=d && d!==PLAYER && W.wars[PLAYER*W.M+d] && W.rOcc[r]!==PLAYER ? 'attack' : 'station';   // (a region we occupy: the army is stationed there, to keep it)
+  const order=orderFor(PLAYER,x.id,r);   // (an enemy's ground: an attack; ours, an ally's, or ground we occupy: stationed there, to keep it)
   const why=armyProblem(PLAYER,x.id,order,r);
   if (why){ const y=armyAt(sx,sy); if (y && y!==x){ selectArmy(y.id); return; } toast(why); return; }
   queueCommand({ type:'army', nation:PLAYER, army:x.id, order, region:r });

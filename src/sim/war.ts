@@ -687,11 +687,22 @@ export function armyProblem(o: number, id: number, order: string, r=0): string |
     return null;
   }
   if (order==='defend' || order==='station'){
-    if (!d) return 'Unclaimed region';
-    if (d!==o && !allied(o,d) && W.rOcc[r]!==o) return 'Not your region';
-    return null;
+    // (since v157 any region of a party to the war may be gone to: one's own and one's allies', the enemy's, and a contested region where
+    // any of them holds land; before, a contested region was 'unclaimed' to the player's armies, though bots could attack into it)
+    if (d ? party(o,d) : W.rOcc[r] ? party(o,W.rOcc[r]) : false) return null;
+    if (!d){ for (let k=1;k<M;k++) if (W.rCount[r*M+k]>0 && party(o,k)) return null; return contested(r) ? 'Not your war' : 'Unclaimed region'; }
+    return 'Not your region';
   }
   return 'Unknown order';
+}
+/** Is kingdom k o itself, an ally of o's, or at war with o: a party whose land o's armies may go into? */
+const party = (o: number, k: number) => k===o || allied(o,k) || !!W.atWar[o*W.M+k];
+/** The order a player's army gets for region r (a right-click there): an attack where there is an enemy's land to take (its region, or
+    land of its in a contested one, or an enemy holding it), else it is stationed there (its own, an ally's, or ground it occupies). */
+export function orderFor(o: number, id: number, r: number): 'attack' | 'station' {
+  const M=W.M, d=W.rOwner[r], k=W.rOcc[r];
+  const foe=k ? k!==o && !!W.atWar[o*M+k] && d!==o : d ? d!==o && !!W.wars[o*M+d] : contested(r) && !!enemyIn(r,o);
+  return foe && !armyProblem(o,id,'attack',r) ? 'attack' : 'station';
 }
 /** Gives army `id` of kingdom o an order (see the top of this file). */
 export function armyOrder(o: number, id: number, order: string, r=0){

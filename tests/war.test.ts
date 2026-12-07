@@ -12,7 +12,7 @@ import { labelWorld, allocIsles } from '../src/sim/naval';
 import { H_SOLDIER, makeHuman, doorOf, HUMAN_EVERY, BOOK, TASK_KEEP, humanRate, FARM_BONUS, tileOf, inBarracks } from '../src/sim/population';
 import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
-import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, O_NONE, O_RETREAT, partner } from '../src/sim/war';
+import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, orderFor, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, O_NONE, O_RETREAT, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
 import { pTier } from '../src/sim/state';
@@ -251,10 +251,12 @@ describe('armies', () => {
     world(); const { home, theirs }=lands(2);
     const a=army(1,10,home), b=army(1,10,home,-3);
     expect(armyProblem(1,a.id,'attack',theirs[0])).toMatch(/at war with/);
+    expect(armyProblem(1,a.id,'station',theirs[0])).toMatch(/Not your region/);   // (a kingdom we are not at war with: not to be gone into)
     war(1,2,theirs);
     expect(armyProblem(1,a.id,'attack',theirs[1])).toBeNull();   // (not beside anything we hold: it may still be attacked)
     expect(armyProblem(1,a.id,'station',home)).toBeNull();                  // (a region of our own: always)
-    expect(armyProblem(1,a.id,'station',theirs[0])).toMatch(/Not your region/);
+    expect(armyProblem(1,a.id,'station',theirs[0])).toBeNull();   // (since v157 any region of a party to the war may be gone to)
+    expect(orderFor(1,a.id,theirs[0])).toBe('attack'); expect(orderFor(1,a.id,home)).toBe('station');   // (a right-click: the enemy's attacked, ours held)
     expect(armyProblem(1,a.id,'attack',theirs[0])).toBeNull();
     expect(armyOrder(1,a.id,'attack',theirs[0])).toBe(true);
     expect(armyProblem(1,b.id,'attack',theirs[0])).toBeNull();   // (a second army may follow it there: in a battle there it joins the first's ranks)
@@ -945,6 +947,20 @@ describe('occupations shared (since v105)', () => {
     expect(tiles.filter(t => owner[t]===2).every(t => occ[t]===1)).toBe(true);   // (the enemy's ground there held)
     makePeace(1,2);   // (white peace: it goes all the same)
     expect(W.rOwner[r]).toBe(1); expect(tiles.every(t => owner[t]===1)).toBe(true);
+  });
+  it('a contested region is open to both sides (since v157): a right-click sends the player\'s army there, to hold his ground or take the enemy\'s', () => {
+    world(); const { home }=lands(0);
+    const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+1,by); if (region[N(2).capTile]===r) return;
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    tiles.forEach((t,i) => setOwner(t,i%2 ? 1 : 2)); census(); updateRegions();
+    const a=army(1,10,home);
+    expect(orderFor(1,a.id,r)).toBe('station'); expect(armyProblem(1,a.id,'station',r)).toBeNull();   // (in peace: his own ground there, to hold)
+    war(1,2);
+    expect(orderFor(1,a.id,r)).toBe('attack');   // (before v157 the player's right-click asked 'station' here, refused as an unclaimed region)
+    expect(armyOrder(1,a.id,orderFor(1,a.id,r),r)).toBe(true);
+    until(() => W.rOcc[r]===1, 6000);
+    makePeace(1,2);
+    expect(W.rOwner[r]).toBe(1);   // (the whole region his)
   });
   it('a capital on the shore is held from dry ground of its region, never from the sea', () => {
     newWorld(5,'europe-s'); 

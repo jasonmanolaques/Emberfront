@@ -10,7 +10,7 @@ import { W, isLand, pType, pOwner, pVar, pMain, pAband, pTier, pBurn, pArch, pCe
 import { region, RG } from '../sim/regions';
 import { paintSmallFlag } from './flags';
 import { drawCapital, wearCapital } from './capitals';
-import { drawCultureHouse, cultureChimney, drawYard, Y_E, Y_W, Y_S, Y_CE, Y_CW } from './houses';
+import { drawCultureHouse, cultureChimney } from './houses';
 import { styleOf, makeStyle, type NationStyle } from './style';
 import { towerTier, castleTier, wear } from '../sim/defense';
 import { dims } from '../sim/buildings';
@@ -533,7 +533,7 @@ export function drawPlot(q: number){
     return;
   }
   const v=pVar[q]%3;
-  if (ty===B_HOUSE){ const t=pTier[q], st=styleAt(pOwner[q]), m=yardOf(q); stamp(ox,oy,PS,PS,()=>{ drawYard(G,0,0,st,m,cornerHash(q),cornerHash(q-1)); drawHouse(0,0,n,pVar[q],!!pAband[q],t,st); }); }
+  if (ty===B_HOUSE){ const t=pTier[q], st=styleAt(pOwner[q]); stamp(ox,oy,PS,PS,()=>{ drawHouse(0,0,n,pVar[q],!!pAband[q],t,st); }); }   // (since v157 no village drawn between homes)
   else if (ty===B_SITE) stamp(ox,oy,PS,PS,()=>drawSite(0,0,n));
   else if (ty===B_FARM){ const m=joins(q); stamp(ox,oy,PS,PS,()=>drawFarm(0,0,n,pOwner[q]%3,m)); }   // one crop per kingdom, so joined fields match
   else if (ty===B_TOWER){ const m=joins(q), t=towerTier(q), w=wear(q); stamp(ox,oy,PS,PS,()=>drawTower(0,0,n,m,t,w)); }
@@ -549,18 +549,7 @@ export function drawPlotAndNeighbours(q: number){
   drawPlot(q);
   const x=q%PW;
   for (const k of [q-PW, x<PW-1?q+1:-1, q+PW, x>0?q-1:-1]) if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
-  for (const k of [x>0?q-1:-1, x<PW-1?q+1:-1, q-PW, x>0?q-PW-1:-1, x<PW-1?q-PW+1:-1]) if (k>=0 && k<NP && pType[k]===B_HOUSE) drawPlot(k);   // (a home's yard looks east, west, south and to its two lower corners)
 }
-
-/** Which neighbours of home q are homes of the same kingdom, for the village between them (render/houses.ts); none for an empty one. */
-function yardOf(q: number){
-  if (pAband[q]) return 0;
-  const o=pOwner[q], x=q%PW, y=(q/PW)|0, home=(k: number) => pType[k]===B_HOUSE && pOwner[k]===o && !pAband[k];
-  const e=x<PW-1 && home(q+1), w=x>0 && home(q-1), s=y<PH-1 && home(q+PW);
-  return (e ? Y_E : 0) | (w ? Y_W : 0) | (s ? Y_S : 0) | (e && s && home(q+PW+1) ? Y_CE : 0) | (w && s && home(q+PW-1) ? Y_CW : 0);
-}
-/** The same number for both homes that share the square whose top-left home is k (which piece stands in it). */
-const cornerHash = (k: number) => (Math.imul(k+1,2654435761)>>>13)&1023;
 
 /** Draws a building's sprite into an icon (one plot is 16×16, unjoined) in the given kingdom colours. */
 export function drawIcon(ctx: CanvasRenderingContext2D, type: number, n: NationStyle, orient=0, style='west'){

@@ -10,6 +10,8 @@
      give orders for another. A player whose connection closes is gone for good: his kingdom stays, doing nothing ('leave'), and he can't
      come back. A match with nobody left ends.
    - Every HASH_EVERY turns each browser sends a fingerprint of its game; one that differs from the others is reported ('desync').
+   - A person counts once (since v157): by his account when logged in, else by his browser's own id (the same in all its tabs), so two tabs
+     are one player online, and a second tab can't join while the first is in the next match or playing one.
 
    Accounts (Discord login, settings, feedback) are in accounts.ts.
 
@@ -33,7 +35,8 @@ const COMMANDS = new Set(['ally','approve','army','attack','build','call','colon
 
 interface Player { ws: WebSocket; name: string; code: string; style: string; font: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number;
   acct: { id: string; level: number } | null;   // logged in (since v147): his account, else a guest
-  xpDone: boolean; }                             // his XP for the match he is in is given (once a match)
+  xpDone: boolean;                               // his XP for the match he is in is given (once a match)
+  sid: string; cid: number; }                    // his browser's id (all its tabs alike: '' if it sent none), and this connection's
 interface Lobby { id: string; map: string; endsAt: number; players: Player[]; }
 interface Match { id: number; players: Player[]; turn: number; pending: unknown[]; timer: NodeJS.Timeout; hashes: Map<number, number>; desynced: boolean; started: number; }
 
@@ -44,6 +47,11 @@ let matchSeq = 0;
 
 function openPublic(): Lobby { return { id: 'p'+Date.now().toString(36), map: PUBLIC_MAP, endsAt: Date.now()+LOBBY_MS, players: [] }; }
 const playing = () => { let k=0; for (const m of matches) k+=m.players.length; return k; };
+/** Who a connection is: his account, else his browser, else just this connection. */
+const who = (p: Player) => p.acct ? 'a:'+p.acct.id : p.sid ? 's:'+p.sid : 'c:'+p.cid;
+/** People online: each counted once, however many tabs. */
+const online = () => { const s=new Set<string>(); for (const p of players) s.add(who(p)); return s.size; };
+let connSeq = 0;
 function send(p: Player, m: ToClient){ if (p.ws.readyState===WebSocket.OPEN) p.ws.send(JSON.stringify(m)); }
 const clean = (s: unknown, n: number) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,n);
 
@@ -52,8 +60,8 @@ function info(l: Lobby): LobbyInfo {
 }
 /** Tells every player not in a match about the next one: who joined it, and when it begins. */
 function broadcastLobbies(){
-  const online=players.size, inGames=playing(), lobby=info(publicLobby);
-  for (const p of players){ if (p.match) continue; send(p,{ type:'lobby', lobby, you: p.lobby===publicLobby, online, playing: inGames }); }
+  const on=online(), inGames=playing(), lobby=info(publicLobby);
+  for (const p of players){ if (p.match) continue; send(p,{ type:'lobby', lobby, you: p.lobby===publicLobby, online: on, playing: inGames }); }
 }
 function leaveLobby(p: Player){
   const l=p.lobby; if (!l) return;
@@ -118,11 +126,15 @@ function onMessage(p: Player, raw: string){
   let msg: ToServer; try { msg=JSON.parse(raw); } catch { return; }
   if (!msg || typeof msg!=='object') return;
   switch (msg.type){
-    case 'hello': if (msg.v!==PROTOCOL) send(p,{ type:'error', text:'This page is out of date: reload it to play online' }); break;
+    case 'hello':
+      if (msg.v!==PROTOCOL){ send(p,{ type:'error', text:'This page is out of date: reload it to play online' }); break; }
+      if (typeof msg.sid==='string' && /^[a-z0-9]{16,40}$/.test(msg.sid)) p.sid=msg.sid;
+      send(p,{ type:'welcome', v: PROTOCOL, online: online(), playing: playing() }); break;
     case 'join': {   // (into the next match; again while in it: a new name or flag, keeping the place)
       if (p.match) return;
       const l=publicLobby;
       if (p.lobby!==l && l.players.length>=MAX_PLAYERS){ send(p,{ type:'error', text:'The next match is full: wait for the one after' }); return; }
+      if (p.lobby!==l) for (const q of players) if (q!==p && who(q)===who(p) && (q.lobby || q.match)){ send(p,{ type:'error', text:q.match ? 'You are playing in another tab' : 'You joined in another tab' }); return; }   // (one kingdom a person)
       p.name=clean(msg.name,16); p.code=clean(msg.code,3).toUpperCase(); p.style=String(msg.style ?? '').replace(/[^a-z]/g,'').slice(0,16);
       p.font=String(msg.font ?? '').replace(/[^a-z]/g,'').slice(0,16);
       if (accountsOn && !p.acct){ if (FANTASY_FLAGS.includes(p.code)) p.code=''; if (FANTASY_STYLES.includes(p.style)) p.style=''; p.font=''; }   // (fantasy, and a lettering of one's own, are for accounts)
@@ -150,7 +162,7 @@ setInterval(() => {
 const TYPES: Record<string, string> = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.json':'application/json', '.woff2':'font/woff2', '.ico':'image/x-icon', '.webp':'image/webp' };
 async function serveFile(req: IncomingMessage, res: ServerResponse){
   const url=new URL(req.url ?? '/','http://x');
-  if (url.pathname==='/health'){ res.writeHead(200,{ 'content-type':'application/json' }); res.end(JSON.stringify({ ok:true, online:players.size, matches:matches.size })); return; }
+  if (url.pathname==='/health'){ res.writeHead(200,{ 'content-type':'application/json' }); res.end(JSON.stringify({ ok:true, online:online(), matches:matches.size })); return; }
   if (await accountRoute(req,res,url)) return;
   if (url.pathname==='/privacy') url.pathname='/privacy.html';
   let path=normalize(join(DIST,decodeURIComponent(url.pathname)));
@@ -165,10 +177,9 @@ async function serveFile(req: IncomingMessage, res: ServerResponse){
 const http=createServer((req,res) => { serveFile(req,res).catch(() => { res.writeHead(500); res.end(); }); });
 const wss=new WebSocketServer({ server: http, path: '/ws', maxPayload: MAX_MSG });
 wss.on('connection',(ws,req) => {
-  const p: Player={ ws, name: '', code: '', style: '', font: '', lobby: null, match: null, nation: 0, sent: 0, acct: null, xpDone: false };
+  const p: Player={ ws, name: '', code: '', style: '', font: '', lobby: null, match: null, nation: 0, sent: 0, acct: null, xpDone: false, sid: '', cid: ++connSeq };
   void accountOf(req).then(a => { if (a) p.acct={ id: a.id, level: levelOf(a.xp) }; });
-  players.add(p);
-  send(p,{ type:'welcome', v: PROTOCOL, online: players.size, playing: playing() });
+  players.add(p);   // (welcomed once it says hello, and who it is)
   ws.on('message',data => onMessage(p,String(data)));
   ws.on('close',() => { leaveLobby(p); leaveMatch(p); players.delete(p); });
   ws.on('error',() => {});
