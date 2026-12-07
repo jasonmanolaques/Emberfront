@@ -13,6 +13,7 @@ import { styleOf } from './style';
 export const HI_TOP = 3;
 export const HCW = 26, HCH = 30+2*HI_TOP;
 const OX = 8, OY = 8+2*HI_TOP;
+export const HI_OX = OX, HI_OY = OY;
 
 const SKIN = ['#f1c9a5','#d9a679','#a8744f','#7a5236'];
 const SKIN_D = ['#d8a988','#bb875d','#8a5c3b','#5e3e28'];
@@ -30,6 +31,7 @@ interface Art {
   head: Layer;
   rest: Layer[];
   strike: Layer[];
+  wind?: Layer[];     // the weapon drawn back before the blow (frame 3; since v158), else held as at rest
   wounds?: [number, number][];
   skin?: number;      // a fixed skin (0-3) instead of the one the look gives
 }
@@ -58,8 +60,9 @@ const ROBE = LEGS(['.LLLLLL.', '.LlLLlL.', '..Ll.Ll.', '..FF.FF.', '..FF.FFF'], 
 /** Astride a horse: the thigh along its back, the shin down its side. */
 const SEAT = L(0,11, '.LLLLL..', '.lLLLLL.', '.....Ll.', '.....Ll.', '.....FF.', '.....FFF');
 const SEAT_BARE = L(0,11, '.LLLLL..', '.kKkkkk.', '.....kK.', '.....kK.', '.....kK.', '.....FFF');
-/** Weapons, held at rest and striking: the near hand on them. */
-const W = {
+/** Weapons, held at rest, drawn back (wind) and striking: the near hand on them. */
+interface Weapon { rest: Layer[]; strike: Layer[]; wind?: Layer[] }
+const W: Record<string, Weapon> = {
   spear: { rest: [col(7,-5,21,'s'), L(6,-8, '.p.', 'ppp', 'ppp'), hand(7,8)], strike: [line(-2,7,'ssssssssssssss'), L(12,6, 'pp', 'ppp', 'pp'), hand(6,7)] },
   pike: { rest: [col(7,-11,27,'s'), L(6,-14, '.p.', 'ppp', 'ppp'), hand(7,8)], strike: [line(-8,7,'sssssssssssssssssssss'), L(13,6, 'pp', 'ppp', 'pp'), hand(6,7), hand(2,7)] },
   sword: { rest: [col(7,0,6,'p'), line(6,6,'GGG'), hand(7,7), line(7,8,'G')], strike: [line(9,7,'pppppp'), col(8,6,3,'G'), hand(7,7)] },
@@ -76,6 +79,23 @@ const W = {
   sling: { rest: [hand(7,8), col(7,9,3,'Z'), line(7,12,'o')], strike: [col(6,1,4,'k'), L(2,-4, '.ZZZ.', 'Z...Z', 'Z...Z', '.Z.Z.', '..Z..'), line(1,-3,'o')] },
   javelin: { rest: [col(7,-4,16,'s'), col(8,-2,14,'s'), col(7,-6,2,'p'), col(8,-4,2,'p'), hand(7,8)], strike: [col(6,1,4,'k'), line(-2,1,'sssssssssss'), L(9,0, 'p.', 'ppp', 'p.'), hand(6,1)] },
 };
+// the wind-ups (since v158): the spear pulled back to thrust, the blade raised over the shoulder, the bow half drawn, the gun levelled,
+// the sling whirled, the javelin drawn back to throw
+/** The string of a bow whose grip is at x=bx, drawn back to x=sx at row 6: its top at row 1, its foot at row 11. */
+const STRING = (bx: number, sx: number) => Array.from({ length: 11 }, (_, i) => line(Math.round(sx+(bx-sx)*Math.abs(i-5)/5),1+i,'Z'));
+W.spear.wind = [line(-6,6,'ssssssssssssss'), L(8,5, 'pp', 'ppp', 'pp'), hand(3,6)];
+W.pike.wind = [line(-11,7,'sssssssssssssssssssss'), L(10,6, 'pp', 'ppp', 'pp'), hand(3,7), hand(-1,7)];
+W.sword.wind = [col(8,-3,7,'p'), line(7,4,'GGG'), hand(8,5), hand(7,6)];   // (raised before the face, to cut)
+W.sabre.wind = [L(8,-3, 'p.', '.p', '.p', '.p', 'p.', 'p.', 'p.'), line(7,4,'GGG'), hand(8,5), hand(7,6)];
+W.axe.wind = [L(1,-3, 's......', '.s.....', '..s....', '...s...', '....s..', '.....s.', '......k', '......k'), L(-1,-6, '.pp', 'ppp', 'ppp', 'pp.')];
+W.zwei.wind = [L(0,-9, 'p......', '.p.....', '..p....', '...p...', '....p..', '.....p.'), L(4,-3, 'G....', '.G...', '..G..', '...nk', '....k')];
+W.lance.wind = [line(-9,7,'sssssssssssssssssss'), L(10,6, 'pp', 'ppp', 'pp'), L(-3,4, '@@@@', '.%%%'), hand(4,7)];
+W.bow.wind = [...STRING(10,7), L(10,0, 'w.', '.w', '.w', '.w', '.w', '.w', '.w', '.w', '.w', '.w', '.w', '.w', 'w.'), line(5,6,'aAssssssp'), hand(10,6), hand(7,6)];
+W.crossbow.wind = [line(3,5,'ssssssss'), col(11,3,5,'n'), hand(5,6), hand(9,6)];   // (levelled, the bolt yet to fly)
+W.musket.wind = [line(2,6,'ssssss'), line(8,6,'nnnnnnn'), hand(5,7), hand(9,7)];   // (levelled, before the flash)
+W.sling.wind = [col(6,1,4,'k'), L(5,-6, '..Z..', '.Z.Z.', 'Z...Z', 'Z...Z', '.ZZZ.'), line(9,-5,'o')];
+W.javelin.wind = [col(5,0,5,'k'), line(-6,0,'sssssssssss'), L(5,-1, 'p.', 'ppp', 'p.')];
+
 /** Arrows on the back. */
 const QUIVER = L(-1,5, 'Aa', 'XX', 'XX', 'XX', 'X.');
 /** Shields on the far arm (R rim, S face, G boss or emblem). */
@@ -103,6 +123,7 @@ ART[1] = {
   head: L(0,-6, '...RRRR..', '..RRrRRR.', '.rRRRRRRr', 'r.rhHHHh.', '..dHHHHHh', '..dHHkeeH', '..dHHHkkH', '..dHHHkKH', '...dHHdH.', '....yy...'),
   rest: [ run(8,-10,1,'p'), run(8,-9,1,'p'), run(8,-8,22,'s'), run(8,14,2,'P'), L(7,5,'k','k') ],
   strike: [ L(1,5, 'ssssssssssssss'), L(15,5,'pp'), L(16,4,'p'), L(16,6,'p'), L(7,5,'k','k') ],
+  wind: [ L(-4,4, 'ssssssssssssss'), L(10,4,'pp'), L(11,3,'p'), L(11,5,'p'), L(4,4,'k','k') ],   // (the spear drawn back over the shield)
   wounds: [[5,6],[4,7],[3,11]],
 };
 
@@ -125,6 +146,12 @@ ART[21] = {
     L(5,0, '.......Z', '......Z.', '.....Z..', '....Z...', '...Z....', '..Z.....', '.Z......', '........', '.Z......', '..Z.....', '...Z....', '....Z...', '.....Z..', '......Z.', '.......Z'),
     L(5,6, 'aAvvvvvvvvp'),
   ],
+  wind: [   // half drawn
+    L(4,6, 'kkMMMMk'),
+    L(11,-1, '.w', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', 'w.', '.w'),
+    ...Array.from({ length: 15 }, (_, i) => line(Math.round(8+3*Math.abs(i-7)/7),i,'Z')),
+    L(6,6, 'aAvvvvvvp'),
+  ],
   wounds: [[4,7],[3,6],[3,13]],
 };
 
@@ -144,6 +171,7 @@ ART[4] = {
   head: L(0,-2, '....h...', '...dHh..', '..dHHHh.', '.dHHHHHh', '.ddykeHk', 'dddykkK.', 'dd..KK..'),
   rest: [ run(11,-12,27,'s'), run(11,-14,2,'p'), L(6,-11, '@@@@@', '.@@@@', '.FFFF', 'FFFFF'), L(10,6,'kk') ],
   strike: [ L(-1,6, 'ssssssssssssssssss'), L(17,6,'pp'), L(2,3, '@@@@', '.FFF'), L(7,6,'kk') ],
+  wind: [ L(-5,5, 'ssssssssssssssssss'), L(13,5,'pp'), L(-2,2, '@@@@', '.FFF'), L(3,5,'kk') ],   // (the lance levelled, drawn back)
   wounds: [[4,6],[5,7],[3,12]],
 };
 
@@ -167,13 +195,13 @@ ART.b = {
   rest: [], strike: [], wounds: [[4,8],[3,3],[2,10]],
 };
 // militia: a homespun shirt with a sash across it in the kingdom's colour, a pitchfork
-const FORK = { rest: [col(7,-4,20,'s'), L(5,-7, 'p.p.p', 'p.p.p', 'ppppp'), hand(7,8)], strike: [line(-2,7,'ssssssssssssss'), L(12,5, 'ppp', '..p', 'ppp', '..p', 'ppp'), hand(6,7)] };
+const FORK: Weapon = { wind: [line(-6,6,'ssssssssssssss'), L(8,4, 'ppp', '..p', 'ppp', '..p', 'ppp'), hand(3,6)], rest: [col(7,-4,20,'s'), L(5,-7, 'p.p.p', 'p.p.p', 'ppppp'), hand(7,8)], strike: [line(-2,7,'ssssssssssssss'), L(12,5, 'ppp', '..p', 'ppp', '..p', 'ppp'), hand(6,7)] };
 ART.t0 = {
   pal: { T:'#a08a62', t:'#7a6648', L:'#6a4a30', l:'#4d3522' },
   legs: HOSE, body: BODY('..TTTT..', '.t@TTTT.', '.tT@TTT.', '.tTT@TT.', '.XXXX@k.', '..TTTT..'), head: BARE_HEAD, ...FORK,
 };
 // spearmen: archaic (bare-headed, a tunic in the kingdom's colour, bare legs, a wooden spear with a knapped stone head)
-const STONE_SPEAR = { rest: [col(7,-5,21,'s'), L(6,-8, '.q.', 'qqq', 'qqq'), hand(7,8)], strike: [line(-2,7,'ssssssssssssss'), L(12,6, 'qq', 'qqq', 'qq'), hand(6,7)] };
+const STONE_SPEAR: Weapon = { wind: [line(-6,6,'ssssssssssssss'), L(8,5, 'qq', 'qqq', 'qq'), hand(3,6)], rest: [col(7,-5,21,'s'), L(6,-8, '.q.', 'qqq', 'qqq'), hand(7,8)], strike: [line(-2,7,'ssssssssssssss'), L(12,6, 'qq', 'qqq', 'qq'), hand(6,7)] };
 ART.t1 = {
   pal: { q:'#a3988a', L:'#c0302a', F:'#6a4424' },
   legs: BARE, body: BODY('..@@@@..', '.#@@@@%.', '.#@@@@%.', '.#XXXX%.', '.#@@@@k.', '.#@@@@@.'), head: BARE_HEAD, ...STONE_SPEAR,
@@ -512,7 +540,7 @@ export function hiresSprite(o: number, k: string | number, look: number, frame: 
     put(mounted ? A.seat ?? SEAT : A.legs[frame===1 ? 1 : 0]);
     put(A.body);
     put(A.head,sunk);
-    for (const l of frame===2 ? A.strike : A.rest) put(l);
+    for (const l of frame===2 ? A.strike : frame===3 ? A.wind ?? A.rest : A.rest) put(l);
     if (mounted) ctx.clearRect(0,OY+17,HCW,HCH);   // (nothing hangs below his boots: a spear's butt rests on the stirrup)
     if (wound>=1){ const [x,y]=wounds[0]; ctx.fillStyle=BLOOD; ctx.fillRect(OX+x,OY+y,1,2); ctx.fillStyle=BLOOD_D; ctx.fillRect(OX+x,OY+y+2,1,1); }
     if (dying){ ctx.fillStyle=BLOOD; for (const [x,y] of wounds.slice(1)) ctx.fillRect(OX+x,OY+y,1,2); ctx.fillRect(OX+4,OY+sunk+2,1,1); }

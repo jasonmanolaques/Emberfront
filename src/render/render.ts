@@ -18,7 +18,7 @@ import './nature';   // (it paints the trees into the picture's tiles)
 import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, type Tile } from './tiles';
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
-import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y } from './hires';
+import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW } from './hires';
 import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
@@ -55,7 +55,7 @@ export function resetGhosts(){ ghosts.clear(); resetShips(); }
 
 // smoothed label positions per nation (they glide toward the census anchor)
 const labX = new Float64Array(256).fill(-1), labY = new Float64Array(256);
-export function resetLabels(){ labX.fill(-1); lastX.clear(); lastY.clear(); facing.clear(); bleeding.clear(); }
+export function resetLabels(){ labX.fill(-1); lastX.clear(); lastY.clear(); facing.clear(); bleeding.clear(); spT0.fill(0); spLive=0; }
 
 // where each person stood last frame, to tell walking from standing and which way they face
 let lastX = new Map<number, number>(), lastY = new Map<number, number>();
@@ -81,9 +81,10 @@ export function noteBlow(victim: number, attacker: number){ blows.set(victim,{ t
 export function noteSwing(attacker: number){ swings.set(attacker,performance.now()); }
 /** An arrow from (x0,y0) to (x1,y1) (simulation pixels) hits `victim` when it lands. */
 export function noteArrow(victim: number, x0: number, y0: number, x1: number, y1: number){
-  const L=Math.hypot(x1-x0,y1-y0)*K;
-  blows.set(victim,{ t:performance.now()+Math.min(700,220+L*6), from:-1, dx:x1-x0, dy:y1-y0 });
+  blows.set(victim,{ t:performance.now()+arrowMs(x0,y0,x1,y1), from:-1, dx:x1-x0, dy:y1-y0 });
 }
+/** How long an arrow from (x0,y0) to (x1,y1) is in the air, ms (as drawn). */
+export const arrowMs = (x0: number, y0: number, x1: number, y1: number) => Math.min(700,220+Math.hypot(x1-x0,y1-y0)*K*6);
 // a white copy of each sprite, for the flash of a blow landing
 const flashes = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 function flashOf(src: HTMLCanvasElement){
@@ -174,6 +175,8 @@ function drawShips(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     pixel, at least 1.5 screen pixels across; further out they would only flicker, and the 4×8 figure is drawn instead (since v154; every
     villager, beggar and soldier since v156). */
 const HI_ZOOM = 3;
+/** Where a wounded man's blood shows (x, y in his 8×16 box, and whether it runs down a pixel): torso, arms, a thigh. */
+const WOUND_AT: [number, number, boolean][] = [[3,6,true],[5,8,false],[2,9,true],[4,10,false],[6,7,true],[3,12,true]];
 let hiNow = false;
 function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const byId = { get: humanById };   // (the war's index of people: no Map of everyone rebuilt every frame)
@@ -208,7 +211,9 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     if (swAge>SWING_MS) swings.delete(p.id);
     else if (foe){ const dx=foe.x-p.x, dy=foe.y-p.y, L=Math.hypot(dx,dy)||1, k=Math.sin(swAge/SWING_MS*Math.PI)*1.8; px+=dx/L*k; py+=dy/L*k*0.6; }
     const striking = swAge<SWING_MS*0.8 || (kind===1 && p.cool>HIT_TICKS-3 && p.aim>=0);
-    const frame = striking && kind===1 ? 2 : moving ? (step ^ (p.id&1)) : 0;
+    // just before a blow or a shot (its cooldown nearly run out, an enemy in hand), standing: the weapon drawn back (since v158; close up only)
+    const winding = !striking && kind===1 && !moving && p.cool<=2 && (!!foe || p.aim>=0);
+    const frame = striking && kind===1 ? 2 : winding ? 3 : moving ? (step ^ (p.id&1)) : 0;
     const look = ((p.id*7)&3) | (((p.id*13)%4)<<2);
     const wound = woundStage(kind===1 ? 1 : 0, p.hp, maxHp(p));
     // near death, a trail of blood for a few seconds as they stagger on
@@ -216,7 +221,8 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       let b=bleeding.get(p.id); if (!b){ b=[now,0]; bleeding.set(p.id,b); }
       if (moving && now-b[0]<TRAIL_MS && now-b[1]>DROP_MS){ b[1]=now; addDrip(p.x+(Math.random()-0.5)*0.8,p.y); }
     } else bleeding.delete(p.id);
-    const spr = kind===1 && p.elite ? eliteSprite(p.o,p.elite,look,frame,left,wound) : personSprite(p.o,kind,look,frame,left,wound,spriteTier(p));
+    const f4 = frame===3 ? 0 : frame;   // (the 4×8 figures have no wind-up)
+    const spr = kind===1 && p.elite ? eliteSprite(p.o,p.elite,look,f4,left,wound) : personSprite(p.o,kind,look,f4,left,wound,spriteTier(p));
     const coat = kind===1 && p.elite ? ELITES[p.elite].skin.horse : undefined;   // (a mounted elite rides always, on a horse of its own coat)
     const bx = Math.round(rx+px)-2;
     let fy = Math.floor(ry+py)+1;   // body's left column, and its feet row
@@ -232,6 +238,17 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     const img = hi ?? spr, ix = left ? bx-(spr.width-BODY_X-4) : bx-BODY_X, top = hi ? fy-FEET_Y-HI_TOP : fy-FEET_Y;
     const dw = hi ? hi.width/2 : spr.width, dh = hi ? hi.height/2 : spr.height;
     ctx.drawImage(img, ix, top, dw, dh);
+    // close up, a soldier's wounds as he loses his hit points: a mark of blood for each fifth gone (four at most), where depends on the man (since v158:
+    // drawn over his figure, a few half-pixels, so no figure is made again for them)
+    if (hi && kind===1 && p.hp<maxHp(p)){
+      const k=Math.min(4,Math.floor((1-Math.max(0,p.hp)/maxHp(p))*5)); if (k>0){
+        ctx.fillStyle='#8e1610';
+        for (let j=0;j<k;j++){
+          const [mx,my,tall]=WOUND_AT[(p.id+j*2)%WOUND_AT.length], cx=HI_OX+mx, X=left ? HCW-1-cx : cx;
+          ctx.fillRect(ix+X/2,top+(HI_OY+my)/2,0.5,tall ? 1 : 0.5);
+        }
+      }
+    }
     if (flash>0){ ctx.globalAlpha=flash*0.9; ctx.drawImage(flashOf(img), ix, top, dw, dh); ctx.globalAlpha=1; }
     if (kind!==0) { const r=lead.get(p.id); if (r) drawStandard(p.o,r,bx,fy,left,now); continue; }
     if (p.brave>=1){   // up in arms: a pitchfork
@@ -312,6 +329,55 @@ function drawWounded(now: number, vx0: number, vy0: number, vx1: number, vy1: nu
     ctx.fillStyle=INK; ctx.fillRect(x-3,y-13-bob,7,3); ctx.fillRect(x-1,y-15-bob,3,7);
     ctx.fillStyle=c; ctx.fillRect(x-2,y-12-bob,5,1); ctx.fillRect(x,y-14-bob,1,5);
   }
+}
+/* ---------- blood (since v158): a hit close up throws a few drops, which fly, fall and stay a while as stains ----------
+   Kept in a ring of SPL drops in typed arrays (no objects, nothing to collect); each drop's flight is worked out once when it is thrown
+   (where and when it lands), so drawing it needs no step each frame, just its age. Only thrown for a hit on screen while zoomed in
+   (SPLAT_ZOOM), so a great battle seen from afar costs nothing; the oldest drop gives way when the ring is full. */
+const SPL=1024, SPLAT_ZOOM=2, G_SPL=70, STAIN_MS=9000;
+const spX=new Float32Array(SPL), spY=new Float32Array(SPL), spVX=new Float32Array(SPL), spVY=new Float32Array(SPL), spVZ=new Float32Array(SPL), spH=new Float32Array(SPL);
+const spT0=new Float64Array(SPL), spTL=new Float32Array(SPL), spLX=new Float32Array(SPL), spLY=new Float32Array(SPL);
+let spHead=0, spLive=0;
+/** A hit at (x,y) (simulation pixels, the victim's chest) from (fx,fy), landing `delay` ms from now (an arrow in flight): drops thrown away
+    from the blow, more for a kill. */
+export function noteSplat(x: number, y: number, kill: boolean, fx: number, fy: number, delay=0){
+  if (cam.zoom<SPLAT_ZOOM) return;
+  const rx=x*K, ry=y*K, vw=view.width/cam.zoom, vh=view.height/cam.zoom;
+  if (rx<cam.x-16 || ry<cam.y-16 || rx>cam.x+vw+16 || ry>cam.y+vh+16) return;
+  let dx=x-fx, dy=y-fy; const L=Math.hypot(dx,dy); if (L<1e-6 || !isFinite(L)){ const a=Math.random()*Math.PI*2; dx=Math.cos(a); dy=Math.sin(a); } else { dx/=L; dy/=L; }
+  const n=kill ? 9 : 4, t=performance.now()+delay;
+  for (let k=0;k<n;k++){
+    const i=spHead; spHead=(spHead+1)%SPL; if (spLive<SPL) spLive++;
+    const a=Math.atan2(dy,dx)+(Math.random()-0.5)*1.4, sp=6+Math.random()*(kill ? 16 : 10), vz=8+Math.random()*14, h=2.5*K+Math.random()*K;
+    const tl=(vz+Math.sqrt(vz*vz+2*G_SPL*h))/G_SPL;   // (when it lands, seconds)
+    spX[i]=rx; spY[i]=ry+2*K; spVX[i]=Math.cos(a)*sp; spVY[i]=Math.sin(a)*sp*0.5; spVZ[i]=vz; spH[i]=h; spTL[i]=tl;
+    spLX[i]=rx+spVX[i]*tl; spLY[i]=ry+2*K+spVY[i]*tl;
+    spT0[i]=reduceMotion ? t-tl*1000 : t;   // (with less motion: only the stains)
+  }
+}
+/** The drops: on the ground (stains, drawn under the people) or in the air (over them). Render pixels; a drop is half a map pixel, as
+    fine as the people close up. */
+function drawSplats(now: number, air: boolean, vx0: number, vy0: number, vx1: number, vy1: number){
+  if (!spLive) return;
+  let live=0;
+  ctx.fillStyle=air ? '#a51a12' : '#741410';
+  for (let i=0;i<SPL;i++){
+    const t0=spT0[i]; if (!t0) continue;
+    const age=(now-t0)/1000; if (age*1000>STAIN_MS+spTL[i]*1000){ spT0[i]=0; continue; }
+    live++;
+    if (age<0) continue;
+    if (age<spTL[i]){
+      if (!air) continue;
+      const x=spX[i]+spVX[i]*age, y=spY[i]+spVY[i]*age-(spH[i]+spVZ[i]*age-G_SPL*age*age/2);
+      if (x<vx0 || y<vy0 || x>vx1 || y>vy1) continue;
+      ctx.fillRect(x,y,0.5,0.5);
+    } else if (!air){
+      const x=spLX[i], y=spLY[i]; if (x<vx0 || y<vy0 || x>vx1 || y>vy1) continue;
+      const left=STAIN_MS/1000-(age-spTL[i]); ctx.globalAlpha=left<3 ? Math.max(0,left/3)*0.9 : 0.9;
+      ctx.fillRect(x,y,i&1 ? 1 : 0.5,0.5);
+    }
+  }
+  ctx.globalAlpha=1; spLive=live;
 }
 function drawFallen(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   while (drips.length && now-drips[0].t0>DRIP_MS) drips.shift();
@@ -550,7 +616,7 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     castleArchers(n).forEach(([ax,ay],k) => {
       const left=foe ? foe.x<ax : k===0, frame=((W.tickN-W.siegeFrom[i])/PHASE_TICKS|0)%2===0 && !reduceMotion && ((now/400)|0)%2===k ? 2 : 0;
       const spr=personSprite(i,1,(i*5+k)&15,frame,left,0,4), bx=Math.round(ax*K)-2, fy=Math.floor(ay*K)+1, ix=left ? bx-(spr.width-BODY_X-4) : bx-BODY_X;
-      const hi=cam.zoom>=HI_ZOOM ? hiresSprite(i,'t4',(i*5+k)&15,frame,left) : undefined;
+      const hi=cam.zoom>=HI_ZOOM ? hiresSprite(i,'t4',(i*5+k)&15,frame || 3,left) : undefined;   // (close up, the bow always drawn: half between shots)
       if (hi) ctx.drawImage(hi,ix,fy-FEET_Y-HI_TOP,hi.width/2,hi.height/2); else ctx.drawImage(spr,ix,fy-FEET_Y);
     });
     const w=Math.round(16*K), left=Math.max(0,1-pHp[q]/bldHp(q));
@@ -761,7 +827,7 @@ export function render(now: number, dt: number){
 
   // people and armies, once close enough to tell them apart
   if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
-  if (zs>=1.5){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); }
+  if (zs>=1.5){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
 
   // particles

@@ -15,7 +15,8 @@ import { addFlash, fireBurst, gatePuff, addShot, addHit, dustPuff, addCorpse, fl
 import { GOOD_NAME } from './sim/resources';
 import { PW, isEurope, standardKingdoms, GAME_SPEED } from './core/constants';
 import { resetStyles } from './render/style';
-import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow } from './render/render';
+import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, arrowMs } from './render/render';
+import { humanById } from './sim/war';
 import { onStory } from './ui/story';
 import { resetPeople, spriteTier } from './render/people';
 import { resetSpeech, say, pick, LINES } from './render/speech';
@@ -51,12 +52,12 @@ listen({
   capitalFell: onCapitalFell,
   eliminated: onEliminated,
   roleChanged: gatePuff,
-  towerShot: (x0,y0,x1,y1,kill,victim) => { addShot(x0,y0,x1,y1,kill); noteArrow(victim,x0,y0,x1,y1); },
-  arrowShot: (x0,y0,x1,y1,kill,victim) => { addShot(x0,y0,x1,y1,kill,true); noteArrow(victim,x0,y0,x1,y1); },
+  towerShot: (x0,y0,x1,y1,kill,victim) => { addShot(x0,y0,x1,y1,kill); noteArrow(victim,x0,y0,x1,y1); if (kill) noteSplat(x1,y1,true,x0,y0,arrowMs(x0,y0,x1,y1)); },
+  arrowShot: (x0,y0,x1,y1,kill,victim) => { addShot(x0,y0,x1,y1,kill,true); noteArrow(victim,x0,y0,x1,y1); if (kill) noteSplat(x1,y1,true,x0,y0,arrowMs(x0,y0,x1,y1)); },
   // "+5 wood" over your own plantations, quarries and mines when they deliver
   produced: (q,id,good,amount) => { if (id===PLAYER) floats.push({ x:(q%PW)*8+8, y:((q/PW)|0)*8-1, text:`+${amount}`, t0:performance.now(), c:GOOD_COL[good] }); },
   // war
-  hit: (x,y,kill,victim,attacker) => { addHit(x,y,kill); noteBlow(victim,attacker); },
+  hit: (x,y,kill,victim,attacker) => { addHit(x,y,kill); noteBlow(victim,attacker); if (victim>=0){ const a=humanById(attacker); noteSplat(x,y,kill,a ? a.x : x,a ? a.y-2 : y); } },
   swing: noteSwing,
   story: onStory,
   died: (x,y,o,id,kind,tier,starved,h) => {
