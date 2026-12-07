@@ -8,6 +8,7 @@
 import { rows, sprite, flipped, type Pal } from './pixel';
 import { styleOf } from './style';
 import { ELITES } from '../sim/elite';
+import { resetHires } from './hires';
 
 const SKIN = ['#f1c9a5','#d9a679','#a8744f','#7a5236'];
 const SKIN_D = ['#d8a988','#bb875d','#8a5c3b','#5e3e28'];
@@ -182,7 +183,7 @@ export function horseSprite(o: number, frame: number, left: boolean, coat='#8a56
   c=sprite(12,9,ctx => rows(ctx,1,1,HORSE[frame&1],pal), n.outline);
   cache.set(key,c); return c;
 }
-export function resetPeople(){ cache.clear(); }
+export function resetPeople(){ cache.clear(); resetHires(); }
 /** A colour made lighter (k>0) or darker (k<0) by k of the way to white or black. */
 function shade(hex: string, k: number){
   const v=parseInt(hex.slice(1),16), ch=[v>>16&255, v>>8&255, v&255].map(c => Math.round(k>0 ? c+(255-c)*k : c*(1+k)));

@@ -18,6 +18,7 @@ import './nature';   // (it paints the trees into the picture's tiles)
 import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, type Tile } from './tiles';
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y } from './people';
+import { eliteHires, HI_TOP } from './hires';
 import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
@@ -172,6 +173,10 @@ function drawShips(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     ctx.drawImage(spr,x-SHIP_W/2,y-SHIP_H+3);
   }
 }
+/** Screen pixels a map pixel must cover for elite units to be drawn in finer detail (hires.ts): each of their pixels is then half a
+    map pixel, at least 1.5 screen pixels across; further out they would only flicker, and the 4×8 figure is drawn instead (since v154). */
+const HI_ZOOM = 3;
+let hiNow = false;
 function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const byId = { get: humanById };   // (the war's index of people: no Map of everyone rebuilt every frame)
   const lead = leaders();
@@ -224,8 +229,11 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     }
     if (!isLand[((p.y/2)|0)*TW+((p.x/2)|0)]) drawBoat(ctx,bx+2,fy+1,left ? -1 : 1,reduceMotion ? 0 : ((now/500+p.id)|0)&1);   // on a sea lane: in a small boat
     const sx = left ? bx-(spr.width-BODY_X-4) : bx-BODY_X;
-    ctx.drawImage(spr, sx, fy-FEET_Y);
-    if (flash>0){ ctx.globalAlpha=flash*0.9; ctx.drawImage(flashOf(spr), sx, fy-FEET_Y); ctx.globalAlpha=1; }
+    // close up, an elite in finer detail: twice the pixels at half the size, standing exactly where the 4×8 figure would
+    const hi = hiNow && kind===1 && p.elite ? eliteHires(p.o,p.elite,look,frame,left,wound) : undefined;
+    const top = hi ? fy-FEET_Y-HI_TOP : fy-FEET_Y, img = hi ?? spr, dw = hi ? hi.width/2 : spr.width, dh = hi ? hi.height/2 : spr.height;
+    ctx.drawImage(img, sx, top, dw, dh);
+    if (flash>0){ ctx.globalAlpha=flash*0.9; ctx.drawImage(flashOf(img), sx, top, dw, dh); ctx.globalAlpha=1; }
     if (kind!==0) { const r=lead.get(p.id); if (r) drawStandard(p.o,r,bx,fy,left,now); continue; }
     if (p.brave>=1){   // up in arms: a pitchfork
       const tx=left ? bx-1 : bx+4; ctx.fillStyle=INK; ctx.fillRect(tx-1,fy-9,3,9);
@@ -751,7 +759,7 @@ export function render(now: number, dt: number){
 
   // people and armies, once close enough to tell them apart
   if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
-  if (zs>=1.5){ drawFallen(now,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); }
+  if (zs>=1.5){ drawFallen(now,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); hiNow=zoom>=HI_ZOOM; drawPeople(now,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
 
   // particles
