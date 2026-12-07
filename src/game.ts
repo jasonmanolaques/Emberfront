@@ -15,7 +15,10 @@ import { addFlash, fireBurst, gatePuff, addShot, addHit, dustPuff, addCorpse, fl
 import { GOOD_NAME } from './sim/resources';
 import { PW, isEurope, standardKingdoms, GAME_SPEED } from './core/constants';
 import { resetStyles } from './render/style';
-import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, arrowMs } from './render/render';
+import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, noteGun, arrowMs } from './render/render';
+import { PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT } from './render/effects';
+import { ELITES } from './sim/elite';
+const PROJ: Record<string, number> = { musket:PJ_BULLET, sling:PJ_STONE, javelin:PJ_JAVELIN, crossbow:PJ_BOLT };
 import { humanById } from './sim/war';
 import { onStory } from './ui/story';
 import { resetPeople, spriteTier } from './render/people';
@@ -53,7 +56,11 @@ listen({
   eliminated: onEliminated,
   roleChanged: gatePuff,
   towerShot: (x0,y0,x1,y1,kill,victim) => { addShot(x0,y0,x1,y1,kill); noteArrow(victim,x0,y0,x1,y1); if (kill) noteSplat(x1,y1,true,x0,y0,arrowMs(x0,y0,x1,y1)); },
-  arrowShot: (x0,y0,x1,y1,kill,victim) => { addShot(x0,y0,x1,y1,kill,true); noteArrow(victim,x0,y0,x1,y1); if (kill) noteSplat(x1,y1,true,x0,y0,arrowMs(x0,y0,x1,y1)); },
+  arrowShot: (x0,y0,x1,y1,kill,victim,by) => {   // (what flies is the shooter's weapon's: an arrow, a bullet, a stone, a javelin or a bolt; since v159)
+    const h=by!==undefined && by>=0 ? humanById(by) : undefined, pj=h?.elite ? PROJ[ELITES[h.elite]?.skin.weapon ?? ''] ?? PJ_ARROW : PJ_ARROW;
+    addShot(x0,y0,x1,y1,kill,true,pj); noteArrow(victim,x0,y0,x1,y1,pj); if (h) noteSwing(h.id,victim); if (pj===PJ_BULLET) noteGun(x0,y0,x1,y1);   // (he looses: turned to his mark, drawn back between shots; a gun smokes)
+    if (kill) noteSplat(x1,y1,true,x0,y0,arrowMs(x0,y0,x1,y1,pj));
+  },
   // "+5 wood" over your own plantations, quarries and mines when they deliver
   produced: (q,id,good,amount) => { if (id===PLAYER) floats.push({ x:(q%PW)*8+8, y:((q/PW)|0)*8-1, text:`+${amount}`, t0:performance.now(), c:GOOD_COL[good] }); },
   // war

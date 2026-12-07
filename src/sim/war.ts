@@ -1317,7 +1317,7 @@ function fight(x: Army, y: Army){
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);
     if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }
     else if (e && ph===PH_FIRE && hasTrait(h,T_SKIRMISH) && !h.arch && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){   // (a melee skirmisher fires up close in the fire phases: the man before him, for his blow, as a missile; since v131)
-      on.arrowShot(h.x,h.y-3,e.h.x,e.h.y-2,false,e.h.id);
+      on.arrowShot(h.x,h.y-3,e.h.x,e.h.y-2,false,e.h.id,h.id);
       if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*arrowMul(h,e.h)*diceFactor(f.own.roll || 3)*dmgMul(h.o),h.o,f.foe]);
     }
     else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
@@ -1355,7 +1355,7 @@ function fight(x: Army, y: Army){
         let p=W.prand()*total, i=0; while (i<pool.length-1 && p>=weight[i]){ p-=weight[i]; i++; }
         const e=pool[i];
         if (W.prand()<hitOf(h)) dealt.push([e,arrowOf(h)*arrowMul(h,e)*diceFactor(m.roll || 3)*dmgMul(m.o),m.o,foe]);   // (an arrow may miss)
-        on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id);
+        on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id);
       }
     }
   }
@@ -1671,8 +1671,8 @@ function siegeStep(x: Army){
       if (h.arch){
         if (ph!==PH_FIRE || beat!==STRIKE_BEAT) continue;
         const e=foes.length ? foes[(W.prand()*foes.length)|0] : undefined;
-        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id); continue; } e.hp-=arrowOf(h)*arrowMul(h,e)*dmgMul(x.o); e.by=x.o; if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id); }
-        else { pHp[q]+=arrowOf(h)*BLD_ARROW*dmgMul(x.o); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1); }
+        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id); continue; } e.hp-=arrowOf(h)*arrowMul(h,e)*dmgMul(x.o); e.by=x.o; if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id,h.id); }
+        else { pHp[q]+=arrowOf(h)*BLD_ARROW*dmgMul(x.o); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1,h.id); }
       } else if (r===0 && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(sx-h.x,sy-h.y)<2.5){
         on.swing(h.id,-1);
         if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }

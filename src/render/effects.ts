@@ -47,13 +47,23 @@ export function updateEffects(dt: number, vx0: number, vy0: number, vx1: number,
     plife[i]-=dt;
     if (plife[i]<=0){ const j=--fx.pcount; ppx[i]=ppx[j]; ppy[i]=ppy[j]; pvx[i]=pvx[j]; pvy[i]=pvy[j]; plife[i]=plife[j]; pmax[i]=pmax[j]; pkind[i]=pkind[j]; psize[i]=psize[j]; continue; }
     ppx[i]+=pvx[i]*dt; ppy[i]+=pvy[i]*dt; if (pkind[i]) pvx[i]+=0.8*dt;
+    if (pkind[i]===4){ const d=Math.max(0,1-1.6*dt); pvx[i]*=d; pvy[i]*=d; }   // (gun smoke: thrown out, it slows and hangs)
   }
 }
 
 /* watchtower arrows */
-export interface Shot { x0: number; y0: number; x1: number; y1: number; t0: number; kill: boolean; small: boolean; }   // small: an archer's arrow
+export interface Shot { x0: number; y0: number; x1: number; y1: number; t0: number; kill: boolean; small: boolean; proj: number; }   // small: a soldier's missile, of kind proj (PJ_*)
 export const shots: Shot[]=[];
-export function addShot(x0: number, y0: number, x1: number, y1: number, kill: boolean, small=false){ shots.push({x0,y0,x1,y1,t0:performance.now(),kill,small}); if (shots.length>400) shots.shift(); }
+export const PJ_ARROW = 0, PJ_BULLET = 1, PJ_STONE = 2, PJ_JAVELIN = 3, PJ_BOLT = 4;
+export function addShot(x0: number, y0: number, x1: number, y1: number, kill: boolean, small=false, proj=PJ_ARROW){ shots.push({x0,y0,x1,y1,t0:performance.now(),kill,small,proj}); if (shots.length>400) shots.shift(); }
+/** A handgun fired at (x,y) toward (tx,ty) (render pixels): a puff of white smoke from the muzzle that hangs and drifts (since v159). */
+export function gunSmoke(x: number, y: number, tx: number, ty: number){
+  const dx=tx-x, dy=ty-y, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
+  for (let i=0;i<6;i++){ const v=4+Math.random()*10; emit(x+(Math.random()-0.5)*1.5, y+(Math.random()-0.5)*1.5, ux*v+(Math.random()-0.5)*3, uy*v*0.5-(0.5+Math.random()*2), 2.6+Math.random()*1.4, 4, Math.random()<0.7 ? 2 : 1); }
+}
+/** The muzzle of a handgun fired by a man at (x0,y0) toward (x1,y1) (render pixels; y0 as the shot's start, 3 map pixels above his feet):
+    held level, at the front of his figure. */
+export const muzzle = (x0: number, y0: number, x1: number): [number, number] => [x0+(x1>=x0 ? 5.5 : -5.5), y0+1.5];
 
 /* blows landing in a fight */
 export interface Hit { x: number; y: number; t0: number; kill: boolean; }

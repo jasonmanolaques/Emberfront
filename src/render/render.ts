@@ -18,8 +18,8 @@ import './nature';   // (it paints the trees into the picture's tiles)
 import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, type Tile } from './tiles';
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
-import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW } from './hires';
-import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
+import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW, hiX } from './hires';
+import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT, gunSmoke, muzzle, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
 import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, inBarracks, maxHp } from '../sim/population';
@@ -55,7 +55,7 @@ export function resetGhosts(){ ghosts.clear(); resetShips(); }
 
 // smoothed label positions per nation (they glide toward the census anchor)
 const labX = new Float64Array(256).fill(-1), labY = new Float64Array(256);
-export function resetLabels(){ labX.fill(-1); lastX.clear(); lastY.clear(); facing.clear(); bleeding.clear(); spT0.fill(0); spLive=0; }
+export function resetLabels(){ labX.fill(-1); lastX.clear(); lastY.clear(); facing.clear(); bleeding.clear(); spT0.fill(0); spLive=0; aimed.clear(); }
 
 // where each person stood last frame, to tell walking from standing and which way they face
 let lastX = new Map<number, number>(), lastY = new Map<number, number>();
@@ -66,7 +66,10 @@ const TRAIL_MS=3500, DROP_MS=260;
 // blows: who was hit and when (and by whom, or from where an arrow came), and who swung when
 const blows = new Map<number, { t: number; from: number; dx: number; dy: number }>();
 const swings = new Map<number, number>();
-const BLOW_MS=220, SWING_MS=240;
+// whom each man last struck at, and when: for a pikeman of the second row, who strikes past the front rank and has no enemy of his own in the
+// fight, so he turns to the man he thrusts at, lunges at him and draws back between thrusts (since v159)
+const aimed = new Map<number, { foe: number; t: number }>();
+const BLOW_MS=220, SWING_MS=240, AIM_MS=2500;
 /** Every couple of seconds the per-person notes above are let go for those no longer about (since v152): blows and swings are noted for fights
     all over the map, but only those drawn were ever cleared, so late in a game they had grown by every blow of the match. */
 let prunedAt=0;
@@ -74,17 +77,28 @@ function pruneNotes(now: number){
   if (now-prunedAt<2000) return; prunedAt=now;
   for (const [id,b] of blows) if (now-b.t>BLOW_MS) blows.delete(id);
   for (const [id,t] of swings) if (now-t>SWING_MS) swings.delete(id);
+  for (const [id,a] of aimed) if (now-a.t>AIM_MS) aimed.delete(id);
   for (const id of facing.keys()) if (!humanById(id)) facing.delete(id);
   for (const id of bleeding.keys()) if (!humanById(id)) bleeding.delete(id);
 }
 export function noteBlow(victim: number, attacker: number){ blows.set(victim,{ t:performance.now(), from:attacker, dx:0, dy:0 }); }
-export function noteSwing(attacker: number){ swings.set(attacker,performance.now()); }
-/** An arrow from (x0,y0) to (x1,y1) (simulation pixels) hits `victim` when it lands. */
-export function noteArrow(victim: number, x0: number, y0: number, x1: number, y1: number){
-  blows.set(victim,{ t:performance.now()+arrowMs(x0,y0,x1,y1), from:-1, dx:x1-x0, dy:y1-y0 });
+export function noteSwing(attacker: number, victim=-1){ const t=performance.now(); swings.set(attacker,t); if (victim>=0) aimed.set(attacker,{ foe:victim, t }); }
+/** A missile (PJ_*) from (x0,y0) to (x1,y1) (simulation pixels) hits `victim` when it lands. */
+export function noteArrow(victim: number, x0: number, y0: number, x1: number, y1: number, proj=PJ_ARROW){
+  blows.set(victim,{ t:performance.now()+arrowMs(x0,y0,x1,y1,proj), from:-1, dx:x1-x0, dy:y1-y0 });
 }
-/** How long an arrow from (x0,y0) to (x1,y1) is in the air, ms (as drawn). */
-export const arrowMs = (x0: number, y0: number, x1: number, y1: number) => Math.min(700,220+Math.hypot(x1-x0,y1-y0)*K*6);
+/** How long a missile from (x0,y0) to (x1,y1) is in the air, ms (as drawn): an arrow, stone or javelin on its arc; a crossbow bolt flatter and
+    quicker; a bullet all but at once. */
+export const arrowMs = (x0: number, y0: number, x1: number, y1: number, proj=PJ_ARROW) => {
+  const L=Math.hypot(x1-x0,y1-y0)*K;
+  return proj===PJ_BULLET ? Math.min(140,40+L) : proj===PJ_BOLT ? Math.min(500,160+L*4) : Math.min(700,220+L*6);
+};
+/** A handgun fired from (x0,y0) toward (x1,y1) (simulation pixels): smoke from its muzzle, if on screen. */
+export function noteGun(x0: number, y0: number, x1: number, y1: number){
+  const rx=x0*K, ry=y0*K, vw=view.width/cam.zoom, vh=view.height/cam.zoom;
+  if (rx<cam.x-24 || ry<cam.y-24 || rx>cam.x+vw+24 || ry>cam.y+vh+24) return;
+  const [mx,my]=muzzle(rx,ry,x1*K); gunSmoke(mx,my,x1*K,y1*K);
+}
 // a white copy of each sprite, for the flash of a blow landing
 const flashes = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 function flashOf(src: HTMLCanvasElement){
@@ -191,7 +205,8 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     nextX.set(p.id,rx); nextY.set(p.id,ry);
     const dx = ox===undefined ? 0 : rx-ox, moving = ox!==undefined && Math.abs(dx)+Math.abs(ry-(oy ?? ry))>0.01;
     let left = facing.get(p.id) ?? (p.id&1)===1;
-    const foe = p.foe>=0 ? byId.get(p.foe) : undefined;
+    let foe = p.foe>=0 ? byId.get(p.foe) : undefined;
+    if (!foe && p.kind===H_SOLDIER){ const a=aimed.get(p.id); if (a){ const f=now-a.t<=AIM_MS ? byId.get(a.foe) : undefined; if (f && f.hp>0) foe=f; else aimed.delete(p.id); } }   // (a second-row pike: the man he thrusts at)
     if (foe) left = foe.x<p.x;               // fighters face their enemy
     else if (Math.abs(dx)>0.02) left = dx<0;
     facing.set(p.id,left);
@@ -209,7 +224,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     }
     const sw=swings.get(p.id), swAge=sw===undefined ? 1e9 : now-sw;
     if (swAge>SWING_MS) swings.delete(p.id);
-    else if (foe){ const dx=foe.x-p.x, dy=foe.y-p.y, L=Math.hypot(dx,dy)||1, k=Math.sin(swAge/SWING_MS*Math.PI)*1.8; px+=dx/L*k; py+=dy/L*k*0.6; }
+    else if (foe && !p.arch){ const dx=foe.x-p.x, dy=foe.y-p.y, L=Math.hypot(dx,dy)||1, k=Math.sin(swAge/SWING_MS*Math.PI)*Math.min(3,Math.max(1.8,L*K-7)); px+=dx/L*k; py+=dy/L*k*0.6; }   // (further for a pike thrust past the front rank)
     const striking = swAge<SWING_MS*0.8 || (kind===1 && p.cool>HIT_TICKS-3 && p.aim>=0);
     // just before a blow or a shot (its cooldown nearly run out, an enemy in hand), standing: the weapon drawn back (since v158; close up only)
     const winding = !striking && kind===1 && !moving && p.cool<=2 && (!!foe || p.aim>=0);
@@ -235,7 +250,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       else { const hs=horseSprite(p.o,hf,left,coat); ctx.drawImage(hs,bx+2-6,fy-hs.height+1); fy-=HORSE_BACK; }
     }
     if (!isLand[((p.y/2)|0)*TW+((p.x/2)|0)]) drawBoat(ctx,bx+2,fy+1,left ? -1 : 1,reduceMotion ? 0 : ((now/500+p.id)|0)&1);   // on a sea lane: in a small boat
-    const img = hi ?? spr, ix = left ? bx-(spr.width-BODY_X-4) : bx-BODY_X, top = hi ? fy-FEET_Y-HI_TOP : fy-FEET_Y;
+    const img = hi ?? spr, ix = hi ? hiX(bx,left) : left ? bx-(spr.width-BODY_X-4) : bx-BODY_X, top = hi ? fy-FEET_Y-HI_TOP : fy-FEET_Y;
     const dw = hi ? hi.width/2 : spr.width, dh = hi ? hi.height/2 : spr.height;
     ctx.drawImage(img, ix, top, dw, dh);
     // close up, a soldier's wounds as he loses his hit points: a mark of blood for each fifth gone (four at most), where depends on the man (since v158:
@@ -617,7 +632,7 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
       const left=foe ? foe.x<ax : k===0, frame=((W.tickN-W.siegeFrom[i])/PHASE_TICKS|0)%2===0 && !reduceMotion && ((now/400)|0)%2===k ? 2 : 0;
       const spr=personSprite(i,1,(i*5+k)&15,frame,left,0,4), bx=Math.round(ax*K)-2, fy=Math.floor(ay*K)+1, ix=left ? bx-(spr.width-BODY_X-4) : bx-BODY_X;
       const hi=cam.zoom>=HI_ZOOM ? hiresSprite(i,'t4',(i*5+k)&15,frame || 3,left) : undefined;   // (close up, the bow always drawn: half between shots)
-      if (hi) ctx.drawImage(hi,ix,fy-FEET_Y-HI_TOP,hi.width/2,hi.height/2); else ctx.drawImage(spr,ix,fy-FEET_Y);
+      if (hi) ctx.drawImage(hi,hiX(bx,left),fy-FEET_Y-HI_TOP,hi.width/2,hi.height/2); else ctx.drawImage(spr,ix,fy-FEET_Y);
     });
     const w=Math.round(16*K), left=Math.max(0,1-pHp[q]/bldHp(q));
     ctx.fillStyle=INK; ctx.fillRect(x-1,y-1,w+2,5);
@@ -836,6 +851,7 @@ export function render(now: number, dt: number){
     if (k===0) ctx.fillStyle = f>0.7?'#fff4c0':f>0.45?'#ffc845':f>0.22?'#ff6e2e':'#a8341c';
     else if (k===1) ctx.fillStyle = f>0.6?'rgba(58,52,50,.72)':f>0.3?'rgba(84,78,76,.5)':'rgba(112,106,104,.26)';
     else if (k===3) ctx.fillStyle = f>0.5?'rgba(200,215,230,.85)':'rgba(200,215,230,.4)';   // gate dust, soldier out
+    else if (k===4) ctx.fillStyle = f>0.6?'rgba(242,240,234,.8)':f>0.3?'rgba(236,234,228,.5)':'rgba(230,228,222,.25)';   // gun smoke
     else ctx.fillStyle = f>0.5?'rgba(235,232,224,.55)':'rgba(235,232,224,.25)';
     const sz = k===0 && f<0.4 ? 1 : s;
     ctx.fillRect(Math.floor(ppx[i]),Math.floor(ppy[i]),sz,sz);
@@ -845,9 +861,33 @@ export function render(now: number, dt: number){
   for (let i=shots.length-1;i>=0;i--){
     // (the frame's clock can lag the moment a shot was made by a few milliseconds: count that as just made)
     const s=shots[i], age=Math.max(0,now-s.t0);
-    const x0=s.x0*K, y0=s.y0*K, x1=s.x1*K, y1=s.y1*K, L=Math.hypot(x1-x0,y1-y0)||1, fly=Math.min(700,220+L*6);
+    const x0=s.x0*K, y0=s.y0*K, x1=s.x1*K, y1=s.y1*K, L=Math.hypot(x1-x0,y1-y0)||1, fly=s.small ? arrowMs(s.x0,s.y0,s.x1,s.y1,s.proj) : Math.min(700,220+L*6);
     if (age>fly+260){ shots.splice(i,1); continue; }
     if (Math.max(x0,x1)<vx0-24 || Math.min(x0,x1)>vx1+24 || Math.max(y0,y1)<vy0-24 || Math.min(y0,y1)>vy1+24) continue;   // (off screen: nothing to draw; late in a game most of the map's arrows fly elsewhere)
+    if (s.small && s.proj===PJ_BULLET){   // a bullet: a flash at the muzzle, a bright streak straight to its mark, a puff of dust where it strikes (since v159)
+      const [mx,my]=muzzle(x0,y0,x1), ML=Math.hypot(x1-mx,y1-my)||1;
+      if (age<70){ ctx.globalAlpha=1-age/70; ctx.fillStyle='#fff3b8'; ctx.fillRect(Math.floor(mx),Math.floor(my)-1,2,2); ctx.fillStyle='#ff9a3c'; ctx.fillRect(Math.floor(mx)+(x1>=x0 ? 2 : -1),Math.floor(my)-1,1,1); ctx.globalAlpha=1; }
+      if (age<fly){
+        const k=age/fly, tk=Math.max(0,k-3/ML), x=mx+(x1-mx)*k, y=my+(y1-my)*k;
+        ctx.fillStyle='rgba(240,214,140,.55)'; ctx.fillRect(Math.floor(mx+(x1-mx)*tk),Math.floor(my+(y1-my)*tk),1,1);
+        ctx.fillStyle='#fff8e0'; ctx.fillRect(Math.floor(x),Math.floor(y),1,1);
+      } else if (age<fly+180){ const a=(age-fly)/180; ctx.globalAlpha=1-a; ctx.fillStyle=s.kill ? '#ff3b2b' : '#cbbf9e'; const r=a<0.5 ? 1 : 2, cx=Math.floor(x1), cy=Math.floor(y1); ctx.fillRect(cx,cy,1,1); ctx.fillRect(cx-r,cy-1,1,1); ctx.fillRect(cx+r,cy-1,1,1); ctx.globalAlpha=1; }
+      continue;
+    }
+    if (s.small && s.proj!==PJ_ARROW){   // a sling stone (a dark pellet on a high arc), a javelin (a long shaft on a high arc), a crossbow bolt (short, flat and quick)
+      if (age<fly){
+        const p=s.proj, lift=Math.min(p===PJ_BOLT ? 2 : 9, L*(p===PJ_BOLT ? 0.06 : 0.25)), at=(k: number): [number, number] => [x0+(x1-x0)*k, y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift];
+        const k=age/fly, [x,y]=at(k);
+        if (p===PJ_STONE){ ctx.fillStyle='#3e3a36'; ctx.fillRect(Math.floor(x),Math.floor(y),1,1); }
+        else {
+          const back=p===PJ_JAVELIN ? 4.5 : 2, [bx,by]=at(Math.max(0,k-back/L));
+          ctx.fillStyle=p===PJ_JAVELIN ? '#7a5a34' : '#2e241a';
+          for (let j=1;j<=3;j++) ctx.fillRect(Math.floor(x+(bx-x)*j/3),Math.floor(y+(by-y)*j/3),1,1);
+          ctx.fillStyle='#e6e8ea'; ctx.fillRect(Math.floor(x),Math.floor(y),1,1);
+        }
+      } else if (age<fly+160){ ctx.globalAlpha=1-(age-fly)/160; ctx.fillStyle=s.kill ? '#ff3b2b' : '#d8d0c0'; ctx.fillRect(Math.floor(x1),Math.floor(y1),1,1); ctx.globalAlpha=1; }
+      continue;
+    }
     if (s.small){   // an archer's arrow: a thin dark shaft with a pale head, on a low arc; a tiny fleck where it lands
       if (age<fly){
         const lift=Math.min(6,L*0.18), at=(k: number): [number, number] => [x0+(x1-x0)*k, y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift];

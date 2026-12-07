@@ -11,8 +11,9 @@ import { view, resize, cam } from './render/camera';
 import { ovBuf, recoverTerrain } from './render/terrain';
 import { drawPlotAndNeighbours } from './render/sprites';
 import { render, resetGhosts, noteSplat } from './render/render';
+import { on as simOn } from './sim/events';
 import { resetPeople } from './render/people';
-import { shots } from './render/effects';
+import { shots, fx } from './render/effects';
 import { updateHUD } from './ui/hud';
 import { setupTitle } from './ui/title';
 import { bindInput } from './ui/input';
@@ -89,9 +90,9 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   randomSpawn:()=>{ toSpawn(); for (let i=0;i<500 && client.state==='spawn';i++){ const t=W.landTiles[(Math.random()*W.landTiles.length)|0]; const b=findBlock(t%TW,(t/TW)|0,0); if (b) trySpawn(t); } },
   run:(n: number)=>{ for (let i=0;i<n;i++) step(); }, attack:(t: number, r?: number)=>playerAttack(t,r), setSoldierShare, command:(c: unknown)=>queueCommand(c as never), get humans(){return W.humans;}, get cam(){return cam;},
   get armies(){return W.armies;}, get W(){return W;}, i18nMissing, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>cedeRegion(r,o), own:(t: number, o: number)=>setOwner(t,o), annex:(l: number, w: number)=>annex(l,w),
-  get shots(){return shots;},
+  get shots(){return shots;}, get particles(){return fx.pcount;},
   setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
-  splat:noteSplat, renderMs:(n: number)=>{ const t=performance.now(); for (let i=0;i<n;i++) render(performance.now(),0); return (performance.now()-t)/n; },
+  splat:noteSplat, get on(){ return simOn; }, renderMs:(n: number)=>{ const t=performance.now(); for (let i=0;i<n;i++) render(performance.now(),0); return (performance.now()-t)/n; },
   eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=3*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
     for (let e=1;e<ELITES.length;e++){ const i=e-1; g.drawImage(elitePortrait(1,e,ELITES[e].skin.horse,s,e%3===0 ? 2 : 0),(i%cols)*32*s,((i/cols)|0)*40*s); }
     return c.toDataURL(); },

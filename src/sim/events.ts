@@ -13,7 +13,7 @@ export interface SimEvents {
   eliminated(id: number, by: number): void;
   roleChanged(x: number, y: number, kind: number): void;   // someone left the capital as a villager or soldier
   towerShot(x0: number, y0: number, x1: number, y1: number, killed: boolean, victim: number): void;   // a watchtower or castle hit someone
-  arrowShot(x0: number, y0: number, x1: number, y1: number, killed: boolean, victim: number): void;   // an archer's arrow hit someone
+  arrowShot(x0: number, y0: number, x1: number, y1: number, killed: boolean, victim: number, by?: number): void;   // an archer's arrow hit someone (by: who shot, for its look)
   produced(q: number, id: number, good: number, amount: number): void;   // a plantation, quarry or copper mine delivered
   warBegan(a: number, d: number): void;                        // a sent an army against d (more armies to a war)
   crisis(a: number, d: number): void;                          // a declared war on d: a crisis, not yet the fighting

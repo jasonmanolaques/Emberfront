@@ -8,12 +8,14 @@
 import { rows, sprite, flipped, type Pal } from './pixel';
 import { styleOf } from './style';
 
-/** The sprite canvas: twice the 13×15 of a 4×8 figure plus HI_TOP of its pixels more above (room for lances, crests and wings);
-    the body's box starts at (OX,OY). Drawn at 13×(15+HI_TOP), HI_TOP higher than the 4×8 sprite would be. */
+/** The sprite canvas: twice the 13×15 of a 4×8 figure (and 4 pixels more to the front) plus HI_TOP of its pixels more above (room for
+    lances, crests and wings); the body's box starts at (OX,OY). Placed by hiX. Drawn at 13×(15+HI_TOP), HI_TOP higher than the 4×8 sprite would be. */
 export const HI_TOP = 3;
-export const HCW = 26, HCH = 30+2*HI_TOP;
+export const HCW = 30, HCH = 30+2*HI_TOP;   // (4 more to the front than the 4×8 figure's 13 since v159: room for a pike's full thrust)
 const OX = 8, OY = 8+2*HI_TOP;
 export const HI_OX = OX, HI_OY = OY;
+/** Where the canvas of a figure whose body's left column is bx (render pixels) starts: its body where the 4×8 figure's would be, facing either way. */
+export const hiX = (bx: number, left: boolean) => left ? bx-(HCW-OX-8)/2 : bx-OX/2;
 
 const SKIN = ['#f1c9a5','#d9a679','#a8744f','#7a5236'];
 const SKIN_D = ['#d8a988','#bb875d','#8a5c3b','#5e3e28'];
@@ -64,7 +66,7 @@ const SEAT_BARE = L(0,11, '.LLLLL..', '.kKkkkk.', '.....kK.', '.....kK.', '.....
 interface Weapon { rest: Layer[]; strike: Layer[]; wind?: Layer[] }
 const W: Record<string, Weapon> = {
   spear: { rest: [col(7,-5,21,'s'), L(6,-8, '.p.', 'ppp', 'ppp'), hand(7,8)], strike: [line(-2,7,'ssssssssssssss'), L(12,6, 'pp', 'ppp', 'pp'), hand(6,7)] },
-  pike: { rest: [col(7,-11,27,'s'), L(6,-14, '.p.', 'ppp', 'ppp'), hand(7,8)], strike: [line(-8,7,'sssssssssssssssssssss'), L(13,6, 'pp', 'ppp', 'pp'), hand(6,7), hand(2,7)] },
+  pike: { rest: [col(7,-11,27,'s'), L(6,-14, '.p.', 'ppp', 'ppp'), hand(7,8)], strike: [line(-3,7,'sssssssssssssssssssss'), L(18,6, 'pp', 'ppp', 'pp'), hand(6,7), hand(2,7)] },   // (thrust its full length: from the second row it reaches past the first to the enemy, v159)
   sword: { rest: [col(7,0,6,'p'), line(6,6,'GGG'), hand(7,7), line(7,8,'G')], strike: [line(9,7,'pppppp'), col(8,6,3,'G'), hand(7,7)] },
   sabre: { rest: [L(7,0, '.p', '.p', 'p.', 'p.', 'p.', 'p.'), line(6,6,'GGG'), hand(7,7)], strike: [L(9,6, '....pp', 'pppp..'), col(8,6,3,'G'), hand(7,7)] },
   axe: { rest: [col(7,-3,17,'s'), L(8,-3, 'pp', 'ppp', 'ppp', 'pp'), hand(7,8)], strike: [line(1,7,'sssssssssss'), L(11,4, 'pp', 'ppp', 'ppp', 'ppp', 'pp'), hand(6,7), hand(3,7)] },
@@ -600,7 +602,7 @@ export function horseHires(o: number, frame: number, left: boolean, coat='#8a563
 /** An elite's picture for the interface: w×h of his pixels, each s canvas pixels across, framed close round him (a spear's head or a
     wing may be cut off by the top); the man facing right (frame 0 stand, 2 strike), on his horse for a rider. */
 export function elitePortrait(o: number, e: number, coat: string | undefined, s: number, frame=0, w=20, h=25): HTMLCanvasElement {
-  const all=document.createElement('canvas'); all.width=32; all.height=42;   // (the whole of him, at one pixel each)
+  const all=document.createElement('canvas'); all.width=36; all.height=42;   // (the whole of him, at one pixel each)
   const a=all.getContext('2d')!, look=(e*7)&15, man=hiresSprite(o,e,look,frame,false,0,!!coat)!;
   if (coat){ a.drawImage(horseHires(o,0,false,coat),3,20); a.drawImage(man,3,2); } else a.drawImage(man,3,3);
   const c=document.createElement('canvas'); c.width=w*s; c.height=h*s;
