@@ -324,8 +324,8 @@ const baseTaxRate = (n: Nation) => TAX_PER_VILLAGER*(1+TAX_PER_TIER*Math.max(0,n
 /** ...and with it. */
 export const taxRate = (n: Nation) => baseTaxRate(n)*(foundBonus(n) ? 1+FOUND_TAX : 1);   // (+15% a tier: +30% at tier 3; and +30% while the founding bonus lasts, since v126)
 /** A new settlement's villagers pay 30% more tax while its founding bonus to raising people lasts (since v126): a quick, lively start;
-    and its land 50% more land tax (since v141). */
-export const FOUND_TAX = 0.3, FOUND_LAND = 0.5;
+    and its land 200% more land tax, three times the usual (50% in v141-v164). */
+export const FOUND_TAX = 0.3, FOUND_LAND = 2;
 export function incomeParts(n: Nation){
   let lost=0; for (let b=1;b<W.M;b++) lost+=W.occCount[n.id*W.M+b];   // (land the enemy occupies pays no tax)
   const tax=baseTaxRate(n)*n.taxpayers, land=LAND_TAX*Math.max(0,n.tiles-lost), found=foundBonus(n) ? tax*FOUND_TAX+land*FOUND_LAND : 0;   // (the founding bonus on its own line: since v141)

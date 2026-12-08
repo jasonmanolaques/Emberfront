@@ -48,7 +48,7 @@ export const RU_UI: Record<string, string> = {
   'No villager has a trade yet: build a builders guild, blacksmith, hospital or research station':'Пока ни у кого нет ремесла: постройте гильдию строителей, кузницу, госпиталь или исследовательскую станцию',
   '{} ({} called up)':'{0} (созвано: {1})', 'Barracks full at {}%':'Казармы полны при {0}%', 'No alliances yet':'Союзов пока нет',
   '⛵ Sailing to {} · {} ducats':'⛵ Плывём: {0} · {1} дукатов', 'Villager tax':'Налог с жителей', '{} paying':'платят: {0}', 'Land tax':'Земельный налог',
-  'Founding bonus · {} s':'Бонус основания · {0} с', 'tax +30%, land +50%':'налог +30%, земля +50%', 'Minters & markets':'Монетные дворы и рынки',
+  'Founding bonus · {} s':'Бонус основания · {0} с', 'tax +30%, land +200%':'налог +30%, земля +200%', 'Minters & markets':'Монетные дворы и рынки',
   'Markets':'Рынки', 'Coin minters':'Монетные дворы',
   '{} minter':'{0} {0|монетный двор|монетных двора|монетных дворов}', '{} minters':'{0} {0|монетный двор|монетных двора|монетных дворов}',
   '{} market':'{0} {0|рынок|рынка|рынков}', '{} markets':'{0} {0|рынок|рынка|рынков}',
