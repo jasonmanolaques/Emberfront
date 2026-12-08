@@ -9,7 +9,8 @@ import { W, owner, isLand, pType, pCenter, pBuild, type Human } from '../src/sim
 import { newWorld, startMatch, queueCommand, tick, incomeParts } from '../src/sim/sim';
 import { listen } from '../src/sim/events';
 import { setOwner, tileCost } from '../src/sim/territory';
-import { RISE, STRUCTURES, structureOf, costFor, build, buildBlock, blockPlan, blockPlots, plotProblem, placeProblem } from '../src/sim/buildings';
+import { RISE, STRUCTURES, structureOf, costFor, build, buildBlock, blockPlan, blockPlots, plotProblem, placeProblem, towerRule, towerProblem, buildTower, fortSlots } from '../src/sim/buildings';
+import { RG } from '../src/sim/regions';
 import { sleepRule } from '../src/sim/population';
 sleepRule.on=false;   // (these tests follow single villagers about their day: none falls asleep into a number, since v112; tests/sleep.test.ts has that)
 import { humanRate, houseBonus, HUMAN_EVERY as E, H_SOLDIER, H_VILLAGER, SOLDIER_HP, frontOf, doorOf, switching, makeHuman } from '../src/sim/population';
@@ -133,6 +134,16 @@ describe('building costs and placement', () => {
     me().stock=[500,500,500]; expect(buildBlock(me(),q2,B_TOWER)).toBe(false);   // (watchtowers are out of use for now)
     expect(me().towers).toBe(0);
     expect(buildBlock(me(),q2,B_MINTER)).toBe(false);   // (only farms and towers)
+  });
+  it('has no watchtowers: nobody may build one, by any way (since v166)', () => {
+    expect(towerRule.on).toBe(false);
+    me().stock=[500,500,500];
+    let tried=0;
+    for (let r=1;r<RG.n;r++) for (const q of fortSlots(r)) if (q>=0){ tried++; expect(towerProblem(me(),q)).toBe('Watchtowers are gone'); expect(buildTower(me(),q)).toBe(false); }
+    const q=freePlots()[0]; expect(build(me(),q,B_TOWER)).toBe(false);
+    queueCommand({ type: 'build', nation: 1, plot: q, kind: B_TOWER }); tick();
+    expect(me().towers).toBe(0); expect(pType.includes(B_TOWER)).toBe(false);
+    expect(tried).toBeGreaterThan(0);
   });
 
   it('only gets houses without asking (its villagers build them); everything else is built on purpose', () => {

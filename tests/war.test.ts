@@ -14,7 +14,8 @@ import { maxHp, occupiedUnit, qualityOf } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, updateRegions, occupyRegion, freeRegion, CONTROL } from '../src/sim/regions';
 import { declareWar, declareProblem, deescalate, bordering, updateLegal, transferable, inCrisis, armyProblem, armyOrder, armyOf, orderFor, makePeace, offerPeace, acceptPeace, wageOf, diceFactor, CRISIS_TICKS, CAPTURE_TICKS, ROLL_TICKS, P_GOALS, A_HOME, A_MARCH, A_HOLD, A_BATTLE, O_DEFEND, O_NONE, O_RETREAT, partner } from '../src/sim/war';
 import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
-import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf } from '../src/sim/buildings';
+import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf, towerRule } from '../src/sim/buildings';
+towerRule.on=true;   // (watchtowers are out of the game since v166: their rules are still tested here)
 import { pTier } from '../src/sim/state';
 import { towerRate, TOWER_REACH } from '../src/sim/war';
 import { taxRate, FOUND_TAX } from '../src/sim/sim';
@@ -647,7 +648,7 @@ describe('orders', () => {
     const h=W.humans.find(m => m.o===1 && m.kind===1)!, t=((h.y/2)|0)*TW+((h.x/2)|0);
     const was=terr[t]; terr[t]=T_GRASS; const onLand=riderPace(h);
     isLand[t]=0; const atSea=riderPace(h); isLand[t]=1; terr[t]=was;
-    expect(RIDE_SP).toBeCloseTo(ARMY_SP*1.5,9); expect(ARMY_SP).toBeCloseTo(6*1.15,9);
+    expect(RIDE_SP).toBeCloseTo(ARMY_SP*1.5,9); expect(ARMY_SP).toBeCloseTo(6*1.15*1.25,9);   // (25% quicker since v166)
     expect(onLand).toBeCloseTo(RIDE_SP/Math.sqrt(TMULT[T_GRASS] || 1),9); expect(atSea).toBeCloseTo(RIDE_SP,9);
   });
 
@@ -1654,7 +1655,10 @@ describe('soldiers out with an army that is not theirs (since v153)', () => {
     expect(bMen.length).toBe(10);
     for (const h of bMen) h.war=a.id;
     expect(armyOrder(1,a.id,'return')).toBe(true);
-    until(() => a.mode===A_HOME && bMen.every(h => h.hp<=0 || inBarracks(h)), 4000);
+    // each goes back to his own barracks' army: at home if it has gone home by then, else in its ranks in the field (which turn comes first
+    // depends on the tick; since v166 the test takes either)
+    until(() => a.mode===A_HOME && bMen.every(h => h.hp<=0 || inBarracks(h) || (h.war===b.id && b.rows.flat().includes(h.id))), 4000);
+    if (b.mode!==A_HOME){ expect(armyOrder(1,b.id,'return')).toBe(true); until(() => b.mode===A_HOME && bMen.every(h => h.hp<=0 || inBarracks(h)), 4000); }
     for (const h of W.humans.filter(h => h.o===1 && h.kind===H_SOLDIER)) expect(h.war<0 && inBarracks(h)).toBe(true);
   });
 

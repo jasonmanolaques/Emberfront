@@ -13,7 +13,7 @@ import { openResearch } from './research';
 import { openArmy } from './army';
 import { openNaval, closeNaval } from './naval';
 import { queueCommand } from '../sim/sim';
-import { eliteStructure, STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, towerProblem, slotNear, fortSlots, type Structure } from '../sim/buildings';
+import { eliteStructure, STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, towerProblem, slotNear, fortSlots, towerRule, type Structure } from '../sim/buildings';
 import { GOOD_NAME } from '../sim/resources';
 import { client } from '../client';
 import { drawIcon } from '../render/sprites';
@@ -24,7 +24,7 @@ import { $ } from './dom';
 const panel=$('buildPanel'), list=$('buildList'), tip=$('btip'), title=$('buildTitle');
 /** The building menus on the right: what each holds. */
 export const CATEGORIES = [
-  { id:'urban',     name:'Urban development',   types:[B_FARM, B_GUILD, B_MINTER, B_HOSPITAL, B_TOWER] },
+  { id:'urban',     name:'Urban development',   types:[B_FARM, B_GUILD, B_MINTER, B_HOSPITAL] },   // (no watchtowers since v166)
   { id:'military',  name:'Military',            types:[B_BARRACKS, B_ARCHERY, B_SMITHY, ...(NAVAL ? [B_NAVAL] : [])] },   // (every kind of barracks)
   { id:'resources', name:'Resource buildings',  types:[B_PLANTATION, B_QUARRY, B_COPPERMINE] },
   { id:'society',   name:'Society advancement', types:[B_RESEARCH, B_EMBASSY] },
@@ -43,6 +43,7 @@ export function setupBuildPanel(){
   list.textContent=''; rows.clear();
   for (const s of STRUCTURES) for (const four of BLOCKABLE.includes(s.type) ? [false,true] : [false]){
     if (s.type===B_ELITE) continue;   // (the elite barracks: a row of their own each, below)
+    if (s.type===B_TOWER && !towerRule.on) continue;   // (no watchtowers since v166)
     const b=document.createElement('button'); b.className='bld'; b.dataset.type=String(s.type); if (four) b.dataset.block='1';
     b.dataset.cat=CATEGORIES.find(c => c.types.includes(s.type))?.id ?? 'urban';
     const [fw,fh]=SIZE[s.type] ?? [1,1], c=document.createElement('canvas'); c.width=fw*PS*(four ? 2 : 1); c.height=fh*PS*(four ? 2 : 1);

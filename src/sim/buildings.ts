@@ -7,6 +7,7 @@
 import { plannedWall } from './fort';
 import { TW, PW, PH, NP, T_FOREST, B_WORKS, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, TH, isStructure, NAVAL, B_EMBASSY, B_ELITE } from '../core/constants';
 import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation, pEmb, pEmbT, pElite } from './state';
+import { counted } from './census';
 import { R_GATHER, hasMedics } from './research';
 import { on } from './events';
 import { deliver, isTraitor } from './goods';
@@ -84,7 +85,7 @@ function placeBuilding(q: number, id: number, type: number, isNew: boolean){
   on.plotChanged(q);
   const n=W.nations[id]; n.bCount++;
   if (type!==B_FARM) connectRoad(q,id,isNew);
-  n.blds.push(q);
+  n.blds.push(q); counted(q);
   on.buildingPlaced(q,id,isNew);
 }
 /* ---------- houses: each villager builds one when the kingdom is short of homes ---------- */
@@ -473,6 +474,7 @@ export function slotNear(r: number, t: number, any=false){
 }
 /** Why kingdom n can't build a watchtower on plot q (one of its region's four places), or null. */
 export function towerProblem(n: Nation, q: number): string | null {
+  if (!towerRule.on) return 'Watchtowers are gone';
   if (q<0 || q>=NP) return 'Pick a region';
   const r=region[pCenter[q]];
   if (!r) return 'Pick a region';
@@ -486,6 +488,8 @@ export function towerProblem(n: Nation, q: number): string | null {
   const s=structureOf(B_TOWER)!; if (!canAfford(n,s)) return 'Not enough materials';
   return null;
 }
+/** Watchtowers are out of the game since v166: nobody builds them, player or bot (tests of the tower rules switch them on). */
+export const towerRule = { on: false };
 /** Kingdom n builds a watchtower on plot q, one of its region's four places, over whatever of its own stands there. */
 export function buildTower(n: Nation, q: number){
   if (towerProblem(n,q)) return false;

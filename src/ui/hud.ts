@@ -130,7 +130,7 @@ const signed=(v: number, minus=v<0) => (minus ? '−' : '+')+Math.abs(v*GAME_SPE
 function money(me: Nation){
   const p=incomeParts(me), alive=me.alive, net=alive ? me.income : 0;
   const inc: [string, number, string?][]=[['Villager tax',p.tax,`${me.taxpayers} paying`],['Land tax',p.land]];
-  if (p.found>0) inc.push([`Founding bonus · ${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s`,p.found,'tax +30%, land +200%']);
+  if (p.found>0) inc.push([`Founding bonus · ${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s`,p.found,'tax +100%, land +200%']);
   if (me.minters || me.markets) inc.push([me.minters && me.markets ? 'Minters & markets' : me.markets ? 'Markets' : 'Coin minters',p.boost,[me.minters ? `${me.minters} minter${me.minters===1 ? '' : 's'}` : '',me.markets ? `${me.markets} market${me.markets===1 ? '' : 's'}` : ''].filter(Boolean).join(', ')]);
   const gross=p.tax+p.land+p.found+p.boost;
   const exp: [string, number, string?][]=[['Soldiers\' wages',p.soldiers,`${me.soldiers-me.militia} soldiers`]];

@@ -91,8 +91,9 @@ const FLANKERS = 3;                               // men who can strike one man 
 const REACH = 3.9;                                // pixels a man in the fighting row strikes across (a flanker stands a little aside)
 const ENGAGE_R = 26;                              // pixels between two hostile armies' front ranks at which they fight
 const GAP = 2.2;                                  // pixels between the two front ranks in a fight
-export const ARMY_SP = 6*1.15;                    // pixels a second an army marches (on open ground): 6.9 (6 before v115)
-export const RIDE_SP = ARMY_SP*1.5;               // reinforcements ride half as fast again as an army marches, on land or water (since v115)
+export const MARCH_UP = 1.25;                     // armies march, and their reinforcements ride, 25% faster than before (since v166)
+export const ARMY_SP = 6*1.15*MARCH_UP;           // pixels a second an army marches (on open ground): 8.6 (6.9 in v115-v165, 6 before)
+export const RIDE_SP = ARMY_SP*1.5;               // reinforcements ride half as fast again as an army marches, on land or water (since v115): 12.9
 const SAFE_TICKS = 40*GAME_SPEED*10;              // an army retreating or going home is let go for 40 s
 export const HEAL_RATE = 3;                       // hit points a wounded man heals a second on the clock, at home or in the field (since v132)
 const HEAL = HEAL_RATE/(GAME_SPEED*10);           // ...a tick; nobody heals in a battle, nor while his army occupies a province (or stands in an enemy's)
@@ -933,7 +934,7 @@ function stepArmy(x: Army){
     x.men=0; return;
   }
   if (x.mode===A_HOME && !x.garrison && !x.coming.length && x.rows.length && (W.tickN+x.id)%BOOK!==0){ homeStep(x); return; }   // (an army at home is counted afresh every BOOK ticks: in between its men keep their places)
-  if ((W.tickN+x.id)%BOOK!==0 && settled.has(x.id) && x.mode===A_HOLD && !x.garrison && !x.coming.length && !x.guests.length && !x.pend.length && !(x.order===O_ATTACK && capitalIn(x.goal))){ holdStep(x); return; }   // (likewise one holding in the field, its men all in their places)
+  if ((W.tickN+x.id)%BOOK!==0 && settled.has(x.id) && x.mode===A_HOLD && !x.garrison && !x.coming.length && !x.guests.length && !x.pend.length && !(x.order===O_ATTACK && capitalIn(x.goal))){ if (holdStep(x)) return; }   // (likewise one holding in the field, its men all in their places)
   settled.delete(x.id);
   const all=membersOf(x);
   if (x.coming.length) bringUp(x);
@@ -970,7 +971,7 @@ function stepArmy(x: Army){
       if (h.foe>=0) h.foe=-1;
       if (x.mode===A_HOME) continue;   // (at home inside the barracks: he keeps where he is; since v112)
       const [sx,sy]=slotOf(x,r,i);
-      walk(h,sx,sy);
+      walk(h,sx,sy,x.mode===A_MARCH ? MARCH_UP : 1);   // (on the march, as much quicker as the column: since v166)
       if (still && hypot(h.x-sx,h.y-sy)>=0.05) still=false;   // (one still on his way: no settled army yet)
     }
   }
@@ -981,15 +982,17 @@ function stepArmy(x: Army){
     battle, a reinforcement or a guest makes it count afresh at once. */
 const settled=new Set<number>();
 function holdStep(x: Army){
+  for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; }   // (one fallen, gone in, or now another army's: looked at in full this tick)
   const heal=!occupying(x);
   for (const row of x.rows) for (const id of row){
-    const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) continue;
+    const h=byId.get(id)!;
     led.add(h.id);
     if (h.cool>0) h.cool--;
     if (heal && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL);
     if (h.duel>=0) unbind(h);
     if (h.foe>=0) h.foe=-1;
   }
+  return true;
 }
 /** The reinforcements of army x on their way: each follows the way from the barracks to the army (worked out again, for all of them, every few
     seconds once a man has come to its end with the army moved on); one who reaches it joins its ranks at the back, a fight or not. */

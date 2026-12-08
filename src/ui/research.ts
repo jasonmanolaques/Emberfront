@@ -17,7 +17,7 @@ const NEXT = [
   ['', '', '+15% tax.', '+30% tax.'],
   ['', '', 'Blacksmiths forge reinforced armour.', 'Blacksmiths forge heavy armour.'],
   ['', '', '', ''],
-  ['', '', 'Fortress. Towers fire 40% faster.', 'Citadel. Towers fire 80% faster.'],
+  ['', '', 'Fortress: 200 HP, garrison 20.', 'Citadel: 300 HP, garrison 30.'],
   ['', '', 'Resource buildings join in pairs.', 'Resource buildings join in fours.'],
   ['', '', 'Hospitals: save 8% of the fallen.', 'Save 12% of the fallen.', 'Save 20% of the fallen.'],
 ];

@@ -32,16 +32,19 @@ function tally(q0: number, q1: number){
     const o=owner[pCenter[q]]; if (o && pBuild[q] && !occ[pCenter[q]]) tallies[o].plots.push(q);   // nobody builds on occupied ground
     const ty=pType[q];
     if (ty===B_RUINS){ pTimer[q]-=1; if (pTimer[q]<=0){ pType[q]=B_EMPTY; pOwner[q]=0; on.plotChanged(q); } continue; }
-    if (isBld(ty) && pBurn[q]<=0){
-      const n=N[pOwner[q]]; if (!n || !n.alive) continue;
-      const T=tallies[pOwner[q]];
-      T.bCount++; if (ty!==B_CPART && ty!==B_PART) T.blds.push(q);
-      if (ty===B_HOUSE){ T.houses++; T.beds+=HOUSE_BEDS[pTier[q]]; } else if (ty===B_FARM) T.farms++; else if (ty===B_TOWER) T.towers++; else if (ty===B_MINE) T.mines++;
-      else if (ty===B_BARRACKS){ T.barracks++; if (pArch[q]) T.archeries++; if (pElite[q]) T.elites++; } else if (ty===B_MINTER) T.minters++;
-      else if (ty===B_PLANTATION) T.plantations++; else if (ty===B_QUARRY) T.quarries++; else if (ty===B_COPPERMINE) T.copperMines++;
-      else if (ty===B_RESEARCH) T.labs++; else if (ty===B_EMBASSY) T.embassies++; else if (ty===B_GUILD) T.guilds++; else if (ty===B_SMITHY) T.smithies++; else if (ty===B_HOSPITAL) T.hospitals++; else if (ty===B_NAVAL) T.navals++;
-    }
+    if (isBld(ty) && pBurn[q]<=0) tallyBld(q);
   }
+}
+/** Building q into its owner's tally. */
+function tallyBld(q: number){
+  const N=W.nations, ty=pType[q];
+  const n=N[pOwner[q]]; if (!n || !n.alive) return;
+  const T=tallies[pOwner[q]];
+  T.bCount++; if (ty!==B_CPART && ty!==B_PART) T.blds.push(q);
+  if (ty===B_HOUSE){ T.houses++; T.beds+=HOUSE_BEDS[pTier[q]]; } else if (ty===B_FARM) T.farms++; else if (ty===B_TOWER) T.towers++; else if (ty===B_MINE) T.mines++;
+  else if (ty===B_BARRACKS){ T.barracks++; if (pArch[q]) T.archeries++; if (pElite[q]) T.elites++; } else if (ty===B_MINTER) T.minters++;
+  else if (ty===B_PLANTATION) T.plantations++; else if (ty===B_QUARRY) T.quarries++; else if (ty===B_COPPERMINE) T.copperMines++;
+  else if (ty===B_RESEARCH) T.labs++; else if (ty===B_EMBASSY) T.embassies++; else if (ty===B_GUILD) T.guilds++; else if (ty===B_SMITHY) T.smithies++; else if (ty===B_HOSPITAL) T.hospitals++; else if (ty===B_NAVAL) T.navals++;
 }
 /** Counts every kingdom's plots and buildings from scratch, all at once (the start of a match, or when a test needs the counts now). */
 export function census(){
@@ -49,7 +52,7 @@ export function census(){
   tally(0,NP);
   commit();
   countHeads();   // (and the people counted at the next tick)
-  tallies=[];   // (a pass spread over the ticks that was under way starts again at its next beginning, rather than adding its slices to these counts)
+  tallies=[]; scanned=0;   // (a pass spread over the ticks that was under way starts again at its next beginning, rather than adding its slices to these counts)
 }
 /** The same count spread over ten ticks (`k`, 0 to 9, is the tick's place in the ten): a tenth of the plots each, so no one tick pays for
     all of it. The kingdoms' counts are those of the last whole pass. */
@@ -57,8 +60,14 @@ export function censusStep(k: number){
   const N=W.nations;
   if (k===0) tallies=N.map(() => newTally());
   else if (tallies.length!==N.length) return;   // (a new match began part way through: wait for the next pass)
-  tally(Math.floor(NP*k/10), Math.floor(NP*(k+1)/10));
-  if (k===9) commit();
+  tally(Math.floor(NP*k/10), scanned=Math.floor(NP*(k+1)/10));
+  if (k===9){ commit(); scanned=0; }
+}
+let scanned=0;   // (how far the pass under way has counted)
+/** A building just put up on plot q, where the pass under way has already counted (since v166): counted in too, or the pass would leave
+    it out of its kingdom's buildings until the next one (its barracks' army broken up and formed afresh at home, its orders lost). */
+export function counted(q: number){
+  if (tallies.length===W.nations.length && q<scanned) tallyBld(q);
 }
 /** A whole pass is done: its tallies become the kingdoms' counts, and what follows from them is worked out. */
 function commit(){

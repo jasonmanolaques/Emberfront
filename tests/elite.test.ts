@@ -108,7 +108,7 @@ describe('v141', () => {
     expect(sol.every(h => h.elite===1)).toBe(true);   // (none went to the ordinary barracks while the elite one had room)
   });
 
-  it('the founding bonus is its own income line: +30% on the villagers\' tax and +200% on the land tax', () => {
+  it('the founding bonus is its own income line: +100% on the villagers\' tax and +200% on the land tax', () => {
     europe('Peloponnese'); const n=N(1);
     n.foundAt=W.tickN; const p=incomeParts(n);
     expect(p.land).toBeCloseTo(LAND_TAX*n.tiles,9);
