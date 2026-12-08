@@ -19,6 +19,7 @@ import { setupStyles, styleSlot, setStyle, shutStyles } from './styles';
 import { setupFonts, setFont, shutFonts } from './fonts';
 import { setupAccount, settingsChanged, gainedXp, shutAccount } from './account';
 import { PLAYER } from '../core/constants';
+import { modeOn, MODES } from './menu';
 
 interface Turn { n: number; c: unknown[] }
 export const net = {
@@ -137,13 +138,18 @@ export function quitMatch(){ sendResult(false,W.nations[PLAYER]?.peak ?? 0); if 
    The player's name (his kingdom's) and flag on top, the next match below as a big card with its map, the countdown and how many people
    joined it: a click joins it (or leaves it). Who joined is listed under it, with their flags. Every player plays online, in the next match
    (since v121 there is no Solo button); only without a server (a page opened from a file, the preview on claude.ai) is the game alone
-   offered, as the one way to play there. */
+   offered, as the one way to play there. Since v167 it is the Multiplayer page of the title's top bar (ui/menu.ts): the queue shows the
+   matches of the game modes the player turned on; only Grand Ducat (this map, every player online) has matches yet. Solo has a page of
+   its own. */
+/** No server behind this page (a page opened from a file, the preview on claude.ai, or none answering): online play is not to be had. */
+export const serverless = () => !serverUrl() || (!net.everUp && net.retry>=3);
 function panel(){
-  const url=serverUrl(), none=!url || (!net.everUp && net.retry>=3);   // (no server here: this page is only for playing alone)
+  const none=serverless(), grand=modeOn('grand'), any=MODES.some(modeOn);
   const card=$('olCard') as HTMLButtonElement, L=net.lobby, inIt=net.inLobby;
-  card.hidden=none; $('olLine').hidden=none;
-  $('solo').hidden=!none;
-  if (none){ $('olPlayers').hidden=true; return; }
+  card.hidden=none || !grand; $('olLine').hidden=none;
+  $('mpOffline').hidden=!none;
+  const empty=$('mpEmpty'); empty.hidden=none || grand; empty.textContent=any ? 'No matches in the queue for these modes yet' : 'Turn on a game mode to see its matches';
+  if (none || !grand){ $('olPlayers').hidden=true; if (none) return; }
   const img=$('olMap') as HTMLImageElement; if (!img.getAttribute('src')) img.src='maps/europe.webp';
   card.disabled=!net.up || !L;
   card.classList.toggle('in',inIt);
@@ -153,11 +159,14 @@ function panel(){
   card.setAttribute('aria-label', inIt ? 'Leave the next match' : 'Join the next match');
   $('olStatus').textContent = !net.up ? 'Connecting to the server…' : `${net.online} online · ${net.playing} playing`;
   $('olDot').classList.toggle('on',net.up);
+  if (!grand) return;
   const list=$('olPlayers');
   const html=(L?.players ?? []).map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
   if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
   list.hidden=!html;
 }
+/** The queue drawn again at once (a game mode turned on or off). */
+export const refreshQueue = () => panel();
 const esc = (s: string) => s.replace(/[&<>"]/g,c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]!));
 /** The flag slot beside the name: the chosen country's flag, or none (one at random). */
 function flagSlot(){

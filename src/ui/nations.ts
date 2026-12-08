@@ -38,8 +38,19 @@ function quick(kind: string, k=0): string[] {
     are at its tail). The title's draw only: the browser's own randomness, not the game's. */
 function shuffle<T>(a: T[]){ for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 
-/** A new random draw of the rivals for a standard game: 63 of the countries that could play on Europe, 23 elsewhere. */
-export function randomRivals(){ return quick('standard'); }
+/** A new random draw of the rivals: k of them (the Solo page's count), or for a standard game 63 of the countries that could play on Europe,
+    23 elsewhere. */
+export function randomRivals(k?: number){ return k===undefined ? quick('standard') : quick('random',Math.max(1,Math.min(maxRivals(),k))); }
+/** How many rivals the map has room for. */
+export const rivalRoom = () => maxRivals();
+/** The Solo page's slider (since v167): k rivals, those already chosen kept as far as they go and the rest drawn at random; a random draw,
+    made afresh for each game. */
+export function setRivalCount(k: number){
+  k=Math.max(1,Math.min(maxRivals(),Math.round(k)));
+  const have=client.rivals.filter(c => c!==client.me).slice(0,k);
+  if (have.length<k) have.push(...quick('random',maxRivals()).filter(c => !have.includes(c)).slice(0,k-have.length));
+  client.rivals=have; keep(false); summary();
+}
 /** Is the choice of rivals the player's own (made in the window)? Otherwise a map with a limit draws them afresh for each game. */
 export const handPicked = () => !!client.choices[client.mapIndex]?.hand;
 

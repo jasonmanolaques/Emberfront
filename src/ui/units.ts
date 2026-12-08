@@ -123,7 +123,7 @@ function browse(){
 }
 /** First: which map. */
 function choose(){
-  pickPane.hidden=false; browsePane.hidden=true; $('ubBack').hidden=true; title.textContent='Unit browser';
+  pickPane.hidden=false; browsePane.hidden=true; $('ubBack').hidden=true; title.textContent='Unit Codex';
   pickPane.innerHTML='';
   const note=document.createElement('p'); note.className='dnote'; note.textContent='Professional units are tied to a map’s provinces. Choose a map.';
   pickPane.append(note);
@@ -146,7 +146,6 @@ export function shutUnits(){ win.hidden=true; }
 
 export function setupUnits(){
   addEventListener('resize', () => { if (!win.hidden && !browsePane.hidden) drawMap(); });
-  $('unitBrowser').onclick=openUnits;
   $('ubClose').onclick=closeUnits;
   $('ubBack').onclick=choose;
   search.oninput=renderList;

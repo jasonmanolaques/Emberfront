@@ -31,6 +31,7 @@ import { setupUnits } from './ui/units';
 import { advance } from './sim/match';
 import { setupOnline, playTurns, behind, net } from './ui/online';
 import { setupLang } from './ui/lang';
+import { setupMenu } from './ui/menu';
 import { missing as i18nMissing } from './core/i18n';
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
@@ -80,7 +81,7 @@ function frame(now: number){
 function recoverCanvases(){ recoverTerrain(); resetPeople(); resetGhosts(); resize(); }
 view.addEventListener('contextlost',e => { e.preventDefault(); });
 view.addEventListener('contextrestored',recoverCanvases);
-setupLang(); bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits();
+setupLang(); bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits(); setupMenu();
 new ResizeObserver(resize).observe(view);
 resize();
 newGame();

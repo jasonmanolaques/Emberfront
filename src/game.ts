@@ -239,8 +239,8 @@ let starvedAt=-1e9;   // when the log last told of beggars dying of want
 const men = (k: number) => `${k} soldier${k===1 ? '' : 's'}`;
 /** The maps a match is played on (since v121 Europe alone: the generated Emberland, a testing ground, is gone from the game; the tests
     still build small generated worlds, sim/mapgen.ts). */
-export const MAPS: { name: string; map: string; seed?: number }[] = [
-  { name:'Europe', map:'europe-s' },            // the real continent (the smaller of the two drawn)
+export const MAPS: { name: string; map: string; seed?: number; thumb?: string }[] = [
+  { name:'Europe', map:'europe-s', thumb:'maps/europe.webp' },   // the real continent (the smaller of the two drawn)
 ];
 /** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it (or on `map`, from that seed: online). */
 export function newGame(seed?: number, map?: string){
@@ -286,7 +286,7 @@ export function startOnline(seed: number, map: string, me: number, humans: strin
 export function startGame(){
   if (!client.me){ toast('Choose your country first'); return; }
   $('intro').hidden=true; $('scrim').hidden=true;
-  if (!handPicked()) client.rivals=randomRivals();   // (the standard match: the rivals drawn at random, afresh for each game)
+  if (!handPicked()) client.rivals=randomRivals(client.rivals.length);   // (the rivals drawn at random, afresh for each game, as many as chosen: since v167)
   beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name], [client.style]);
   client.fonts=[]; client.fonts[PLAYER]=client.font;
   client.state='pick'; ui.banner.hidden=false; pickBanner();
