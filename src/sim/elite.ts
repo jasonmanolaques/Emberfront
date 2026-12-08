@@ -8,6 +8,7 @@
 import { GAME_SPEED } from '../core/constants';
 import { W, type Human } from './state';
 import { RG } from './regions';
+import { TUT_MAP, TUT_KEYS } from './tutmap';
 
 export const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10, T_ALLROUND = 11, T_LOYAL = 12;
 export const TRAIT_NAMES = ['', 'Shield wall', 'Pike', 'Charge', 'Heavy', 'Armour-piercing', 'Fast', 'Fury', 'Volley', 'Accurate', 'Skirmish', 'All-round', 'Loyal'];
@@ -100,7 +101,7 @@ let resolved: number[][] = [], resolvedFor: Int32Array | null=null;
 export function regionsOf(e: number){
   if (resolvedFor!==RG.tiles){
     resolvedFor=RG.tiles;
-    const byName=new Map<string, number>(); for (let r=1;r<RG.n;r++) if (RG.land[r] && RG.names[r]) byName.set(RG.names[r],r);
+    const byName=new Map<string, number>(); for (let r=1;r<RG.n;r++) if (RG.land[r] && RG.names[r]){ byName.set(RG.names[r],r); const aka=W.map===TUT_MAP ? TUT_KEYS[RG.names[r]] : undefined; if (aka) byName.set(aka,r); }   // (on the tutorial's map two of its regions stand in for the Hoplites')
     resolved=ELITES.map(E => { const ids=E.regions.map(n => byName.get(n) ?? 0); return ids.length && ids.every(r => r>0) ? ids : []; });
   }
   return resolved[e] ?? [];

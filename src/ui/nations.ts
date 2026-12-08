@@ -3,6 +3,7 @@
    face, or let the standard match draw them at random. Nobody starts at a real capital: when the game
    begins every kingdom has 15 seconds to choose the region it starts in (sim/pick.ts). Quick picks draw
    5, 10 or 20 at random, the standard match, a full game, or none. */
+import { VIEWS } from '../sim/mapview';
 import { TW, kingdomLimit, isEurope, standardKingdoms } from '../core/constants';
 import { REALMS, countryByCode, type Country } from '../core/countries';
 import { W } from '../sim/state';
@@ -14,7 +15,7 @@ import { fantasyLocked } from './account';
 import { $ } from './dom';
 
 const win=$('nations'), list=$('nList'), search=$('nSearch') as HTMLInputElement;
-const real = () => W.map!=='gen';
+const real = () => W.map!=='gen' && !!VIEWS[W.map];   // (the tutorial's map has no real countries on it)
 
 /** The countries that can play on this map: all of them, with their capital's tile where it lies on a real-world map (-1 for those with none there, and on a generated map: they are founded at random places). */
 export function available(){

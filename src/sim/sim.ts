@@ -6,6 +6,7 @@ import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pTyp
 import { on } from './events';
 import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
+import { genTutorialMap, TUT_MAP, TUT_W, TUT_H } from './tutmap';
 import { VIEWS } from './mapview';
 import { COUNTRIES, MAJOR, countryByCode, colourGap, type Country } from '../core/countries';
 import { cultureOf } from '../core/cultures';
@@ -91,10 +92,11 @@ export function placeCastle(n: Nation, bx: number, by: number){
 /* ---------- game flow ---------- */
 /** Generates a fresh map from `seed` and clears all match state. */
 export function newWorld(seed: number, map='gen'){
-  W.mapSeed=seed; W.map=REAL_MAPS.includes(map) ? map : 'gen';
+  W.mapSeed=seed; W.map=REAL_MAPS.includes(map) || map===TUT_MAP ? map : 'gen';
   W.srand=mulberry32(seed^0x5bd1e995);
   W.prand=mulberry32(seed^0x2f6b3a1d);
   if (W.map==='gen'){ resizeGrid(GEN_W,GEN_H); genMap(seed); }
+  else if (W.map===TUT_MAP){ resizeGrid(TUT_W,TUT_H); genTutorialMap(); }   // (the tutorial's own small land: sim/tutmap.ts)
   else { resizeGrid(VIEWS[W.map].w,VIEWS[W.map].h); genRealMap(W.map,7); }   // a real map's ground is the same every match
   owner.fill(0); occ.fill(0); road.fill(0); frontMark.fill(0);
   pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[1].fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)

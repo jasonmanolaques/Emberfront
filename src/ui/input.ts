@@ -4,7 +4,7 @@ import { TNAME, TMULT, PLAYER, UI_SCALE } from '../core/constants';
 import { countryByCode } from '../core/countries';
 import { fmt } from '../core/util';
 import { W, owner, occ, terr, isLand } from '../sim/state';
-import { allied, atWar } from '../sim/war';
+import { allied, atWar, armyProblem, orderFor } from '../sim/war';
 import { queueCommand } from '../sim/sim';
 import { client } from '../client';
 import { view, cam, clampCam, zoomAt, zoomSmooth, tileAt } from '../render/camera';
@@ -12,7 +12,7 @@ import { hover } from '../render/render';
 import { ui, showHUD, toast } from './hud';
 import { $ } from './dom';
 import { tr } from '../core/i18n';
-import { newGame, nextMap, startGame, trySpawn, pickClick, setSoldierShare, centerHome } from '../game';
+import { newGame, nextMap, startGame, startTutorialGame, trySpawn, pickClick, setSoldierShare, centerHome } from '../game';
 import { openExpand, closeExpand, expandOpen } from './expand';
 import { placeAt, clickOwnBuilding, stopPlacing, toggleBuildPanel } from './build';
 import { openDiplomacy, closeDiplomacy, diplomacyOpen, closePop } from './diplomacy';
@@ -100,6 +100,11 @@ function updateTip(e: PointerEvent){
   ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
 }
 
+/** On a touch screen, would a tap on tile t give the army in hand an order (a region it may be sent to)? Else the tap does what it always does. */
+function tapOrders(t: number){
+  const r=t>=0 ? region[t] : 0, id=client.selected;
+  return !!r && !armyProblem(PLAYER,id,orderFor(PLAYER,id,r),r);
+}
 function endPointer(e: PointerEvent){
   pointers.delete(e.pointerId);
   if (pointers.size<2) pinch=null;
@@ -118,6 +123,7 @@ function endPointer(e: PointerEvent){
         if (client.settling){ if (t>=0) navalSettleAt(t,e.clientX,e.clientY); }
         else if (client.placing) placeAt(t);
         else if (pick) selectArmy(pick.id);   // a soldier of ours: his army in hand
+        else if (e.pointerType!=='mouse' && client.selected>=0 && tapOrders(t)) rightClick(sx,sy);   // (a touch screen has no right button: with an army in hand, a tap where it may go is its order; since v161)
         else if (embassyAt(t)>=0){ closeResearch(); closeArmy(); closeNaval(); closeDiplomacy(); openEmbassy(embassyAt(t)); }   // an embassy, ours or another kingdom's: whom it serves, and the relations
         else if (o && o!==PLAYER){ closeResearch(); closeArmy(); closeNaval(); openDiplomacy(o); }   // another kingdom: talk first
         else if (!clickOwnBuilding(t)){
@@ -173,6 +179,7 @@ export function bindInput(){
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);
   $('start').onclick=startGame;
+  $('tutorial').onclick=startTutorialGame;
   $('again').onclick=()=>{ if (client.online){ quitMatch(); return; } $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // (online: out of the match, for good)
   $('leaveMatch').onclick=()=>{ if (client.online && confirm(tr('Leave the match for good?'))) quitMatch(); };   // back to the start card, to choose again
   $('watch').onclick=()=>{ $('over').hidden=true; $('scrim').hidden=true; };

@@ -91,7 +91,7 @@ export const RU_UI: Record<string, string> = {
   'Deep sea':'Глубокое море', 'Shallows':'Мелководье', 'Beach':'Пляж', 'Grassland':'Луга', 'Savanna':'Саванна', 'Desert':'Пустыня', 'Snowfield':'Снега',
   // ---- the army panels (ui/command.ts, ui/army.ts, ui/armies.ts)
   'Army':'Армия', '{} men':'{0} {0|человек|человека|человек}', '{} out · {} at home':'{0} в походе · {1} дома', 'Low':'Низкое', 'Medium':'Среднее', 'High':'Высокое', 'Elite':'Элита',
-  'Right-click a region to move or attack.':'Правый клик по региону — идти или атаковать.', 'Against':'Против', 'No war coming':'Войны не ожидается', 'In battle':'В бою',
+  'Right-click a region to move or attack.':'Правый клик по региону — идти или атаковать.', 'Tap a region to move or attack.':'Нажмите на регион — идти или атаковать.', 'Against':'Против', 'No war coming':'Войны не ожидается', 'In battle':'В бою',
   'No border to guard':'Нет границы для охраны', '{} → {} (vs {})':'{0} → {1} (против {2})',
   '⇪ Send {} reinforcement':'⇪ Отправить {0} {0|подкрепление|подкрепления|подкреплений}', '⇪ Send {} reinforcements':'⇪ Отправить {0} {0|подкрепление|подкрепления|подкреплений}',
   '⇪ {} on the way':'⇪ В пути: {0}', '⇪ Reinforce':'⇪ Пополнить', 'Merged':'Объединены',

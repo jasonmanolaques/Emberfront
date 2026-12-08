@@ -24,6 +24,7 @@
    Bots answer at once: a trade agreement gladly with a kingdom strong in the good they make least of, warily with one far weaker
    (it brings little and gets much); a pact unless they are much the stronger; an alliance as before; a federation, as the
    protectorate, only facing very bad odds. They propose treaties too, now and then, the player among those they ask. */
+import { TUT_MAP } from './tutmap';
 import { GAME_SPEED } from '../core/constants';
 import { W, pType, pOwner, pBurn, pEmb, type Nation, type Call } from './state';
 import { B_EMBASSY } from '../core/constants';
@@ -427,7 +428,7 @@ export function updatePacts(){
   // the bots look for treaties, each every 30 to 50 s
   if (W.dipNext.length!==M){ const t=new Int32Array(M); t.set(W.dipNext.subarray(0,Math.min(M,W.dipNext.length))); W.dipNext=t; }
   for (let i=1;i<M;i++){
-    const n=N[i]; if (!n.alive || n.isPlayer) continue;
+    const n=N[i]; if (!n.alive || n.isPlayer || W.map===TUT_MAP) continue;   // (the tutorial's rival offers no treaties)
     if (!W.dipNext[i]){ W.dipNext[i]=now+((W.srand()*40*SEC)|0)+20*SEC; continue; }
     if (now<W.dipNext[i]) continue;
     W.dipNext[i]=now+30*SEC+((W.srand()*20*SEC)|0);

@@ -78,7 +78,7 @@ const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; t
 
 /** The orders under the open row. */
 function orders(x: Army){
-  const hint='Right-click a region to move or attack.';
+  const hint=matchMedia?.('(pointer: coarse)').matches ? 'Tap a region to move or attack.' : 'Right-click a region to move or attack.';   // (a touch screen: a tap, since v161)
   const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce'), dep=deployProblem(x);
   const foes=deployPick===x.id ? deployChoices(x) : [];
   const pickBox=foes.length>1 ? `<div class="qdpick"><span>Against</span>${foes.map(([e]) => `<button class="qdf" data-act="qdgo" data-id="${x.id}" data-o="${e}" title="${esc(W.nations[e].name)}"><i class="flag" style="${flagCSS(W.nations[e].code)}"></i></button>`).join('')}</div>` : '';

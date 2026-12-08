@@ -12,6 +12,7 @@
 import { TICK } from '../core/constants';
 import { W, type Nation } from './state';
 import { on } from './events';
+import { TUT_MAP, TUT_RESEARCH } from './tutmap';
 
 export const R_HOUSING = 0, R_TAXES = 1, R_INFANTRY = 2, R_TOWERS = 3, R_CASTLE = 4, R_GATHER = 5, R_MEDICS = 6;
 export const TOPICS = [R_HOUSING, R_TAXES, R_INFANTRY, R_CASTLE, R_GATHER, R_MEDICS];   // (R_TOWERS is no topic since v125: the castle's research makes the watchtowers shoot faster)
@@ -46,7 +47,7 @@ export function updateResearch(){
     if (maxed(n,n.study)){ const next=TOPICS.find(k => !maxed(n,k)); if (next===undefined) continue; n.study=next; }
     if (!n.studying) continue;   // (a station earns only while its scholar is at its door)
     const t=n.study, need=TIER_XP[t][n.tier[t]]*10;
-    n.xp[t]+=Math.round(Math.min(n.labs,n.studying)*XP_PER_STATION*TICK*10);   // tenths of a point, so the sums stay exact
+    n.xp[t]+=Math.round(Math.min(n.labs,n.studying)*XP_PER_STATION*TICK*10*(W.map===TUT_MAP ? TUT_RESEARCH : 1));   // (the tutorial learns faster)   // tenths of a point, so the sums stay exact
     if (n.xp[t]>=need){
       n.xp[t]-=need; n.tier[t]++;
       if (maxed(n,t)) n.xp[t]=0;

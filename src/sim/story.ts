@@ -6,6 +6,7 @@
 import { PW, B_HOUSE } from '../core/constants';
 import { W, pType, pOwner, pBurn } from './state';
 import { on } from './events';
+import { TUT_MAP } from './tutmap';
 import { atWar, raiseMob, armiesOf } from './war';
 import { H_SOLDIER, indoors } from './population';
 
@@ -58,6 +59,7 @@ let next: Int32Array[] = [];   // per story: tick from which it may happen again
 export function resetStories(M: number){ next=STORIES.map(() => new Int32Array(M)); }
 
 export function updateStories(){
+  if (W.map===TUT_MAP) return;   // (no mobs in the tutorial: its battles go as the guide says)
   const N=W.nations;
   STORIES.forEach((s,i) => {
     if (W.tickN%s.every) return;

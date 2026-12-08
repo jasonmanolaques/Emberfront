@@ -16,6 +16,7 @@ import { resetPeople } from './render/people';
 import { shots, fx } from './render/effects';
 import { tileStats } from './render/tiles';
 import { updateHUD } from './ui/hud';
+import { updateTutorial, tutorialFrame } from './ui/tutorial';
 import { setupTitle } from './ui/title';
 import { bindInput } from './ui/input';
 import { refreshBuildPanel } from './ui/build';
@@ -70,7 +71,8 @@ function frame(now: number){
     try { while (acc>=TICK){ acc-=TICK; if (advance()){ acc=0; finishPick(); break; } } pickBanner(); } catch (e){ acc=0; fault('choosing',e); }
   }
   try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
-  if (now>hudAt && client.state==='play'){ try { updateHUD(now); refreshBuildPanel(); } catch (e){ fault('panels',e); } hudAt=now+200; }
+  if (client.tutorial) tutorialFrame();
+  if (now>hudAt && client.state==='play'){ try { updateHUD(now); refreshBuildPanel(); if (client.tutorial) updateTutorial(); } catch (e){ fault('panels',e); } hudAt=now+200; }
 }
 
 /* The browser may take the drawing surface away (a graphics process reset: the page goes on, but every canvas comes back blank, and a map drawn once would stay

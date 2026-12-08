@@ -17,6 +17,7 @@ import { DATA, decodeRaw, capitalsOn } from './realmap';
 import { REGION_DATA } from './regiondata';
 import { NAME_FIX } from './regionnames';
 import { on } from './events';
+import { TUT_MAP, TUT_RES, tutorialRegions } from './tutmap';
 
 /** A region's works that make no good: farmland (since v111), and the market (since v122: its holder's gold income 7.5% higher). The others
     make wood (0), stone (1) or copper (2). */
@@ -109,12 +110,13 @@ function genRegions(seed: number){
 /** Draws the regions of the map just made (sim.ts newWorld): `map` a real-world map's id, or 'gen'. */
 export function buildRegions(map: string, seed: number){
   if (region.length!==NT) region=new Uint16Array(NT);
-  const g=map==='gen' || !VIEWS[map] ? genRegions(seed) : realRegions(map);
+  const g=map===TUT_MAP ? tutorialRegions(region) : map==='gen' || !VIEWS[map] ? genRegions(seed) : realRegions(map);
   const caps=map!=='gen' && VIEWS[map] ? capitalsOn(map) : [];
   drowned=tidyLand(g,caps);
   drowned+=pruneRegions(g,caps.map(c => [(c.tile%TW)>>2, ((c.tile/TW)|0)>>2]));
   if (drowned) landHooks.relabel();   // (the land and water labelled again before the regions are finished: they take their landmasses from it)
   finishRegions(g.names,g.flags,seed);
+  if (map===TUT_MAP) for (let r=1;r<RG.n;r++){ const v=TUT_RES[RG.names[r]]; if (v!==undefined) RG.res[r]=v; }   // (the tutorial's goods lie where its guide says)
 }
 /** Every land tile is a region's (since v113): land the map's regions don't cover joins the nearest region on its landmass, over the land
     however far; a landmass no region reaches at all (a speck of an island) is made sea. Returns how many tiles were made sea (the land and

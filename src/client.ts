@@ -4,6 +4,7 @@ export type Phase = 'intro' | 'spawn' | 'pick' | 'play';   // (pick: the 15 seco
 
 export const client = {
   state: 'intro' as Phase,
+  tutorial: false,       // the guided tutorial match is being played (ui/tutorial.ts): never online, no end card of its own
   online: false,         // in an online match: the game moves by the server's turns, nobody can pause it (ui/online.ts)
   speed: GAME_SPEED,
   overShown: '',                     // the end cards shown this match: w (won), l (lost), d (decided while he watched)

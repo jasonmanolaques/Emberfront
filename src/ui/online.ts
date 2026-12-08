@@ -83,7 +83,7 @@ function onMessage(m: ToClient){
   if (m.type==='welcome' || m.type==='lobby'){ net.online=m.online; net.playing=m.playing; }
   if (m.type==='lobby'){ net.lobby=m.lobby; net.inLobby=m.you; panel(); }
   else if (m.type==='error') toast(m.text);
-  else if (m.type==='start'){
+  else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
     net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
     closeTitleWindows();
@@ -168,6 +168,8 @@ function flagSlot(){
 }
 const me = () => ({ name: client.name, code: client.me, style: client.style, font: client.font });
 /** Joined, a new name or flag is sent at once (the list shows it). */
+/** Out of the next match's lobby, if this browser joined it (the tutorial begins). */
+export function leaveLobby(){ if (net.inLobby){ send({ type:'leave' }); net.inLobby=false; panel(); } }
 const resend = () => { if (net.inLobby) send({ type:'join', ...me() }); };
 
 export function setupOnline(){

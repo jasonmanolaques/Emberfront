@@ -43,6 +43,11 @@ import { TOPIC_NAME } from './sim/research';
 import { TREATY_NAMES, T_TRADE, T_NAP, T_FED } from './sim/pacts';
 import { settleProblem } from './sim/territory';
 import { isPhone } from './ui/phone';
+import { TUT_SEED, TUT_MAP } from './sim/tutmap';
+import { startTutorial } from './sim/tutorial';
+import { beginGuide } from './ui/tutorial';
+import { leaveLobby } from './ui/online';
+import { countryByCode } from './core/countries';
 import { $ } from './ui/dom';
 
 // what the simulation does, shown on screen
@@ -185,7 +190,7 @@ listen({
   // research and the builders guild
   researched: (o,topic,tier) => {
     if (topic===R_CASTLE){ const n=W.nations[o]; if (n.capTile>=0) drawPlotAndNeighbours(n.capPlot); }   // the castle is rebuilt at once
-    if (o===PLAYER){ log(`${TOPIC_NAME[topic]} tier ${tier}: ${TIER_NEWS[topic][tier]}`,'good'); toast(`${TOPIC_NAME[topic]} tier ${tier}`); } refreshResearch(); },
+    if (o===PLAYER){ log(`${TOPIC_NAME[topic]} tier ${tier}: ${TIER_NEWS[topic]?.[tier] ?? ''}`,'good'); toast(`${TOPIC_NAME[topic]} tier ${tier}`); } refreshResearch(); },
   upgraded: (q,o,tier) => { dustPuff(q); if (o===PLAYER) floats.push({ x:(q%PW)*8+4, y:((q/PW)|0)*8-1, text: tier===3 ? 'Manor' : 'Stone house', t0:performance.now(), c:'#f0e6c8' }); },
   builderHired: (q,o,replaced) => { if (o===PLAYER && replaced) log(pType[q]===B_SMITHY ? 'New smith hired' : 'New builder hired'); },
   forged: (q,o,tier) => { if (o===PLAYER) floats.push({ x:(q%PW)*8+4, y:((q/PW)|0)*8-1, text:tier===1 ? 'Padded armour' : `Armour ${TIER_NAME[tier]}`, t0:performance.now(), c:'#dfe6ec' }); },
@@ -228,7 +233,8 @@ const TIER_NEWS=[['','','stone houses','manors'],['','','+15% tax','+30% tax'],
   ['','','reinforced armour','heavy armour'],
   ['','','',''],
   ['','','fortress, towers +40%','citadel, towers +80%'],
-  ['','','resource buildings join in pairs','resource buildings join in fours']];
+  ['','','resource buildings join in pairs','resource buildings join in fours'],
+  ['','','field medics','better medics','the best medics']];   // (field medics: since v161 here, its news was missing and its tier crashed the log)
 const nm = (id: number) => W.nations[id]?.name ?? 'Someone';
 let starvedAt=-1e9;   // when the log last told of beggars dying of want
 const men = (k: number) => `${k} soldier${k===1 ? '' : 's'}`;
@@ -260,7 +266,7 @@ export function nextMap(){ client.mapIndex=(client.mapIndex+1)%MAPS.length; newG
 /** One simulation step plus the checks this client makes after it. */
 export function step(){
   tick();
-  if (W.tickN%10===5) checkEnd();
+  if (W.tickN%10===5 && !client.tutorial) checkEnd();   // (the tutorial ends with its own card)
 }
 
 /** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
@@ -309,6 +315,19 @@ export function trySpawn(t: number){
   if (t<0) return;
   if (!startMatch(t, client.rivals.length ? client.rivals : standardKingdoms(W.map)-1, client.me || undefined, client.placement)){ toast('Pick open land, away from water and mountains'); return; }
   enterPlay();
+}
+/** The menu's Tutorial button (since v161): a guided match on the tutorial's own map against Varn, with the guide's card (ui/tutorial.ts). */
+export function startTutorialGame(){
+  leaveLobby();   // (the next online match would otherwise begin under it)
+  client.online=false; client.tutorial=true; client.rivals=[];
+  newGame(TUT_SEED,TUT_MAP);
+  setPlayer(1);
+  if (!startTutorial(countryByCode.get(client.me),client.name,client.style)){ client.tutorial=false; toast('The tutorial could not start'); return; }
+  client.fonts=[]; client.fonts[PLAYER]=client.font;
+  $('intro').hidden=true; $('scrim').hidden=true;
+  enterPlay();
+  toggleBuildPanel(false);
+  beginGuide();
 }
 /** The match is under way: the panels for the player's kingdom, the camera on its castle. */
 function enterPlay(){
