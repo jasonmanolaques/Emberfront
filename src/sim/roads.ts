@@ -58,14 +58,23 @@ function search(o: number, s: number, g: number, x0: number, y0: number, x1: num
 /** A way from tile s to tile g over the regions of `lane` (and the water), else in the box round the two; a long way the box search can't
     find quickly (across a sea, round a great bay) is found on a coarse grid of 4×4 tiles over the whole map, which always finds one. */
 function wayTiles(o: number, s: number, g: number, lane: Uint8Array | null, effort=1): number[] {
-  const sx=s%TW, sy=(s/TW)|0, gx=g%TW, gy=(g/TW)|0;
+  const sx=s%TW, sy=(s/TW)|0, gx=g%TW, gy=(g/TW)|0, key0=(regionNear(s)*RG.n+regionNear(g))*4+(effort<1 ? 2 : 0);
   for (const [m, useLane, cap] of [[40, true, 120000], [40, false, 60000]] as [number, boolean, number][]){
     if (useLane && !lane) continue;
+    const key=key0+(useLane ? 1 : 0), at=failed.get(key);
+    if (at!==undefined && W.tickN>=at && W.tickN-at<FAIL_TICKS) continue;   // (it failed between these two regions a little while ago: it would again)
     const t=search(o,s,g,Math.max(0,Math.min(sx,gx)-m),Math.max(0,Math.min(sy,gy)-m),Math.min(TW-1,Math.max(sx,gx)+m),Math.min(TH-1,Math.max(sy,gy)+m),useLane ? lane : null,(cap*effort)|0);
     if (t) return t;
+    failed.set(key,W.tickN);
   }
   return coarse(s,g);
 }
+/* A tile search that fails has looked as far as it may (tens of thousands of tiles) before the coarse way is taken: late in a game, with
+   armies sent far and often, those failures were four fifths of all the searching. So a failure between two regions is remembered for two
+   minutes, and the searches between them go straight to the coarse way meanwhile (since v164). */
+const FAIL_TICKS = 2400;
+const failed=new Map<number, number>();   // (the regions from and to, the effort and the stage → the tick it last failed)
+export const resetWays = () => failed.clear();
 /** A rider's way from pixel (sx,sy) to (gx,gy), as waypoints in pixels: over the blocks (coarse), land or water alike, as a man on horseback
     rides (since v112: a reinforcement riding to its army; the tile by tile search took tens of milliseconds, a failed one more). */
 export function rideWay(sx: number, sy: number, gx: number, gy: number): number[] {

@@ -26,7 +26,7 @@ import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, rele
 import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, type Unit } from './army';
 import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
-import { findWay, rideWay } from './roads';
+import { findWay, rideWay, resetWays } from './roads';
 export { findWay };
 import { census } from './census';
 import { deliver, isTraitor } from './goods';
@@ -131,7 +131,8 @@ class IdMap {
   private a: (Human | undefined)[]=[]; private ids: number[]=[];
   get(id: number){ return id>=0 ? this.a[id] : undefined; }
   has(id: number){ return id>=0 && this.a[id]!==undefined; }
-  set(id: number, h: Human){ if (this.a[id]===undefined) this.ids.push(id); this.a[id]=h; return this; }
+  set(id: number, h: Human){ const a=this.a; if (id>=a.length) for (let k=a.length;k<=id;k++) a.push(undefined);   // (grown densely: a write far past its end would turn the array into a slow dictionary; since v164)
+    if (a[id]===undefined) this.ids.push(id); a[id]=h; return this; }
   delete(id: number){ this.a[id]=undefined; }
   clear(){ const a=this.a; for (const id of this.ids) a[id]=undefined; this.ids.length=0; }
 }
@@ -159,11 +160,12 @@ export const warringNow = (o: number) => warring[o]===1;
 
 export function resetWar(M: number){
   const MM=M*M;
+  resetWays();
   W.ally=new Uint8Array(MM); W.allyAt=new Int32Array(MM); W.allyName={}; W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
   W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
-  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
+  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear(); settled.clear();
 }
 
 /** May h stand on ground owned by o? People keep to their own land and unclaimed ground; an army in the field goes anywhere. */
@@ -840,15 +842,17 @@ function standDown(x: Army){
   planWay(x,(to%TW)*2+1,((to/TW)|0)*2+1); startMarch(x);
 }
 /** The nearest tile to t (in steps over the map, land or sea) that `ok` takes, or -1. */
+let noSeen=new Int32Array(0), noQ=new Int32Array(0), noStamp=0;   // (kept from one look to the next, a stamp a look: since v164, two arrays the size of the map each time)
 function nearestOwn(t: number, ok: (u: number) => boolean){
-  const seen=new Uint8Array(NT), q=new Int32Array(NT); let h=0, n=0; q[n++]=t; seen[t]=1;
+  if (noSeen.length!==NT){ noSeen=new Int32Array(NT); noQ=new Int32Array(NT); noStamp=0; }
+  const seen=noSeen, q=noQ, st=++noStamp; let h=0, n=0; q[n++]=t; seen[t]=st;
   while (h<n){
     const u=q[h++]; if (ok(u)) return u;
     const x=u%TW;
-    if (x>0 && !seen[u-1]){ seen[u-1]=1; q[n++]=u-1; }
-    if (x<TW-1 && !seen[u+1]){ seen[u+1]=1; q[n++]=u+1; }
-    if (u>=TW && !seen[u-TW]){ seen[u-TW]=1; q[n++]=u-TW; }
-    if (u+TW<NT && !seen[u+TW]){ seen[u+TW]=1; q[n++]=u+TW; }
+    if (x>0 && seen[u-1]!==st){ seen[u-1]=st; q[n++]=u-1; }
+    if (x<TW-1 && seen[u+1]!==st){ seen[u+1]=st; q[n++]=u+1; }
+    if (u>=TW && seen[u-TW]!==st){ seen[u-TW]=st; q[n++]=u-TW; }
+    if (u+TW<NT && seen[u+TW]!==st){ seen[u+TW]=st; q[n++]=u+TW; }
   }
   return -1;
 }
@@ -929,6 +933,8 @@ function stepArmy(x: Army){
     x.men=0; return;
   }
   if (x.mode===A_HOME && !x.garrison && !x.coming.length && x.rows.length && (W.tickN+x.id)%BOOK!==0){ homeStep(x); return; }   // (an army at home is counted afresh every BOOK ticks: in between its men keep their places)
+  if ((W.tickN+x.id)%BOOK!==0 && settled.has(x.id) && x.mode===A_HOLD && !x.garrison && !x.coming.length && !x.guests.length && !x.pend.length && !(x.order===O_ATTACK && capitalIn(x.goal))){ holdStep(x); return; }   // (likewise one holding in the field, its men all in their places)
+  settled.delete(x.id);
   const all=membersOf(x);
   if (x.coming.length) bringUp(x);
   const coming=x.coming.length ? new Set(x.coming) : null;   // (no reinforcements on their way, no set: since v152)
@@ -952,7 +958,7 @@ function stepArmy(x: Army){
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
   if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
-  const busy=x.mode===A_BATTLE;
+  const busy=x.mode===A_BATTLE; let still=x.mode===A_HOLD;
   for (let r=0;r<x.rows.length;r++){
     const row=x.rows[r];
     for (let i=0;i<row.length;i++){
@@ -965,7 +971,24 @@ function stepArmy(x: Army){
       if (x.mode===A_HOME) continue;   // (at home inside the barracks: he keeps where he is; since v112)
       const [sx,sy]=slotOf(x,r,i);
       walk(h,sx,sy);
+      if (still && hypot(h.x-sx,h.y-sy)>=0.05) still=false;   // (one still on his way: no settled army yet)
     }
+  }
+  if (still && x.mode===A_HOLD) settled.add(x.id);
+}
+/** Armies holding in the field whose men all stood in their places at the last counting (since v164). Between countings, every BOOK ticks,
+    such an army's men keep their places as an army at home does (holdStep): nobody walks, the ranks are not looked at again. An order, a
+    battle, a reinforcement or a guest makes it count afresh at once. */
+const settled=new Set<number>();
+function holdStep(x: Army){
+  const heal=!occupying(x);
+  for (const row of x.rows) for (const id of row){
+    const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) continue;
+    led.add(h.id);
+    if (h.cool>0) h.cool--;
+    if (heal && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL);
+    if (h.duel>=0) unbind(h);
+    if (h.foe>=0) h.foe=-1;
   }
 }
 /** The reinforcements of army x on their way: each follows the way from the barracks to the army (worked out again, for all of them, every few

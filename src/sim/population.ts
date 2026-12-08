@@ -281,6 +281,9 @@ function goBuildHome(h: Human){
     h.tx=x; h.ty=y; h.task=TASK_HOME_GO;
     if (route(h,picky) || routeField(h,x,y)){ startSite(q,h.o); h.home=q; h.wait=0; housing[h.o].builders++; return true; }
   }
+  // no plot fit for a house among those looked at: no room for one as far as anyone looks, for the next 5 seconds (since v164: before, sleepers
+  // were woken to look again every few ticks, and late in a game nearly all of them found nothing and went back to bed)
+  if (!cands.length) roomAt.set(h.o,[W.tickN,false]);
   h.task=TASK_ROAM;
   return false;
 }
@@ -426,20 +429,21 @@ const room = (q: number) => HOUSE_BEDS[pTier[q]]-pIn[q];
 /** No longer resting (or on the way to): his place in the house is free. */
 function unrest(h: Human){ if (h.rest>=0){ if (pIn[h.rest]>0) pIn[h.rest]--; h.rest=-1; } }   // (never below 0: a house that changed hands starts empty)
 /** Kingdom n's houses people can rest in and walk to, as [plot, door x, door y, ...]: worked out once a tick (who is in them is looked at live). */
-const homes=new Map<number, { at: number; list: number[]; ver: number; nb: number }>();
-function homesOf(n: Nation){
+const homes=new Map<number, { at: number; list: number[]; off: number[]; ver: number; nb: number }>();
+function homesCache(n: Nation){
   let c=homes.get(n.id);
-  if (c && W.tickN>=c.at && W.tickN-c.at<BOOK && c.ver===landVer[n.id] && c.nb===n.blds.length) return c.list;   // (worked out every BOOK ticks, or when its land or buildings change: since v112)
-  if (!c){ c={ at:-1, list:[], ver:-1, nb:-1 }; homes.set(n.id,c); }
-  const list=c.list; list.length=0; c.at=W.tickN; c.ver=landVer[n.id]; c.nb=n.blds.length;
+  if (c && W.tickN>=c.at && W.tickN-c.at<BOOK && c.ver===landVer[n.id] && c.nb===n.blds.length) return c;   // (worked out every BOOK ticks, or when its land or buildings change: since v112)
+  if (!c){ c={ at:-1, list:[], off:[], ver:-1, nb:-1 }; homes.set(n.id,c); }
+  const list=c.list, off=c.off; list.length=0; off.length=0; c.at=W.tickN; c.ver=landVer[n.id]; c.nb=n.blds.length;
   const f=walkOf(n).f;
   for (const q of n.blds){
     if (!restsIn(q,n.id)) continue;
-    const [x,y]=frontOf(q); if (f.at(tileOf(x,y))<0) continue;   // (a door he can't get to is no home to go to)
-    list.push(q,x,y);
+    const [x,y]=frontOf(q);
+    if (f.at(tileOf(x,y))<0) off.push(q,x,y); else list.push(q,x,y);   // (a door the walking field doesn't reach: only for those cut off from the capital with it)
   }
-  return list;
+  return c;
 }
+const homesOf = (n: Nation) => homesCache(n).list;
 /** Is kingdom o's siege battle on: its capital besieged and no field army of its own left by it? Then its militia come out. */
 export const siegeBattle = (o: number) => !!W.siege[o] && !defendersNear(o);
 /** Militiaman h goes into the castle: at its gate already, in he goes (out of sight); else he walks there. False with no castle. */
@@ -456,9 +460,12 @@ function goKeep(h: Human){
 function goRest(h: Human, at=-1){
   const n=W.nations[h.o];
   if (restsIn(at,h.o) && room(at)>0){ const [x,y]=frontOf(at); if ((x-h.x)**2+(y-h.y)**2<1){ h.rest=at; pIn[at]++; h.x=x; h.y=y; h.tx=x; h.ty=y; h.task=TASK_REST; h.wait=lookAgain(); return true; } }   // already at its door
-  // the nearest houses with room, nearest first (the four nearest): the first he can walk to
-  const near: [number, number][]=[], H=homesOf(n);
-  for (let i=0;i<H.length;i+=3){
+  // the nearest houses with room, nearest first (the four nearest): the first he can walk to. One standing where the walking field doesn't
+  // reach (ground of his kingdom cut off from its capital) looks at the houses there too, and only goes by a straight way: the field's way
+  // can't start from where he stands (since v164: before, he tried and failed at every house every few seconds, for good)
+  const c=homesCache(n), cut=walkOf(n).f.at(tileOf(h.x,h.y))<0;
+  const near: [number, number][]=[];
+  for (const H of cut ? [c.list, c.off] : [c.list]) for (let i=0;i<H.length;i+=3){
     const q=H[i]; if (room(q)<=0) continue;
     const d=(H[i+1]-h.x)**2+(H[i+2]-h.y)**2;
     if (near.length<4 || d<near[3][0] || (d===near[3][0] && q<near[3][1])){ near.push([d,q]); near.sort((a,b) => a[0]-b[0] || a[1]-b[1]); if (near.length>4) near.pop(); }
@@ -468,7 +475,7 @@ function goRest(h: Human, at=-1){
     h.rest=q; pIn[q]++; h.tx=x; h.ty=y; h.wait=0;
     if (d<1){ h.x=x; h.y=y; h.task=TASK_REST; h.wait=lookAgain(); return true; }   // already there
     h.task=TASK_REST_GO;
-    if (route(h,true) || routeField(h,x,y)) return true;
+    if (route(h,true) || (!cut && routeField(h,x,y))) return true;
     unrest(h); h.task=TASK_ROAM; h.path=[];
   }
   return false;
@@ -511,10 +518,14 @@ function sleepHouses(o: number): number[] {
 /** Up to k of kingdom n's sleepers wake, those in the houses nearest (x,y) first (ties by plot). */
 export function wakeNear(n: Nation, k: number, x: number, y: number): Human[] {
   const out: Human[]=[]; if (k<=0 || n.sleepers<=0) return out;
-  const qs=sleepHouses(n.id).filter(q => pSleep[q] && pSleepO[q]===n.id);
-  const d=(q: number) => { const [fx,fy]=frontOf(q); return (fx-x)**2+(fy-y)**2; };
-  qs.sort((a,b) => d(a)-d(b) || a-b);
-  for (const q of qs){ while (pSleep[q] && out.length<k) out.push(wakeAt(q)); if (out.length>=k) break; }
+  const qs=sleepHouses(n.id), cs: number[]=[], ds: number[]=[];
+  for (const q of qs){ if (!pSleep[q] || pSleepO[q]!==n.id) continue; const [fx,fy]=frontOf(q); cs.push(q); ds.push((fx-x)**2+(fy-y)**2); }
+  // (the nearest house picked out at a time, ties by plot, the order a sort gives: since v164, the whole list sorted before, a distance at every comparison)
+  while (out.length<k){
+    let b=-1; for (let i=0;i<cs.length;i++) if (pSleep[cs[i]] && (b<0 || ds[i]<ds[b] || (ds[i]===ds[b] && cs[i]<cs[b]))) b=i;
+    if (b<0) break;
+    const q=cs[b]; while (pSleep[q] && out.length<k) out.push(wakeAt(q));
+  }
   return out;
 }
 /** Every sleeper of kingdom o wakes (its kingdom falls to another: they change hands as people). */
@@ -1083,7 +1094,6 @@ export function updatePopulation(){
       const [cx,cy]=n.capTile>=0 ? doorOf(n) : [n.ltx*2,n.lty*2];
       for (const h of wakeNear(n,Math.min(2,people-n.houses-k.builders),cx,cy)){ mine.push(h); think(h); h.wait=0; }
     }
-    const barracks=barracksOf(n);
     if (n.capTile>=0 && (n.humanProg+=humanRate(n,mine.length+n.sleepers))>=HUMAN_EVERY){
       n.humanProg-=HUMAN_EVERY;
       // every newcomer is a villager, out of a house's door, who trains at a barracks to be a soldier (balance); a siege changes nothing: the
@@ -1092,7 +1102,7 @@ export function updatePopulation(){
       mine.push(H[H.length-1]);
     }
     payroll(n, mine);
-    if (turn) balance(n, mine, barracks);
+    if (turn) balance(n, mine, barracksOf(n));   // (its barracks looked up only on its turn: since v164, every tick before)
     for (const h of station(n, mine, switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
     demote(mine);
     armUp(n, switching);

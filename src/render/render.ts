@@ -6,9 +6,9 @@
 import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, B_EMBASSY, B_ELITE, B_ARCHERY, B_BARRACKS, GAME_SPEED } from '../core/constants';
 import { clamp, fmt, hexRGB } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
-import { W, owner, landVer, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
+import { W, owner, landVer, isLand, sea, pType, pOwner, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
 import { findBlock } from '../sim/sim';
-import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, capitalIn, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
+import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
 import { view, ctx, cam, stepCamAnim } from './camera';
@@ -566,10 +566,12 @@ function drawSettlerBoats(now: number, vx0: number, vy0: number, vx1: number, vy
 /** Over each embassy, on its pole, the flag of the country it serves (an embassy serving nobody yet: a bare pole). */
 function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/450)|0)&1;
-  for (let i=1;i<W.nations.length;i++){
-    const n=W.nations[i]; if (!n.alive) continue;
-    for (const q of n.blds){
-      if (pType[q]!==B_EMBASSY || pBurn[q]>0) continue;
+  // (the plots in view only, since v164: before, every building of every kingdom, every frame, fifteen thousand late in a game)
+  const qx0=Math.max(0,Math.floor((vx0-20-29*(PS/16))/PS)), qy0=Math.max(0,Math.floor((vy0-20)/PS)), qx1=Math.min(PW-1,Math.floor((vx1+20)/PS)), qy1=Math.min(PH-1,Math.floor((vy1+20)/PS));
+  for (let qy=qy0;qy<=qy1;qy++) for (let qx=qx0;qx<=qx1;qx++){
+    const q=qy*PW+qx;
+    {
+      if (pType[q]!==B_EMBASSY || pBurn[q]>0 || !W.nations[pOwner[q]]?.alive) continue;
       const p=pEmb[q], P=p ? W.nations[p] : undefined; if (!P) continue;
       const x=(q%PW)*PS+29*(PS/16), y=((q/PW)|0)*PS;
       if (x<vx0-20 || y<vy0-20 || x>vx1+20 || y>vy1+20) continue;
@@ -600,12 +602,15 @@ function flagPole(code: string, dy: number, wave: number){
   }
   return c;
 }
+let capR=new Uint8Array(0);
 function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
   ctx.imageSmoothingEnabled=false;
+  if (capR.length!==RG.n) capR=new Uint8Array(RG.n); else capR.fill(0);   // (the capitals' regions, once a frame: since v164, a look at every kingdom for each region)
+  for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && n.capTile>=0) capR[region[n.capTile]]=1; }
   for (let r=1;r<RG.n;r++){
     const o=W.rOwner[r], f=RG.flag[r]; if (!o || f<0) continue;
-    if (capitalIn(r)) continue;   // (a capital's region has no flag: its castle stands for it)
+    if (capR[r]) continue;   // (a capital's region has no flag: its castle stands for it)
     const x=(f%TW)*RS+2, gy=((f/TW)|0)*RS+RS;
     if (x<vx0-12||gy<vy0||x>vx1+12||gy-20>vy1) continue;
     // the pole and its flag as one picture, made once for each flag, height and flutter (since v152: the same pixels, from six drawing calls
@@ -803,28 +808,32 @@ export function armyWhere(x: import('../sim/state').Army): [number, number] {
   const u=unitAt(x.id) ?? x.plots.map(q => unitAt(q)).find(v => !!v);
   return u ? [u.x,u.y] : [x.x,x.y];
 }
-/** The overview's army flags (since v124): over each army of the player's and its allies', a big flag of its kingdom's on a pole whose foot
-    is where the army stands, its men beside it: in the field, or at home in its barracks (an army that is home). Other kingdoms' are not shown. */
+/** The overview's army flags (since v124): over each army, a big flag of its kingdom's on a pole whose foot is where the army stands, its men
+    beside it: in the field, or at home in its barracks (an army that is home). The player's own, its allies' and (since v164) its enemies' (at
+    war, or in a crisis with it), each told apart by its frame and its number: light for its own, green for an ally's, red for an enemy's. The
+    enemies' are drawn first, the player's own last, on top. Other kingdoms' are not shown. */
+const FLAG_KIND = [{ frame:'#efe6cf', text:'#ffe27a' }, { frame:'#8fdc9c', text:'#a6efb0' }, { frame:'#f0877a', text:'#ff9d8f' }];   // (own, ally, enemy)
 function drawArmyFlags(alpha: number){
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr;
   const fh=Math.round(16*dpr), fw=Math.round(fh*1.5), pole=Math.round(30*dpr), fs=Math.round(12*dpr);
   ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
-  for (const x of W.armies){
-    if (x.garrison || x.host>=0 || (x.o!==PLAYER && !allied(PLAYER,x.o))) continue;
+  const kindOf=(o: number) => o===PLAYER ? 0 : allied(PLAYER,o) ? 1 : (atWar(PLAYER,o) || inCrisis(PLAYER,o) || inCrisis(o,PLAYER)) ? 2 : -1;
+  for (const pass of [2,1,0]) for (const x of W.armies){
+    if (x.garrison || x.host>=0 || kindOf(x.o)!==pass) continue;
     let men=x.men;
     if (x.mode===A_HOME){ men=0; for (const k of x.plots){ const u=unitAt(k); if (u) for (const m of u.members) if (m.hp>0 && m.war<0) men++; } }
     if (men<=0) continue;
     const [ax,ay]=armyWhere(x), sx=(ax*K-camX)*zoom, sy=(ay*K-camY)*zoom;
     if (sx<-fw*2||sy<-10||sx>w+fw*2||sy>h+pole+fh) continue;
-    const sel=x.id===client.selected;
+    const sel=x.id===client.selected, look=FLAG_KIND[pass];
     ctx.globalAlpha=alpha;
     ctx.fillStyle='rgba(8,14,22,.55)'; ctx.beginPath(); ctx.ellipse(sx,sy,5*dpr,2.2*dpr,0,0,Math.PI*2); ctx.fill();   // (its foot's shadow)
     ctx.fillStyle='#2a1c10'; ctx.fillRect(sx-1*dpr,sy-pole,2*dpr,pole);   // the pole
-    ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : '#efe6cf'; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a light frame: an army's flag, not a kingdom's name)
+    ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : look.frame; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a coloured frame: an army's flag, not a kingdom's name)
     drawFlag(ctx,W.nations[x.o].code,sx+1*dpr,sy-pole,fw,fh);
     ctx.fillStyle='#d9b45a'; ctx.fillRect(sx-2*dpr,sy-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
     const t=x.mode===A_HOME ? tr(`${men} · home`) : String(men), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
-    ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=x.o===PLAYER ? '#ffe27a' : '#a6efb0';
+    ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=look.text;
     ctx.strokeText(t,tx,ty); ctx.fillText(t,tx,ty);
   }
   ctx.globalAlpha=1; ctx.textAlign='center';
