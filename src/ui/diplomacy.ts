@@ -6,13 +6,13 @@ import { fmt } from '../core/util';
 import { W } from '../sim/state';
 import { client } from '../client';
 import { queueCommand } from '../sim/sim';
-import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, napLeft, declareProblem, inCrisis, crisisWait, occupiedBy, goalsOpen, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
+import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, declareProblem, inCrisis, crisisWait, occupiedBy, goalsOpen, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
 import { refreshEmbassy, setupEmbassy, closeEmbassy } from './embassy';
-import { joinersFor, treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_NAP, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
+import { coalLeadOf, joinersFor, treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
 
 const panel=$('diplo'), wars=$('wars');
 let target=0;
@@ -83,11 +83,16 @@ function refreshWarPreview(){
   ($('wpGo') as HTMLButtonElement).disabled=!!why;
 }
 
-/* ---------- the treaties: trade, a non-aggression pact, an alliance, a federation ---------- */
+/* ---------- the treaties: trade, an alliance (into a coalition), a federation ---------- */
 const GOODS=['wood','stone','copper'];
 const goods = (k: number[]) => k.map((v,g) => `${fmt(Math.floor(v))} ${GOODS[g]}`).join(' · ');
-const mmss = (ticks: number) => { const t=secs(ticks); return `${(t/60)|0}:${String(t%60).padStart(2,'0')}`; };
 let lastTreaties='';
+/** The alliance row's words (since v163 an alliance is a place in a coalition, and its leader invites). */
+function allyText(o: number){
+  const L=coalLeadOf(PLAYER), Lo=coalLeadOf(o);
+  if (allied(PLAYER,o)) return L===PLAYER ? 'In your coalition: you lead it.' : L===o ? 'You are in their coalition: they lead it.' : `Both in ${esc(W.nations[L].name)}'s coalition.`;
+  return L ? 'Invite them into your coalition.' : Lo ? 'They are in a coalition.' : 'Found a coalition: you lead it, and only you invite.';
+}
 function refreshTreaties(){
   const box=$('dTreaties'), btn=$('dAlly');
   btn.setAttribute('aria-expanded',String(!box.hidden));
@@ -99,13 +104,12 @@ function refreshTreaties(){
       : `<button class="tbtn" data-k="${kind}" data-act="propose" ${no ? `disabled title="${esc(no)}"` : `title="Propose a ${TREATY_NAMES[kind]} to ${esc(N.name)}"`}>Propose</button>`;
     return `<div class="treaty${on ? ' on' : ''}"><h4>${title}</h4>${act}<p>${!on && no ? `<i>${esc(no)}</i>` : text}</p>${extra}</div>`;
   };
-  const t=tradeFor(PLAYER,o), nap=napLeft(PLAYER,o), ally=allied(PLAYER,o), mine=leaderOf(o)===PLAYER, theirs=leaderOf(PLAYER)===o;
+  const t=tradeFor(PLAYER,o), ally=allied(PLAYER,o), mine=leaderOf(o)===PLAYER, theirs=leaderOf(PLAYER)===o;
   const pct=Math.round(TRADE_SHARE*100);
   const html=[
     row(T_TRADE,!!t,'Trade agreement', t ? `Next exchange in ${secs(t.left)} s.` : `${pct}% of each other's goods every 60 s.`,
       t ? `<div class="tgoods"><span>You get</span><b>${goods(t.get)}</b><span>They get</span><b>${goods(t.give)}</b></div>` : ''),
-    row(T_NAP,!!nap,'Non-aggression pact', nap ? `${mmss(nap)} left.` : 'No war on each other for 3 min.'),
-    row(T_ALLY,ally && !mine && !theirs,'Alliance', 'Fight side by side.',
+    row(T_ALLY,ally && !mine && !theirs,'Alliance', allyText(o),
       !ally && !treatyProblem(PLAYER,o,T_ALLY) ? `<input id="dCoalName" class="cname" maxlength="28" placeholder="Coalition name (optional)" aria-label="Coalition name">` : ''),
     row(T_FED,mine || theirs,'Federation', mine ? 'Your protectorate: pays you 25% goods, 10% ducats.'
       : theirs ? 'You are their protectorate.'
@@ -118,6 +122,29 @@ function refreshTreaties(){
     const now=$('dCoalName') as HTMLInputElement | null;
     if (now && val){ now.value=val; } if (now && focus){ now.focus(); if (at!==null) now.setSelectionRange(at,at); }
   }
+}
+
+/* ---------- who takes part in a crisis (since v163) ---------- */
+/** Both sides of the crisis of a with d, the player's first: each kingdom with its flag and a mark (✓ joined, ✗ declined, … still to answer),
+    and each side's combined strength (the pending ones apart). */
+function crisisSides(a: number, d: number){
+  const M=W.M;
+  const side=(s: number) => {
+    const list: [number, string][]=[[s,'lead']];
+    for (const j of W.joins) if (j.a===a && j.d===d && j.side===s && !list.some(x => x[0]===j.who)) list.push([j.who,'ok']);
+    for (const c of W.calls) if (c.a===a && c.d===d && c.from===s && !list.some(x => x[0]===c.to)) list.push([c.to,'wait']);
+    for (const x of W.declines) if (x.a===a && x.d===d && x.side===s && !list.some(y => y[0]===x.who)) list.push([x.who,'no']);
+    const alive=list.filter(([o]) => W.nations[o]?.alive);
+    let str=0, pend=0; for (const [o,k] of alive){ const v=W.nations[o].strength; if (k==='lead' || k==='ok') str+=v; else if (k==='wait') pend+=v; }
+    return { alive, str, pend };
+  };
+  const mark: Record<string, string>={ lead:'', ok:'<b class="cs ok" title="Joined">✓</b>', no:'<b class="cs no" title="Declined">✗</b>', wait:'<b class="cs wait" title="Still to answer">…</b>' };
+  const col=(title: string, x: ReturnType<typeof side>) => `<div class="cside"><div class="ch">${title}<span>≈ ${fmt(Math.round(x.str))}${x.pend ? ` <em>+${fmt(Math.round(x.pend))}?</em>` : ''}</span></div>${x.alive.map(([o,k]) =>
+    `<div class="cm${k==='no' ? ' gone' : ''}"><i class="flag" style="${flagCSS(W.nations[o].code)}"></i><span class="cn">${esc(o===PLAYER ? 'You' : W.nations[o].name)}</span>${mark[k]}</div>`).join('')}</div>`;
+  const mineA=a===PLAYER || W.joins.some(j => j.who===PLAYER && j.a===a && j.d===d && j.side===a) || W.calls.some(c => c.to===PLAYER && c.a===a && c.d===d && c.from===a);
+  const A=side(a), D=side(d);
+  void M;
+  return `<div class="coal ccrisis">${mineA ? col('Your side',A)+col('Their side',D) : col('Your side',D)+col('Their side',A)}</div>`;
 }
 
 /* ---------- the war bar: one chip per crisis or war ---------- */
@@ -154,9 +181,9 @@ export function updateWarChips(){
     const rising=risingOf(f.a,f.d);
     const head=rising ? (mine ? `You rise against <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> rises against you!`)
       : mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
-    const sub='Prepare your armies.';
+    const sub=crisisSides(f.a,f.d);
     const acts=mine ? b(f.o,'calm','Take it back','Call off the war') : '';
-    return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">${sub}</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
+    return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">Prepare your armies.</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${sub}${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
   });
   // the wars, one plate a quarrel: everyone in it once, with their dead; then each enemy the player fights in it, with its peace
   const groups=new Map<string, { us: number[]; them: number[]; rows: Row[] }>();
@@ -226,7 +253,7 @@ function asks(){
     const n=esc(W.nations[p.from].name), left=secs(PROPOSAL_TICKS-(now-p.at));
     const what = p.kind===T_FED ? `${n} offers to protect you`
       : p.kind===T_TRADE ? `${n}: trade`
-      : p.kind===T_NAP ? `${n}: non-aggression pact (3 min)` : `${n}: alliance`;
+      : W.coalLead[p.from]===p.from ? `${n} invites you into its coalition` : `${n}: alliance`;
     const d=`data-o="${p.from}" data-k="${p.kind}"`;
     out.push(chip('ask',W.nations[p.from].code,`${what} · ${left} s`,b('taccept','Accept',d,'Accept the treaty','go')+b('tdecline','Decline',d,'Decline it')));
   }

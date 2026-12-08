@@ -259,7 +259,7 @@ const STEPS: Step[] = [
 
   { title: 'Declaring war',
     text: () => `<p>Varn holds <b>Marchfield</b>, on your border. Click Varn's land (or Varn on the kingdoms board), press <b>War</b> and confirm.</p>
-      <p>A declaration begins with a <b>30-second crisis</b> while both sides make ready. Then it is war.</p>`,
+      <p>A declaration begins with a <b>30-second crisis</b> while both sides make ready. Then it is war. Under the crisis you see who takes part: <b>✓</b> joined, <b>✗</b> declined, <b>…</b> still deciding, and each side's estimated strength.</p>`,
     task: 'Declare war on Varn',
     enter: () => { if (!client.autoDraft && P().soldierShare<0.5) client.autoDraft=true; },
     done: () => inCrisis(PLAYER,T.TUT_RIVAL) || !!W.wars[PLAYER*M()+T.TUT_RIVAL],
@@ -339,14 +339,14 @@ const STEPS: Step[] = [
     skip: () => queueCommand({ type:'treaty', nation:PLAYER, target:T.TUT_FRIEND, kind:T_TRADE }) },
 
   { title: 'An alliance offer',
-    text: () => `<p>${T.FRIEND_NAME} proposes an <b>alliance</b>. Offers wait for your answer over the war bar: press <b>Accept</b>.</p>
-      <p>Allies are called to each other's wars, and may not fight each other.</p>`,
+    text: () => `<p>${T.FRIEND_NAME} invites you into an <b>alliance</b>. Offers wait for your answer over the war bar: press <b>Accept</b>.</p>
+      <p>An alliance is a <b>coalition</b>. The kingdom that proposes it <b>leads</b> it, and only the leader may invite more kingdoms (four at most), so alliances can't spread across the whole world. Allies are called to each other's wars, and may not fight each other.</p>`,
     task: `Accept ${T.FRIEND_NAME}'s alliance`,
     enter: () => { if (!allied(PLAYER,T.TUT_FRIEND)) proposeTreaty(T.TUT_FRIEND,PLAYER,T_ALLY); },
     tick: () => { if (!allied(PLAYER,T.TUT_FRIEND) && !pending(T_ALLY)) proposeTreaty(T.TUT_FRIEND,PLAYER,T_ALLY); },   // (an offer runs out in 30 s: it is made again)
     done: () => allied(PLAYER,T.TUT_FRIEND),
     glow: () => ['#wars button[data-act="taccept"]'],
-    after: `Allies! ${T.FRIEND_NAME}'s embassy now flies your flag: it proposed the alliance, so it holds it. Your embassy still holds the trade agreement.`,
+    after: `Allies! ${T.FRIEND_NAME} proposed, so it leads your coalition and its embassy holds the alliance, flying your flag. Your embassy still holds the trade agreement.`,
     skip: () => queueCommand({ type:'treatyAnswer', nation:PLAYER, target:T.TUT_FRIEND, kind:T_ALLY, accept:true }) },
 
   { title: 'Freeing an embassy',
@@ -365,7 +365,7 @@ const STEPS: Step[] = [
     done: () => leaderOf(T.TUT_FRIEND)===PLAYER,
     glow: () => talks(T_FED),
     mark: () => document.querySelector('#diplo:not([hidden])') ? -1 : F()?.capTile ?? -1,
-    after: `${T.FRIEND_NAME} is your protectorate: it pays you a quarter of every good it makes and a tenth of its income, and joins your wars; in return you must defend it. A federation is an alliance too, so the old alliance treaty is gone and ${T.FRIEND_NAME}'s embassy is free again, while yours holds the federation.`,
+    after: `${T.FRIEND_NAME} is your protectorate: it pays you a quarter of every good it makes and a tenth of its income, and joins your wars; in return you must defend it. A federation is an alliance too, so the old alliance treaty is gone and ${T.FRIEND_NAME}'s embassy is free again, while yours holds the federation. A protectorate leads nothing: the coalition is yours to lead now.`,
     skip: () => queueCommand({ type:'treaty', nation:PLAYER, target:T.TUT_FRIEND, kind:T_FED }) },
 
   { title: 'Well done!',

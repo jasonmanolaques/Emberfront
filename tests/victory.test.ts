@@ -34,7 +34,7 @@ describe('victory (v145)', () => {
   });
   it('is won together when every kingdom left is in one coalition', () => {
     world(3);
-    ally(1,2); ally(2,3);
+    ally(1,2); ally(2,3); ally(1,3); W.coalLead[1]=W.coalLead[2]=W.coalLead[3]=1;   // (one coalition, led by 1: since v163)
     expect(outcome(1)).toBeNull();   // (kingdom 4 still stands outside it)
     N(4).alive=false;
     const o=outcome(1);

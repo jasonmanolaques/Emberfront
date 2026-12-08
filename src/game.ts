@@ -40,7 +40,7 @@ import { resetArmyNames } from './ui/armies';
 import { TIER_NAME } from './sim/army';
 import { R_CASTLE } from './sim/research';
 import { TOPIC_NAME } from './sim/research';
-import { TREATY_NAMES, T_TRADE, T_NAP, T_FED } from './sim/pacts';
+import { TREATY_NAMES, T_TRADE, T_FED } from './sim/pacts';
 import { settleProblem } from './sim/territory';
 import { isPhone } from './ui/phone';
 import { TUT_SEED, TUT_MAP } from './sim/tutmap';
@@ -92,7 +92,7 @@ listen({
     else log(`${nm(a)} goes to war with ${nm(d)}`);
   },
   crisis: (a,d) => {
-    if (a===PLAYER) log(`You declare war on ${nm(d)}: war in 40 s`,'good');
+    if (a===PLAYER) log(`You declare war on ${nm(d)}: war in 30 s`,'good');
     else if (d===PLAYER){ log(`${nm(a)} declares war on you! War in 40 s`,'bad'); toast(`${nm(a)} declares war!`); }
     else log(`${nm(a)} declares war on ${nm(d)}`);
   },
@@ -162,7 +162,6 @@ listen({
     if (a!==PLAYER && b!==PLAYER){ if (kind===T_FED) log(`${nm(b)} becomes the protectorate of ${nm(a)}`); return; }
     const o=a===PLAYER ? b : a;
     if (kind===T_TRADE){ log(`Trade agreement with ${nm(o)}`,'good'); toast(`Trade with ${nm(o)}`); }
-    else if (kind===T_NAP){ log(`Non-aggression pact with ${nm(o)}`,'good'); toast(`Pact with ${nm(o)}`); }
     else if (kind===T_FED){ if (a===PLAYER){ log(`${nm(b)} is your protectorate`,'good'); toast(`${nm(b)}: your protectorate`); } else { log(`You are ${nm(a)}'s protectorate`,'bad'); toast(`Protectorate of ${nm(a)}`); } }
   },
   treatyEnded: (a,b,kind) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER ? b : a; log(a===PLAYER ? `You end your ${TREATY_NAMES[kind]} with ${nm(o)}` : `${nm(o)} ends its ${TREATY_NAMES[kind]} with you`, a===PLAYER ? undefined : 'bad'); } },

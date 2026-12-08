@@ -1547,15 +1547,15 @@ describe('v125', () => {
     occupyRegion(home,2); run(10);
     expect(a.mode).not.toBe(A_HOME);   // (its region occupied: forced out)
   });
-  it('coalitions: the kingdoms joined by alliances, under the name given with the oldest named alliance, or their founders\' names', () => {
+  it('coalitions: led by their founder (since v163), under the name given at the founding, or the leader\'s name', () => {
     world(3);
-    const M=W.M, ally=(a: number, b: number, at: number, name='') => { W.ally[a*M+b]=W.ally[b*M+a]=1; W.allyAt[a*M+b]=W.allyAt[b*M+a]=at; if (name) W.allyName[Math.min(a,b)*M+Math.max(a,b)]=name; };
+    const M=W.M, ally=(a: number, b: number, at: number, name='') => { W.ally[a*M+b]=W.ally[b*M+a]=1; W.allyAt[a*M+b]=W.allyAt[b*M+a]=at; if (name) W.allyName[Math.min(a,b)*M+Math.max(a,b)]=name; W.coalLead[a]=a; W.coalLead[b]=a; };
     ally(1,2,10);
-    let C=coalitions(); expect(C).toHaveLength(1); expect(C[0].members.sort()).toEqual([1,2]);
-    expect(C[0].name).toBe(`${N(1).name}–${N(2).name} Coalition`);
+    let C=coalitions(); expect(C).toHaveLength(1); expect(C[0].members).toEqual([1,2]); expect(C[0].leader).toBe(1);
+    expect(C[0].name).toBe(`${N(1).name} Coalition`);
     expect(C[0].strength).toBe(N(1).strength+N(2).strength);
-    ally(2,3,20,'The Killers');
-    C=coalitions(); expect(C).toHaveLength(1); expect(C[0].members.sort()).toEqual([1,2,3]); expect(C[0].name).toBe('The Killers');
+    ally(1,3,20,'The Killers'); W.ally[2*M+3]=W.ally[3*M+2]=1;
+    C=coalitions(); expect(C).toHaveLength(1); expect(C[0].members.slice().sort()).toEqual([1,2,3]); expect(C[0].name).toBe('The Killers');
     expect(coalitionName('  <b>The\u0007  Killers</b>  ')).toBe('bThe Killers/b');
     expect(coalitionName('x'.repeat(40))).toHaveLength(28);
   });

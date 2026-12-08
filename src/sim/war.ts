@@ -77,7 +77,7 @@ export const FORT_UPKEEP = 0;                     // gold a second a watchtower 
 export const P_WHITE = 1, P_GOALS = 2, P_INDEP = 3, P_SUBJ = 4;   // (an independence war's own terms: the protectorate's demand for independence, the overlord's subjugation)
 // (P_WHITE, P_GOALS: peace offers: white peace (all back as it was), or the war goals (each side gets the regions it occupies that are not cut off from it))
 export const OFFER_TICKS = 300;                   // a peace offer stands 30 s
-export const MAX_ALLIES = 3;
+export const COALITION_MAX = 4;                   // kingdoms in one coalition, its leader among them (since v163; each ally had at most 3 before)
 const GRUDGE_TICKS = 900;                         // a kingdom war was declared on in the last 90 s won't ally with the one that declared it
 const FILE_GAP = 2.8, RANK_GAP = 2.6;             // pixels between the men of a row, and between the rows
 export const WIDTH = 10;                          // the combat width: a row is at most 10 men, the rest in rows behind
@@ -107,13 +107,18 @@ export const WORKS_YIELD = 1;                     // what a region's works deliv
 const GARRISON_ID = 10_000_000;                   // a garrison's army id: this plus its kingdom's (barracks armies are named by a plot)
 
 export const allied = (a: number, b: number) => a!==b && W.ally[a*W.M+b]===1;
-/** Ticks left of the non-aggression pact between a and b (0: none). */
-export const napLeft = (a: number, b: number) => Math.max(0,(W.napUntil[a*W.M+b] ?? 0)-W.tickN);
+/** The leader of o's coalition (o itself when it leads one), or 0 (since v163 every coalition has a leader: the kingdom that proposed its
+    first alliance, and only it may invite more). */
+export const coalLeadOf = (o: number) => { const l=W.coalLead[o] ?? 0; return l && W.nations[l]?.alive && W.nations[o]?.alive && W.coalLead[l]===l ? l : 0; };
+/** The living kingdoms of the coalition l leads, l among them (none if l leads none). */
+export function coalMembers(l: number){ const out: number[]=[]; if (!l) return out; for (let o=1;o<W.M;o++) if (W.coalLead[o]===l && W.nations[o]?.alive) out.push(o); return out; }
 /** What sim/pacts.ts is told of (it fills these in): a crisis begun, so the allies on both sides are called to arms; a protectorate's
     declaration, which waits for its federation leader's approval; a peace, which ends the wars joined beside it the same way. */
 export const warHooks = {
   crisis: (_a: number, _d: number) => {},
   askLeader: (_p: number, _d: number) => {},
+  leave: (_o: number) => {},                  // (o leaves its coalition: a protectorate rising)
+  rejoin: (_l: number, _p: number) => {},     // (p is l's protectorate again, back in its coalition)
   peace: (_a: number, _b: number, _goals: boolean) => {},
 };
 export const atWar = (a: number, b: number) => W.atWar[a*W.M+b]===1;
@@ -157,7 +162,7 @@ export function resetWar(M: number){
   W.ally=new Uint8Array(MM); W.allyAt=new Int32Array(MM); W.allyName={}; W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
-  W.occIsle=new Map(); W.armies=[]; W.napUntil=new Int32Array(MM); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
+  W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
   warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear();
 }
 
@@ -199,7 +204,6 @@ export function declareProblem(a: number, d: number): string | null {
   const A=W.nations[a], D=W.nations[d], M=W.M;
   if (!A?.alive || !D?.alive || !d || a===d) return 'That kingdom is gone';
   if (allied(a,d)) return 'You are allies';
-  if (napLeft(a,d)) return `Pact for ${Math.ceil(napLeft(a,d)/10/GAME_SPEED)} s more`;
   if (W.approvals.some(q => q.p===a)) return 'Waiting for your overlord';
   if (W.wars[a*M+d] || W.wars[d*M+a]) return 'You are already at war';
   if (W.aggr[a*M+d]) return 'War already declared';
@@ -240,7 +244,7 @@ export const risingOf = (a: number, b: number) => W.indep[a]===b && b ? a : W.in
 /** Protectorate p rises against its overlord l: the federation is suspended and a crisis begins (no border needed, no approval asked). */
 export function declareIndependence(p: number, l: number){
   const M=W.M; if (W.leader[p]!==l || !W.nations[p]?.alive || !W.nations[l]?.alive) return false;
-  W.leader[p]=0; W.ally[p*M+l]=W.ally[l*M+p]=0; W.indep[p]=l;
+  W.leader[p]=0; warHooks.leave(p); W.ally[p*M+l]=W.ally[l*M+p]=0; W.indep[p]=l;
   W.aggr[p*M+l]=1; W.crisisAt[p*M+l]=W.tickN; W.grudge[l*M+p]=W.tickN; W.offers[p*M+l]=W.offers[l*M+p]=0;
   on.independence(p,l);
   on.crisis(p,l);
@@ -250,7 +254,7 @@ export function declareIndependence(p: number, l: number){
 function restoreFederation(p: number, l: number){
   const M=W.M; W.indep[p]=0;
   if (!W.nations[p]?.alive || !W.nations[l]?.alive) return;
-  W.leader[p]=l; W.ally[p*M+l]=W.ally[l*M+p]=1;
+  W.leader[p]=l; warHooks.rejoin(l,p);
 }
 export const deescalateProblem = (a: number, d: number) => inCrisis(a,d) ? null : W.wars[a*W.M+d] ? 'Already at war' : 'No declaration to take back';
 /** x and y are at war, beside a war their allies fight (x joined it on the side that began it, or y on the other): a war of their own, which
@@ -356,29 +360,27 @@ export const warAge = (a: number, b: number) => W.wars[a*W.M+b] ? W.tickN-W.warS
 export function wantsPeace(n: Nation, o: number){
   return outlook(n,o) + (W.srand()-0.5)*0.5 - Math.min(1,warAge(n.id,o)/6000) < 0;
 }
-/** Why a can't propose an alliance to b, or null. */
+/** Why a can't propose an alliance to b, or null. Since v163 an alliance brings b into a's coalition: only the coalition's leader (or a kingdom
+    in none, which then founds one and leads it) may invite, and only a kingdom in no coalition, not quarrelling with any member. */
 export function allyProblem(a: number, b: number): string | null {
   const A=W.nations[a], B=W.nations[b];
   if (!A?.alive || !B?.alive || !b || a===b) return 'That kingdom is gone';
   if (allied(a,b)) return 'You are already allies';
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
-  if (alliesOf(a)>=MAX_ALLIES) return `You already have ${MAX_ALLIES} allies`;
+  const L=coalLeadOf(a);
+  if (L && L!==a) return `Only ${W.nations[L].name} can invite`;
+  if (coalLeadOf(b)) return `${B.name} is in another coalition`;
+  const ms=coalMembers(L);
+  if (ms.length>=COALITION_MAX) return `Coalition full (${COALITION_MAX} kingdoms)`;
+  for (const m of ms) if (m!==a && (atWar(m,b) || inCrisis(m,b) || inCrisis(b,m))) return `${B.name} quarrels with ${W.nations[m].name}`;
   return null;
 }
-/** What b says to an alliance with a: null if it agrees, otherwise why not. */
+/** What b says to joining a's coalition: null if it agrees, otherwise why not. */
 export function allyAnswer(a: number, b: number): string | null {
-  const A=W.nations[a], B=W.nations[b];
-  if (alliesOf(b)>=MAX_ALLIES) return `${B.name} has all the allies it wants`;
+  const B=W.nations[b], L=coalLeadOf(a), side=L ? coalMembers(L) : [a];
   if (W.tickN-W.grudge[b*W.M+a] < GRUDGE_TICKS) return `${B.name} holds a grudge`;
-  if (A.strength < B.strength*0.4) return `${B.name} thinks you're too weak`;
+  if (side.reduce((k,o) => k+W.nations[o].strength,0) < B.strength*0.4) return `${B.name} thinks you're too weak`;
   return null;
-}
-export function proposeAlliance(a: number, b: number){
-  if (allyProblem(a,b)) return;
-  const no=allyAnswer(a,b);
-  if (no){ on.allyRefused(a,b,no); return; }
-  W.ally[a*W.M+b]=W.ally[b*W.M+a]=1;
-  on.allied(a,b);
 }
 
 /* ---------- a kingdom falls ---------- */

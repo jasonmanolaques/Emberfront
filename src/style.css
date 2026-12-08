@@ -567,6 +567,12 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .cm i.flag{width:18px;height:12px;flex:none;border:1px solid var(--ink)}
 .cm .cn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm .cd{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* who takes part in a crisis (v163): a mark for each, and each side's combined strength */
+.coal.ccrisis{margin-top:2px;box-shadow:none;border-width:1px}
+.cm .cs{flex:none;width:14px;text-align:center;font-weight:800}
+.cm .cs.ok{color:#8fe39b}.cm .cs.no{color:#ff8a7a}.cm .cs.wait{color:var(--muted)}
+.cm.gone .cn{opacity:.55;text-decoration:line-through}
+.cside .ch em{font-style:normal;color:var(--muted);font-weight:500}
 
 /* the embassy panel (v99): who it serves, and the relations between the two */
 #embassy{left:50%;top:50%;transform:translate(-50%,-60%);width:min(340px,calc(100% - 32px));padding:12px 14px 14px;display:grid;gap:8px;z-index:4}

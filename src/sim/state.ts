@@ -265,7 +265,7 @@ export const W = {
   humans: [] as Human[], humanSeq: 0,
   sleepQ: [] as number[],           // the houses with villagers asleep in them (pSleep), in the order they were first slept in
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
-  napUntil: new Int32Array(1),       // [a*M+b] the tick their non-aggression pact runs out (neither may claim on the other until then)
+  coalLead: new Int32Array(1),       // [o] the leader of the coalition o is in (o itself if it leads one; 0: none). Since v163 only a coalition's leader invites
   indep: new Int32Array(1),          // [p] while protectorate p fights its independence war (or its crisis), the overlord it rose against (0: none)
   leader: new Int32Array(1),         // [o] the federation leader o is a protectorate of (0: none)
   cutAt: new Int32Array(1),          // [a*M+b] the tick a cut its diplomatic ties with b (hostility within a minute of it: a faction traitor)
@@ -273,6 +273,7 @@ export const W = {
   trades: [] as Trade[],             // trade agreements
   calls: [] as Call[],               // calls to arms not yet answered
   joins: [] as Join[],               // who joined whose crisis or war, and on which side
+  declines: [] as Join[],            // who declined (or let run out) a call to arms in a crisis still on, and on which side it was called (since v163: shown on the crisis)
   approvals: [] as Approval[],       // a protectorate's declarations of war waiting for its federation leader's approval
   proposals: [] as Proposal[],       // treaties proposed to the player, waiting for its answer
   dipNext: new Int32Array(1),        // [o] the tick bot o next looks for a treaty to propose

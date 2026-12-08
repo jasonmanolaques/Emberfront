@@ -1,4 +1,4 @@
-// Diplomacy: trade agreements, non-aggression pacts, alliances and their calls to arms, the faction traitor, and the federation.
+// Diplomacy: trade agreements, coalitions (led by their founder, since v163), calls to arms, the faction traitor, and the federation.
 // The map is all grass cut into square regions 40 tiles a side (10 across, 7 down), as in war.test.ts.
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, T_GRASS, GAME_SPEED, B_EMBASSY } from '../src/core/constants';
@@ -12,7 +12,7 @@ import { offerPeace, acceptPeace, risingOf, P_WHITE, P_INDEP, P_SUBJ, declareWar
 import { occupyRegion } from '../src/sim/regions';
 import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
 import { embassiesOf, embassyFor, embassyOf, freeEmbassy, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
-  T_TRADE, T_NAP, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, NAP_TICKS, CALL_TICKS, JOIN_TIME, TRAITOR_TICKS, APPROVE_TICKS } from '../src/sim/pacts';
+  T_TRADE, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, CALL_TICKS, TRAITOR_TICKS, APPROVE_TICKS, coalitions, coalLeadOf, coalMembers, COALITION_MAX } from '../src/sim/pacts';
 
 const N = (i: number) => W.nations[i];
 const M = () => W.M;
@@ -103,8 +103,8 @@ describe('trade agreements', () => {
     expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
     const e=embassyOf(1,2,T_TRADE); expect(e).toBeGreaterThanOrEqual(0); expect(pEmb[e]).toBe(2); expect(pEmbT[e]).toBe(T_TRADE);
     N(2).strength=N(1).strength;
-    expect(proposeTreaty(1,2,T_NAP)).toBe(true);
-    const f=embassyOf(1,2,T_NAP); expect(f).toBeGreaterThanOrEqual(0); expect(f).not.toBe(e);   // (a second treaty takes a second embassy)
+    expect(proposeTreaty(1,2,T_ALLY)).toBe(true);
+    const f=embassyOf(1,2,T_ALLY); expect(f).toBeGreaterThanOrEqual(0); expect(f).not.toBe(e);   // (a second treaty takes a second embassy)
     expect(mine.filter(q => pEmb[q]).length).toBe(2);
     // every embassy holding a treaty: no more till one is freed
     for (const q of mine) if (!pEmb[q]){ pEmb[q]=4; pEmbT[q]=T_TRADE; W.trades.push({ a:1, b:4, at:W.tickN, sa:[0,0,0], sb:[0,0,0] }); }
@@ -134,10 +134,10 @@ describe('trade agreements', () => {
     world();
     W.leader.fill(0);
     expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
-    W.ally[1*M()+2]=W.ally[2*M()+1]=1; W.napUntil[1*M()+2]=W.napUntil[2*M()+1]=W.tickN+999;
+    W.ally[1*M()+2]=W.ally[2*M()+1]=1;
     expect(cutProblem(1,2)).toBeNull();
     queueCommand({ type:'cutTies', nation:1, target:2 }); tick();
-    expect(tradeOf(1,2)).toBeUndefined(); expect(allied(1,2)).toBe(false); expect(W.napUntil[1*M()+2]).toBeLessThanOrEqual(W.tickN);
+    expect(tradeOf(1,2)).toBeUndefined(); expect(allied(1,2)).toBe(false);
     expect(embassyFor(1,2)).toBe(-1); expect(embassyFor(2,1)).toBe(-1);   // (the embassies free again)
     expect(isTraitor(1)).toBe(false);   // (lawful)
     expect(cutLeft(1,2)).toBeGreaterThan(0); expect(CUT_TICKS).toBe(60*SEC);
@@ -150,23 +150,47 @@ describe('trade agreements', () => {
   });
 });
 
-describe('non-aggression pacts', () => {
-  it('for 3 minutes neither may declare war on the other; it can\'t be broken', () => {
-    world();
-    const r=border(1,2,0);
-    N(2).strength=N(1).strength;
-    expect(proposeTreaty(1,2,T_NAP)).toBe(true);
-    expect(declareProblem(1,2)).toMatch(/Pact for/);
-    expect(declareProblem(2,1)).toMatch(/Pact for/);
-    expect(cancelProblem(1,2,T_NAP)).toMatch(/can't be broken/);
-    expect(NAP_TICKS).toBe(180*SEC);
-    W.tickN+=NAP_TICKS;
-    expect(declareProblem(1,2)).toBeNull(); void r;
+describe('coalitions (since v163)', () => {
+  it('the proposer founds and leads the coalition; only it invites, only kingdoms in none, up to COALITION_MAX; every member allied', () => {
+    world(5); W.leader.fill(0);
+    for (const n of W.nations.slice(1)) n.strength=1000;
+    expect(proposeTreaty(2,3,T_ALLY)).toBe(true);
+    expect(coalLeadOf(2)).toBe(2); expect(coalLeadOf(3)).toBe(2);
+    expect(treatyProblem(3,4,T_ALLY)).toMatch(/Only .* can invite/);   // (a member can't bring anyone in)
+    expect(treatyProblem(4,3,T_ALLY)).toMatch(/another coalition/);   // (nor be taken into a second one)
+    expect(proposeTreaty(2,4,T_ALLY)).toBe(true);
+    expect(allied(3,4)).toBe(true);                                      // (every member the ally of every other)
+    expect(proposeTreaty(2,5,T_ALLY)).toBe(true);
+    expect(coalMembers(2).length).toBe(COALITION_MAX);
+    expect(treatyProblem(2,6,T_ALLY)).toMatch(/full/);
+    const c=coalitions(); expect(c.length).toBe(1); expect(c[0].leader).toBe(2); expect(c[0].members[0]).toBe(2);
+    // a member that ends its alliance leaves; the leader sends one out
+    expect(cancelTreaty(4,3,T_ALLY)).toBe(true);
+    expect(coalLeadOf(4)).toBe(0); expect(allied(4,2)).toBe(false); expect(allied(4,3)).toBe(false); expect(allied(3,5)).toBe(true);
+    expect(cancelTreaty(2,5,T_ALLY)).toBe(true);
+    expect(coalLeadOf(5)).toBe(0); expect(coalMembers(2)).toEqual([2,3]);
+    expect(cancelTreaty(2,3,T_ALLY)).toBe(true);   // (the last one gone: no coalition at all)
+    expect(coalLeadOf(2)).toBe(0); expect(coalitions().length).toBe(0);
+  });
+
+  it('a fallen leader ends its coalition; a protectorate hands its lead to its overlord', () => {
+    world(5); W.leader.fill(0);
+    for (const n of W.nations.slice(1)) n.strength=1000;
+    proposeTreaty(2,3,T_ALLY); proposeTreaty(2,4,T_ALLY);
+    N(2).alive=false; run(1);
+    expect(coalLeadOf(3)).toBe(0); expect(allied(3,4)).toBe(false);
+    // 1 is invited by 5 (5 leads), then makes 5 its protectorate: 1 leads now
+    N(2).alive=true;
+    expect(proposeTreaty(5,1,T_ALLY)).toBe(true); expect(answerTreaty(1,5,T_ALLY,true)).toBe(true);
+    expect(coalLeadOf(1)).toBe(5);
+    N(1).strength=1e5; N(5).strength=10; N(3).strength=900; W.contact[5*M()+3]=W.contact[3*M()+5]=1;
+    expect(proposeTreaty(1,5,T_FED)).toBe(true);
+    expect(leaderOf(5)).toBe(1); expect(coalLeadOf(5)).toBe(1); expect(coalLeadOf(1)).toBe(1);
   });
 });
 
 describe('alliances: calls to arms', () => {
-  it('an ally that joins a crisis adds 30 s to it, and is at war beside its ally until that war ends, and as it ends', () => {
+  it('an ally that joins a crisis does not make it longer (since v163), and is at war beside its ally until that war ends, and as it ends', () => {
     world();
     border(3,2,0);   // (bot 3 will declare war on bot 2)
     W.ally[1*M()+2]=W.ally[2*M()+1]=1;
@@ -175,7 +199,7 @@ describe('alliances: calls to arms', () => {
     const call=callsTo(1); expect(call.length).toBe(1); expect(call[0].defend).toBe(true);
     const wait=crisisWait(3,2);
     expect(answerCall(1,3,2,true)).toBe(true);
-    expect(crisisWait(3,2)).toBe(wait+JOIN_TIME);
+    expect(crisisWait(3,2)).toBe(wait);
     run(5); expect(inCrisis(3,2)).toBe(true);
     W.crisisAt[3*M()+2]=W.tickN-CRISIS_TICKS; run(2);
     expect(W.wars[3*M()+2]).toBe(1);
@@ -289,10 +313,11 @@ describe('federations', () => {
 
   it('the player is asked: a bot\'s proposal waits for its answer', () => {
     world();
-    expect(proposeTreaty(2,1,T_NAP)).toBe(true);
+    N(2).strength=N(1).strength;
+    expect(proposeTreaty(2,1,T_ALLY)).toBe(true);
     expect(W.proposals.length).toBe(1);
-    expect(answerTreaty(1,2,T_NAP,true)).toBe(true);
-    expect(W.napUntil[1*M()+2]).toBeGreaterThan(W.tickN);
+    expect(answerTreaty(1,2,T_ALLY,true)).toBe(true);
+    expect(coalLeadOf(1)).toBe(2);
     expect(proposeTreaty(2,1,T_FED)).toBe(true);
     answerTreaty(1,2,T_FED,true);
     expect(leaderOf(1)).toBe(2);

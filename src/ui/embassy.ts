@@ -2,14 +2,14 @@
    An embassy holds one treaty with one country, whose flag flies over it (sim/pacts.ts; since v162). On the player's own, the ✕ beside the
    treaty ends it and frees the embassy for another. Clicking one, the player's or another kingdom's, shows whom it
    serves and the relations between its kingdom and that country: war or a crisis, a trade agreement (with what each gets, for the
-   player's own), a non-aggression pact and its time, an alliance, a federation and who leads it, ties lately cut, a faction traitor. On
+   player's own), an alliance (and who leads the coalition), a federation and who leads it, ties lately cut, a faction traitor. On
    the player's own embassy: Diplomacy… (the treaties with that country) and Cut diplomatic ties (twice to be sure): every treaty between
    them ends lawfully, with no faction traitor, but a hostile act on them within a minute makes the player one. */
 import { PLAYER, TW, PW, B_PART, B_EMBASSY, GAME_SPEED } from '../core/constants';
 import { fmt } from '../core/util';
 import { W, pType, pOwner, pMain, pBurn, pEmb, pEmbT } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { atWar, inCrisis, crisisWait, napLeft, allied, risingOf } from '../sim/war';
+import { atWar, inCrisis, crisisWait, allied, risingOf, coalLeadOf } from '../sim/war';
 import { tradeFor, leaderOf, traitorLeft, cutLeft, cutProblem, cancelProblem, TREATY_NAMES, T_FED } from '../sim/pacts';
 import { flagCSS } from '../render/flags';
 import { $ } from './dom';
@@ -18,7 +18,6 @@ const panel=$('embassy');
 let at=-1, armed=false, last='';
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
 const secs = (t: number) => Math.ceil(t/10/GAME_SPEED);
-const mmss = (t: number) => { const s=secs(t); return `${(s/60)|0}:${String(s%60).padStart(2,'0')}`; };
 const GOODS=['wood','stone','copper'];
 
 /** The main plot of the embassy standing on map tile t, or -1. */
@@ -41,10 +40,9 @@ export function relations(a: number, b: number): [string, string][] {
   if (inCrisis(b,a)) out.push([`War in ${secs(crisisWait(b,a))} s`,'bad']);
   const t=tradeFor(a,b);
   if (t) out.push([`Trade · next in ${secs(t.left)} s`,'good']);
-  const nap=napLeft(a,b); if (nap) out.push([`Pact · ${mmss(nap)}`,'good']);
   if (leaderOf(b)===a) out.push(['Protectorate','good']);
   else if (leaderOf(a)===b) out.push(['Overlord','good']);
-  else if (allied(a,b)) out.push(['Allies','good']);
+  else if (allied(a,b)){ const L=coalLeadOf(a); out.push([L===a ? 'Allies · you lead' : L===b ? 'Allies · they lead' : 'Allies','good']); }
   for (const [x,y] of [[a,b],[b,a]]){ const c=cutLeft(x,y); if (c) out.push([`Ties cut · ${secs(c)} s truce`,'bad']); }
   for (const o of [a,b]){ const l=traitorLeft(o); if (l) out.push([`${nm(o)}: traitor · ${secs(l)} s`,'bad']); }
   if (!out.length) out.push(['No treaties','none']);

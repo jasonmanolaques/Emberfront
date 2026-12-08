@@ -1,37 +1,37 @@
-/* ---------- diplomacy: treaties, calls to arms, the faction traitor and the federation ----------
-   Through embassies a kingdom may propose four treaties to another. Since v162 each embassy (2×1 plots) holds one treaty: the proposer's
-   free embassy takes it, and the other country's flag flies over it; the kingdom that accepts needs no embassy, and none of its own is
-   taken. Closing the treaty (the X on the embassy) frees the embassy. A federation between two allies ends their alliance as a treaty of
-   its own (the federation is an alliance too), freeing the embassy that held it. Cutting diplomatic ties (from the embassy) ends every treaty between the two, lawfully: no faction
-   traitor, the embassies free again; but a hostile act on the other within a minute of it (a war declared, or joined against it) makes
-   the one who cut them a faction traitor. The four treaties:
+/* ---------- diplomacy: treaties, coalitions, calls to arms, the faction traitor and the federation ----------
+   Through embassies a kingdom may propose three treaties to another. Each embassy (2×1 plots) holds one treaty: the proposer's free embassy
+   takes it, and the other country's flag flies over it; the kingdom that accepts needs no embassy, and none of its own is taken. Closing the
+   treaty (the X on the embassy) frees the embassy. Cutting diplomatic ties (from the embassy) ends every treaty between the two, lawfully: no
+   faction traitor; but a hostile act on the other within a minute of it (a war declared, or joined against it) makes the one who cut them a
+   faction traitor. The treaties:
      - a trade agreement: every 60 s (on the clock) each side gets, free, 15% of the wood, stone and copper the other made in that
-       time (nothing is taken from the maker: it is a bonus to both, so the bigger producer gives the bigger gift). Either side may
-       cancel it at any time.
-     - a non-aggression pact: for 3 minutes neither may declare war on the other.
-     - an alliance: no wars on each other, and calls to arms. When a kingdom declares war its allies are called to join it (an
-       offensive call, which they may decline freely); when war is declared on a kingdom its allies are called to defend it (a
-       defensive call: declining it, or letting it run out, makes the ally a faction traitor for 2 minutes). An ally that joins adds
-       30 s to the crisis, and fights its own war with the enemy beside the main one (attacking any region of the enemy's), ending
-       when that one ends and as it ends (white peace, or each side keeping what it occupies). Its armies join its ally's battles
-       against the common enemy.
-     - a federation: the proposer is the federation leader, the one who accepts its protectorate. They are allies; the protectorate
-       pays its leader a quarter of every good it makes, as it makes it, and a tenth of its income. The leader's wars, offensive or
-       defensive, are the protectorate's (it joins them, it can't decline); the leader must defend its protectorate (declining makes
-       it a faction traitor, and the protectorate is independent at once). A protectorate's declarations of war wait for its
+       time (nothing is taken from the maker: it is a bonus to both). Either side may cancel it at any time.
+     - an alliance: an invitation into the proposer's coalition (since v163). The kingdom that proposes its first alliance founds a coalition
+       and leads it; only the leader may invite more (up to COALITION_MAX kingdoms in all), and only kingdoms in no coalition, so alliances
+       can't chain across the world. Every member is the ally of every other: no wars among them, and calls to arms. When a kingdom declares
+       war its allies are called to join it (an offensive call, which they may decline freely); when war is declared on a kingdom its allies
+       are called to defend it (a defensive call: declining it, or letting it run out, makes the ally a faction traitor for 2 minutes). A
+       crisis lasts 30 s, however many join it; an ally that joins fights its own war with the enemy beside the main one, ending when that
+       one ends and as it ends. A member that ends its alliance leaves the coalition; the leader ending one sends that member out.
+     - a federation: the proposer is the federation leader, the one who accepts its protectorate, in the leader's coalition (a protectorate
+       that led a coalition hands its leadership to its overlord). The protectorate pays its leader a quarter of every good it makes and a
+       tenth of its income. The leader's wars are the protectorate's (it can't decline); the leader must defend its protectorate (declining
+       makes it a faction traitor, and the protectorate is independent at once). A protectorate's declarations of war wait for its
        leader's approval: 30 s, and silence is a refusal.
+   (A non-aggression pact was a fourth treaty until v163.)
    A faction traitor (2 minutes) makes its goods half as fast, gets half its taxes, and its men's blows and arrows do a quarter less;
    its name is red on the map for all to see.
-   Bots answer at once: a trade agreement gladly with a kingdom strong in the good they make least of, warily with one far weaker
-   (it brings little and gets much); a pact unless they are much the stronger; an alliance as before; a federation, as the
-   protectorate, only facing very bad odds. They propose treaties too, now and then, the player among those they ask. */
+   Bots answer at once: a trade agreement gladly with a kingdom strong in the good they make least of, warily with one far weaker; an alliance
+   unless they hold a grudge or the coalition is too weak; a federation, as the protectorate, only facing very bad odds. They propose
+   treaties too, now and then, the player among those they ask. */
 import { TUT_MAP, TUT_FRIEND } from './tutmap';
 import { GAME_SPEED } from '../core/constants';
 import { W, pType, pOwner, pBurn, pEmb, pEmbT, type Nation, type Call } from './state';
 import { B_EMBASSY } from '../core/constants';
 import { buildingHooks } from './buildings';
 import { on } from './events';
-import { declareIndependence, bordering, allied, alliesOf, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, napLeft, warHooks, warringNow, MAX_ALLIES } from './war';
+import { declareIndependence, bordering, allied, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, warHooks, warringNow, coalLeadOf, coalMembers, COALITION_MAX } from './war';
+export { coalLeadOf, coalMembers, COALITION_MAX };
 import { isTraitor } from './goods';
 import { RG } from './regions';
 export { isTraitor };
@@ -39,15 +39,13 @@ export { isTraitor };
 const SEC = 10*GAME_SPEED;                   // ticks a second on the clock
 export const TRADE_TICKS = 60*SEC;           // a trade agreement's exchange: every 60 s
 export const TRADE_SHARE = 0.15;             // ...of what the other made in that time
-export const NAP_TICKS = 180*SEC;            // a non-aggression pact: 3 minutes
 export const CALL_TICKS = 30*SEC;            // a call to arms stands 30 s
-export const JOIN_TIME = 30*SEC;             // an ally that joins a crisis adds 30 s to it
 export const TRAITOR_TICKS = 120*SEC;        // a faction traitor: 2 minutes
 export const APPROVE_TICKS = 30*SEC;         // a federation leader's time to approve its protectorate's declaration of war
 export const PROPOSAL_TICKS = 30*SEC;        // a treaty proposed to the player stands 30 s
 const BOT_WAIT = 2*SEC;                      // a bot answers a call or an approval within 2 s
-export const T_TRADE = 1, T_NAP = 2, T_ALLY = 3, T_FED = 4;
-export const TREATY_NAMES = ['', 'trade agreement', 'non-aggression pact', 'alliance', 'federation'];
+export const T_TRADE = 1, T_ALLY = 3, T_FED = 4;   // (2 was the non-aggression pact, until v163)
+export const TREATY_NAMES = ['', 'trade agreement', '', 'alliance', 'federation'];
 
 /* ---------- what stands between kingdoms ---------- */
 /** How many trade agreements o has. */
@@ -103,14 +101,13 @@ function holds(q: number){
   const o=pOwner[q], p=pEmb[q], k=pEmbT[q];
   if (!p || !k || !W.nations[p]?.alive) return false;
   if (k===T_TRADE) return !!tradeOf(o,p);
-  if (k===T_NAP) return napLeft(o,p)>0;
   if (k===T_FED) return leaderOf(p)===o || leaderOf(o)===p;
   if (k===T_ALLY) return allied(o,p) && leaderOf(p)!==o && leaderOf(o)!==p;   // (a federation between them ends the alliance as a treaty of its own)
   return false;
 }
 /** Any treaty or tie between a and b to cut? */
 export function cutProblem(a: number, b: number): string | null {
-  const any=tradeOf(a,b) || napLeft(a,b) || allied(a,b) || leaderOf(a)===b || leaderOf(b)===a || embassyFor(a,b)>=0 || embassyFor(b,a)>=0;
+  const any=tradeOf(a,b) || allied(a,b) || leaderOf(a)===b || leaderOf(b)===a || embassyFor(a,b)>=0 || embassyFor(b,a)>=0;
   return any ? null : 'There are no ties with them to cut';
 }
 /** a cuts its diplomatic ties with b: every treaty between them ends (trade, pact, alliance, federation either way), lawfully, with no faction
@@ -120,9 +117,8 @@ export function cutTies(a: number, b: number){
   if (leaderOf(a)===b) return declareIndependence(a,b);   // (a protectorate cutting its ties with its overlord: that is a rising, a war)
   const M=W.M;
   W.trades=W.trades.filter(t => !((t.a===a && t.b===b) || (t.a===b && t.b===a)));
-  W.napUntil[a*M+b]=W.napUntil[b*M+a]=0;
-  W.ally[a*M+b]=W.ally[b*M+a]=0;
-  if (W.leader[a]===b) W.leader[a]=0; if (W.leader[b]===a) W.leader[b]=0;
+  if (W.leader[b]===a){ W.leader[b]=0; part(b,a); }   // (an overlord letting its protectorate go: out of its coalition too)
+  else if (allied(a,b) && !leaderOf(a)) split(a,b);           // (a protectorate's alliances are its overlord's to end)
   W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
   W.proposals=W.proposals.filter(p => !((p.from===a && p.to===b) || (p.from===b && p.to===a)));
   for (const [o,p] of [[a,b],[b,a]]) for (const q of embassiesOf(o)) if (pEmb[q]===p) untie(q);
@@ -139,11 +135,9 @@ function embassyLost(o: number, p: number, kind: number){
   const M=W.M;
   if (kind===T_FED) return;
   if (kind===T_TRADE) W.trades=W.trades.filter(t => !((t.a===o && t.b===p) || (t.a===p && t.b===o)));
-  else if (kind===T_NAP) W.napUntil[o*M+p]=W.napUntil[p*M+o]=0;
   else if (kind===T_ALLY){
     if (leaderOf(o)===p || leaderOf(p)===o) return;
-    W.ally[o*M+p]=W.ally[p*M+o]=0;
-    W.calls=W.calls.filter(c => !((c.to===o && c.from===p) || (c.to===p && c.from===o)));
+    split(o,p);
   }
   on.tiesLapsed(o,p);
 }
@@ -161,7 +155,7 @@ export function joinersFor(side: number, enemy: number): { who: number; forced: 
   const out: { who: number; forced: boolean }[]=[], M=W.M;
   for (let o=1;o<M;o++){
     if (o===side || o===enemy || !allied(side,o) || !W.nations[o]?.alive) continue;
-    if (allied(o,enemy) || napLeft(o,enemy) || W.wars[o*M+enemy]) continue;
+    if (allied(o,enemy) || W.wars[o*M+enemy]) continue;
     out.push({ who:o, forced:leaderOf(o)===side });
   }
   return out;
@@ -172,21 +166,21 @@ export function treatyProblem(a: number, b: number, kind: number): string | null
   const A=W.nations[a], B=W.nations[b];
   if (!A?.alive || !B?.alive || !b || a===b) return 'That kingdom is gone';
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
+  if (kind===T_ALLY){ const no=allyProblem(a,b); if (no) return no; }   // (the coalition's rules first: they say more than a full embassy)
   const emb=embassyProblem(a,b); if (emb) return emb;
-  if (kind===T_ALLY) return allyProblem(a,b);
   if (W.proposals.some(p => p.from===a && p.to===b && p.kind===kind)) return 'Already proposed';
+  if (kind===T_ALLY) return null;
   if (kind===T_TRADE) return tradeOf(a,b) ? 'Already trading' : null;
-  if (kind===T_NAP){
-    if (allied(a,b)) return 'Already allies';
-    if (napLeft(a,b)) return 'Pact still running';
-    return null;
-  }
   if (kind===T_FED){
     if (leaderOf(b)===a) return 'Already your protectorate';
     if (leaderOf(a)) return 'A protectorate can\'t lead a federation';
     if (leaderOf(b)) return `Protected by ${W.nations[leaderOf(b)].name}`;
     if (protectoratesOf(b).length) return `${B.name} has its own protectorates`;
-    if (!allied(a,b) && (alliesOf(a)>=MAX_ALLIES || alliesOf(b)>=MAX_ALLIES)) return `Max ${MAX_ALLIES} allies`;
+    if (allied(a,b)) return null;   // (one coalition already)
+    const L=coalLeadOf(a);
+    if (L && L!==a) return `Only ${W.nations[L].name} can invite`;
+    if (coalLeadOf(b)) return `${B.name} is in another coalition`;
+    if (coalMembers(L).length>=COALITION_MAX) return `Coalition full (${COALITION_MAX} kingdoms)`;
     return null;
   }
   return 'Unknown treaty';
@@ -206,11 +200,6 @@ export function treatyAnswer(a: number, b: number, kind: number): string | null 
     if (score>=0.95) return null;
     if (had>=3 && size>=0.6) return `${B.name} has trade partners enough`;
     return size<0.6 ? `${B.name} thinks you make too little to be worth it` : `${B.name} has no need of what you make`;
-  }
-  if (kind===T_NAP){
-    if (W.tickN-W.grudge[b*W.M+a] < 900) return `${B.name} holds a grudge`;
-    if (B.strength>A.strength*1.6 && r>0.25) return `${B.name} prefers to stay free`;
-    return null;
   }
   if (kind===T_FED){
     // b becomes a protectorate only facing very bad odds: a far stronger enemy beside it (or at war with it), and a leader strong enough to shield it
@@ -244,34 +233,37 @@ function makeTreaty(a: number, b: number, kind: number, name=''){
   tie(a,b,kind);   // (the proposer's embassy holds it)
   if (kind===T_FED){ untie(embassyOf(a,b,T_ALLY)); untie(embassyOf(b,a,T_ALLY)); }   // (their alliance is part of the federation now)
   if (kind===T_TRADE) W.trades.push({ a, b, at:W.tickN, sa:A.made.slice(), sb:B.made.slice() });
-  else if (kind===T_NAP){ W.napUntil[a*M+b]=W.napUntil[b*M+a]=W.tickN+NAP_TICKS; }
   else if (kind===T_ALLY || kind===T_FED){
     if (!W.ally[a*M+b]){
-      W.allyAt[a*M+b]=W.allyAt[b*M+a]=W.tickN;
-      const key=Math.min(a,b)*M+Math.max(a,b); if (name) W.allyName[key]=name; else delete W.allyName[key];
+      const L=coalLeadOf(a) || a, key=Math.min(L,b)*M+Math.max(L,b);
+      joinCoalition(L,b);
+      if (name && !coalMembers(L).some(m => m!==b && W.allyName[Math.min(L,m)*M+Math.max(L,m)])) W.allyName[key]=name;   // (a coalition is named once, by its founding)
     }
-    W.ally[a*M+b]=W.ally[b*M+a]=1;
-    if (kind===T_FED) W.leader[b]=a;
+    if (kind===T_FED){ W.leader[b]=a; if (coalLeadOf(b)===b) moveLead(b,a); }   // (a protectorate leads no coalition: its overlord takes it over)
   }
   on.treatyMade(a,b,kind);
   if (kind===T_ALLY) on.allied(a,b);
 }
-/** a ends a treaty with b: a trade agreement (either side), an alliance (either side; a federation's protectorate can't leave it, its
-    leader may let it go). A pact can't be broken. */
+/** a ends a treaty with b: a trade agreement (either side), an alliance (a member leaves the coalition; its leader sends the member out; a
+    protectorate's alliances are its overlord's), a federation (its leader may let the protectorate go). */
 export function cancelProblem(a: number, b: number, kind: number): string | null {
   if (kind===T_TRADE) return tradeOf(a,b) ? null : 'You don\'t trade with them';
-  if (kind===T_NAP) return 'Pacts can\'t be broken';
-  if (kind===T_ALLY){ if (!allied(a,b)) return 'You are not allies'; if (leaderOf(a)===b || leaderOf(b)===a) return 'You are in a federation'; return null; }
+  if (kind===T_ALLY){
+    if (!allied(a,b)) return 'You are not allies';
+    if (leaderOf(a)===b || leaderOf(b)===a) return 'You are in a federation';
+    if (leaderOf(a)) return 'Your overlord leads your alliances';
+    return null;
+  }
   if (kind===T_FED){ if (leaderOf(a)===b) return 'Only your overlord can free you'; if (leaderOf(b)!==a) return 'They are not your protectorate'; return null; }
   return 'Unknown treaty';
 }
 export function cancelTreaty(a: number, b: number, kind: number){
   if (cancelProblem(a,b,kind)) return false;
   const M=W.M;
+  void M;
   if (kind===T_TRADE) W.trades=W.trades.filter(t => t!==tradeOf(a,b));
-  else if (kind===T_ALLY) W.ally[a*M+b]=W.ally[b*M+a]=0;
-  else if (kind===T_FED){ W.leader[b]=0; W.ally[a*M+b]=W.ally[b*M+a]=0; }
-  if (kind===T_ALLY || kind===T_FED) delete W.allyName[Math.min(a,b)*M+Math.max(a,b)];
+  else if (kind===T_ALLY) split(a,b);
+  else if (kind===T_FED){ W.leader[b]=0; part(b,a); }
   untie(holderOf(a,b,kind));   // (the embassy that held it is free)
   W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
   on.treatyEnded(a,b,kind);
@@ -286,20 +278,18 @@ function callAllies(a: number, d: number){
   for (const [side,enemy,defend] of [[a,d,false],[d,a,true]] as [number, number, boolean][]){
     for (let o=1;o<M;o++){
       if (o===side || o===enemy || !allied(side,o) || !W.nations[o].alive) continue;
-      if (allied(o,enemy) || napLeft(o,enemy) || W.wars[o*M+enemy] || W.joins.some(j => j.who===o && j.a===a && j.d===d)) continue;   // (bound to the other side too, or in that war already)
+      if (allied(o,enemy) || W.wars[o*M+enemy] || W.joins.some(j => j.who===o && j.a===a && j.d===d)) continue;   // (bound to the other side too, or in that war already)
       if (leaderOf(o)===side){ join(o,side,a,d,true); continue; }   // (a protectorate has no choice)
       W.calls.push({ to:o, from:side, a, d, defend, at:W.tickN });
       on.called(o,side,a,d,defend);
     }
   }
 }
-/** o joins the quarrel of a with d on the side of `side`: 30 s more to the crisis, and its own war with the enemy
-    once the war is on. */
+/** o joins the quarrel of a with d on the side of `side`: its own war with the enemy once the war is on (since v163 the crisis is not made
+    longer by it: 30 s, whoever joins). */
 function join(o: number, side: number, a: number, d: number, forced=false){
-  const M=W.M, k=a*M+d;
   if (!forced) hostile(o,side===a ? d : a);
   W.joins.push({ who:o, side, a, d, started:false });
-  if (inCrisis(a,d)) W.crisisAt[k]=Math.min(W.crisisAt[k]+JOIN_TIME, W.tickN+JOIN_TIME);
   on.joined(o,side,a,d);
 }
 export const callsTo = (o: number) => W.calls.filter(c => c.to===o);
@@ -309,6 +299,7 @@ export function answerCall(o: number, a: number, d: number, accept: boolean){
   const c=W.calls[i]; W.calls.splice(i,1);
   if (accept && allied(o,c.from)){ join(o,c.from,a,d); on.callAnswered(o,c.from,true); return true; }
   on.callAnswered(o,c.from,false);
+  if (inCrisis(a,d) && !W.declines.some(x => x.who===o && x.a===a && x.d===d)) W.declines.push({ who:o, side:c.from, a, d, started:false });   // (shown on the crisis)
   if (c.defend) betray(o,c.from);
   return true;
 }
@@ -316,7 +307,7 @@ export function answerCall(o: number, a: number, d: number, accept: boolean){
 function betray(o: number, from: number){
   W.traitorUntil[o]=W.tickN+TRAITOR_TICKS;
   on.traitor(o,from,false);
-  if (leaderOf(from)===o){ W.leader[from]=0; W.ally[o*W.M+from]=W.ally[from*W.M+o]=0; on.independent(from,o); }
+  if (leaderOf(from)===o){ W.leader[from]=0; part(from,o); on.independent(from,o); }
 }
 /** The enemy of a kingdom that joined the quarrel j. */
 export const joinEnemy = (j: { side: number; a: number; d: number }) => j.side===j.a ? j.d : j.a;
@@ -347,7 +338,7 @@ export function approveWar(l: number, p: number, yes: boolean){
 /** A bot leader approves a protectorate's war if it is not on the enemy's side, and the two of them are well the stronger. */
 function botApproves(l: number, p: number, d: number){
   const L=W.nations[l], P=W.nations[p], D=W.nations[d];
-  if (allied(l,d) || napLeft(l,d)) return false;
+  if (allied(l,d)) return false;
   return L.strength+P.strength>D.strength*1.3;
 }
 
@@ -380,8 +371,7 @@ function botDiplomacy(n: Nation){
   const ask=(kind: number, sure=!toPlayer) => !treatyProblem(id,o,kind) && (!sure || !treatyAnswer(id,o,kind)) && proposeTreaty(id,o,kind);
   if (n.strength>0 && n.strength>O.strength*2 && ask(T_FED,true)) return;   // (a strong kingdom offers its shield to one facing ruin)
   if (!tradeOf(id,o) && tradesOf(id)<4 && ask(T_TRADE)) return;
-  if (W.contact[id*M+o] && O.strength>n.strength*1.2 && ask(T_NAP)) return;
-  if (W.contact[id*M+o] && alliesOf(id)<2 && W.srand()<0.4) ask(T_ALLY);
+  if (W.contact[id*M+o] && W.srand()<0.4) ask(T_ALLY);   // (only a coalition's leader, or one in none, may: treatyProblem)
 }
 
 /* ---------- each tick ---------- */
@@ -404,6 +394,8 @@ export function updatePacts(){
   for (let p=1;p<M;p++){ const l=W.indep[p]; if (l && (!N[p]?.alive || !N[l]?.alive || !(W.aggr[p*M+l] || W.wars[p*M+l]))) W.indep[p]=0; }
   // a dead leader's protectorates are free
   for (let p=1;p<M;p++){ const l=W.leader[p]; if (l && (!N[l]?.alive || !N[p]?.alive)) W.leader[p]=0; }
+  tidyCoalitions();
+  if (W.declines.length) W.declines=W.declines.filter(x => inCrisis(x.a,x.d));
   // calls to arms: bots answer, silence is declining; a quarrel over, its calls are dropped
   if (W.calls.length){
     const keep: Call[]=[], due: [Call, boolean][]=[];
@@ -461,28 +453,74 @@ warHooks.crisis=callAllies;
 warHooks.askLeader=askLeader;
 buildingHooks.embassyLost=embassyLost;
 warHooks.peace=peaceJoined;
+warHooks.leave=leaveCoalition;
+warHooks.rejoin=(l,p) => joinCoalition(coalLeadOf(l) || l,p);
 
-/* ---------- coalitions (since v125): kingdoms joined by alliances, each group one coalition ---------- */
-export interface Coalition { key: number; name: string; members: number[]; strength: number }
-/** Every coalition: the kingdoms linked by alliances (a federation is an alliance too), strongest first. Its name is the one given with its
-    oldest named alliance; with none, its two founders' names ("Greece–Turkey Coalition"). Its key is its oldest member's id. */
+/* ---------- coalitions (since v163: each led by the kingdom that founded it; only the leader invites) ---------- */
+function setAlly(x: number, y: number){ const M=W.M; if (!W.ally[x*M+y]){ W.allyAt[x*M+y]=W.allyAt[y*M+x]=W.tickN; } W.ally[x*M+y]=W.ally[y*M+x]=1; }
+function unAlly(x: number, y: number){
+  const M=W.M; W.ally[x*M+y]=W.ally[y*M+x]=0; delete W.allyName[Math.min(x,y)*M+Math.max(x,y)];
+  W.calls=W.calls.filter(c => !((c.to===x && c.from===y) || (c.to===y && c.from===x)));
+}
+/** b (in no coalition) joins the coalition l leads (founding it, if l leads none): the ally of every member. */
+function joinCoalition(l: number, b: number){
+  if (!W.coalLead[l] || W.coalLead[l]!==l) W.coalLead[l]=l;
+  for (const m of coalMembers(l)) if (m!==b) setAlly(m,b);
+  W.coalLead[b]=l;
+}
+/** The coalition `from` leads is led by `to` (a member) from now on. */
+function moveLead(from: number, to: number){ for (let o=1;o<W.M;o++) if (W.coalLead[o]===from) W.coalLead[o]=to; }
+/** b leaves its coalition, its protectorates with it (b leads them in a coalition of their own); a coalition with one kingdom left is none.
+    The coalition's leader leaving dissolves it. */
+function leaveCoalition(b: number){
+  const l=W.coalLead[b]; if (!l) return;
+  if (l===b){ dissolve(l); return; }
+  const fam=[b, ...protectoratesOf(b)], rest=coalMembers(l).filter(m => !fam.includes(m));
+  for (const x of fam) for (const m of rest) unAlly(x,m);
+  for (const x of fam) W.coalLead[x]=0;
+  if (fam.length>1) for (const x of fam) W.coalLead[x]=b;
+  if (rest.length<2) for (const m of rest) W.coalLead[m]=0;
+}
+/** The coalition l led is no more (its leader fallen): every member is on its own again, but a federation stands (its leader leads it). */
+function dissolve(l: number){
+  const ms: number[]=[]; for (let o=1;o<W.M;o++) if (W.coalLead[o]===l){ W.coalLead[o]=0; if (o!==l && W.nations[o]?.alive) ms.push(o); }
+  for (const x of ms) for (const y of ms) if (x<y && leaderOf(x)!==y && leaderOf(y)!==x) unAlly(x,y);
+  for (const m of ms) if (!leaderOf(m)) for (const p of protectoratesOf(m)) joinCoalition(m,p);
+}
+/** The tie between a and b (one coalition) is broken: the side away from the leader goes, a protectorate with its overlord; the same family
+    (an overlord and its protectorate) is not split. */
+function split(a: number, b: number){
+  const L=coalLeadOf(a), top=(x: number) => leaderOf(x) || x, ta=top(a), tb=top(b);
+  if (!L){ unAlly(a,b); return; }   // (an alliance outside any coalition: just that one)
+  if (ta===tb) return;
+  leaveCoalition(ta===L ? tb : ta);
+}
+/** Protectorate p, let go by (or let down) its overlord l, leaves the coalition (or, in none, its alliance with l ends). */
+function part(p: number, l: number){ if (W.coalLead[p]) leaveCoalition(p); else unAlly(p,l); }
+/** Each tick: a member fallen is gone from its coalition, a leader fallen ends it, a leader alone leads nothing. */
+function tidyCoalitions(){
+  const M=W.M, N=W.nations;
+  for (let o=1;o<M;o++){
+    const l=W.coalLead[o]; if (!l) continue;
+    if (!N[l]?.alive || W.coalLead[l]!==l){ dissolve(l); continue; }
+    if (!N[o]?.alive) W.coalLead[o]=0;
+  }
+  for (let l=1;l<M;l++) if (W.coalLead[l]===l && coalMembers(l).length<2) W.coalLead[l]=0;
+}
+
+export interface Coalition { key: number; name: string; leader: number; members: number[]; strength: number }
+/** Every coalition, strongest first: its leader first among its members, then the strongest. Its name is the one given at its founding; with
+    none, its leader's ("Greece Coalition"). Its key is its leader's id. */
 export function coalitions(): Coalition[] {
-  const M=W.M, seen=new Uint8Array(M), out: Coalition[]=[];
-  for (let s=1;s<M;s++){
-    if (seen[s] || !W.nations[s]?.alive) continue;
-    const g=[s]; seen[s]=1;
-    for (let i=0;i<g.length;i++){ const a=g[i]; for (let b=1;b<M;b++) if (!seen[b] && W.ally[a*M+b] && W.nations[b]?.alive){ seen[b]=1; g.push(b); } }
-    if (g.length<2) continue;
-    let named='', namedAt=Infinity, fa=0, fb=0, firstAt=Infinity;
-    for (const a of g) for (const b of g){
-      if (a>=b || !W.ally[a*M+b]) continue;
-      const at=W.allyAt[a*M+b], nm=W.allyName[a*M+b];
-      if (at<firstAt || (at===firstAt && a*M+b<fa*M+fb)){ firstAt=at; fa=a; fb=b; }
-      if (nm && at<namedAt){ namedAt=at; named=nm; }
-    }
-    g.sort((p,q) => W.nations[q].strength-W.nations[p].strength || p-q);
+  const M=W.M, out: Coalition[]=[];
+  for (let l=1;l<M;l++){
+    if (coalLeadOf(l)!==l) continue;
+    const g=coalMembers(l); if (g.length<2) continue;
+    let named='', namedAt=Infinity;
+    for (const m of g){ if (m===l) continue; const k=Math.min(l,m)*M+Math.max(l,m), nm=W.allyName[k]; if (nm && W.allyAt[k]<namedAt){ namedAt=W.allyAt[k]; named=nm; } }
+    g.sort((p,q) => +(q===l)-+(p===l) || W.nations[q].strength-W.nations[p].strength || p-q);
     const strength=g.reduce((k,o) => k+W.nations[o].strength,0);
-    out.push({ key:Math.min(...g), name:named || `${W.nations[fa].name}–${W.nations[fb].name} Coalition`, members:g, strength });
+    out.push({ key:l, name:named || `${W.nations[l].name} Coalition`, leader:l, members:g, strength });
   }
   return out.sort((p,q) => q.strength-p.strength || p.key-q.key);
 }

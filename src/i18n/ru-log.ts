@@ -17,7 +17,7 @@ export const RU_LOG: Record<string, string> = {
   'Your soldiers muster to attack {}':'Ваши солдаты собираются напасть: {0}',
   '{} has declared war on you!':'{0} объявляет вам войну!', '{} attacks you':'{0} нападает на вас',
   '{} goes to war with {}':'Война: {0} против {1}',
-  'You declare war on {}: war in 40 s':'Вы объявили войну: {0}. Война через 40 с',
+  'You declare war on {}: war in 30 s':'Вы объявили войну: {0}. Война через 30 с',
   '{} declares war on you! War in 40 s':'{0} объявляет вам войну! Война через 40 с',
   '{} declares war!':'{0} объявляет войну!', '{} declares war on {}':'{0} объявляет войну: {1}',
   'War with {}!':'Война: {0}!', 'War with {}':'Война: {0}', '{}: war!':'{0}: война!',
@@ -133,7 +133,7 @@ export const RU_LOG: Record<string, string> = {
   '{} is not in danger':'{0} не в опасности', "{} won't bow to you":'{0} не склонится перед вами', '{} declined':'{0} отказывается',
   "You don't trade with them":'Вы с ними не торгуете', "Pacts can't be broken":'Пакты нельзя нарушать', 'You are not allies':'Вы не союзники',
   'You are in a federation':'Вы в федерации', 'Only your overlord can free you':'Освободить вас может только сюзерен',
-  'They are not your protectorate':'Они не ваш протекторат', 'No answer':'Нет ответа', '{}–{} Coalition':'Коалиция {0}–{1}',
+  'They are not your protectorate':'Они не ваш протекторат', 'No answer':'Нет ответа', '{}–{} Coalition':'Коалиция {0}–{1}', '{} Coalition':'Коалиция {0}',
   'Unclaimed land':'Ничейная земля', 'Open sea':'Открытое море',
   'Sea off {}':'Море · {0}', 'Waters by {}':'Воды · {0}',
   // the speech of the armies (render/speech.ts)
