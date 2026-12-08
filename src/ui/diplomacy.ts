@@ -282,7 +282,7 @@ export function setupDiplomacy(){
     else if (act==='peace') queueCommand({ type:'peace', nation:PLAYER, target:o });
     else if (act==='white') queueCommand({ type:'endWar', nation:PLAYER, target:o, kind:'white' });
     else if (act==='goals') queueCommand({ type:'endWar', nation:PLAYER, target:o, kind:'goals' });
-    lastChips=''; b.disabled=true;
+    lastChips='\0'; b.disabled=true;
   });
 }
 export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); closeWarPreview(); closeEmbassy(); wars.innerHTML=''; lastChips=''; }

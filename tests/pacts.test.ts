@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, NP, PW, T_GRASS, GAME_SPEED, B_EMBASSY } from '../src/core/constants';
 import { build, placeProblem, toRuins, SIZE, captureBuilding } from '../src/sim/buildings';
-import { W, isLand, terr, pBuild, pEmb, pOwner } from '../src/sim/state';
+import { W, isLand, terr, pBuild, pEmb, pEmbT, pOwner } from '../src/sim/state';
 import { newWorld, startMatch, tick, queueCommand } from '../src/sim/sim';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { census } from '../src/sim/census';
@@ -11,7 +11,7 @@ import { RG, region, setRegions, cedeRegion } from '../src/sim/regions';
 import { offerPeace, acceptPeace, risingOf, P_WHITE, P_INDEP, P_SUBJ, declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS } from '../src/sim/war';
 import { occupyRegion } from '../src/sim/regions';
 import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
-import { embassiesOf, embassyFor, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
+import { embassiesOf, embassyFor, embassyOf, freeEmbassy, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
   T_TRADE, T_NAP, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, NAP_TICKS, CALL_TICKS, JOIN_TIME, TRAITOR_TICKS, APPROVE_TICKS } from '../src/sim/pacts';
 
 const N = (i: number) => W.nations[i];
@@ -94,21 +94,40 @@ describe('trade agreements', () => {
     expect(treatyAnswer(1,2,T_TRADE)).toMatch(/too little/);
   });
 
-  it('needs an embassy serving the other on each side: one embassy a country, serving every treaty with it', () => {
-    world();
+  it('each embassy holds one treaty, the proposer\'s; the other side needs none (since v162)', () => {
+    world(); N(2).strength=N(1).strength;
     const mine=embassiesOf(1), theirs=embassiesOf(2);
     expect(mine.length).toBe(3); expect(SIZE[B_EMBASSY]).toEqual([2,1]);
-    expect(mine.every(q => !pEmb[q])).toBe(true);   // (serving nobody yet)
+    expect(mine.every(q => !pEmb[q])).toBe(true);   // (holding nothing yet)
+    for (const q of theirs) toRuins(q);             // (the other side has no embassy: it doesn't need one)
     expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
-    const e=embassyFor(1,2); expect(e).toBeGreaterThanOrEqual(0); expect(embassyFor(2,1)).toBeGreaterThanOrEqual(0);
+    const e=embassyOf(1,2,T_TRADE); expect(e).toBeGreaterThanOrEqual(0); expect(pEmb[e]).toBe(2); expect(pEmbT[e]).toBe(T_TRADE);
     N(2).strength=N(1).strength;
     expect(proposeTreaty(1,2,T_NAP)).toBe(true);
-    expect(embassyFor(1,2)).toBe(e); expect(mine.filter(q => pEmb[q]).length).toBe(1);   // (the same embassy serves both treaties)
-    // every embassy taken: no treaty with a fourth country till one more is built
-    for (const q of mine) if (!pEmb[q]) pEmb[q]=3;
-    expect(treatyProblem(1,4,T_TRADE)).toMatch(/Build an embassy for/);
-    for (const q of theirs) toRuins(q);
-    expect(treatyProblem(1,2,T_ALLY)).toMatch(/has no embassy/);
+    const f=embassyOf(1,2,T_NAP); expect(f).toBeGreaterThanOrEqual(0); expect(f).not.toBe(e);   // (a second treaty takes a second embassy)
+    expect(mine.filter(q => pEmb[q]).length).toBe(2);
+    // every embassy holding a treaty: no more till one is freed
+    for (const q of mine) if (!pEmb[q]){ pEmb[q]=4; pEmbT[q]=T_TRADE; W.trades.push({ a:1, b:4, at:W.tickN, sa:[0,0,0], sb:[0,0,0] }); }
+    expect(treatyProblem(1,3,T_TRADE)).toMatch(/Every embassy holds a treaty/);
+    // ending the trade frees its embassy
+    expect(cancelTreaty(1,2,T_TRADE)).toBe(true);
+    expect(pEmb[e]).toBe(0); expect(pEmbT[e]).toBe(0);
+    expect(treatyProblem(1,3,T_TRADE)).toBeNull();
+  });
+
+  it('a federation between allies ends their alliance as a treaty: the embassy that held it is free', () => {
+    world(); W.leader.fill(0);
+    // the bot (2) asks the player (1) for an alliance: 2's embassy holds it, none of the player's
+    expect(proposeTreaty(2,1,T_ALLY)).toBe(true); expect(answerTreaty(1,2,T_ALLY,true)).toBe(true);
+    const a=embassyOf(2,1,T_ALLY); expect(a).toBeGreaterThanOrEqual(0);
+    expect(embassiesOf(1).every(q => !pEmb[q])).toBe(true);
+    // the player makes 2 its protectorate from its own embassy: the alliance's embassy is free again
+    N(1).strength=1000; N(2).strength=10; N(3).strength=900; W.contact[2*M()+3]=W.contact[3*M()+2]=1;
+    expect(treatyProblem(1,2,T_FED)).toBeNull();
+    expect(proposeTreaty(1,2,T_FED)).toBe(true);
+    expect(leaderOf(2)).toBe(1); expect(allied(1,2)).toBe(true);
+    expect(embassyOf(1,2,T_FED)).toBeGreaterThanOrEqual(0);
+    expect(pEmb[a]).toBe(0); expect(pEmbT[a]).toBe(0);
   });
 
   it('cutting diplomatic ties ends every treaty lawfully; a hostile act within a minute makes a faction traitor', () => {
@@ -285,18 +304,18 @@ describe('federations', () => {
 });
 
 describe('v100: embassies taken, and the independence war', () => {
-  it('an embassy taken is an empty one for its taker; its loser moves that country to a free embassy, or loses those ties', () => {
+  it('an embassy taken is an empty one for its taker; its loser moves the treaty to a free embassy, or the treaty lapses', () => {
     world();
     expect(proposeTreaty(1,2,T_TRADE)).toBe(true);
-    const e=embassyFor(1,2);
+    const e=embassyOf(1,2,T_TRADE);
     captureBuilding(e,3);
-    expect(pOwner[e]).toBe(3); expect(pEmb[e]).toBe(0);           // (the taker's, serving nobody)
-    expect(embassyFor(1,2)).toBeGreaterThanOrEqual(0); expect(embassyFor(1,2)).not.toBe(e);   // (another of the player's took it on)
+    expect(pOwner[e]).toBe(3); expect(pEmb[e]).toBe(0); expect(pEmbT[e]).toBe(0);   // (the taker's, holding nothing)
+    expect(embassyOf(1,2,T_TRADE)).toBeGreaterThanOrEqual(0); expect(embassyOf(1,2,T_TRADE)).not.toBe(e);   // (another of the player's took it on)
     expect(tradeOf(1,2)).toBeTruthy();
-    for (const q of embassiesOf(1)) if (!pEmb[q]) pEmb[q]=4;      // (none free now)
-    captureBuilding(embassyFor(1,2),3);
-    expect(tradeOf(1,2)).toBeUndefined();                          // (its ties with that country lapse)
-    expect(embassyFor(1,2)).toBe(-1); expect(embassyFor(2,1)).toBe(-1);
+    for (const q of embassiesOf(1)) if (!pEmb[q]){ pEmb[q]=4; pEmbT[q]=T_TRADE; }      // (none free now)
+    captureBuilding(embassyOf(1,2,T_TRADE),3);
+    expect(tradeOf(1,2)).toBeUndefined();                          // (the treaty lapses)
+    expect(embassyOf(1,2,T_TRADE)).toBe(-1);
     expect(isTraitor(1)).toBe(false);
   });
 

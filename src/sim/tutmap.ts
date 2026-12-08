@@ -31,7 +31,11 @@ export const TUT_SPOTS: { name: string; x: number; y: number; res: number }[] = 
 export const TUT_RES: Record<string, number> = Object.fromEntries(TUT_SPOTS.map(s => [s.name, s.res]));
 /** Regions of the tutorial that count as an elite's key provinces (the name it is known by in sim/elite.ts). */
 export const TUT_KEYS: Record<string, string> = { Hearthmoor:'Peloponnese', Oakmere:'Central Greece' };
-export const TUT_HOME = 'Hearthmoor', TUT_FIRST = 'Oakmere', TUT_BORDER = 'Marchfield', TUT_ENEMY = 'Varnholt';
+export const TUT_HOME = 'Hearthmoor', TUT_FIRST = 'Oakmere', TUT_BORDER = 'Marchfield', TUT_ENEMY = 'Varnholt', TUT_BID = 'Brightwell';
+/** Where the kingdom met at the end (since v162) may be founded, in this order; the first not the player's (or the first, taken from it). */
+export const TUT_FRIEND_AT = ['Eastreach', 'Duskvale', 'Thornbury'];
+/** The kingdom met at the end of the tutorial (since v162): it says yes to the player's treaties. */
+export const TUT_FRIEND = 3;
 
 const bump = (x: number, y: number, cx: number, cy: number, r: number) => Math.exp(-((x-cx)**2+(y-cy)**2)/(r*r));
 

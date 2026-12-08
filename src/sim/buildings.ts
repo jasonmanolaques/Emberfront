@@ -6,7 +6,7 @@
    more than its parts did apart. ---------- */
 import { plannedWall } from './fort';
 import { TW, PW, PH, NP, T_FOREST, B_WORKS, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_BARRACKS, B_MINTER, B_SITE, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_HOSPITAL, B_NAVAL, B_ARCHERY, TH, isStructure, NAVAL, B_EMBASSY, B_ELITE } from '../core/constants';
-import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation, pEmb, pElite } from './state';
+import { W, owner, occ, terr, isLand, isle, road, pType, pOwner, pVar, pBuild, pCenter, pBurn, pTimer, pAband, pMain, pHp, pTier, pSpan, pArmor, pIn, pArch, type Nation, pEmb, pEmbT, pElite } from './state';
 import { R_GATHER, hasMedics } from './research';
 import { on } from './events';
 import { deliver, isTraitor } from './goods';
@@ -22,19 +22,19 @@ export function ignite(q: number){
 /** A building of the ground ceded in a peace deal goes with it to its new owner, as it stands (a house with nobody resting in it, a tower with no guard):
     the whole building, whichever of its plots the border ran across. */
 /** What sim/pacts.ts is told of (it fills it in): an embassy of o's serving p was taken by another kingdom. */
-export const buildingHooks = { embassyLost: (_o: number, _p: number) => {} };
+export const buildingHooks = { embassyLost: (_o: number, _p: number, _kind: number) => {} };
 export function captureBuilding(q: number, o: number){
   const main=pType[q]===B_PART ? pMain[q] : q, prev=pOwner[main]; if (prev===o || !prev) return;
   const P=W.nations[prev], N=W.nations[o];
   for (const k of cover(main)){ pOwner[k]=o; pIn[k]=0; on.plotChanged(k); }
-  const lost=pType[main]===B_EMBASSY ? pEmb[main] : 0;
-  pEmb[main]=0;   // (an embassy taken is a new, empty one for its new owner: it serves nobody till they make a treaty)
+  const lost=pType[main]===B_EMBASSY ? pEmb[main] : 0, kind=pEmbT[main];
+  pEmb[main]=0; pEmbT[main]=0;   // (an embassy taken is a new, empty one for its new owner: it serves nobody till they make a treaty)
   const i=P.blds.indexOf(main); if (i>=0) P.blds.splice(i,1);
   if (!N.blds.includes(main)) N.blds.push(main);
-  if (lost) buildingHooks.embassyLost(prev,lost);   // (the loser moves that country to an embassy it has free, or loses those ties)
+  if (lost) buildingHooks.embassyLost(prev,lost,kind);   // (the treaty it held lapses)
   for (const h of W.humans) if (h.o===prev){ if (h.rest===main) h.rest=-1; if (h.home===main) h.home=-1; if (h.work===main) h.work=-1; if (h.site===main) h.site=-1; if (h.post===main) h.post=-1; }
 }
-export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pEmb[q]=0; pElite[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[1][q]=pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }
+export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pEmb[q]=0; pEmbT[q]=0; pElite[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[1][q]=pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }
 
 export function isBld(ty: number){ return isStructure(ty) || ty===B_CASTLE || ty===B_CPART; }
 function nbBuildings(q: number, id: number){
@@ -80,7 +80,7 @@ function connectRoad(q: number, id: number, far: boolean){
 function placeBuilding(q: number, id: number, type: number, isNew: boolean){
   if (type===B_EMPTY) return;
   pType[q]=type; pOwner[q]=id; pVar[q]=(W.srand()*(type===B_HOUSE ? 18 : 3))|0;   // (a house: one of 3 shapes, in one of 3 colourings)
-   pTimer[q]=0; pAband[q]=0; pHp[q]=0; pTier[q]=type===B_HOUSE || type===B_TOWER ? 1 : 0; pSpan[q]=0; pArmor[1][q]=pArmor[2][q]=pArmor[3][q]=0; pArch[q]=0; pEmb[q]=0;
+   pTimer[q]=0; pAband[q]=0; pHp[q]=0; pTier[q]=type===B_HOUSE || type===B_TOWER ? 1 : 0; pSpan[q]=0; pArmor[1][q]=pArmor[2][q]=pArmor[3][q]=0; pArch[q]=0; pEmb[q]=0; pEmbT[q]=0;
   on.plotChanged(q);
   const n=W.nations[id]; n.bCount++;
   if (type!==B_FARM) connectRoad(q,id,isNew);
@@ -279,7 +279,7 @@ export function demolish(q: number){
   for (const k of plots){
     if (ty===B_BARRACKS && pArch[k] && n) n.archeries=Math.max(0,n.archeries-1);
     if (ty===B_BARRACKS && pElite[k] && n) n.elites=Math.max(0,n.elites-1);
-    pType[k]=B_EMPTY; pOwner[k]=0; pMain[k]=0; pTimer[k]=0; pAband[k]=0; pHp[k]=0; pTier[k]=0; pSpan[k]=0; pArmor[1][k]=pArmor[2][k]=pArmor[3][k]=0; pArch[k]=0; pEmb[k]=0; pElite[k]=0;
+    pType[k]=B_EMPTY; pOwner[k]=0; pMain[k]=0; pTimer[k]=0; pAband[k]=0; pHp[k]=0; pTier[k]=0; pSpan[k]=0; pArmor[1][k]=pArmor[2][k]=pArmor[3][k]=0; pArch[k]=0; pEmb[k]=0; pEmbT[k]=0; pElite[k]=0;
     on.plotChanged(k);
   }
   if (!n) return;

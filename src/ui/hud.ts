@@ -19,6 +19,7 @@ import { $ } from './dom';
 import { paid, incomeParts } from '../sim/sim';
 import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
+import { needsFocus } from '../sim/research';
 import { outcome, type Outcome } from '../sim/victory';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
@@ -61,11 +62,21 @@ export function updateHUD(now: number){
     const fill=$('soldierFill'), room=(units[PLAYER] ?? []).reduce((k,u) => k+u.cap,0), pct=people ? Math.min(1,room/people) : 0;
     fill.hidden=!me.alive || !room;
     if (room){ fill.style.left=`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`; fill.dataset.pct=`${Math.round(pct*100)}%`; fill.title=`Barracks full at ${Math.round(pct*100)}%`; }
-    // the lock (since v141): on, the slider sits on the mark (rounded up, so the last place is filled too) and follows it as it moves
-    const auto=client.autoDraft && me.alive;
-    lock.setAttribute('aria-pressed',String(auto)); lock.textContent=auto ? '🔒' : '🔓'; ui.soldiers.classList.toggle('auto',auto);
-    if (auto){ const want=Math.min(cap,Math.ceil(pct*100-1e-6)/100); if (Math.round(want*100)!==+ui.soldiers.value) setSoldierShare(want); }
+    // the purple mark (since v162): the share that would fill only the professionals' barracks (they are recruited and trained first)
+    const pro=$('proFill'), proLock=$('proLock'), proRoom=(units[PLAYER] ?? []).reduce((k,u) => k+u.eliteCap,0), ppct=people ? Math.min(1,proRoom/people) : 0;
+    pro.hidden=!me.alive || !proRoom;
+    if (proRoom){ pro.style.left=`calc((100% - 14px) * ${ppct.toFixed(4)} + 7px)`; pro.dataset.pct=`${Math.round(ppct*100)}%`; pro.title=`Professionals full at ${Math.round(ppct*100)}%`; }
+    // the locks (since v141; the professionals' since v162, one at a time): on, the slider sits on its mark (rounded up, so the last place is
+    // filled too) and follows it as it moves
+    const auto=client.autoDraft && me.alive, autoP=client.autoPro && me.alive;
+    lock.setAttribute('aria-pressed',String(auto)); lock.textContent=auto ? '🔒' : '🔓'; ui.soldiers.classList.toggle('auto',auto || autoP);
+    proLock.setAttribute('aria-pressed',String(autoP)); proLock.textContent=autoP ? '🔒' : '🔓';
+    if (auto || autoP){ const want=Math.min(cap,Math.ceil((auto ? pct : ppct)*100-1e-6)/100); if (Math.round(want*100)!==+ui.soldiers.value) setSoldierShare(want); }
     else if (me.alive && +ui.soldiers.value/100>cap+0.004) setSoldierShare(cap); }
+  // no research focus while topics are left (since v162 none is chosen for the player): the research button and the Society tab say so
+  { const nf=me.alive && me.labs>0 && needsFocus(me);
+    $('rFocus').hidden=!nf; $('openResearch').classList.toggle('focus',nf);
+    document.querySelector('.qbuild .cat[data-cat=society]')?.classList.toggle('focus',nf); }
   ui.clock.textContent=fmtTime(W.simTime/GAME_SPEED);
   if (now-lastBoard>450){
     lastBoard=now;

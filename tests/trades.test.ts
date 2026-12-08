@@ -168,7 +168,7 @@ describe('v70', () => {
     run(60); expect(n.studying).toBe(0); expect(n.xp[R_HOUSING]).toBe(0);   // (nobody has come yet)
     for (let i=0;i<8000 && n.studying<1;i++) tick();
     expect(n.studying).toBe(1);
-    const before=n.xp[R_HOUSING]; run(100);
+    n.study=R_HOUSING; const before=n.xp[R_HOUSING]; run(100);
     expect(n.xp[R_HOUSING]-before).toBe(100);   // (10 points in 10 s)
   });
 

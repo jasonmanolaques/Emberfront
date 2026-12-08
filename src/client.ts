@@ -9,6 +9,9 @@ export const client = {
   speed: GAME_SPEED,
   overShown: '',                     // the end cards shown this match: w (won), l (lost), d (decided while he watched)
   autoDraft: false,      // the lock on the soldier slider: it follows the share that keeps every barracks full (since v141)
+  holo: [] as { type: number; q: number }[],   // the tutorial's holograms (since v162): where it wants a building put; a building of such a type goes only there
+  reserved: [] as number[],   // plots the tutorial keeps free for later holograms (nothing else may be built on them)
+  autoPro: false,        // the second lock (since v162): it follows the share that keeps only the professionals' barracks full (one lock at a time)
   lastVillageLog: -99,
   block: false,          // the building being placed goes four at a time (a 2 by 2 block of plots)
   elite: 0,              // the elite whose barracks is being placed (with placing B_ELITE)

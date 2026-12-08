@@ -15,7 +15,7 @@ const panel=$('research'), rate=$('rRate');
 const NEXT = [
   ['', '', 'Stone houses: 2 beds. Needs a guild.', 'Manors: 3 beds.'],
   ['', '', '+15% tax.', '+30% tax.'],
-  ['', '', 'Reinforced armour. Needs a blacksmith.', 'Heavy armour.'],
+  ['', '', 'Blacksmiths forge reinforced armour.', 'Blacksmiths forge heavy armour.'],
   ['', '', '', ''],
   ['', '', 'Fortress. Towers fire 40% faster.', 'Citadel. Towers fire 80% faster.'],
   ['', '', 'Resource buildings join in pairs.', 'Resource buildings join in fours.'],

@@ -144,7 +144,7 @@ export const RU_LOG: Record<string, string> = {
   'The line is formed. Say the word!':'Строй готов. Только прикажите!', 'Every man in his place. Ready!':'Все на местах. Готовы!',
   'Hold the border! Nobody strikes first.':'Держать границу! Первыми не бить.', 'Stand fast. Let them make the first move.':'Стоять. Пусть они начнут первыми.',
   'Eyes on their line, men. Steady.':'Следить за их строем. Спокойно.', 'Halt! Hold this line!':'Стой! Держать линию!',
-  'Dig in! Not a step back!':'Окопаться! Ни шагу назад!', 'Hold here, and close the gaps!':'Держаться здесь, сомкнуть ряды!',
+  'Stand fast! Not a step back!':'Стоять насмерть! Ни шагу назад!', 'Hold here, and close the gaps!':'Держаться здесь, сомкнуть ряды!',
   'Charge!':'В атаку!', 'Into their land! Break them!':'На их землю! Сломить их!', 'Forward, all of you! Attack!':'Все вперёд! В атаку!',
   'Now! For the crown!':'Сейчас! За корону!',
 };

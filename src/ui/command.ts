@@ -1,6 +1,7 @@
 /* ---------- the armies panel, and orders on the map ----------
-   One row for each army of ours (a barracks, or an order group of barracks: one phalanx). Clicking a
-   row, or a soldier of the army on the map, takes the army in hand (its men ringed in gold). With an
+   One card for each army of ours (a barracks, or an order group of barracks: one phalanx). Since v162 a card is a big portrait of five of
+   its men, in proportion to what it is made of (five hoplites for a hoplite barracks; three hoplites and two spearmen for half of each),
+   with its orders beside it. Clicking the portrait, or a soldier of the army on the map, takes the army in hand (its men ringed in gold). With an
    army in hand, a right-click on a region gives it its order there (sim/war.ts): any region of an enemy's
    at war is attacked; one of ours (or an ally's, or one we occupy) is held. Under the row,
    Retreat (break off and fall back to the nearest region we hold) and Home (back to the barracks, to heal). */
@@ -13,6 +14,10 @@ import { region, regionName, RG } from '../sim/regions';
 import { tileOf, inBarracks } from '../sim/population';
 import { units, unitAt, groupKeys, groupLead, occupiedUnit, qualityOf, MAX_MERGES } from '../sim/army';
 import { fmt } from '../core/util';
+import { hiresSprite, horseHires, hiresKey, HI_OY } from '../render/hires';
+import { spriteTier } from '../render/people';
+import { ELITES } from '../sim/elite';
+import { pElite } from '../sim/state';
 import type { Human } from '../sim/state';
 import { client } from '../client';
 import { cam, tileAt, flyTo } from '../render/camera';
@@ -76,13 +81,13 @@ const qualityHtml = (x: Army) => { const q=qualityOf(armyMen(x)); return quality
 const btn = (act: string, label: string, attrs: string, opts: { off?: boolean; title?: string; cls?: string }={}) =>
   `<button class="ao ${opts.cls ?? ''}" data-act="${act}" ${attrs} ${opts.off ? 'disabled' : ''} ${opts.title ? `title="${esc(opts.title)}"` : ''}>${label}</button>`;
 
-/** The orders under the open row. */
-function orders(x: Army){
+/** The army's orders, beside its portrait (the hint only for the army in hand). */
+function orders(x: Army, open=true){
   const hint=matchMedia?.('(pointer: coarse)').matches ? 'Tap a region to move or attack.' : 'Right-click a region to move or attack.';   // (a touch screen: a tap, since v161)
   const home=armyProblem(PLAYER,x.id,'return'), rein=armyProblem(PLAYER,x.id,'reinforce'), dep=deployProblem(x);
   const foes=deployPick===x.id ? deployChoices(x) : [];
   const pickBox=foes.length>1 ? `<div class="qdpick"><span>Against</span>${foes.map(([e]) => `<button class="qdf" data-act="qdgo" data-id="${x.id}" data-o="${e}" title="${esc(W.nations[e].name)}"><i class="flag" style="${flagCSS(W.nations[e].code)}"></i></button>`).join('')}</div>` : '';
-  return `<p class="dnote">${hint}</p>${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}`
+  return `${open ? `<p class="dnote">${hint}</p>` : ''}${btn('reinforce',reinLabel(x),`data-id="${x.id}"`,{ off:!!rein, cls:'rein', title: rein ?? 'Waiting men ride up to it' })}`
     +`<div class="ato2">${btn('deploy','⚑ Deploy to border',`data-id="${x.id}"`,{ off:!!dep, cls:'deploy', title: dep ?? 'Guard the border of the coming war' })}${pickBox}${btn('home','🏠 Home',`data-id="${x.id}"`,{ off:!!home, cls:'homeb', title: home ?? 'Back to barracks' })}</div>`;
 }
 /** The enemies army x may deploy against, each with the region it would go to (those with no border with us left out). */
@@ -114,6 +119,52 @@ function members(ms: number[]){
   return `<div class="ato">Merged</div>${lines}${btn('unmerge','Unmerge armies',`data-k="${ms[0]}"`,{ title:'At home only' })}`;
 }
 
+/* ---------- the portrait (since v162) ---------- */
+interface Fig { k: string | number; horse?: string; n: number; elite: number }
+/** What army x is made of, by figure: its living men; with none yet, what its barracks train (an elite's, archers, spearmen). */
+function composition(x: Army): Fig[] {
+  const m=new Map<string, Fig>();
+  const add=(k: string | number, elite: number, n: number) => { const id=String(k), f=m.get(id); if (f) f.n+=n; else m.set(id,{ k, elite, n, horse: elite ? ELITES[elite]?.skin.horse : undefined }); };
+  for (const key of groupKeys(PLAYER,x.id)){ const u=unitAt(key); if (u) for (const h of u.members) if (h.hp>0) add(hiresKey(1,h.elite,spriteTier(h)),h.elite,1); }
+  if (!m.size) for (const key of groupKeys(PLAYER,x.id)){
+    const u=unitAt(key); if (!u) continue;
+    const e=u.plots.map(q => pElite[q]).find(v => v) ?? 0;
+    if (u.eliteCap && e) add(e,e,u.eliteCap);
+    if (u.archCap) add('t4',0,u.archCap);
+    const rest=u.cap-u.eliteCap-u.archCap; if (rest>0) add('t1',0,rest);
+  }
+  return [...m.values()];
+}
+/** Five figures in proportion to the army's make-up (the largest remainders round up; professionals first on a tie). */
+function pickFive(figs: Fig[]): Fig[] {
+  const total=figs.reduce((k,f) => k+f.n,0); if (!total) return [];
+  const order=figs.slice().sort((a,b) => b.n-a.n || (+(b.elite>0) - +(a.elite>0)));
+  const q=order.map(f => f.n/total*5), base=q.map(Math.floor);
+  let left=5-base.reduce((a,b) => a+b,0);
+  const rank=order.map((_,i) => i).sort((a,b) => (q[b]-base[b])-(q[a]-base[a]) || (+(order[b].elite>0) - +(order[a].elite>0)) || order[b].n-order[a].n);
+  for (const i of rank){ if (left<=0) break; base[i]++; left--; }
+  const out: Fig[]=[]; order.forEach((f,i) => { for (let j=0;j<base[i];j++) out.push(f); });
+  return out;
+}
+const PW_=76, PH_=48;
+/** The portrait of five figures: two in the back row, three in front (the most numerous in the middle). */
+function drawPortrait(c: HTMLCanvasElement, five: Fig[], o: number){
+  if (c.width!==PW_){ c.width=PW_; c.height=PH_; }
+  const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.clearRect(0,0,PW_,PH_);
+  // slots: back row first (drawn behind), then the front; the middle of the front takes the first figure
+  const front=[five[1], five[0], five[2]], back=[five[3], five[4]];
+  const put=(f: Fig | undefined, cx: number, feet: number) => {
+    if (!f) return;
+    const look=typeof f.k==='number' ? (f.k*7)&15 : (cx*5)&15;
+    const man=hiresSprite(o,f.k,look,0,false,0,!!f.horse); if (!man) return;
+    const x=Math.round(cx-12);
+    if (f.horse){ g.drawImage(horseHires(o,0,false,f.horse),x,feet-18); g.drawImage(man,x,feet-36); }
+    else g.drawImage(man,x,feet-HI_OY-19);
+  };
+  put(back[0],25,PH_-9); put(back[1],51,PH_-9);
+  put(front[0],12,PH_-3); put(front[1],38,PH_-2); put(front[2],64,PH_-3);
+}
+
 export function refreshCommand(){
   const me=W.nations[PLAYER];
   const A=me ? mine() : [];
@@ -138,15 +189,25 @@ export function refreshCommand(){
     else if (mode==='merge1') next=`<p class="dnote">Pick the lead army (home only).</p>`+A.filter(x => x.mode===A_HOME && groupKeys(PLAYER,x.id).length<=MAX_MERGES).map(x => `<button class="ahead" data-act="m1" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else if (mode==='merge2') next=`<p class="dnote">Pick the army to merge in.</p>`+A.filter(x => x.id!==mergeFirst && x.mode===A_HOME && groupKeys(PLAYER,x.id).length===1).map(x => `<button class="ahead" data-act="m2" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else next=A.map(x => { const ms=groupKeys(PLAYER,groupLead(PLAYER,x.id)), open=x.id===client.selected, occ=ms.some(k => { const u=unitAt(k); return !!u && occupiedUnit(u); });
-      return `<div class="arow${open ? ' open' : ''}${occ ? ' occ' : ''}"><button class="ahead" data-act="sel" data-k="${x.id}" aria-expanded="${open}"><span class="an"><span class="anm">${esc(rowName(x))}${ms.length>1 ? ` <i class="grp">+${ms.length-1}</i>` : ''}</span><span class="aq" data-q="${x.id}"></span></span>${occ ? '<span class="aocc">⚠ Barracks occupied: no recruits</span>' : ''}<span class="as" data-live="${x.id}"></span></button>${open ? orders(x)+(ms.length>1 ? members(ms) : '') : ''}</div>`; }).join('');
+      return `<div class="arow acard${open ? ' open' : ''}${occ ? ' occ' : ''}">`
+        +`<button class="ahead aport" data-act="sel" data-k="${x.id}" aria-pressed="${open}" aria-label="${open ? 'Selected: ' : 'Select '}${esc(rowName(x))}" title="${open ? 'Selected: right-click (or tap) a region to order it. Double-click: fly to it' : 'Select this army'}">`
+          +`<canvas class="apc" data-pc="${x.id}" width="${PW_}" height="${PH_}" aria-hidden="true"></canvas>`
+          +`<span class="asel" aria-hidden="true">${open ? '✔ Selected' : 'Select'}</span>`
+          +`<span class="afill" aria-hidden="true"><i data-fill="${x.id}"></i><b data-men="${x.id}"></b></span></button>`
+        +`<div class="aside"><div class="an"><span class="anm">${esc(rowName(x))}${ms.length>1 ? ` <i class="grp">+${ms.length-1}</i>` : ''}</span></div><span class="aq" data-q="${x.id}"></span>`
+          +`${occ ? '<span class="aocc">⚠ Barracks occupied: no recruits</span>' : ''}<span class="as" data-live="${x.id}"></span>${orders(x,open)}</div>`
+        +`${open && ms.length>1 ? `<div class="amem">${members(ms)}</div>` : ''}</div>`; }).join('');
   }
   mergeBtn.setAttribute('aria-pressed',String(mode==='merge1' || mode==='merge2')); mergeBtn.hidden=U.length<2;
   renameBtn.setAttribute('aria-pressed',String(mode==='pick' || mode==='edit')); renameBtn.hidden=!U.length;
   if (next!==html){ html=next; list.innerHTML=next; }
   if (focusEdit && mode==='edit'){ focusEdit=false; const inp=$('cmNameIn') as HTMLInputElement | null; if (inp){ inp.focus(); inp.select(); } }
   for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) el.textContent=status(x); }
-  for (const el of list.querySelectorAll<HTMLElement>('button.ahead[data-act="sel"]')){ const x=armyOf(+el.dataset.k!); if (!x) continue; const [f,men,cap]=fullness(x), v=`${(f*100).toFixed(1)}%`;
-    if (el.style.getPropertyValue('--full')!==v){ el.style.setProperty('--full',v); el.title=`${men} / ${cap} soldiers`; } }
+  for (const el of list.querySelectorAll<HTMLElement>('[data-fill]')){ const x=armyOf(+el.dataset.fill!); if (!x) continue; const [f,men,cap]=fullness(x), v=`${(f*100).toFixed(1)}%`;
+    if (el.style.width!==v) el.style.width=v; const t=`${men} / ${cap}`, b=el.nextElementSibling as HTMLElement | null; if (b && b.textContent!==t) b.textContent=t; }
+  for (const el of list.querySelectorAll<HTMLCanvasElement>('canvas[data-pc]')){ const x=armyOf(+el.dataset.pc!); if (!x) continue;
+    const five=pickFive(composition(x)), key=five.map(f => String(f.k)+(f.horse ?? '')).join(',');
+    if (el.dataset.key!==key){ el.dataset.key=key; drawPortrait(el,five,PLAYER); } }
   for (const el of list.querySelectorAll<HTMLElement>('[data-q]')){ const x=armyOf(+el.dataset.q!); if (!x) continue; const h=qualityHtml(x); if (el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; } }
   for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'return'); el.disabled=!!why; }
   if (deployPick>=0 && !A.some(x => x.id===deployPick && x.id===client.selected)) deployPick=-1;

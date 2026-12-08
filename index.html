@@ -68,8 +68,8 @@
       <button class="cat q-resources" data-cat="resources" title="Resources" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
       <button class="cat q-society" data-cat="society" title="Society" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
     </div>
-    <label for="soldiers" class="split"><span title="Share of people as soldiers">Conscription (−income)</span><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="Snap to what keeps every barracks full, and follow it">🔒</button><b id="soldiersVal">0%</b></label>
-    <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="1" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i></div>
+    <label for="soldiers" class="split"><span title="Share of people as soldiers">Conscription</span><button type="button" id="proLock" class="lockbtn pro" aria-pressed="false" title="Snap to what keeps only the professional barracks full, and follow it">🔓</button><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="Snap to what keeps every barracks full, and follow it">🔓</button><b id="soldiersVal">0%</b></label>
+    <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="1" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i><i id="proFill" hidden></i></div>
     <span class="hint" id="soldiersHint">No barracks: build one to train soldiers</span>
     <div id="attacks"></div>
   </section>
@@ -83,7 +83,7 @@
     <div class="head"><span class="tag" id="buildTitle">Buildings</span><span class="tag" id="buildHint">Pick one, then click your land</span></div>
     <div id="buildList"></div>
     <p class="dnote" id="eliteHint" hidden></p>
-    <button id="openResearch" class="bld" hidden title="Research"><span class="bn"><span>Open research</span></span></button>
+    <button id="openResearch" class="bld" hidden title="Research"><span class="bn"><span>Open research</span></span><em class="rfocus" id="rFocus" hidden>New focus available</em></button>
     <div id="btip" class="plate" hidden role="tooltip"></div>
   </section>
 
@@ -104,6 +104,7 @@
   <section id="embassy" class="plate" hidden aria-label="Embassy">
     <div class="dhead"><span class="crest" id="emCrest"></span><span class="dname" id="emName">Embassy</span><button id="emClose" class="x" aria-label="Close">×</button></div>
     <div class="emserves" id="emServes"></div>
+    <div class="emslot" id="emSlot" hidden><span id="emSlotTxt"></span><button id="emDrop" class="danger" aria-label="End this treaty" title="End this treaty">✕</button></div>
     <ul class="emrel" id="emRel"></ul>
     <div class="drow" id="emActs"><button id="emTalk">Diplomacy…</button><button id="emCut" class="danger">Cut diplomatic ties</button></div>
     <p class="dnote" id="emNote"></p>
@@ -150,7 +151,7 @@
       <p class="tnote"></p>
     </div>
     <div class="topic" id="rInfantry">
-      <button aria-pressed="false" title="Study infantry"><span class="tname">Infantry</span><span class="ttier"></span></button>
+      <button aria-pressed="false" title="Study armor smithing"><span class="tname">Armor smithing</span><span class="ttier"></span></button>
       <div class="tbar"><i></i><span></span></div>
       <p class="tnote"></p>
     </div>

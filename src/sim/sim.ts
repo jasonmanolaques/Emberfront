@@ -2,7 +2,7 @@
    No DOM, no canvas: this runs the same in a browser, a server or a test. */
 import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, BASE_GOODS, TAX_PER_VILLAGER, TAX_PER_TIER, DRAFT_LOSS, LAND_TAX, MINTER_BONUS, MARKET_BONUS, WAGE, NAVAL } from '../core/constants';
 import { mulberry32 } from '../core/rng';
-import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pSleep, pSleepO, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pElite, type Nation, type Command } from './state';
+import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pSleep, pSleepO, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pEmbT, pElite, type Nation, type Command } from './state';
 import { on } from './events';
 import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
@@ -20,7 +20,7 @@ import { fortUpkeep } from './war';
 import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region, landHooks } from './regions';
 import { resetStories, updateStories } from './story';
-import { R_HOUSING, R_TAXES, setStudy, updateResearch } from './research';
+import { R_TAXES, setStudy, updateResearch } from './research';
 import { isTraitor, PROTECT_GOLD, deliver } from './goods';
 import { cutTies, proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
 import { dcos, dsin, hypot } from '../core/dmath';
@@ -36,7 +36,7 @@ function blankNation(id: number, name: string, hex: string, isPlayer: boolean, c
     plots:[], blds:[], bCount:0, houses:0, farms:0, fields:0, markets:0, sleepers:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, embassies:0, guilds:0, smithies:0, hospitals:0, jobs:[0,0,0,0,0], studying:0, unhoused:0, draftAll:false, navals:0, fleet:0, beds:0,
     sumX:0, sumY:0, ltx:0, lty:0, peak:0, expandAt:0, attackAt:0, ratio:0, nextThink:0, foundAt:0, nextCall:0, nextWar:0, nextOffer:0, nextSea:0, nextWave:0, mass:new Map(), waved:new Map(), hungry:0, x0:1e9, y0:1e9, x1:-1, y1:-1, wallR:0, nextWall:0, unpaid:0,
     soldierShare:0, humanProg:0, villagers:0, soldiers:0, militia:0, called:0, wageS:0, wageM:0, training:0, beggars:0, homeless:0, taxpayers:0, stock:[0,0,0], abandoned:0, surplusTicks:0,
-    study:R_HOUSING, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
+    study:-1, tier:[1,1,1,1,1,1,1], xp:[0,0,0,0,0,0,0] };
 }
 export function makeNation(id: number, k: Country, isPlayer: boolean): Nation {
   const srand=W.srand;
@@ -99,7 +99,7 @@ export function newWorld(seed: number, map='gen'){
   else if (W.map===TUT_MAP){ resizeGrid(TUT_W,TUT_H); genTutorialMap(); }   // (the tutorial's own small land: sim/tutmap.ts)
   else { resizeGrid(VIEWS[W.map].w,VIEWS[W.map].h); genRealMap(W.map,7); }   // a real map's ground is the same every match
   owner.fill(0); occ.fill(0); road.fill(0); frontMark.fill(0);
-  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[1].fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
+  pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[1].fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pEmbT.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
   W.burning=[]; W.attacks=[]; W.boats=[]; W.attackSeq=0; W.commands.length=0;
   W.nations=[blankNation(0,'Unclaimed land','#cfc6a8',false)];
   W.M=1; W.contact=new Int32Array(1);

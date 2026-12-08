@@ -1,7 +1,8 @@
 /* ---------- diplomacy: treaties, calls to arms, the faction traitor and the federation ----------
-   Through embassies a kingdom may propose four treaties to another. Each embassy (2×1 plots) serves one country, whose flag flies over
-   it: a treaty needs an embassy serving the other on each side (a free one is given to it with the first treaty), and that one embassy
-   serves every treaty between them. Cutting diplomatic ties (from the embassy) ends every treaty between the two, lawfully: no faction
+   Through embassies a kingdom may propose four treaties to another. Since v162 each embassy (2×1 plots) holds one treaty: the proposer's
+   free embassy takes it, and the other country's flag flies over it; the kingdom that accepts needs no embassy, and none of its own is
+   taken. Closing the treaty (the X on the embassy) frees the embassy. A federation between two allies ends their alliance as a treaty of
+   its own (the federation is an alliance too), freeing the embassy that held it. Cutting diplomatic ties (from the embassy) ends every treaty between the two, lawfully: no faction
    traitor, the embassies free again; but a hostile act on the other within a minute of it (a war declared, or joined against it) makes
    the one who cut them a faction traitor. The four treaties:
      - a trade agreement: every 60 s (on the clock) each side gets, free, 15% of the wood, stone and copper the other made in that
@@ -24,9 +25,9 @@
    Bots answer at once: a trade agreement gladly with a kingdom strong in the good they make least of, warily with one far weaker
    (it brings little and gets much); a pact unless they are much the stronger; an alliance as before; a federation, as the
    protectorate, only facing very bad odds. They propose treaties too, now and then, the player among those they ask. */
-import { TUT_MAP } from './tutmap';
+import { TUT_MAP, TUT_FRIEND } from './tutmap';
 import { GAME_SPEED } from '../core/constants';
-import { W, pType, pOwner, pBurn, pEmb, type Nation, type Call } from './state';
+import { W, pType, pOwner, pBurn, pEmb, pEmbT, type Nation, type Call } from './state';
 import { B_EMBASSY } from '../core/constants';
 import { buildingHooks } from './buildings';
 import { on } from './events';
@@ -79,20 +80,33 @@ export const CUT_TICKS = 60*SEC;             // a hostile act within a minute of
 export function embassiesOf(o: number){ const n=W.nations[o], out: number[]=[]; if (n) for (const q of n.blds) if (pType[q]===B_EMBASSY && pOwner[q]===o && pBurn[q]<=0) out.push(q); return out; }
 /** o's embassy serving country p, or -1. */
 export const embassyFor = (o: number, p: number) => embassiesOf(o).find(q => pEmb[q]===p) ?? -1;
-/** An embassy of o's serving nobody (or a kingdom fallen), or -1. */
-export const freeEmbassy = (o: number) => embassiesOf(o).find(q => !pEmb[q] || !W.nations[pEmb[q]]?.alive) ?? -1;
-/** Has o an embassy for p, or one free to serve it? */
-export const canHost = (o: number, p: number) => embassyFor(o,p)>=0 || freeEmbassy(o)>=0;
-/** o's embassy for p, a free one given to p if it has none yet. */
-function tie(o: number, p: number){ if (embassyFor(o,p)>=0) return; const q=freeEmbassy(o); if (q>=0){ pEmb[q]=p; on.plotChanged(q); } }
-/** Why a and b can't make a treaty for want of embassies, or null. */
-export function embassyProblem(a: number, b: number): string | null {
-  const B=W.nations[b];
+/** An embassy of o's holding no treaty (or one with a kingdom fallen), or -1. */
+export const freeEmbassy = (o: number) => embassiesOf(o).find(q => !pEmb[q] || !pEmbT[q] || !W.nations[pEmb[q]]?.alive) ?? -1;
+/** Has o an embassy free to hold a treaty with p? */
+export const canHost = (o: number, _p: number) => freeEmbassy(o)>=0;
+/** o's embassy that holds its treaty of this kind with p, or -1. */
+export const embassyOf = (o: number, p: number, kind: number) => embassiesOf(o).find(q => pEmb[q]===p && pEmbT[q]===kind) ?? -1;
+/** The embassy (of either side) that holds the treaty of this kind between a and b, or -1. */
+export const holderOf = (a: number, b: number, kind: number) => { const q=embassyOf(a,b,kind); return q>=0 ? q : embassyOf(b,a,kind); };
+/** a's free embassy takes its new treaty with b (since v162: the proposer's embassy holds it, flying b's flag). */
+function tie(a: number, b: number, kind: number){ const q=freeEmbassy(a); if (q>=0){ pEmb[q]=b; pEmbT[q]=kind; on.plotChanged(q); } }
+/** Frees embassy q (its treaty is over). */
+function untie(q: number){ if (q<0) return; pEmb[q]=0; pEmbT[q]=0; on.plotChanged(q); }
+/** Why a can't propose a treaty to b for want of an embassy, or null (b needs none). */
+export function embassyProblem(a: number, _b: number): string | null {
   if (!embassiesOf(a).length) return 'Build an embassy first';
-  if (!canHost(a,b)) return `Build an embassy for ${B.name}`;
-  if (!embassiesOf(b).length) return `${B.name} has no embassy`;
-  if (!canHost(b,a)) return `${B.name} has no free embassy`;
+  if (freeEmbassy(a)<0) return 'Every embassy holds a treaty';
   return null;
+}
+/** Does the treaty embassy q holds still stand? */
+function holds(q: number){
+  const o=pOwner[q], p=pEmb[q], k=pEmbT[q];
+  if (!p || !k || !W.nations[p]?.alive) return false;
+  if (k===T_TRADE) return !!tradeOf(o,p);
+  if (k===T_NAP) return napLeft(o,p)>0;
+  if (k===T_FED) return leaderOf(p)===o || leaderOf(o)===p;
+  if (k===T_ALLY) return allied(o,p) && leaderOf(p)!==o && leaderOf(o)!==p;   // (a federation between them ends the alliance as a treaty of its own)
+  return false;
 }
 /** Any treaty or tie between a and b to cut? */
 export function cutProblem(a: number, b: number): string | null {
@@ -111,24 +125,26 @@ export function cutTies(a: number, b: number){
   if (W.leader[a]===b) W.leader[a]=0; if (W.leader[b]===a) W.leader[b]=0;
   W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
   W.proposals=W.proposals.filter(p => !((p.from===a && p.to===b) || (p.from===b && p.to===a)));
-  for (const [o,p] of [[a,b],[b,a]]){ const q=embassyFor(o,p); if (q>=0){ pEmb[q]=0; on.plotChanged(q); } }
+  for (const [o,p] of [[a,b],[b,a]]) for (const q of embassiesOf(o)) if (pEmb[q]===p) untie(q);
   W.cutAt[a*M+b]=W.tickN;
   on.tiesCut(a,b);
   return true;
 }
-/** o lost its embassy for p (taken by another kingdom): p moves to an embassy of o's that serves nobody, if it has one; with none, o's
-    treaties with p lapse (trade, pact, alliance: lawfully, no faction traitor; a federation stands, it is not a building's to end). */
-function embassyLost(o: number, p: number){
-  if (!W.nations[o]?.alive || !W.nations[p]?.alive || embassyFor(o,p)>=0) return;
+/** o lost its embassy holding a treaty of `kind` with p (taken by another kingdom): the treaty moves to an embassy of o's that holds none, if
+    it has one; with none, it lapses (trade, pact, alliance: lawfully, no faction traitor; a federation stands, it is not a building's to end). */
+function embassyLost(o: number, p: number, kind: number){
+  if (!W.nations[o]?.alive || !W.nations[p]?.alive || !kind) return;
   const q=freeEmbassy(o);
-  if (q>=0){ pEmb[q]=p; on.plotChanged(q); on.embassyMoved(o,p); return; }
-  const M=W.M, fed=leaderOf(o)===p || leaderOf(p)===o;
-  W.trades=W.trades.filter(t => !((t.a===o && t.b===p) || (t.a===p && t.b===o)));
-  W.napUntil[o*M+p]=W.napUntil[p*M+o]=0;
-  if (!fed) W.ally[o*M+p]=W.ally[p*M+o]=0;
-  W.calls=W.calls.filter(c => !((c.to===o && c.from===p) || (c.to===p && c.from===o)));
-  W.proposals=W.proposals.filter(x => !((x.from===o && x.to===p) || (x.from===p && x.to===o)));
-  const e=embassyFor(p,o); if (e>=0 && !fed){ pEmb[e]=0; on.plotChanged(e); }
+  if (q>=0){ pEmb[q]=p; pEmbT[q]=kind; on.plotChanged(q); on.embassyMoved(o,p); return; }
+  const M=W.M;
+  if (kind===T_FED) return;
+  if (kind===T_TRADE) W.trades=W.trades.filter(t => !((t.a===o && t.b===p) || (t.a===p && t.b===o)));
+  else if (kind===T_NAP) W.napUntil[o*M+p]=W.napUntil[p*M+o]=0;
+  else if (kind===T_ALLY){
+    if (leaderOf(o)===p || leaderOf(p)===o) return;
+    W.ally[o*M+p]=W.ally[p*M+o]=0;
+    W.calls=W.calls.filter(c => !((c.to===o && c.from===p) || (c.to===p && c.from===o)));
+  }
   on.tiesLapsed(o,p);
 }
 /** Ticks left of a's minute after cutting its ties with b (0: none). */
@@ -177,6 +193,7 @@ export function treatyProblem(a: number, b: number, kind: number): string | null
 }
 /** What b says to a's treaty: null if it agrees, otherwise why not (a bot's answer). */
 export function treatyAnswer(a: number, b: number, kind: number): string | null {
+  if (W.map===TUT_MAP && b===TUT_FRIEND) return null;   // (the tutorial's friendly kingdom says yes to whatever it is taught with)
   const A=W.nations[a], B=W.nations[b], r=W.srand();
   if (kind===T_ALLY) return allyAnswer(a,b);
   if (kind===T_TRADE){
@@ -224,7 +241,8 @@ export function answerTreaty(to: number, from: number, kind: number, accept: boo
 }
 function makeTreaty(a: number, b: number, kind: number, name=''){
   const M=W.M, A=W.nations[a], B=W.nations[b];
-  tie(a,b); tie(b,a);   // (the embassies that serve them)
+  tie(a,b,kind);   // (the proposer's embassy holds it)
+  if (kind===T_FED){ untie(embassyOf(a,b,T_ALLY)); untie(embassyOf(b,a,T_ALLY)); }   // (their alliance is part of the federation now)
   if (kind===T_TRADE) W.trades.push({ a, b, at:W.tickN, sa:A.made.slice(), sb:B.made.slice() });
   else if (kind===T_NAP){ W.napUntil[a*M+b]=W.napUntil[b*M+a]=W.tickN+NAP_TICKS; }
   else if (kind===T_ALLY || kind===T_FED){
@@ -254,6 +272,7 @@ export function cancelTreaty(a: number, b: number, kind: number){
   else if (kind===T_ALLY) W.ally[a*M+b]=W.ally[b*M+a]=0;
   else if (kind===T_FED){ W.leader[b]=0; W.ally[a*M+b]=W.ally[b*M+a]=0; }
   if (kind===T_ALLY || kind===T_FED) delete W.allyName[Math.min(a,b)*M+Math.max(a,b)];
+  untie(holderOf(a,b,kind));   // (the embassy that held it is free)
   W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
   on.treatyEnded(a,b,kind);
   return true;
@@ -350,7 +369,8 @@ function botDiplomacy(n: Nation){
   if (lord && !warringNow(id) && n.strength>0 && n.strength>=W.nations[lord].strength*0.7 && W.srand()<0.3){ cutTies(id,lord); return; }
   if (!n.embassies) return;
   const pool: number[]=[];
-  for (let o=1;o<M;o++){ const O=W.nations[o]; if (o!==id && O.alive && O.embassies && !atWar(id,o) && canHost(id,o) && canHost(o,id)) pool.push(o); }
+  if (freeEmbassy(id)<0) return;   // (every embassy holds a treaty)
+  for (let o=1;o<M;o++){ const O=W.nations[o]; if (o!==id && O.alive && !atWar(id,o)) pool.push(o); }
   if (!pool.length) return;
   const near=pool.filter(o => W.contact[id*M+o]), from=near.length && W.srand()<0.75 ? near : pool;
   const o=from[(W.srand()*from.length)|0], O=W.nations[o];
@@ -367,6 +387,8 @@ function botDiplomacy(n: Nation){
 /* ---------- each tick ---------- */
 export function updatePacts(){
   const N=W.nations, M=W.M, now=W.tickN;
+  // an embassy whose treaty is over (run out, broken by war, a kingdom fallen) is free again (once a second)
+  if (now%SEC===0) for (let i=1;i<M;i++){ const n=N[i]; if (n?.alive) for (const q of n.blds) if (pType[q]===B_EMBASSY && pOwner[q]===i && pEmb[q] && !holds(q)) untie(q); }
   // trade agreements: the exchange every TRADE_TICKS
   if (W.trades.length){
     W.trades=W.trades.filter(t => N[t.a]?.alive && N[t.b]?.alive && !atWar(t.a,t.b));

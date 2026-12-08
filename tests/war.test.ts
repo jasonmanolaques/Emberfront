@@ -1214,16 +1214,14 @@ describe('v93', () => {
 });
 
 describe('v95', () => {
-  it('an alliance needs an embassy on each side (2×1 plots since v99, each serving one country)', () => {
+  it('an alliance needs an embassy of the proposer\'s only (2×1 plots since v99; one treaty each since v162)', () => {
     world(); lands(1);
     expect(treatyProblem(1,2,T_ALLY)).toMatch(/Build an embassy/);
-    for (const o of [1,2]){
-      const n=N(o); n.stock=[100,100,100];
-      let q=0; while (q<NP && placeProblem(n,q,B_EMBASSY)) q++;
-      expect(build(n,q,B_EMBASSY)).toBe(true); expect(n.embassies).toBe(1);
-      if (o===1) expect(treatyProblem(1,2,T_ALLY)).toMatch(/has no embassy/);
-    }
-    expect(treatyProblem(1,2,T_ALLY)).toBeNull();
+    const n=N(1); n.stock=[100,100,100];
+    let q=0; while (q<NP && placeProblem(n,q,B_EMBASSY)) q++;
+    expect(build(n,q,B_EMBASSY)).toBe(true); expect(n.embassies).toBe(1);
+    expect(N(2).embassies).toBe(0);
+    expect(treatyProblem(1,2,T_ALLY)).toBeNull();   // (the other side needs none)
     void allyProblem;
   });
 

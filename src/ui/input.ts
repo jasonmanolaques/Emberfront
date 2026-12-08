@@ -123,8 +123,8 @@ function endPointer(e: PointerEvent){
         if (client.settling){ if (t>=0) navalSettleAt(t,e.clientX,e.clientY); }
         else if (client.placing) placeAt(t);
         else if (pick) selectArmy(pick.id);   // a soldier of ours: his army in hand
+        else if (embassyAt(t)>=0){ closeResearch(); closeArmy(); closeNaval(); closeDiplomacy(); openEmbassy(embassyAt(t)); }   // an embassy, ours or another kingdom's: whom it serves, and the relations (before a tap's order: since v162)
         else if (e.pointerType!=='mouse' && client.selected>=0 && tapOrders(t)) rightClick(sx,sy);   // (a touch screen has no right button: with an army in hand, a tap where it may go is its order; since v161)
-        else if (embassyAt(t)>=0){ closeResearch(); closeArmy(); closeNaval(); closeDiplomacy(); openEmbassy(embassyAt(t)); }   // an embassy, ours or another kingdom's: whom it serves, and the relations
         else if (o && o!==PLAYER){ closeResearch(); closeArmy(); closeNaval(); openDiplomacy(o); }   // another kingdom: talk first
         else if (!clickOwnBuilding(t)){
           if (armyOpen()) closeArmy(); else if (navalOpen()) closeNaval(); else if (researchOpen()) closeResearch(); else if (diplomacyOpen()) closeDiplomacy();
@@ -172,9 +172,10 @@ export function bindInput(){
   view.addEventListener('wheel',e=>{ e.preventDefault(); const [sx,sy]=devXY(e); const dy=e.deltaMode===1 ? e.deltaY*33 : e.deltaMode===2 ? e.deltaY*300 : e.deltaY; zoomSmooth(Math.exp(-dy*0.0018),sx,sy); },{passive:false});   // (eased: a glide, not a jump, since v160; lines and pages counted in pixels)
 
   const soldiersEl=$('soldiers') as HTMLInputElement;
-  soldiersEl.addEventListener('input',()=>{ if (client.autoDraft){ client.autoDraft=false; } setSoldierShare(+soldiersEl.value/100); });   // (sliding by hand lets go of the lock)
+  soldiersEl.addEventListener('input',()=>{ client.autoDraft=false; client.autoPro=false; setSoldierShare(+soldiersEl.value/100); });   // (sliding by hand lets go of the lock)
   { const cell=$('meJobsCell'), tog=()=>cell.setAttribute('aria-expanded',String(cell.getAttribute('aria-expanded')!=='true')); cell.addEventListener('click',tog); cell.addEventListener('keydown',e => { if (e.key==='Enter' || e.key===' '){ e.preventDefault(); tog(); } }); }
-  $('soldierLock').addEventListener('click',()=>{ client.autoDraft=!client.autoDraft; toast(client.autoDraft ? 'Conscription locked to keep every barracks full' : 'Conscription unlocked'); });   // (since v141: snaps to the barracks mark and follows it)
+  $('soldierLock').addEventListener('click',()=>{ client.autoDraft=!client.autoDraft; client.autoPro=false; toast(client.autoDraft ? 'Conscription locked to keep every barracks full' : 'Conscription unlocked'); });
+  $('proLock').addEventListener('click',()=>{ client.autoPro=!client.autoPro; client.autoDraft=false; toast(client.autoPro ? 'Conscription locked to keep only the professionals full' : 'Conscription unlocked'); });   // (since v162: the purple mark; one lock at a time)   // (since v141: snaps to the barracks mark and follows it)
   for (const [b,l] of [['meIncBtn','meIncList'],['meExpBtn','meExpList']] as const) $(b).addEventListener('click',()=>{ const on=$(b).getAttribute('aria-expanded')!=='true'; $(b).setAttribute('aria-expanded',String(on)); $(l).hidden=!on; });
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('.qbuild .cat')) b.onclick=()=>toggleBuildPanel(undefined,b.dataset.cat);

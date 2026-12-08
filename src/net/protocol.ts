@@ -4,7 +4,7 @@
    browser plays every turn's TICKS_PER_TURN steps after putting the turn's commands in the queue, so all of them compute the same game.
    Shared by the server and the browser: plain types and numbers only. */
 
-export const PROTOCOL = 5;              // bumped when the messages change: a browser and a server of different versions don't play together
+export const PROTOCOL = 6;              // bumped when the messages change: a browser and a server of different versions don't play together
 export const TURN_MS = 100;             // a turn every 100 ms...
 export const TICKS_PER_TURN = 2;        // ...of two steps (the game runs 20 steps a second on the clock)
 export const LOBBY_MS = 60_000;         // a public lobby is open 60 s

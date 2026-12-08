@@ -376,7 +376,7 @@ function wantedShare(n: Nation){
   const odds=(enemies+incoming)/(n.soldiers+2);
   return Math.min(0.85,0.45+0.2*Math.min(2,odds));
 }
-/** True when the enemies n is at war with field far more soldiers than it does: time to dig in. */
+/** True when the enemies n is at war with field far more soldiers than it does: time to stay on the defensive. */
 function outnumbered(n: Nation){
   let enemies=0; for (let o=1;o<W.M;o++) if (o!==n.id && atWar(n.id,o)) enemies+=W.nations[o].soldiers;
   return enemies>1.8*(n.soldiers+2);

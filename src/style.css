@@ -106,6 +106,12 @@ input[type=range]:disabled{opacity:.35;cursor:not-allowed}
 #buildList .bld[hidden]{display:none}
 #openResearch{display:block;margin-top:6px;width:100%;text-align:left;font-weight:600}
 #openResearch[hidden]{display:none}
+#openResearch .rfocus{display:block;font-style:normal;font-weight:700;font-size:12px;color:#ffd84a;margin-top:2px}
+#openResearch .rfocus[hidden]{display:none}
+#openResearch.focus{border-color:#ffd84a;box-shadow:0 0 0 2px rgba(255,216,74,.35);animation:rfocus 1.6s ease-in-out infinite}
+@keyframes rfocus{50%{box-shadow:0 0 0 4px rgba(255,216,74,.15)}}
+.qbuild .cat.focus{position:relative}
+.qbuild .cat.focus::after{content:'';position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#ffd84a;box-shadow:0 0 0 2px var(--ink)}
 .bld{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:center;text-align:left;width:100%;padding:5px 8px}
 .bld canvas{width:32px;height:32px;image-rendering:pixelated;background:#2a3a2a;border:1px solid var(--ink)}
 .bld .bn{display:flex;justify-content:space-between;gap:6px;font-weight:600}
@@ -187,7 +193,12 @@ input[type=range]::-moz-range-progress{height:8px;background:var(--track,var(--e
 #soldierFill::after{content:attr(data-pct);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:10px;color:var(--gold);white-space:nowrap;text-shadow:0 1px 0 #000}
 #soldierBlock{position:absolute;right:0;top:50%;height:12px;margin-top:-6px;width:0;background:repeating-linear-gradient(135deg,#3f7fd6 0 4px,#2d5fa8 4px 8px);border:2px solid var(--edge);border-left-color:#8fc0ff;pointer-events:none;box-sizing:border-box}
 .lockbtn{padding:0 5px;font-size:13px;line-height:1.3;margin-left:auto;margin-right:8px;box-shadow:none}
+.lockbtn.pro{margin-right:4px;border-color:#a77be0}
+.lockbtn.pro+.lockbtn{margin-left:0}
 .lockbtn[aria-pressed=true]{background:#2d5fa8;border-color:#8fc0ff}
+.lockbtn.pro[aria-pressed=true]{background:#6b3fa8;border-color:#d2b0ff}
+#proFill{position:absolute;top:50%;height:22px;margin-top:-11px;width:3px;margin-left:-1px;background:#b07ff0;border:1px solid var(--ink);pointer-events:auto;cursor:help;box-sizing:content-box}
+#proFill::after{content:attr(data-pct);position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:10px;color:#cfa8ff;white-space:nowrap;text-shadow:0 1px 0 #000}
 #bar label.split{padding-top:8px;border-top:2px solid var(--edge)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:20px;margin-top:-8px;background:var(--gold);border:2px solid var(--ink);box-shadow:2px 2px 0 rgba(0,0,0,.4)}
 input[type=range]::-moz-range-thumb{width:14px;height:18px;background:var(--gold);border:2px solid var(--ink);border-radius:0}
@@ -562,6 +573,10 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #embassy .dhead{display:flex;align-items:center;gap:8px}
 #embassy .dname{font-weight:700;font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #embassy .x{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
+#embassy .emslot{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,.14);border-radius:6px;background:rgba(0,0,0,.18)}
+#embassy .emslot span{flex:1;min-width:0}
+#embassy .emslot.free{opacity:.75;font-style:italic}
+#embassy #emDrop{width:30px;height:30px;padding:0;font-size:15px;line-height:1;flex:none}
 .emserves{display:flex;align-items:center;gap:8px;font-size:14px}
 .emserves .bigflag{width:42px;height:28px}
 .emserves b{color:var(--gold)}
@@ -660,6 +675,8 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   #bar .sbar{min-width:0}
   /* the panels: sheets over the bottom bar */
   #buildPanel{left:var(--pad);right:var(--padr);width:auto;bottom:calc(var(--bot) + 104px);max-height:42vh;overflow-y:auto}
+  /* (placing: the sheet shrinks to the building in hand, so the map shows where it goes; a tap on it puts it down: since v162) */
+  body.placing #buildPanel .head,body.placing #buildList .bld:not(.on),body.placing #eliteHint,body.placing #openResearch{display:none}
   #research,#naval,#army,#diplo,#embassy,#warPrev{top:auto;bottom:calc(var(--bot) + 104px);left:var(--pad);right:var(--padr);width:auto;transform:none;max-height:calc(100% - var(--top) - 190px);overflow-y:auto;z-index:6}
   #wars{top:calc(var(--top) + 84px);bottom:auto;left:var(--pad);right:calc(var(--padr) + 46px);width:auto;max-height:34vh;z-index:3}
   #command{top:auto;bottom:calc(var(--bot) + 104px);right:var(--padr);left:auto;width:min(240px,calc(100% - 24px));max-height:36vh}
@@ -863,7 +880,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #tutGuide .tgNext.go{animation:tutPulse 1.2s steps(2) infinite}
 #tutGuide.folded .tgBody,#tutGuide.folded .tgAfter,#tutGuide.folded .tgRow .tgSkip{display:none}
 body.tut #log{display:none}
-body.tut #wars .fword{display:none}   /* (the tutorial's war is fought to the end) */
+body.tut #wars .fword:not([data-act=taccept]):not([data-act=tdecline]){display:none}   /* (the tutorial's war is fought to the end; a treaty offered may be answered) */
 .tutGlow{outline:3px solid var(--gold)!important;outline-offset:2px;animation:tutPulse 1.2s steps(2) infinite}
 @keyframes tutPulse{50%{outline-color:transparent;box-shadow:0 0 0 2px var(--ink),0 0 12px 2px rgba(255,210,90,.55)}}
 #tutMark{position:fixed;left:0;top:0;z-index:2;pointer-events:none;display:flex;flex-direction:column;align-items:center;margin:-46px 0 0 -60px;width:120px;color:var(--gold);text-shadow:0 1px 0 #000,0 0 4px #000;animation:tutBob 1s ease-in-out infinite alternate}
@@ -880,3 +897,37 @@ body.tut #wars .fword{display:none}   /* (the tutorial's war is fought to the en
   #tutGuide.folded .tgTitle{display:none}
 }
 #tutGuide .tgWarn{color:#ffb4a6}
+
+/* ---------- the armies panel (since v162): a card per army, a big portrait of five of its men to select it, its orders beside ---------- */
+#command{width:min(380px,calc(50% - 24px))}
+#cmList{gap:8px}
+#cmList .acard{display:grid;grid-template-columns:152px minmax(0,1fr);gap:4px 10px;align-items:start;padding:6px;background:rgba(10,16,28,.55);border:2px solid var(--edge);transition:border-color .15s,background .15s}
+#cmList .acard.open{border-color:var(--gold);background:rgba(60,48,14,.45);box-shadow:0 0 0 2px var(--gold-d),0 0 16px rgba(255,210,90,.35)}
+#cmList .acard.occ{border-color:#e8862a}
+#cmList .aport{position:relative;display:block;width:152px;padding:0;margin:0;overflow:hidden;border:3px solid var(--ink);background:linear-gradient(#34506e 0,#24384f 58%,#4b6b34 58%,#36502a 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),2px 2px 0 rgba(0,0,0,.35);cursor:pointer;filter:saturate(.85) brightness(.92);transition:filter .15s,transform .15s,box-shadow .15s}
+#cmList .aport:hover{filter:none;transform:translateY(-1px)}
+#cmList .aport .apc{display:block;width:152px;height:96px;image-rendering:pixelated}
+#cmList .acard.open .aport{border-color:var(--gold);filter:none;box-shadow:0 0 0 2px var(--gold-d),0 0 14px rgba(255,214,100,.75),inset 0 0 0 1px rgba(255,255,255,.3);animation:aportSel 1.8s ease-in-out infinite}
+@keyframes aportSel{50%{box-shadow:0 0 0 2px var(--gold-d),0 0 22px rgba(255,214,100,.95),inset 0 0 0 1px rgba(255,255,255,.3)}}
+#cmList .aport .asel{position:absolute;left:0;top:0;padding:2px 6px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#d8e0ea;background:rgba(0,0,0,.55)}
+#cmList .acard.open .aport .asel{color:#1a1206;background:var(--gold)}
+#cmList .aport .afill{position:absolute;left:0;right:0;bottom:0;height:14px;background:rgba(0,0,0,.6)}
+#cmList .aport .afill i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#4f8fe0,#8fc0ff);opacity:.85;transition:width .3s}
+#cmList .aport .afill b{position:relative;display:block;text-align:center;font-size:10px;line-height:14px;color:#fff;text-shadow:0 1px 0 #000;font-variant-numeric:tabular-nums}
+#cmList .aside{display:grid;gap:4px;min-width:0}
+#cmList .aside .an{font-size:15px;font-weight:700}
+#cmList .aside .aq{gap:8px}
+#cmList .aside .ao.rein{margin-bottom:0;padding:6px 9px}
+#cmList .aside .ao.rein b{font-size:13px}
+#cmList .aside .ao.deploy,#cmList .aside .ao.homeb{padding:6px 9px;font-size:13px}
+#cmList .aside .dnote{font-size:11px}
+#cmList .amem{grid-column:1/-1}
+@media (max-width:640px){
+  #command{width:min(300px,calc(100% - 24px))}
+  #cmList .acard{grid-template-columns:96px minmax(0,1fr);gap:4px 8px;padding:4px}
+  #cmList .aport,#cmList .aport .apc{width:96px}
+  #cmList .aport .apc{height:61px}
+  #cmList .aside .an{font-size:13px}
+  #cmList .aside .ao.rein,#cmList .aside .ao.deploy,#cmList .aside .ao.homeb{padding:5px 7px;font-size:12px}
+  #cmList .aside .ao.rein b{font-size:12px}
+}

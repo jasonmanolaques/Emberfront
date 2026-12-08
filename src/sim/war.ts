@@ -524,6 +524,16 @@ const archerRow = (row: number[]) => rowKind(row)===2;
     (he steps forward), and the last row closes up; newcomers join the last row. In a battle the front row is the fighting row and is left as
     it is: its fallen leave gaps, and only when every man of it is down does the next row move up into the fighting zone. When the last
     spearmen's row falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
+/** Moves the professionals (elites) of a line's rows to its front, the levy behind them, keeping each row's length and every man's order
+    otherwise (since v162: the professionals are the first to fight). Does nothing when no elite stands behind a levy man. */
+function elitesFirst(rows: number[][]){
+  let levy=false, due=false;
+  for (const row of rows) for (const id of row){ if (!id) continue; const e=(byId.get(id)?.elite ?? 0)>0; if (!e) levy=true; else if (levy){ due=true; break; } }
+  if (!due) return;
+  const ids: number[]=[]; for (const row of rows) for (const id of row) if (id) ids.push(id);
+  const pro=ids.filter(id => (byId.get(id)?.elite ?? 0)>0), rest=ids.filter(id => !((byId.get(id)?.elite ?? 0)>0)), all=[...pro, ...rest];
+  let j=0; for (const row of rows) for (let i=0;i<row.length;i++) if (row[i]) row[i]=all[j++];
+}
 const ALIVE=new StampSet(), PLACED=new StampSet();   // (reused every call: no garbage; since v112; StampSets since v152)
 function tidyRows(x: Army, men: Human[]){
   const alive=ALIVE; alive.clear(); for (const h of men) alive.add(h.id);
@@ -554,6 +564,7 @@ function tidyRows(x: Army, men: Human[]){
     for (let r=0;r<rows.length-1;r++) if (rows[r].length<WIDTH){ rows[r]=rows[r].filter(id => id); while (rows[r].length<WIDTH && rows[rows.length-1].length && rows.length-1>r){ rows[r].push(rows[rows.length-1].pop()!); if (!rows[rows.length-1].length) rows.pop(); } }
     for (const id of loose[k]){ if (!rows.length || rows[rows.length-1].length>=WIDTH) rows.push([]); rows[rows.length-1].push(id); }
   }
+  if (x.mode!==A_BATTLE) for (let k=0;k<3;k++) elitesFirst(kinds[k]);   // (since v162: outside a battle the professionals take the front of their line)
   const frontArch=front ? archerRow(front) : false;
   x.rows=[...(front && !frontArch ? [front] : []), ...kinds[0], ...kinds[1], ...(front && frontArch ? [front] : []), ...kinds[2]];
   x.spearRows=(front && !frontArch ? 1 : 0)+kinds[0].length+kinds[1].length;   // (the melee rows: spearmen's and pikes')

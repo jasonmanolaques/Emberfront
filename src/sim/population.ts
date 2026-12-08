@@ -543,7 +543,7 @@ function checkSleepers(){
 export function makeHuman(n: Nation, kind: number, x: number, y: number): Human {
   return { id:++W.humanSeq, o:n.id, kind, militia:false, to:0, task:TASK_ROAM, x, y, tx:x, ty:y, path:[], wait:0, sp:(kind===H_SOLDIER?4:3)+W.prand()*2,
     hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, post:-1, site:-1, home:-1, rest:-1, duel:-1, housed:false, pad:false, homeless:0, beggar:false,
-    by:0, war:-1, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, dug:false, calm:0, work:-1, fix:-1, lead:0, fk:-1, line:-1, fx:x, fy:y,
+    by:0, war:-1, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, calm:0, work:-1, fix:-1, lead:0, fk:-1, line:-1, fx:x, fy:y,
     tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false, elite:0 };
 }
 /** Where kingdom n's newcomer comes out: a new villager is the offspring of a village house, out of the door of one of its houses picked at random
@@ -727,9 +727,9 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
     }
     return;
   }
-  // too many: militia go back to work first (at the castle), then soldiers (at a barracks), the least armoured first
+  // too many: militia go back to work first (at the castle), then the levy (at a barracks), the least armoured first; the professionals last (since v162)
   diff=-diff;
-  const cands=mine.filter(h => free(h) && h.kind===H_SOLDIER).sort((a,b)=>(+b.militia - +a.militia) || a.tier-b.tier || away(a)-away(b) || a.id-b.id);
+  const cands=mine.filter(h => free(h) && h.kind===H_SOLDIER).sort((a,b)=>(+b.militia - +a.militia) || (+(a.elite>0) - +(b.elite>0)) || a.tier-b.tier || away(a)-away(b) || a.id-b.id);
   for (const h of cands){ if (!diff) return; if (h.militia || !barracks.length ? n.capTile>=0 && sendToTrain(h,n.capPlot,T_VILLAGER) : sendToTrain(h,nearestPlot(barracks,h.x,h.y),T_VILLAGER)) diff--; }
 }
 /** Trained soldiers at home with no place in a barracks (theirs fell, or shrank) serve on as militia. */
@@ -1037,7 +1037,7 @@ function shelter(h: Human){
 }
 /** A healed soldier stands up at the hospital door and goes back to his duty (his barracks and army take him again). */
 function reviveWounded(h: Human, x: number, y: number){
-  h.x=x; h.y=y; h.fx=x; h.fy=y; h.path=[]; h.wait=0; h.war=-1; h.foe=-1; h.aim=-1; h.fk=-1; h.line=-1; h.slot=-1; h.post=-1; h.site=-1; h.duel=-1; h.cool=0; h.lead=0; h.fury=false; h.dug=false; h.calm=0;
+  h.x=x; h.y=y; h.fx=x; h.fy=y; h.path=[]; h.wait=0; h.war=-1; h.foe=-1; h.aim=-1; h.fk=-1; h.line=-1; h.slot=-1; h.post=-1; h.site=-1; h.duel=-1; h.cool=0; h.lead=0; h.fury=false; h.calm=0;
   h.hp=maxHp(h);
   W.humans.push(h); backToRoam(h);
 }

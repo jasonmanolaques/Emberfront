@@ -157,12 +157,13 @@ function pick(s: Structure, four=false, elite=0){
   if (s.type===B_HOSPITAL && !hasMedics(me)){ toast('Research medics first'); return; }
   if (!price.every((c,g) => me.stock[g]>=c)){ toast('Not enough resources'); return; }
   client.placing=s.type; client.block=four; client.elite=elite;
-  ui.banner.textContent=`Place ${s.name.toLowerCase()}${four ? ' ×4' : ''} · Esc to stop`; ui.banner.hidden=false;
+  document.body.classList.add('placing');
+  ui.banner.textContent=`Place ${s.name.toLowerCase()}${four ? ' ×4' : ''} · ${matchMedia('(max-width:640px)').matches ? 'tap it again' : 'Esc'} to stop`; ui.banner.hidden=false;
   refreshBuildPanel();
 }
 export function stopPlacing(){
   if (!client.placing) return;
-  client.placing=0; client.block=false; ui.banner.hidden=true; refreshBuildPanel();
+  client.placing=0; client.block=false; ui.banner.hidden=true; document.body.classList.remove('placing'); refreshBuildPanel();
 }
 
 /** Opens building menu `cat` (the last one, if none is named), closes the panel when `open` is false,
@@ -181,9 +182,24 @@ export function toggleBuildPanel(open?: boolean, cat=category){
 }
 
 /** A click on the map while placing: build there if the plot is good. */
+/** The tutorial's hologram for a building of `type` nearest plot q (within 2 plots: a near tap snaps to it), or -1; with none of that type, q. */
+function holoSnap(type: number, q: number){
+  const hs=client.holo.filter(h => h.type===type); if (!hs.length) return q;
+  let best=-1, bd=2.6;
+  for (const h of hs){ const d=Math.hypot((h.q%PW)-(q%PW),((h.q/PW)|0)-((q/PW)|0)); if (d<bd){ bd=d; best=h.q; } }
+  return best;
+}
 export function placeAt(t: number){
   const me=W.nations[PLAYER], s=structureOf(client.placing); if (!me || !s || t<0) return;
-  const q=((t/TW|0)>>2)*PW+((t%TW)>>2);
+  let q=((t/TW|0)>>2)*PW+((t%TW)>>2);
+  if (client.tutorial){   // (since v162 the tutorial shows where a building goes, and it goes only there)
+    const h=holoSnap(s.type,q);
+    if (h<0){ toast('Place it on the glowing spot'); return; }
+    q=h;
+    const [w,hh]=client.block ? [2,2] : SIZE[s.type] ?? [1,1];
+    const inHolo=(k: number) => client.holo.some(o => { const [ow,oh]=SIZE[o.type] ?? [1,1], x=(k%PW)-(o.q%PW), y=((k/PW)|0)-((o.q/PW)|0); return o.type===s.type && x>=0 && y>=0 && x<ow && y<oh; });
+    for (let dy=0;dy<hh;dy++) for (let dx=0;dx<w;dx++){ const k=q+dy*PW+dx; if (client.reserved.includes(k) && !inHolo(k)){ toast('That ground is kept for a later lesson'); return; } }
+  }
   if (s.type===B_TOWER){   // a watchtower: at the place of the four round the region's works nearest the pointer (the hologram shows which)
     const r=region[t], q=r ? slotNear(r,t) : -1;
     if (q<0){ toast(!r ? 'Pick a region' : fortSlots(r).some(k => k>=0) ? 'All four watchtowers of this region stand' : 'No room for watchtowers in this region'); return; }

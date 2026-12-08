@@ -3,7 +3,7 @@
    is screen pixels per render pixel. Close in, the map is drawn from the tiles of its picture
    (render/tiles.ts), a few made each frame, those nearest the middle of the screen first; far
    out (a map tile under DETAIL_CSS screen pixels), from the overview, one pixel a map tile. */
-import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, B_EMBASSY, GAME_SPEED } from '../core/constants';
+import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, B_EMBASSY, B_ELITE, B_ARCHERY, B_BARRACKS, GAME_SPEED } from '../core/constants';
 import { clamp, fmt, hexRGB } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
 import { W, owner, landVer, isLand, sea, pType, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
@@ -998,6 +998,20 @@ export function render(now: number, dt: number){
     if (s.kill && age<140){ ctx.fillRect(x-1,y,3,1); ctx.fillRect(x,y-1,1,3); }
     ctx.globalAlpha=1;
   }
+  // the tutorial's holograms (since v162): where it wants a building put, glowing
+  if (client.holo.length && client.state==='play'){
+    const pulse=0.72+0.2*Math.sin(performance.now()/260);
+    ctx.lineWidth=2*dpr/zoom; ctx.setLineDash([4*dpr/zoom,3*dpr/zoom]);
+    const drawn: number[]=[];
+    for (const h of client.holo){
+      if (drawn.includes(h.q)) continue; drawn.push(h.q);   // (one hologram a place: the first kind wanted there)
+      const [w,hh]=SIZE[h.type] ?? [1,1], px=(h.q%PW)*PS, py=((h.q/PW)|0)*PS;
+      ctx.fillStyle=`rgba(255,214,90,${(0.18+0.12*Math.sin(performance.now()/260)).toFixed(3)})`; ctx.fillRect(px,py,w*PS,hh*PS);
+      ctx.globalAlpha=pulse; ctx.drawImage(ghostOf(h.type===B_ELITE || h.type===B_ARCHERY ? B_BARRACKS : h.type),px,py); ctx.globalAlpha=1;
+      ctx.strokeStyle='rgba(255,226,122,.95)'; ctx.strokeRect(px+1,py+1,w*PS-2,hh*PS-2);
+    }
+    ctx.setLineDash([]);
+  }
   // hover marker / spawn ghost / building preview
   if (hover.tile>=0 && hover.mouse){
     const hx=hover.tile%TW, hy=(hover.tile/TW)|0;
@@ -1021,9 +1035,13 @@ export function render(now: number, dt: number){
         ctx.strokeStyle=good?'rgba(143,227,155,.95)':'rgba(255,90,70,.9)'; ctx.lineWidth=2*dpr/zoom;
         ctx.strokeRect((hx>>2)*PS,(hy>>2)*PS,2*PS,2*PS);
       } else {
-      ctx.globalAlpha=0.7; ctx.drawImage(ghostOf(client.placing,turned ? 1 : 0),(hx>>2)*PS,(hy>>2)*PS); ctx.globalAlpha=1;
-      ctx.strokeStyle=ok?'rgba(143,227,155,.95)':'rgba(255,90,70,.9)'; ctx.lineWidth=2*dpr/zoom;
-      ctx.strokeRect((hx>>2)*PS,(hy>>2)*PS,fw*PS,fh*PS);
+      // in the tutorial a building with holograms goes only on one of them: near one, the preview snaps to it (since v162)
+      const hs=client.tutorial ? client.holo.filter(h => h.type===client.placing) : [];
+      let gq=q, good=ok;
+      if (hs.length){ let bd=2.6; gq=-1; for (const h of hs){ const d=Math.hypot((h.q%PW)-(q%PW),((h.q/PW)|0)-((q/PW)|0)); if (d<bd){ bd=d; gq=h.q; } } good=gq>=0 && !!me && !!s && canAfford(me,s) && !placeProblem(me,gq,client.placing,'any'); if (gq<0) gq=q; }
+      ctx.globalAlpha=0.7; ctx.drawImage(ghostOf(client.placing,turned ? 1 : 0),(gq%PW)*PS,((gq/PW)|0)*PS); ctx.globalAlpha=1;
+      ctx.strokeStyle=good?'rgba(143,227,155,.95)':'rgba(255,90,70,.9)'; ctx.lineWidth=2*dpr/zoom;
+      ctx.strokeRect((gq%PW)*PS,((gq/PW)|0)*PS,fw*PS,fh*PS);
       }
     } else if (client.state==='play' && client.settling){
       drawSettlePreview();

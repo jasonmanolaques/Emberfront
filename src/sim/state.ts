@@ -55,7 +55,7 @@ export interface Nation {
   stock: number[];                   // goods stored in the capital: [wood, stone, copper]
   abandoned: number;                 // houses standing empty
   surplusTicks: number;              // how long the kingdom has had more houses than people
-  study: number;                     // research topic being studied (R_* in research.ts)
+  study: number;                     // research topic being studied (R_* in research.ts), -1 for none
   tier: number[];                    // tier reached in each topic, 1..3: [housing, taxation]
   xp: number[];                      // research toward each topic's next tier, in tenths of a point
 }
@@ -84,7 +84,6 @@ export interface Human {
   aim: number;                       // soldiers: plot of the enemy building they are attacking, or -1
   cool: number;                      // ticks until they can strike again
   slot: number;                      // place in the campaign's formation, or the home guard's line
-  dug: boolean;                      // entrenched: an army holding its border for 10 seconds hits 15% harder and has 15% more health until it is told to attack
   by: number;                        // the kingdom whose blow last struck him (so a kill is counted for it only if he really dies: a wounded man is no kill)
   fury: boolean;                     // spawned in a siege, in the besieged capital: 25% more hit points and damage until the siege is over
   brave: number;                     // villagers with enemies near: -1 not yet decided, 0 running away, 1 fighting
@@ -239,6 +238,7 @@ export let pTier = new Uint8Array(NP);   // houses: 1 hovel, 2 stone house, 3 ma
 export let pArch = new Uint8Array(NP);   // barracks plots that are archer barracks (1)
 export let pElite = new Uint8Array(NP);  // a barracks plot that is an elite barracks: the elite it trains (sim/elite.ts; 0: none)
 export let pEmb = new Uint8Array(NP);    // an embassy's main plot: the country it serves (0: none yet; sim/pacts.ts)
+export let pEmbT = new Uint8Array(NP);   // an embassy's main plot: the treaty it holds with that country (T_* in sim/pacts.ts; 0: none; since v162)
 export let pSpan = new Uint8Array(NP);   // plantations, quarries, copper mines (main plot): 0 one plot, 1 two side by side, 2 a 2×2 block
 function placeCentres(){ for (let q=0;q<NP;q++){ const px=q%PW, py=(q/PW)|0; pCenter[q]=(py*4+2)*TW+px*4+2; } }
 placeCentres();
@@ -252,7 +252,7 @@ export function resizeGrid(w: number, h: number){
   pType=new Uint8Array(NP); pOwner=new Uint8Array(NP); pVar=new Uint8Array(NP); pBuild=new Uint8Array(NP);
   pMain=new Int32Array(NP); pCenter=new Int32Array(NP); pBurn=new Float32Array(NP); pTimer=new Float32Array(NP);
   pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pSleep=new Uint8Array(NP); pSleepO=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP), new Uint8Array(NP)];
-  pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP); pElite=new Uint8Array(NP);
+  pTier=new Uint8Array(NP); pSpan=new Uint8Array(NP); pArch=new Uint8Array(NP); pEmb=new Uint8Array(NP); pEmbT=new Uint8Array(NP); pElite=new Uint8Array(NP);
   placeCentres();
 }
 

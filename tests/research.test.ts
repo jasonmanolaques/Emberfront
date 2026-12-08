@@ -81,8 +81,10 @@ describe('research stations', () => {
 function staffed(k: number){ for (let i=0;i<6000 && me().studying<k;i++) tick(); expect(me().studying).toBe(k); me().xp.fill(0); }
 
 describe('research', () => {
-  it('earns a point a second per station, for housing first, and goes up a tier at 400 then 800', () => {
+  it('earns a point a second per station, for the topic chosen, and goes up a tier at 400 then 800', () => {
     start(12345); run(20);
+    expect(me().study).toBe(-1);   // (since v162 no topic is chosen for the kingdom)
+    queueCommand({ type:'research', nation:1, topic:R_HOUSING }); run(1);
     expect(me().study).toBe(R_HOUSING);
     expect(me().tier).toEqual([1,1,1,1,1,1,1]);
     run(100); expect(me().xp).toEqual([0,0,0,0,0,0,0]);   // nothing without a station
@@ -93,6 +95,7 @@ describe('research', () => {
     expect(me().xp[R_HOUSING]).toBe(200);
     run(1895); expect(me().tier[R_HOUSING]).toBe(1);   // 400 points at two stations: 3800 tenths to go at 2 a tick
     run(10); expect(me().tier[R_HOUSING]).toBe(2); expect(me().xp[R_HOUSING]).toBeLessThan(30);
+    expect(me().study).toBe(-1);   // (a finished tier leaves the kingdom to choose again)
     expect(TIER_XP[R_HOUSING][2]).toBe(800);
   });
 
@@ -102,11 +105,11 @@ describe('research', () => {
     me().study=R_INFANTRY; place(B_RESEARCH); place(B_RESEARCH); staffed(2);   // 2 points a second
     run(1999); expect(me().tier[R_INFANTRY]).toBe(1);
     run(1);   expect(me().tier[R_INFANTRY]).toBe(2);
-    run(4000); expect(me().tier[R_INFANTRY]).toBe(3);
+    me().study=R_INFANTRY; run(4000); expect(me().tier[R_INFANTRY]).toBe(3);
   });
 
   it('studies one topic at a time and keeps what the other has learned', () => {
-    start(12345); run(20);
+    start(12345); run(20); me().study=R_HOUSING;
     place(B_RESEARCH); staffed(1); run(200);
     queueCommand({ type:'research', nation:1, topic:R_TAXES }); run(100);
     expect(me().xp).toEqual([200,100,0,0,0,0,0]);
@@ -114,11 +117,11 @@ describe('research', () => {
     expect(me().study).toBe(R_HOUSING);
   });
 
-  it('moves on to the other topic when one is done, and keeps its tiers if the stations burn', () => {
+  it('studies nothing once its topic is done (until another is chosen), and keeps its tiers if the stations burn', () => {
     start(12345); run(20);
     me().tier=[3,1,1,1,1,1]; me().study=R_HOUSING;
     const q=place(B_RESEARCH); run(10);
-    expect(me().study).toBe(R_TAXES);
+    expect(me().study).toBe(-1);
     pType[q]=0; pOwner[q]=0; run(20);
     expect(me().labs).toBe(0);
     expect(me().tier).toEqual([3,1,1,1,1,1]);
