@@ -12,7 +12,8 @@ import { RG, region, cedeRegion, occupyRegion, freeRegion } from '../src/sim/reg
 import { beginPick, claimRegion, endPick, picking } from '../src/sim/pick';
 import { census } from '../src/sim/census';
 import { build, placeProblem, structureOf, eliteStructure, costFor } from '../src/sim/buildings';
-import { ELITES, regionsOf, unlocked, unlockedOf, ELITE_TRAIN_TICKS, T_HEAVY, T_SHIELD } from '../src/sim/elite';
+import { ELITES, regionsOf, unlocked, unlockedOf, ELITE_TRAIN_TICKS, T_HEAVY, T_SHIELD, MAP_KEYS } from '../src/sim/elite';
+import { artGaps, artKeys } from '../src/render/hires';
 import { maxHp, units } from '../src/sim/army';
 import { blowOf, arrowOf, meleeMul, arrowMul, fastPace, wageOf, lineOf, LINE_SPEAR, LINE_PIKE, LINE_ARCHER, HIT_CHANCE } from '../src/sim/war';
 import { T_FURY, T_SKIRMISH, T_VOLLEY, T_PIERCE, T_ALLROUND, T_LOYAL, T_FAST, T_PIKE, TRAIT_INFO } from '../src/sim/elite';
@@ -35,13 +36,38 @@ function europe(home: string){
 }
 
 describe('elite units', () => {
-  it('are 33, each tied to provinces that are all on the Europe map; the Roman Legionaries to Umbria and L\'Aquila', () => {
+  it('are 33 on Europe, each tied to provinces that are all on the Europe map; the Roman Legionaries to Umbria and L\'Aquila', () => {
     newWorld(5,'europe-s');
-    expect(ELITES.length-1).toBe(33);
-    for (let e=1;e<ELITES.length;e++) expect(regionsOf(e).length).toBe(ELITES[e].regions.length);
+    expect(ELITES.length-1).toBe(84);
+    for (let e=1;e<=33;e++) expect(regionsOf(e).length).toBe(ELITES[e].regions.length);
+    for (let e=34;e<ELITES.length;e++){ expect(ELITES[e].regions).toEqual([]); expect(regionsOf(e)).toEqual([]); }   // (the small maps' own: since v174)
     const all=ELITES.slice(1).flatMap(E => E.regions); expect(new Set(all).size).toBe(all.length);   // (no province serves two)
     expect(ELITES[3].name).toBe('Roman Legionaries'); expect(ELITES[3].regions).toEqual(['Umbria',"L'Aquila"]);
-    expect(ELITES.filter(E => E.ranged).length).toBe(13);   // (and 20 melee)
+    expect(ELITES.slice(1,34).filter(E => E.ranged).length).toBe(13);   // (and 20 melee)
+  });
+
+  it('on the 1v1 maps are at least 10, on the 2v2 maps at least 18, each from provinces of its own on that map (since v174)', () => {
+    for (const [m,least] of [['britain',10],['france',10],['balkan',18],['italy',18],['japan',18]] as [string,number][]){
+      newWorld(5,m);
+      const here=Object.keys(MAP_KEYS[m]);
+      expect(here.length).toBeGreaterThanOrEqual(least);
+      for (const name of here){ const e=ELITES.findIndex(E => E.name===name); expect(e,name).toBeGreaterThan(0); expect(regionsOf(e).length,name).toBe(MAP_KEYS[m][name].length); }
+      const live=ELITES.slice(1).filter(E => regionsOf(E.id).length);
+      expect(live.map(E => E.name).sort()).toEqual([...here].sort());   // (only the map's own: none of Europe's by chance)
+      const used=live.flatMap(E => regionsOf(E.id)); expect(new Set(used).size).toBe(used.length);   // (no province serves two)
+      expect(live.some(E => E.ranged) && live.some(E => !E.ranged)).toBe(true);
+    }
+    newWorld(5,'britain'); expect(regionsOf(ELITES.findIndex(E => E.name==='Highlanders')).map(r => RG.names[r])).toEqual(['Inverness','Lochaber']);
+    newWorld(5,'italy'); expect(regionsOf(1).map(r => RG.names[r])).toEqual(['Catania','Agrigento']);   // (the Hoplites of Magna Graecia)
+    newWorld(5,'japan'); expect(unlockedOf(1)).toEqual([]);
+    for (const k of Object.values(MAP_KEYS)) for (const name of Object.keys(k)) expect(ELITES.some(E => E.name===name),name).toBe(true);
+    const anywhere=ELITES.slice(1).filter(E => !E.regions.length && !Object.values(MAP_KEYS).some(k => k[E.name]));
+    expect(anywhere).toEqual([]);   // (every elite is had somewhere)
+  });
+
+  it('each has a figure in finer detail, its every colour in its palette', () => {
+    expect(artGaps()).toEqual([]);
+    for (let e=1;e<ELITES.length;e++) expect(artKeys(),ELITES[e].name).toContain(String(e));
   });
 
   it('unlock when every key province is held (owned, nobody occupying it); the barracks costs 5 wood, 10 stone, 20 copper (10, 5, 20 for ranged)', () => {

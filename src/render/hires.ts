@@ -516,6 +516,501 @@ ART[33] = {
   ...W.bow,
 };
 
+/* ---------- the small maps' own elites (since v174): Britain, France, the Balkans, Italy and North Africa, Japan ---------- */
+/** The same legs in plate (an armet's knight: Gendarmes). */
+const PLATE_LEGS = LEGS(['..HHHH..', '..Hd.Hd.', '..Hd.Hd.', '..Hd.Hd.', '..dd.ddd'], ['..HHHH..', '.Hd..Hd.', '.Hd...Hd', 'Hd....Hd', 'dd....dd']);
+const PLATE_SEAT = L(0,11, '.HHHHH..', '.dHHHHH.', '.....Hd.', '.....Hd.', '.....dd.', '.....ddd');
+/** Breeches and black gaiters to the knee (a line infantryman of the 18th and 19th centuries). */
+const GAITERS = LEGS(['..WWWW..', '..Ll.Ll.', '..FF.FF.', '..FF.FF.', '..FF.FFF'], ['..WWWW..', '.Ll..Ll.', '.FF...FF', 'FF....FF', 'FF....FF']);
+/** Wide trousers gathered at the ankle (sirwal, a zouave's seroual): L over a bare or gaitered shin (S). */
+const BAGGY = (shin: string) => LEGS(['.LLLLLL.', '.LlLLlL.', '..Ll.Ll.', `..${shin}.${shin}.`, '..FF.FFF'], ['.LLLLLL.', '.LlLLlLL', '.Ll...Ll', `${shin}....${shin}`, 'FF....FF']);
+/** Japan: the kusazuri (the armour's skirt of plates, Q q), the hakama (L l), the suneate (shin guards, N) and straw sandals (F). */
+const J_LEGS = LEGS(['..QqQq..', '..Ll.Ll.', '..NN.NN.', '..NN.NN.', '..FF.FFF'], ['..QqQq..', '.Ll..Ll.', '.NN...NN', 'NN....NN', 'FF....FF']);
+/** The samurai's dō: the sode on the shoulder (S), the lacquered plates (T) laced in t, the belt, the kusazuri. */
+const J_BODY = BODY('.SSTTT..', '.STtTtk.', '.STTTTk.', '.StTtTk.', '.XXXXXk.', '.QqQqQQ.');
+/** A kabuto: its crest (c: the gold kuwagata horns), the bowl, the shikoro flaring at the neck (d), the menpo over the lower face (m). */
+const KABUTO = (c: string, m: string) => HEAD(`.${c}....${c}.`, `..${c}HH${c}..`, '.hHHHHh.', 'dHHHHHHd', 'dd.kkek.', 'dd.kkkkk', `dd.${m}${m}${m}${m}.`, `d...${m}${m}..`);
+/** A jingasa: the soldier's wide conical hat of lacquered iron or straw (G its crest, or the plain hat's colour). */
+const JINGASA = (g: string) => HEAD('...HH...', `..H${g}${g}H..`, '.HhHHhH.', 'HHHHHHHH', '.yykkek.', '.yyykkkk', '..yyyK..');
+/** The sashimono: a banner on a pole at the back, in the kingdom's colour (or a mon on white, c the flag's rows). */
+const SASHI = (...flag: string[]) => L(-3,-7, ...flag.map(r => r+'n'), ...Array(12-flag.length).fill('...n'));
+const SASHI_K = SASHI('@@@', '%@@', '@@@', '@@#', '@@@');
+/** The naginata: a curved blade on a long shaft (the warrior monks'). */
+const NAGINATA: Weapon = {
+  rest: [col(7,-4,20,'s'), L(7,-9, '.p', '.p', 'pp', 'p.', 'p.'), hand(7,8)],
+  strike: [line(-2,7,'ssssssssssss'), L(10,5, '...pp', '..pp.', 'pp...'), hand(6,7)],
+  wind: [line(-6,6,'ssssssssssss'), L(6,4, '...pp', '..pp.', 'pp...'), hand(3,6)],
+};
+
+// Irish Kerns: bare-headed with the long glib and a moustache, a saffron léine to the knee, a green brat cloak, bare legs; javelins
+ART[34] = {
+  pal: { T:'#d8b04a', t:'#a8862a', C:'#4a6a3a', c:'#2e4a26', L:'#d8b04a', F:'#6a4424' },
+  back: [L(-1,5, 'C', 'CC', 'CC', 'Cc', 'cc')],
+  legs: BARE,
+  body: BODY('.CCTTT..', '.CTTTTk.', '.CtTTTk.', '.CTTTTk.', '.XXXXXk.', '.TtTtTT.'),
+  head: HEAD('..yyyy..', '.yyyyyy.', 'yyyykkk.', 'yyykkek.', 'yyykkkkk', '.yy.yyK.'),
+  ...W.javelin,
+};
+// Border Reivers: a steel bonnet, a jack of plate quilted brown and studded, riding boots; the lance, on a bay hobby
+ART[35] = {
+  pal: { H:'#9aa2a8', h:'#d8dde0', d:'#5e666c', T:'#6a5a3a', t:'#4a3e28', V:'#b8a070', L:'#5a4a36', l:'#3a2e22', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TVTVTk.', '.TtTtTk.', '.TVTVTk.', '.XXXXXk.', '.TtTtTT.'),
+  head: HEAD('...hH...', '..hHHh..', 'dHHHHHHd', '.yykkek.', '.yyykkkk', '..yyyy..'),
+  ...W.lance,
+};
+// Schiltron Spearmen (Scotland): an iron kettle hat, a blue gambeson with the white saltire, hose; the long spear of the schiltron
+ART[36] = {
+  pal: { H:'#8a929a', h:'#c8ced2', d:'#5a6268', T:'#3a4a8a', t:'#26346a', W:'#f0ece2', L:'#6a5a46', l:'#4a3e30' },
+  legs: HOSE,
+  body: BODY('..TTTT..', '.WTTTWk.', '.TWTWTk.', '.TTWTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..hHHh..', '.hHHHHh.', 'dHHHHHHd', '.yykkek.', '.yyykkkk', '..yyyy..'),
+  ...W.pike,
+};
+// Ironsides (Cromwell's horse): a lobster-pot helmet with its face bars and tail, a steel breastplate over the buff coat, the
+// orange-tawny sash, tall boots; the sword, on a black horse
+ART[37] = {
+  pal: { H:'#3a3e44', h:'#6a7078', d:'#1e2226', P:'#8a929a', Q:'#5a6268', T:'#c8a46a', t:'#9a7a48', R:'#d8782a', L:'#c8a46a', l:'#9a7a48', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TPPPPT.', '.TPhPQT.', '.TPPPPk.', '.RRRRRk.', '.TtTtTT.'),
+  head: HEAD('..hHHh..', '.hHHHHHh', 'dHHHHHHH', 'dyykken.', 'ddykkknk', 'd..yyK..'),
+  ...W.sword,
+};
+// Redcoats: the black tricorne, the red coat with white crossbelts, white breeches and black gaiters; the musket
+ART[38] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', T:'#c4202a', t:'#8a1a14', W:'#f0ece2', V:'#c8c2b4', L:'#f0ece2', l:'#c8c2b4', F:'#1c1c22' },
+  legs: GAITERS,
+  body: BODY('..TTTT..', '.TWTTWk.', '.TTWWTk.', '.TWTTWk.', '.WWWWWk.', '.TtTTtT.'),
+  head: HEAD('..BBBB..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yykkkkk', '..yKkkK.'),
+  ...W.musket,
+};
+// Gendarmes (the king's men-at-arms): an armet with a white plume, full plate, a blue surcoat sown with gold lilies; the lance, on a
+// grey horse
+ART[39] = {
+  pal: { H:'#d0d6da', h:'#f1f3f5', d:'#7d878f', W:'#f0ece2', B:'#2a4a9a', b:'#1c3470', Y:'#e0c040' },
+  legs: PLATE_LEGS, seat: PLATE_SEAT,
+  body: BODY('..HHHH..', '.dBBBBH.', '.dBYBBH.', '.dBBBYH.', '.GGGGGk.', '.dBYBBB.'),
+  head: HEAD('..WW....', '.WWW....', '..hHHh..', '.dHHHHh.', '.dHHHHHh', '.dHHHnnH', '.dHHHHHH', '..dHHHd.'),
+  ...W.lance, wounds: [[4,7],[2,8],[3,13]],
+};
+// Musketeers (of the king's household, Gascons many of them): the broad black hat with its white plume, the blue casaque with the
+// white cross, a goatee, boots; the musket
+ART[40] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', W:'#f0ece2', T:'#2a5aa8', t:'#1c3e7a', L:'#8a2a2a', l:'#5a1a1a', F:'#3a2a1a' },
+  legs: BOOTS,
+  body: BODY('..WWWW..', '.TTWTTk.', '.TWWWTk.', '.TTWTTk.', '.XXXXXk.', '.TTWTTT.'),
+  head: HEAD('.WW.....', 'WWBB....', '.BBBBB..', 'BBBBBBBB', '.yykkek.', '.yykkkkk', '..yyyyy.'),
+  ...W.musket,
+};
+// Gallic Warriors (the Arverni): limed blond hair stiff on end, the moustache, a gold torc, bare-chested under a red cloak, checked
+// trousers; the tall oval shield, the long sword
+ART[41] = {
+  pal: { Y:'#e0c070', T:'#3a7a3a', t:'#2a5a2a', C:'#8a3a2a', c:'#5a2a1e', S:'#3a7a3a', R:'#c8a040', L:'#3a7a3a', l:'#c8a040', F:'#5a3a22' },
+  back: [L(-3,4, '.RRR.', 'RSSSR', 'RSSSR', 'RSGSR', 'RSGSR', 'RSSSR', 'RSSSR', '.RRR.')],
+  legs: LEGS(['..LlLl..', '..Ll.Ll.', '..lL.lL.', '..Ll.Ll.', '..FF.FFF'], ['..LlLl..', '.Ll..Ll.', '.lL...lL', 'Ll....Ll', 'FF....FF']),
+  body: BODY('.CkGGGk.', '.CkkkkK.', '.CkKkkk.', '.Ckkkkk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('.Y.Y.Y..', '.YYYYY..', 'YYYYkkk.', 'YYYkkek.', '.YYkkkkk', '..YYYYK.'),
+  ...W.sword,
+};
+// Knights Templar: a flat-topped great helm, mail, the white surcoat and mantle with the red cross, the white kite shield with its red
+// cross; the sword, on a white horse
+ART[42] = {
+  pal: { H:'#b9c0c6', h:'#e8ecef', d:'#6e767c', W:'#f0ece2', V:'#c8c2b4', M:'#8f979e', m:'#60686f', S:'#f0ece2', R:'#c8c2b4', C:'#f0ece2', c:'#c8c2b4', B:'#c4202a' },
+  back: [L(-2,5, 'C', 'CC', 'CC', 'CC', 'Cc', 'Cc', 'cc', 'c.'), ...KITE(L(-2,6, '.B.', 'BBB', '.B.', '.B.'))],
+  legs: LEGS(['..WVWV..', '..Mm.Mm.', '..Mm.Mm.', '..Mm.Mm.', '..mm.mmm'], ['..WVWV..', '.Mm..Mm.', '.Mm...Mm', 'Mm....Mm', 'mm....mm']),
+  seat: L(0,11, '.WWWWW..', '.VWWWWW.', '.....Mm.', '.....Mm.', '.....mm.', '.....mmm'),
+  body: BODY('..MMMM..', '.WWBWWM.', '.WBBBWM.', '.WWBWWM.', '.WWBWWM.', '.WWBWWW.'),
+  head: HEAD('.dHHHHh.', '.dHHHHHh', '.dHnnnnH', '.dHHBHHH', '.dHHBHHd'),
+  ...W.sword, wounds: [[4,7],[2,8],[3,13]],
+};
+// Camisards (the Protestants of the Cévennes): a dark beret, the white shirt they were named for, a brown waistcoat, grey breeches;
+// the musket
+ART[43] = {
+  pal: { B:'#3a3a44', b:'#26262e', W:'#f0ece2', V:'#c8c2b4', T:'#6a4a2a', L:'#7a7a72', l:'#5a5a52', F:'#3a2a1a' },
+  legs: HOSE,
+  body: BODY('..WWWW..', '.TWWWTk.', '.TWVWTk.', '.TWWWTk.', '.XXXXXk.', '.WVWVWW.'),
+  head: HEAD('.bBBBB..', 'bBBBBBB.', '.yykkek.', '.yykkkkk', '..yyyK..'),
+  ...W.musket,
+};
+// Old Guard (the Emperor's grenadiers): the tall bearskin with its red plume and gold plate, the blue coat with white lapels and red
+// epaulettes, white breeches, black gaiters; the musket
+ART[44] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', R:'#c4202a', T:'#2a3a7a', t:'#1c2856', W:'#f0ece2', V:'#c8c2b4', L:'#f0ece2', l:'#c8c2b4', F:'#1c1c22' },
+  legs: GAITERS,
+  body: BODY('.RTTTR..', '.TWWTTk.', '.TWWTTk.', '.TWWTTk.', '.WWWWWk.', '.TtTTtT.'),
+  head: HEAD('..BBBR..', '.BBBBBR.', '.BbBBBB.', '.BBBBBB.', '.BBGBBB.', '.yykkek.', '.yykkkkk', '..yyyyK.'),
+  ...W.musket,
+};
+// Varangian Guard (the emperor's Norsemen at Constantinople): a spangenhelm with its nasal, a mail shirt over a red tunic, a gilded
+// belt, a long beard, the round red shield; the great axe
+ART[45] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', T:'#b8262a', t:'#8a1a14', S:'#b8262a', R:'#d8b04a', L:'#5a4636', l:'#3f3126' },
+  back: [ROUND],
+  legs: BOOTS,
+  body: BODY('.TMMMM..', '.TMmMMk.', '.TMMmMk.', '.TMmMMk.', '.GGGGGk.', '.MmMmMM.'),
+  head: HEAD('....h...', '...hHh..', '..dHHHh.', '.dHHHHHh', '.dHHHnH.', '.yykkek.', '.yyykkkk', '.yyyyyy.'),
+  ...W.axe,
+};
+// Cataphracts (Byzantium): a spiked helm whose mail veil covers the face but for the eyes, lamellar from neck to knee, a purple cloak;
+// the lance, on a dun horse
+ART[46] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', P:'#b8bec4', Q:'#7d878f', T:'#5a2a8a', t:'#3e1c60', L:'#8f979e', l:'#60686f', F:'#60686f' },
+  back: [L(-2,5, 'T', 'TT', 'Tt', 'tt', 'tt', 't.')],
+  legs: LEGS(['..PQPQ..', '..Mm.Mm.', '..Mm.Mm.', '..Mm.Mm.', '..mm.mmm'], ['..PQPQ..', '.Mm..Mm.', '.Mm...Mm', 'Mm....Mm', 'mm....mm']),
+  body: BODY('.TPQPQ..', '.TQPQPk.', '.TPQPQk.', '.TQPQPk.', '.GGGGGk.', '.PQPQPQ.'),
+  head: HEAD('....p...', '...hH...', '..hHHh..', '.dHHHHh.', '.dHHHHHh', '.MMMkeM.', '.MMMMMMM', '.MMMMMM.'),
+  ...W.lance, wounds: [[4,7],[2,8],[3,13]],
+};
+// Thessalian Cavalry: a bronze Boeotian helmet with its wide brim, a white chlamys bordered in purple over a linen cuirass, bare legs;
+// the xyston, on a bay horse
+ART[47] = {
+  pal: { H:'#c9a24a', h:'#ecd07e', d:'#8a6a2a', W:'#e8e0cc', V:'#c0b8a4', T:'#5d3f8a', t:'#3e2a5e', L:'#e8e0cc', F:'#6a4424' },
+  legs: BARE, seat: SEAT_BARE,
+  body: BODY('.TWWWW..', '.TWVWWk.', '.TWWWWk.', '.TWVWWk.', '.GGGGGk.', '.WVWVWW.'),
+  head: HEAD('..hHHh..', '.hHHHHHh', 'dHHHHHHH', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.lance,
+};
+// Thracian Peltasts: the fox-skin cap with its flaps, a patterned zeira, tall boots, the crescent pelte on the arm; javelins
+ART[48] = {
+  pal: { C:'#c87a3a', c:'#8a5226', T:'#a8382a', t:'#7a2618', V:'#e8e0cc', S:'#a87a4a', R:'#5a3a22', L:'#8a6a42', l:'#6a4a2a', F:'#5a3a22' },
+  back: [L(-3,6, 'R...R', 'RS.SR', 'RSSSR', '.RSR.', '..R..')],
+  legs: BOOTS,
+  body: BODY('..VTVT..', '.TVTVTk.', '.VTVTVk.', '.TVTVTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..cCC...', '.cCCCC..', 'cCCCCCC.', 'cCykkek.', 'cCyykkkk', 'cc.yyK..'),
+  ...W.javelin,
+};
+// Stradioti (Albanian and Greek light horse, in Venice's pay): the tall felt hat, a mail shirt under a short coat, the round shield;
+// the lance with its pennon, on a bay horse
+ART[49] = {
+  pal: { B:'#2a2a2a', b:'#4a4a4a', M:'#8f979e', m:'#60686f', T:'#d8c8a0', t:'#a8987a', S:'#b8262a', R:'#6a4a2a', L:'#6a4a2a', l:'#4a3220', F:'#3a2a1a' },
+  back: [ROUND],
+  legs: BOOTS,
+  body: BODY('..MMMM..', '.TTTTTk.', '.TMMMTk.', '.TTTTTk.', '.XXXXXk.', '.MmMmMm.'),
+  head: HEAD('..BB....', '..BBB...', '..BBBB..', '.bBBBBB.', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.lance,
+};
+// Evzones: the red farion with its long black tassel, a white shirt under a dark blue vest, the white pleated fustanella, white
+// stockings with black garters, red tsarouchia; the musket
+ART[50] = {
+  pal: { R:'#b8262a', r:'#8a1a14', B:'#1c1c22', W:'#f2f0ea', V:'#c8c2b4', T:'#2a3a6a', L:'#f2f0ea', l:'#c8c2b4', F:'#b8262a' },
+  legs: LEGS(['.WVWVWV.', '..Ll.Ll.', '..BB.BB.', '..Ll.Ll.', '..FF.FFB'], ['.WVWVWV.', '.Ll..Ll.', '.BB...BB', 'Ll....Ll', 'FF....FB']),
+  body: BODY('..WWWW..', '.TWWWTk.', '.TWWWTk.', '.TWWWTk.', '.XXXXXk.', '.WVWVWV.'),
+  head: HEAD('.B......', '.BRRR...', '.RRRRR..', '.yykkek.', '.yykkkkk', '..yyyyK.'),
+  ...W.musket,
+};
+// Serbian Knights (Nemanjić): a great helm, mail, a red surcoat with the white cross, the red kite shield with its white cross; the
+// lance, on a grey horse
+ART[51] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', T:'#b8262a', t:'#8a1a14', W:'#f0ece2', S:'#b8262a', R:'#8a1a14', L:'#8f979e', l:'#60686f', F:'#60686f' },
+  back: KITE(L(-2,6, '.W.', 'WWW', '.W.', '.W.')),
+  legs: LEGS(['..TtTt..', '..Ll.Ll.', '..Ll.Ll.', '..Ll.Ll.', '..FF.FFF'], ['..TtTt..', '.Ll..Ll.', '.Ll...Ll', 'Ll....Ll', 'FF....FF']),
+  body: BODY('..MMMM..', '.TTWTTM.', '.TWWWTM.', '.TTWTTM.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..hHHh..', '.dHHHHh.', '.dHHHHHh', '.dHnnnnH', '.dHHHHHH', '.dHHHHHd'),
+  ...W.lance, wounds: [[4,7],[2,8],[3,13]],
+};
+// Hajduks (the outlaws of the Balkan mountains): a black fur kalpak, the drooping moustache, a red vest over a white shirt, a brown
+// coat, white leggings; the sabre
+ART[52] = {
+  pal: { B:'#2a2a2a', b:'#4a4a4a', T:'#5a3a2a', t:'#3a2618', R:'#b8262a', W:'#e8e0cc', L:'#e8e0cc', l:'#c0b8a4', F:'#6a4424' },
+  legs: HOSE,
+  body: BODY('.TWWWT..', '.TRRRTk.', '.TRWRTk.', '.TRRRTk.', '.RRRRRk.', '.TtTtTt.'),
+  head: HEAD('..BBBB..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.sabre,
+};
+// Uskoks (of Senj): the red cap, a long red coat with a white front, a black sash; the musket
+ART[53] = {
+  pal: { R:'#c4202a', r:'#8a1a14', T:'#8a2a2a', t:'#5a1a1a', W:'#e8e0cc', B:'#2a2a2a', L:'#3a3a44', l:'#26262e', F:'#6a4424' },
+  legs: HOSE,
+  body: BODY('..TTTT..', '.TWTTTk.', '.TWTGTk.', '.TWTTTk.', '.BBBBBk.', '.TtTtTt.'),
+  head: HEAD('..RR....', '.RRRR...', '.RRRRRr.', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.musket,
+};
+// Grenzers (the Military Frontier): a tall black shako, a brown coat faced in red, tight blue Hungarian trousers, boots; the musket
+ART[54] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', T:'#6a4a2a', t:'#4a3220', R:'#c42a26', L:'#2a4a8a', l:'#1c3466', F:'#1c1c22' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TRTTTk.', '.TRTTTk.', '.TRTTTk.', '.XXXXXk.', '.TtTtTT.'),
+  head: HEAD('...BB...', '..BBBB..', '..BBBB..', '.BbBBBB.', '.yykkek.', '.yykkkkk', '..yyyK..'),
+  ...W.musket,
+};
+// Montenegrin Warriors: the flat Montenegrin cap, black-rimmed with its red and gold top, the great moustache, a white coat over the
+// red jelek with gold, blue breeches, white leggings; the sabre
+ART[55] = {
+  pal: { B:'#1c1c22', R:'#b8262a', r:'#8a1a14', W:'#f0ece2', V:'#c8c2b4', L:'#2a4a8a', l:'#1c3466', F:'#6a4424' },
+  legs: LEGS(['..LLLL..', '..Ll.Ll.', '..WV.WV.', '..WV.WV.', '..FF.FFF'], ['..LLLL..', '.Ll..Ll.', '.WV...WV', 'WV....WV', 'FF....FF']),
+  body: BODY('..WWWW..', '.WRGRWk.', '.WRRRWk.', '.WRGRWk.', '.RRRRRk.', '.WVWVWV.'),
+  head: HEAD('..RRGR..', '.BBBBBB.', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.sabre,
+};
+// Delis (the Ottoman "madcaps" of Bosnia): a tall cap of leopard skin with eagle feathers, a leopard's pelt over the shoulders, red
+// trousers, yellow boots, the round shield; the lance, on a black horse
+ART[56] = {
+  pal: { P:'#d9a04a', q:'#5a3a1a', W:'#f2f0ea', T:'#8a5a2a', t:'#5a3a1a', S:'#c8a46a', R:'#6a4a2a', L:'#b8262a', l:'#8a1a14', F:'#d8b04a' },
+  back: [ROUND],
+  legs: BOOTS,
+  body: BODY('.PqPPP..', '.PPqTTk.', '.qPPTTk.', '.PPqTTk.', '.XXXXXk.', '.TtTtTT.'),
+  head: HEAD('.W..W...', '.WW.W...', '..WWW...', '..PqPP..', '.PPPqPP.', '.qPPPPq.', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.lance,
+};
+// Bersaglieri: the wide round hat with its plume of black and green cock's feathers falling at the side, the dark blue tunic with the
+// red flames at the collar; the rifle
+ART[57] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', C:'#2a4a2a', c:'#1c3a1c', T:'#2a3a5a', t:'#1c2840', R:'#c4202a', L:'#2a3a5a', l:'#1c2840', F:'#1c1c22' },
+  legs: BOOTS,
+  body: BODY('..TRRT..', '.TTTTTk.', '.TtTTTk.', '.TTTTTk.', '.XXXXXk.', '.TtTtTT.'),
+  head: HEAD('CC......', 'CcCBB...', 'cCBBBBB.', 'CBBBBBBB', 'cCyykek.', '.cyykkkk', '..yyyK..'),
+  ...W.musket,
+};
+// Samnite Warriors: a bronze Attic helmet with a tall feather each side, the bronze triple-disc cuirass, the broad bronze belt, a white
+// tunic, a greave on the leading leg, the tall oval shield; the spear
+ART[58] = {
+  pal: { H:'#c9a24a', h:'#ecd07e', d:'#8a6a2a', W:'#f0ece2', V:'#c8c2b4', D:'#c9a24a', S:'#8a3a2a', R:'#c9a24a', L:'#f0ece2', F:'#6a4424' },
+  back: [L(-3,4, '.RRR.', 'RSSSR', 'RSSSR', 'RSGSR', 'RSGSR', 'RSSSR', 'RSSSR', 'RSSSR', '.RRR.')],
+  legs: LEGS(['..WVWV..', '..kK.Hd.', '..kK.Hd.', '..kK.Hd.', '..FF.FFF'], ['..WVWV..', '.kK..Hd.', '.kK...Hd', 'kK....Hd', 'FF....FF']),
+  body: BODY('..WWWW..', '.WDWDWk.', '.WWDWWk.', '.WDWDWk.', '.GGGGGk.', '.WVWVWW.'),
+  head: HEAD('W.....W.', 'W.....W.', 'W.hHHhW.', '.dHHHHHh', '.dHHkkkk', '.dHkkek.', '..Hkkkkk', '..dkkK..'),
+  ...W.spear,
+};
+// Saracens of Lucera (Frederick II's own archers): a white turban, a green kaftan with a gold belt, arrows on the back; the recurve bow
+ART[59] = {
+  pal: { W:'#f2efe6', V:'#c8c2b4', T:'#3a6a3a', t:'#2a4a2a', R:'#c8a040', L:'#e8e0d0', l:'#b8b0a0', F:'#8a3a1e' },
+  back: [QUIVER],
+  legs: ROBE,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TRTTTk.', '.TtTTTk.', '.RRRRRk.', '.TtTtTT.'),
+  head: HEAD('...WW...', '..WWWW..', '.WVWVWW.', '.yykkek.', '.yyykkkk', '..yyyyK.'),
+  ...W.bow,
+};
+// Redshirts (Garibaldi's Thousand): a low black hat, a neckerchief, the red shirt, grey trousers, boots; the rifle
+ART[60] = {
+  pal: { B:'#2a2a44', b:'#1c1c2e', R:'#c4202a', r:'#8a1a14', W:'#f0ece2', L:'#7a7a82', l:'#5a5a62', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..WWWW..', '.RRWRRk.', '.RrRRRk.', '.RRRRRk.', '.XXXXXk.', '.RrRrRR.'),
+  head: HEAD('..BBBB..', '..BBBB..', '.bbbbbbb', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.musket,
+};
+// Carthaginian Sacred Band: a bronze helm under a purple crest, a white linen cuirass, a purple tunic, bronze greaves; the great round
+// shield with the sign of Tanit, the spear
+ART[61] = {
+  pal: { H:'#c9a24a', h:'#ecd07e', d:'#8a6a2a', C:'#5a2a8a', c:'#3e1c60', W:'#efe9dc', V:'#c9c0aa', T:'#5a2a8a', t:'#3e1c60', S:'#c9a24a', R:'#8a6a2a', F:'#6a4424' },
+  back: [L(-4,4, '..RRRR..', '.RSSSSR.', 'RSSWSSSR', 'RSWWWSSR', 'RSSWSSSR', 'RSWWWSSR', '.RSSSSR.', '..RRRR..')],
+  legs: LEGS(['..TtTt..', '..kK.kK.', '..Hd.Hd.', '..Hd.Hd.', '..FF.FFF'], ['..TtTt..', '.kK..kK.', '.Hd...Hd', 'Hd....Hd', 'FF....FF']),
+  body: BODY('..WWWW..', '.WVWWWk.', '.WTWTWk.', '.WWWWWk.', '.GGGGGk.', '.TtTtTt.'),
+  head: HEAD('..CCC...', '.CcCCC..', '.hHHHHh.', '.dHHHHHh', '.dHHkeeH', '.dHHHkkH', '..dHHHd.'),
+  ...W.spear,
+};
+// Barbary Corsairs: a red cap wound with white, an open red vest on the bare chest, a gold sash, white sirwal; the scimitar
+ART[62] = {
+  pal: { R:'#b8262a', r:'#8a1a14', W:'#f2efe6', V:'#c8c2b4', Y:'#e0c040', L:'#f2efe6', l:'#c8c2b4', F:'#a8262a' },
+  legs: BAGGY('kK'),
+  body: BODY('.RkkkR..', '.RkkkRk.', '.RkKkRk.', '.RkkkRk.', '.YYYYYk.', '.WVWVWW.'),
+  head: HEAD('...rR...', '..RRRR..', '.WWWWWW.', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.sabre,
+};
+// Zouaves (of Kabylie): the red chéchia with its blue tassel, the short dark blue jacket trimmed in red, a sky-blue sash, the baggy
+// red seroual, white gaiters; the musket
+ART[63] = {
+  pal: { R:'#c4202a', r:'#8a1a14', B:'#2a3a7a', b:'#1c2856', T:'#2a3a7a', S:'#6aa0d8', L:'#c4202a', l:'#8a1a14', W:'#f0ece2', F:'#2a1e14' },
+  legs: BAGGY('WW'),
+  body: BODY('..TTTT..', '.TRTTTk.', '.TRbbTk.', '.TRTTTk.', '.SSSSSk.', '.LLLLLL.'),
+  head: HEAD('...B....', '..RRRR..', '..RRRR..', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.musket,
+};
+// Tuareg Raiders: the indigo tagelmust wound over the head and face but for the eyes, an indigo robe, a red belt, the round leather
+// shield; the takouba, on a pale mount
+ART[64] = {
+  pal: { B:'#2a3060', b:'#1c2040', T:'#2a3a7a', t:'#1c2856', W:'#e8e0cc', S:'#c8a46a', R:'#8a5a2a', L:'#2a3a7a', l:'#1c2856', F:'#8a5a2a' },
+  back: [ROUND],
+  legs: ROBE, skin: 2,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TWTTTk.', '.TtTTTk.', '.RRRRRk.', '.TtTtTT.'),
+  head: HEAD('..BBBB..', '.BBBBBB.', '.BbBBBB.', '.BbkkeB.', '.BBBBBBB', '..BbBB..'),
+  ...W.sword,
+};
+// Lombard League (the militia of the cities, about the Carroccio): a kettle hat over a mail coif, a white surcoat with Milan's red
+// cross, the white kite shield with its cross, hose; the spear
+ART[65] = {
+  pal: { H:'#a8b0b6', h:'#e0e4e8', d:'#6e767c', M:'#8f979e', m:'#60686f', W:'#f0ece2', V:'#c8c2b4', C:'#c4202a', S:'#f0ece2', R:'#c8c2b4', L:'#6a5a46', l:'#4a3e30' },
+  back: KITE(L(-2,6, '.C.', 'CCC', '.C.', '.C.')),
+  legs: HOSE,
+  body: BODY('..MMMM..', '.WWCWWM.', '.WCCCWM.', '.WWCWWM.', '.XXXXXk.', '.WVWVWW.'),
+  head: HEAD('..hHHh..', '.hHHHHh.', 'dHHHHHHd', '.MMkkek.', '.MMkkkkk', '..MMkkK.'),
+  ...W.spear,
+};
+// Hatamoto Samurai (the Tokugawa's bannermen): a kabuto with the gold kuwagata, a red menpo, the dō of brown lacquer laced in gold,
+// the sashimono in the kingdom's colour; the katana
+ART[66] = {
+  pal: { H:'#3a2a1e', h:'#5a4430', d:'#22180e', S:'#3a2a1e', T:'#3a2a1e', t:'#d8b04a', m:'#8a1a14', Q:'#3a2a1e', q:'#d8b04a', L:'#3a3a44', l:'#26262e', N:'#2a2a2e', F:'#8a7a5a' },
+  back: [SASHI_K],
+  legs: J_LEGS, body: J_BODY, head: KABUTO('G','m'),
+  ...W.sabre,
+};
+// Takeda Cavalry: the red-lacquered armour of Kai (the aka-zonae) laced in black, a red kabuto with gold horns, a black menpo; the
+// yari, on a brown horse
+ART[67] = {
+  pal: { H:'#b8262a', h:'#d84a3a', d:'#7a1a14', S:'#b8262a', T:'#b8262a', t:'#2a2a2a', m:'#2a2a2a', Q:'#b8262a', q:'#2a2a2a', L:'#2a2a2a', l:'#1c1c22', N:'#7a1a14', F:'#8a7a5a' },
+  back: [SASHI_K],
+  legs: J_LEGS, body: J_BODY, head: KABUTO('G','m'),
+  ...W.lance,
+};
+// Oda Arquebusiers (Nagashino): a black jingasa with its gold mon, the plain black dō of the ashigaru, the sashimono; the tanegashima
+ART[68] = {
+  pal: { H:'#2a2a2e', h:'#4a4a52', T:'#3a3a44', t:'#26262e', Q:'#3a3a44', q:'#26262e', L:'#5a5a6a', l:'#3a3a44', N:'#2a2a2e', F:'#8a7a5a' },
+  back: [SASHI_K],
+  legs: J_LEGS,
+  body: BODY('..TTTT..', '.TtTtTk.', '.TTTTTk.', '.TtTtTk.', '.XXXXXk.', '.QqQqQq.'),
+  head: JINGASA('G'),
+  ...W.musket,
+};
+// Saika Gunners (the free gunners of Kii): a straw jingasa, a brown jacket with a white kerchief, the cartridge belt; the tanegashima
+ART[69] = {
+  pal: { H:'#b8984a', h:'#d8b86a', T:'#5a4a3a', t:'#3a2e22', W:'#e8e0cc', Q:'#5a4a3a', q:'#3a2e22', L:'#e8e0cc', l:'#c0b8a4', N:'#5a4a3a', F:'#8a7a5a' },
+  legs: J_LEGS,
+  body: BODY('..WWTT..', '.TTWTTk.', '.TTTWTk.', '.TTTTTk.', '.XGXGXk.', '.QqQqQq.'),
+  head: JINGASA('H'),
+  ...W.musket,
+};
+// Sōhei (the warrior monks of Mount Hiei): the white cowl about the head, a black robe over white, a gold kesa; the naginata
+ART[70] = {
+  pal: { W:'#f0ece2', V:'#c8c2b4', T:'#2a2a34', t:'#1c1c24', Y:'#d8b04a', L:'#2a2a34', l:'#1c1c24', F:'#8a7a5a' },
+  legs: ROBE,
+  body: BODY('..WWWW..', '.TWTTTk.', '.TTWTTk.', '.TTTYTk.', '.YYYYYk.', '.TtTtTt.'),
+  head: HEAD('..WWWW..', '.WWWWWW.', '.WWkkek.', '.WWkkkkk', '.WWWWWW.', '..VWWV..'),
+  ...NAGINATA,
+};
+// Iga Shinobi: the dark hood with its slit for the eyes, dark clothes close about him, a sash; the straight ninjatō
+ART[71] = {
+  pal: { B:'#1c1c2a', b:'#2e2e40', T:'#1c1c2a', t:'#2e2e40', L:'#1c1c2a', l:'#2e2e40', F:'#2e2e40' },
+  legs: HOSE,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TTTtTk.', '.bbbbbk.', '.TtTtTt.'),
+  head: HEAD('..BBBB..', '.BBBBBB.', '.BBkkeB.', '.BbBBBBB', '..BBBB..'),
+  ...W.sword,
+};
+// Ikkō-ikki (the leagues of the Pure Land faithful, Kaga's peasant kingdom): a white hachimaki, plain brown clothes and a little armour,
+// the white banner with its prayer; the yari
+ART[72] = {
+  pal: { W:'#f0ece2', T:'#8a7a5a', t:'#6a5a3a', B:'#1c1c22', Q:'#8a7a5a', q:'#6a5a3a', L:'#8a7a5a', l:'#6a5a3a', N:'#5a4a36', F:'#a89a6a' },
+  back: [SASHI('WWW', 'WBW', 'WWW', 'WBW', 'WWW', 'WBW')],
+  legs: J_LEGS,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TTTtTk.', '.XXXXXk.', '.QqQqQq.'),
+  head: HEAD('..yyyy..', '.WWWWWW.', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.spear,
+};
+// Satsuma Samurai (the Shimazu's, of the one first cut): black armour laced in white, a kabuto with gold horns, the sashimono with the
+// cross in a ring; the katana
+ART[73] = {
+  pal: { H:'#1c1c22', h:'#3a3a44', d:'#0e0e12', S:'#1c1c22', T:'#1c1c22', t:'#f0ece2', m:'#2a2a2a', Q:'#1c1c22', q:'#f0ece2', L:'#3a3a44', l:'#26262e', N:'#1c1c22', F:'#8a7a5a', W:'#f0ece2', B:'#1c1c22' },
+  back: [SASHI('WWW', 'WBW', 'BBB', 'WBW', 'WWW')],
+  legs: J_LEGS, body: J_BODY, head: KABUTO('G','m'),
+  ...W.sabre,
+};
+// Date Horse Gunners (Masamune's): black armour laced in gold, the kabuto with the great gold crescent; the tanegashima, on a dark horse
+ART[74] = {
+  pal: { H:'#1c1c22', h:'#3a3a44', d:'#0e0e12', S:'#1c1c22', T:'#1c1c22', t:'#d8b04a', m:'#2a2a2a', Q:'#1c1c22', q:'#d8b04a', L:'#3a3a44', l:'#26262e', N:'#1c1c22', F:'#8a7a5a' },
+  legs: J_LEGS, body: J_BODY,
+  head: HEAD('GG.....G', '.GGGGGG.', '.hHHHHh.', 'dHHHHHHd', 'dd.kkek.', 'dd.kkkkk', 'dd.mmmm.', 'd...mm..'),
+  ...W.musket,
+};
+// Wakō Pirates: the topknot and a red headband, a short open jacket on the bare chest, rolled hakama, bare legs; the katana
+ART[75] = {
+  pal: { R:'#b8262a', T:'#8a6a4a', t:'#6a4a2a', L:'#5a4a6a', l:'#3a2e4a', F:'#a89a6a' },
+  legs: BARE,
+  body: BODY('.TkkkT..', '.TkkkTk.', '.TkKkTk.', '.TkkkTk.', '.RRRRRk.', '.LlLlLL.'),
+  head: HEAD('...yy...', '..yyyy..', '.RRRRRR.', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.sabre,
+};
+// Ainu Hunters: the matanpushi headband, long hair and a full beard, the attus robe of dark blue with its white patterns, a quiver of
+// poisoned arrows; the bow
+ART[76] = {
+  pal: { T:'#3a3a6a', t:'#26264a', W:'#e8e0cc', R:'#b8262a', L:'#3a3a6a', l:'#26264a', F:'#6a4424' },
+  back: [QUIVER],
+  legs: ROBE,
+  body: BODY('..TTTT..', '.TWTWTk.', '.TTWTTk.', '.TWTWTk.', '.XXXXXk.', '.WTWTWT.'),
+  head: HEAD('..yyyy..', '.RWRWRR.', 'yyyykkk.', 'yyykkek.', 'yyyykkkk', '.yyyyyy.'),
+  ...W.bow,
+};
+// Murakami Pirates (the sea lords of the Inland Sea): a dark jingasa, a blue jacket with a white sash across it, a quiver; the bow
+ART[77] = {
+  pal: { H:'#3a3a3a', h:'#5a5a5a', T:'#2a4a6a', t:'#1c3450', W:'#e8e0cc', Q:'#2a4a6a', q:'#1c3450', L:'#e8e0cc', l:'#c0b8a4', N:'#3a3a3a', F:'#8a7a5a' },
+  back: [QUIVER],
+  legs: J_LEGS,
+  body: BODY('..TTTT..', '.TWTTTk.', '.TTWTTk.', '.TTTWTk.', '.XXXXXk.', '.QqQqQq.'),
+  head: JINGASA('H'),
+  ...W.bow,
+};
+// Byakkotai (Aizu's White Tiger boys): a white hachimaki, a dark jacket with a white collar and sash, the wide hakama; the rifle
+ART[78] = {
+  pal: { W:'#f0ece2', T:'#2a2a3a', t:'#1c1c28', L:'#3a3a4a', l:'#26262e', F:'#a89a6a' },
+  legs: LEGS(['.LLLLLL.', '.LlLLlL.', '..Ll.Ll.', '..Ll.Ll.', '..FF.FFF'], ['.LLLLLL.', '.LlLLlLL', '.Ll...Ll', 'Ll....Ll', 'FF....FF']),
+  body: BODY('..WWWW..', '.TWTTTk.', '.TTTTTk.', '.TTTTTk.', '.WWWWWk.', '.LlLlLl.'),
+  head: HEAD('...yy...', '..yyyy..', '.WWWWWW.', '.yykkek.', '.yykkkkk', '..yyyK..'),
+  ...W.musket,
+};
+// Kiheitai (Chōshū's irregulars): a flat black hat, a black jacket in the new style trimmed in red, black trousers and boots; the rifle
+ART[79] = {
+  pal: { H:'#1c1c22', h:'#3a3a44', T:'#2a2a2a', t:'#1c1c1c', R:'#c4202a', L:'#2a2a2a', l:'#1c1c1c', F:'#1c1c22' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TRTTTk.', '.TRTTTk.', '.TRTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('...HH...', '.HHHHHH.', 'hHHHHHHh', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.musket,
+};
+// Ichiryō Gusoku (Tosa's farmer-soldiers, their armour by them in the field): a straw jingasa, a little armour laced green over farm
+// clothes; the yari
+ART[80] = {
+  pal: { H:'#b8984a', h:'#d8b86a', T:'#6a5a3a', t:'#4a3e28', V:'#2a4a2a', Q:'#6a5a3a', q:'#4a3e28', L:'#8a7a5a', l:'#6a5a3a', N:'#4a3e28', F:'#a89a6a' },
+  legs: J_LEGS,
+  body: BODY('..TTTT..', '.TVTTTk.', '.TTVTTk.', '.TTTVTk.', '.XXXXXk.', '.QqQqQq.'),
+  head: JINGASA('H'),
+  ...W.spear,
+};
+// Kamakura Horse Archers (the first samurai): the ō-yoroi laced blue and red with its great box sode, a kabuto with gold horns, the
+// face bare, a quiver; the bow, on a bay horse
+ART[81] = {
+  pal: { H:'#3a3a3a', h:'#5a5a5a', d:'#1c1c1c', S:'#2a4a8a', T:'#2a4a8a', t:'#c4202a', Q:'#2a4a8a', q:'#c4202a', L:'#e8e0cc', l:'#c0b8a4', N:'#3a3a3a', F:'#8a7a5a' },
+  back: [QUIVER],
+  legs: J_LEGS,
+  body: BODY('SSSTTT..', 'SSTtTtk.', 'SSTTTTk.', '.StTtTk.', '.XXXXXk.', '.QqQqQQ.'),
+  head: KABUTO('G','k'),
+  ...W.bow,
+};
+// Uesugi Samurai (Echigo): dark blue armour laced in light blue, a kabuto with its tall gold maedate, a black menpo, the sashimono; the
+// katana
+ART[82] = {
+  pal: { H:'#1c2a40', h:'#3a4a64', d:'#0e1622', S:'#1c2a40', T:'#1c2a40', t:'#6aa0d8', m:'#2a2a2a', Q:'#1c2a40', q:'#6aa0d8', L:'#3a3a44', l:'#26262e', N:'#1c2a40', F:'#8a7a5a' },
+  back: [SASHI_K],
+  legs: J_LEGS, body: J_BODY,
+  head: HEAD('...GG...', '...GG...', '..GHHG..', '.hHHHHh.', 'dHHHHHHd', 'dd.kkek.', 'dd.kkkkk', 'dd.mmmm.', 'd...mm..'),
+  ...W.sabre,
+};
+// Yari Ashigaru: a black jingasa with its gold mon, a dark blue dō, the sashimono in the kingdom's colour; the long nagae yari
+ART[83] = {
+  pal: { H:'#2a2a2e', h:'#4a4a52', T:'#2a3a5a', t:'#1c2840', Q:'#2a3a5a', q:'#1c2840', L:'#e8e0cc', l:'#c0b8a4', N:'#2a2a2e', F:'#8a7a5a' },
+  back: [SASHI_K],
+  legs: J_LEGS,
+  body: BODY('..TTTT..', '.TtTtTk.', '.TTTTTk.', '.TtTtTk.', '.XXXXXk.', '.QqQqQq.'),
+  head: JINGASA('G'),
+  ...W.pike,
+};
+// Nanbu Horsemen (of the north, where Japan's best horses were bred): purple armour laced in white, a kabuto with a silver crest, a
+// black menpo; the yari, on a black horse
+ART[84] = {
+  pal: { H:'#3a3a3a', h:'#5a5a5a', d:'#1c1c1c', S:'#5a3a6a', T:'#5a3a6a', t:'#e8e0cc', m:'#2a2a2a', Q:'#5a3a6a', q:'#e8e0cc', L:'#3a3a44', l:'#26262e', N:'#3a3a3a', F:'#8a7a5a' },
+  legs: J_LEGS, body: J_BODY, head: KABUTO('p','m'),
+  ...W.lance,
+};
+
+/** The letters of each figure's grids that its palette lacks (drawn as nothing): for the tests. */
+export function artGaps(){
+  const out: string[]=[];
+  for (const [k,A] of Object.entries(ART)){
+    const pal: Pal={ ...SHARED, ...A.pal }, ok=new Set([...Object.keys(pal), 'k', 'K', 'y', 'e', '@', '#', '%', '.', ' ']);
+    const layers=[...(A.back ?? []), ...A.legs, A.seat ?? SEAT, A.body, A.head, ...A.rest, ...A.strike, ...(A.wind ?? [])];
+    const bad=new Set<string>(); for (const l of layers) for (const r of l.g) for (const ch of r) if (!ok.has(ch)) bad.add(ch);
+    if (bad.size) out.push(k+':'+[...bad].join(''));
+  }
+  return out;
+}
+/** The elites drawn in finer detail. */
+export const artKeys = () => Object.keys(ART);
+
 /** Whether there is a figure in finer detail for this key: an elite's number, 'v' a villager, 'b' a beggar, 't0'-'t8' a soldier by
     his look (spriteTier in render.ts). */
 export const hasHires = (k: string | number) => !!ART[k];

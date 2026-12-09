@@ -1,14 +1,14 @@
 /* ---------- the unit browser: the elite units of a map, and where they come from (since v134) ----------
-   Opened from the title. First the map (elites are tied to a map's provinces: only Europe is made so far), then every elite of it in a
+   Opened from the title. First the map (elites are tied to a map's provinces: each map has its own, since v174), then every elite of it in a
    list on the left, searchable by name, trait or province, each with its picture; and on the right a still drawing of the map, a pin
    on each of the selected elite's key provinces (their land lit gold), the other elites' provinces as small dots (clicking one
    selects that elite). The map drawn is the one loaded behind the title. */
 import { TW, TH } from '../core/constants';
 import { RG, region } from '../sim/regions';
-import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf } from '../sim/elite';
+import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf, MAP_KEYS } from '../sim/elite';
 import { groundColours } from '../render/terrain';
 import { elitePortrait } from '../render/hires';
-import { MAPS } from '../game';
+import { MAPS, newGame } from '../game';
 import { client } from '../client';
 import { $ } from './dom';
 import { trName } from '../core/i18n';
@@ -130,12 +130,14 @@ function choose(){
   const row=document.createElement('div'); row.className='ubMapRow';
   MAPS.forEach((m,i) => {
     const b=document.createElement('button'); b.type='button'; b.className='ubMapCard';
-    const thumb=document.createElement('canvas'); thumb.width=TW; thumb.height=TH; if (i===client.mapIndex) thumb.getContext('2d')!.drawImage(baseMap(),0,0);
-    const cap=document.createElement('span'); cap.innerHTML=`<b></b><small></small>`; cap.querySelector('b')!.textContent=m.name; cap.querySelector('small')!.textContent=`${elitesHere().length} professional units`;
-    b.append(thumb,cap); b.onclick=() => browse(); row.append(b);
+    let thumb: HTMLElement;
+    if (m.thumb){ const im=document.createElement('img'); im.src=m.thumb; im.alt=''; thumb=im; }
+    else { const c=document.createElement('canvas'); c.width=TW; c.height=TH; if (i===client.mapIndex) c.getContext('2d')!.drawImage(baseMap(),0,0); thumb=c; }
+    const n=MAP_KEYS[m.map] ? Object.keys(MAP_KEYS[m.map]).length : ELITES.filter(E => E.regions.length).length;   // (each map its own since v174)
+    const cap=document.createElement('span'); cap.innerHTML=`<b></b><small></small>`; cap.querySelector('b')!.textContent=m.name; cap.querySelector('small')!.textContent=`${n} professional units`;
+    b.append(thumb,cap); b.onclick=() => { if (client.mapIndex!==i){ client.mapIndex=i; newGame(); } browse(); }; row.append(b);   // (the map loaded behind the title)
   });
-  const soon=document.createElement('div'); soon.className='ubMapCard soon'; soon.innerHTML='<span><b>More maps</b><small>Coming later</small></span>';
-  row.append(soon); pickPane.append(row);
+  pickPane.append(row);
 }
 
 export function openUnits(){ win.hidden=false; $('intro').hidden=true; choose(); }

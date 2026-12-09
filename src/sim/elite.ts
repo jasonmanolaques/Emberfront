@@ -4,7 +4,8 @@
    for a ranged elite). It joins any barracks beside it into one army, its men standing in the lines by their kind (melee in front,
    ranged at the back). A villager takes 30 seconds (on the clock) to train there. If the provinces are lost, the barracks already
    standing go on training (since v140): new ones cannot be built until they are held again. Elites wear no armour from the blacksmith (they are stronger than heavy armour as they are), and each has a
-   trait of its own, worked in the battle (sim/war.ts). Any kingdom may have as many kinds as it holds the provinces for. */
+   trait of its own, worked in the battle (sim/war.ts). Any kingdom may have as many kinds as it holds the provinces for. The 1v1 and 2v2
+   maps (since v174) have their own: the elites of that land, old and new, with key provinces of their own there (MAP_KEYS). */
 import { GAME_SPEED } from '../core/constants';
 import { W, type Human } from './state';
 import { RG } from './regions';
@@ -48,6 +49,21 @@ const STATS: [number, number, number, number][] = [
   [120,11,25,T_ACCURATE], [130,11,23,T_ACCURATE], [100,9,20,T_VOLLEY], [150,12,25,T_PIERCE], [125,12,30,T_PIERCE], // Longbowmen, Cretans, Balearics, Genoese, Hussites
   [135,18,22,T_ALLROUND], [120,17,17,T_VOLLEY], [130,12,15,T_LOYAL], [120,11,21,T_FAST], [120,13,20,T_FAST],    // Janissaries, Streltsy, Black Guard, Magyars, Tatars
   [130,12,18,T_FAST], [140,17,18,T_ALLROUND], [135,9,20,T_LOYAL],                                               // Numidians, Jinetes, Immortals
+  // the small maps' own (since v174): Britain
+  [120,12,18,T_SKIRMISH], [170,21,0,T_FAST], [180,18,0,T_PIKE], [200,23,0,T_CHARGE], [125,15,18,T_VOLLEY],     // Kerns, Reivers, Schiltron, Ironsides, Redcoats
+  // France
+  [210,24,0,T_CHARGE], [125,16,22,T_PIERCE], [160,25,0,T_FURY], [220,22,0,T_HEAVY], [120,13,20,T_SKIRMISH], [140,18,20,T_ALLROUND],   // Gendarmes, Musketeers, Gauls, Templars, Camisards, Old Guard
+  // the Balkans
+  [210,24,0,T_LOYAL], [230,22,0,T_HEAVY], [190,22,0,T_CHARGE], [120,13,19,T_SKIRMISH], [170,21,0,T_FAST], [130,17,19,T_ALLROUND],   // Varangians, Cataphracts, Thessalians, Peltasts, Stradioti, Evzones
+  [210,23,0,T_CHARGE], [160,21,0,T_FAST], [125,16,19,T_SKIRMISH], [125,12,21,T_ACCURATE], [165,24,0,T_FURY], [170,24,0,T_FURY],      // Serbian Knights, Hajduks, Uskoks, Grenzers, Montenegrins, Delis
+  // Italy and North Africa
+  [125,14,19,T_FAST], [170,21,0,T_FAST], [125,11,20,T_LOYAL], [135,18,19,T_ALLROUND], [210,21,0,T_HEAVY],                          // Bersaglieri, Samnites, Saracens, Redshirts, Sacred Band
+  [155,25,0,T_FURY], [125,15,19,T_SKIRMISH], [165,22,0,T_FAST], [190,19,0,T_SHIELD],                                              // Corsairs, Zouaves, Tuareg, Lombard League
+  // Japan
+  [200,23,0,T_HEAVY], [210,24,0,T_CHARGE], [115,10,18,T_VOLLEY], [120,10,22,T_ACCURATE], [170,23,0,T_PIKE], [140,24,0,T_FAST],     // Hatamoto, Takeda, Oda, Saika, Sōhei, Shinobi
+  [150,18,0,T_FURY], [190,26,0,T_CHARGE], [130,13,20,T_SKIRMISH], [150,23,0,T_FAST], [115,12,22,T_PIERCE], [120,12,19,T_SKIRMISH], // Ikkō-ikki, Satsuma, Date, Wakō, Ainu, Murakami
+  [115,12,18,T_LOYAL], [120,12,21,T_PIERCE], [160,19,0,T_LOYAL], [135,12,22,T_ACCURATE], [190,23,0,T_PIERCE], [150,16,0,T_PIKE],   // Byakkotai, Kiheitai, Chōsokabe, Kamakura, Uesugi, Yari Ashigaru
+  [180,21,0,T_FAST],                                                                                             // Nanbu
 ];
 const M = false, R = true;
 export const ELITES: Elite[] = ([
@@ -85,6 +101,58 @@ export const ELITES: Elite[] = ([
   { id:31, name:'Numidian Riders', regions:['Kef','Kasserine'], ranged:R, trait:T_SKIRMISH, skin:{ helm:'bare', weapon:'javelin', shield:'buckler', body:'#e6d8b0', trim:'#8a3a2a', helmCol:'#1a1a1a', horse:'#2a2a2a' } },
   { id:32, name:'Jinetes', regions:['Andalusia','Granada'], ranged:R, trait:T_SKIRMISH, skin:{ helm:'kettle', weapon:'javelin', shield:'targe', body:'#c8a04a', trim:'#2a6a3a', helmCol:'#a8b0b6', horse:'#8a5a2a' } },
   { id:33, name:'Immortals', regions:['Isfahan','Hamadan'], ranged:R, trait:T_ACCURATE, skin:{ helm:'turban', weapon:'bow', shield:'none', body:'#d8b04a', trim:'#3a3a8a', helmCol:'#f0ece2' } },
+  // the small maps' own (since v174): no key provinces on Europe; theirs are in MAP_KEYS below
+  { id:34, name:'Irish Kerns', regions:[], ranged:R, trait:0, skin:{ helm:'bare', weapon:'javelin', shield:'none', body:'#d8b04a', trim:'#4a6a3a', helmCol:'#2a2a2a' } },
+  { id:35, name:'Border Reivers', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'lance', shield:'none', body:'#6a5a3a', trim:'#3a3a3a', helmCol:'#9aa2a8', horse:'#5a4030' } },
+  { id:36, name:'Schiltron Spearmen', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'pike', shield:'none', body:'#3a4a8a', trim:'#f0ece2', helmCol:'#8a929a' } },
+  { id:37, name:'Ironsides', regions:[], ranged:M, trait:0, skin:{ helm:'morion', weapon:'sword', shield:'none', body:'#c8a46a', trim:'#d8782a', helmCol:'#3a3e44', horse:'#3a2a20' } },
+  { id:38, name:'Redcoats', regions:[], ranged:R, trait:0, skin:{ helm:'tall', weapon:'musket', shield:'none', body:'#c4202a', trim:'#f0ece2', helmCol:'#1c1c22' } },
+  { id:39, name:'Gendarmes', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'lance', shield:'none', body:'#2a4a9a', trim:'#e0c040', helmCol:'#d0d6da', plume:'#f0ece2', horse:'#e2dccc' } },
+  { id:40, name:'Musketeers', regions:[], ranged:R, trait:0, skin:{ helm:'feather', weapon:'musket', shield:'none', body:'#2a5aa8', trim:'#f0ece2', helmCol:'#1c1c22', plume:'#f0ece2' } },
+  { id:41, name:'Gallic Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'bare', weapon:'sword', shield:'scutum', body:'#3a7a3a', trim:'#c8a040', helmCol:'#e0c070' } },
+  { id:42, name:'Knights Templar', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'sword', shield:'kite', body:'#f0ece2', trim:'#c4202a', helmCol:'#b9c0c6', horse:'#ece8de' } },
+  { id:43, name:'Camisards', regions:[], ranged:R, trait:0, skin:{ helm:'bonnet', weapon:'musket', shield:'none', body:'#f0ece2', trim:'#6a4a2a', helmCol:'#3a3a44' } },
+  { id:44, name:'Old Guard', regions:[], ranged:R, trait:0, skin:{ helm:'tall', weapon:'musket', shield:'none', body:'#2a3a7a', trim:'#f0ece2', helmCol:'#1c1c22' } },
+  { id:45, name:'Varangian Guard', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'axe', shield:'round', body:'#b8262a', trim:'#d8b04a', helmCol:'#c8ccd0' } },
+  { id:46, name:'Cataphracts', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'lance', shield:'none', body:'#8f979e', trim:'#5a2a8a', helmCol:'#c8ccd0', horse:'#6a5a4a' } },
+  { id:47, name:'Thessalian Cavalry', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'lance', shield:'none', body:'#e8e0cc', trim:'#5d3f8a', helmCol:'#c9a24a', horse:'#8a5a2a' } },
+  { id:48, name:'Thracian Peltasts', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'javelin', shield:'buckler', body:'#a8382a', trim:'#e8e0cc', helmCol:'#c87a3a' } },
+  { id:49, name:'Stradioti', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'lance', shield:'round', body:'#d8c8a0', trim:'#b8262a', helmCol:'#2a2a2a', horse:'#5a4030' } },
+  { id:50, name:'Evzones', regions:[], ranged:R, trait:0, skin:{ helm:'cap', weapon:'musket', shield:'none', body:'#f2f0ea', trim:'#2a3a6a', helmCol:'#b8262a' } },
+  { id:51, name:'Serbian Knights', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'lance', shield:'kite', body:'#b8262a', trim:'#f0ece2', helmCol:'#c8ccd0', horse:'#e2dccc' } },
+  { id:52, name:'Hajduks', regions:[], ranged:M, trait:0, skin:{ helm:'fur', weapon:'sabre', shield:'none', body:'#5a3a2a', trim:'#b8262a', helmCol:'#2a2a2a' } },
+  { id:53, name:'Uskoks', regions:[], ranged:R, trait:0, skin:{ helm:'cap', weapon:'musket', shield:'none', body:'#8a2a2a', trim:'#2a2a2a', helmCol:'#c4202a' } },
+  { id:54, name:'Grenzers', regions:[], ranged:R, trait:0, skin:{ helm:'tall', weapon:'musket', shield:'none', body:'#6a4a2a', trim:'#c42a26', helmCol:'#1c1c22' } },
+  { id:55, name:'Montenegrin Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'sabre', shield:'none', body:'#f0ece2', trim:'#b8262a', helmCol:'#1c1c22' } },
+  { id:56, name:'Delis', regions:[], ranged:M, trait:0, skin:{ helm:'fur', weapon:'lance', shield:'round', body:'#8a5a2a', trim:'#d8b04a', helmCol:'#d9a04a', horse:'#2a2a2a' } },
+  { id:57, name:'Bersaglieri', regions:[], ranged:R, trait:0, skin:{ helm:'feather', weapon:'musket', shield:'none', body:'#2a3a5a', trim:'#c4202a', helmCol:'#1c1c22', plume:'#2a4a2a' } },
+  { id:58, name:'Samnite Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'galea', weapon:'spear', shield:'scutum', body:'#e8e0cc', trim:'#c9a24a', helmCol:'#c9a24a', plume:'#f0ece2' } },
+  { id:59, name:'Saracens of Lucera', regions:[], ranged:R, trait:0, skin:{ helm:'turban', weapon:'bow', shield:'none', body:'#3a6a3a', trim:'#c8a040', helmCol:'#f2efe6' } },
+  { id:60, name:'Redshirts', regions:[], ranged:R, trait:0, skin:{ helm:'cap', weapon:'musket', shield:'none', body:'#c4202a', trim:'#2a2a44', helmCol:'#2a2a44' } },
+  { id:61, name:'Carthaginian Sacred Band', regions:[], ranged:M, trait:0, skin:{ helm:'corinth', weapon:'spear', shield:'hoplon', body:'#f0ece2', trim:'#5a2a8a', helmCol:'#c9a24a', plume:'#5a2a8a' } },
+  { id:62, name:'Barbary Corsairs', regions:[], ranged:M, trait:0, skin:{ helm:'turban', weapon:'sabre', shield:'none', body:'#b8262a', trim:'#e0c040', helmCol:'#f2efe6' } },
+  { id:63, name:'Zouaves', regions:[], ranged:R, trait:0, skin:{ helm:'cap', weapon:'musket', shield:'none', body:'#2a3a7a', trim:'#c4202a', helmCol:'#c4202a' } },
+  { id:64, name:'Tuareg Raiders', regions:[], ranged:M, trait:0, skin:{ helm:'turban', weapon:'sword', shield:'round', body:'#2a3a7a', trim:'#e8e0cc', helmCol:'#2a3060', horse:'#d8c8a0' } },
+  { id:65, name:'Lombard League', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'spear', shield:'kite', body:'#f0ece2', trim:'#c4202a', helmCol:'#a8b0b6' } },
+  { id:66, name:'Hatamoto Samurai', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'sabre', shield:'none', body:'#3a2a1e', trim:'#d8b04a', helmCol:'#2a2a2e', plume:'#d8b04a' } },
+  { id:67, name:'Takeda Cavalry', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'lance', shield:'none', body:'#b8262a', trim:'#2a2a2a', helmCol:'#b8262a', plume:'#d8b04a', horse:'#5a3a22' } },
+  { id:68, name:'Oda Arquebusiers', regions:[], ranged:R, trait:0, skin:{ helm:'kettle', weapon:'musket', shield:'none', body:'#3a3a44', trim:'#d8b04a', helmCol:'#2a2a2e' } },
+  { id:69, name:'Saika Gunners', regions:[], ranged:R, trait:0, skin:{ helm:'kettle', weapon:'musket', shield:'none', body:'#5a4a3a', trim:'#e8e0cc', helmCol:'#b8984a' } },
+  { id:70, name:'Sōhei', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'pike', shield:'none', body:'#2a2a34', trim:'#d8b04a', helmCol:'#f0ece2' } },
+  { id:71, name:'Iga Shinobi', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'sword', shield:'none', body:'#1c1c2a', trim:'#2e2e40', helmCol:'#1c1c2a' } },
+  { id:72, name:'Ikkō-ikki', regions:[], ranged:M, trait:0, skin:{ helm:'bare', weapon:'spear', shield:'none', body:'#8a7a5a', trim:'#f0ece2', helmCol:'#2a2a2a' } },
+  { id:73, name:'Satsuma Samurai', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'sabre', shield:'none', body:'#1c1c22', trim:'#f0ece2', helmCol:'#1c1c22', plume:'#d8b04a' } },
+  { id:74, name:'Date Horse Gunners', regions:[], ranged:R, trait:0, skin:{ helm:'great', weapon:'musket', shield:'none', body:'#1c1c22', trim:'#d8b04a', helmCol:'#1c1c22', plume:'#e0c040', horse:'#3a2a20' } },
+  { id:75, name:'Wakō Pirates', regions:[], ranged:M, trait:0, skin:{ helm:'bare', weapon:'sabre', shield:'none', body:'#8a6a4a', trim:'#b8262a', helmCol:'#1c1c22' } },
+  { id:76, name:'Ainu Hunters', regions:[], ranged:R, trait:0, skin:{ helm:'bare', weapon:'bow', shield:'none', body:'#3a3a6a', trim:'#e8e0cc', helmCol:'#2a2a2a' } },
+  { id:77, name:'Murakami Pirates', regions:[], ranged:R, trait:0, skin:{ helm:'kettle', weapon:'bow', shield:'none', body:'#2a4a6a', trim:'#e8e0cc', helmCol:'#3a3a3a' } },
+  { id:78, name:'Byakkotai', regions:[], ranged:R, trait:0, skin:{ helm:'bare', weapon:'musket', shield:'none', body:'#2a2a3a', trim:'#f0ece2', helmCol:'#2a2a2a' } },
+  { id:79, name:'Kiheitai', regions:[], ranged:R, trait:0, skin:{ helm:'kettle', weapon:'musket', shield:'none', body:'#2a2a2a', trim:'#c4202a', helmCol:'#1c1c22' } },
+  { id:80, name:'Ichiryō Gusoku', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'spear', shield:'none', body:'#6a5a3a', trim:'#2a4a2a', helmCol:'#b8984a' } },
+  { id:81, name:'Kamakura Horse Archers', regions:[], ranged:R, trait:0, skin:{ helm:'great', weapon:'bow', shield:'none', body:'#2a4a8a', trim:'#c4202a', helmCol:'#3a3a3a', plume:'#d8b04a', horse:'#8a5a2a' } },
+  { id:82, name:'Uesugi Samurai', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'sabre', shield:'none', body:'#1c2a40', trim:'#6aa0d8', helmCol:'#1c2a40', plume:'#d8b04a' } },
+  { id:83, name:'Yari Ashigaru', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'pike', shield:'none', body:'#2a3a5a', trim:'#e8e0cc', helmCol:'#2a2a2e' } },
+  { id:84, name:'Nanbu Horsemen', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'lance', shield:'none', body:'#5a3a6a', trim:'#e8e0cc', helmCol:'#3a3a3a', plume:'#e6eaee', horse:'#2a2a2a' } },
 ] as Omit<Elite,'hp'|'blow'|'arrow'>[]).map((E,i) => ({ ...E, trait: STATS[i][3], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
 
 /* ---------- stats ---------- */
@@ -96,13 +164,57 @@ export const hasTrait = (h: Human, t: number) => !!h.elite && ELITES[h.elite]?.t
 export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;
 
 /* ---------- the key provinces ---------- */
+/** The 1v1 and 2v2 maps' professionals (since v174): on each, the elites of that land, by name, with their key provinces there (two, or
+    one for an island or a great city). An elite may serve on several maps, from other provinces on each (the Norman Knights hold
+    Normandy in France, Kent and Essex in Britain, Palermo and Messina in Italy); on these maps only the elites listed here are had. */
+export const MAP_KEYS: Record<string, Record<string, string[]>> = {
+  britain: {
+    'Highlanders':['Inverness','Lochaber'], 'Schiltron Spearmen':['Lothian','Perthshire'], 'Gallowglass':['Tyrone','Donegal'],
+    'Irish Kerns':['Kerry','Cork'], 'Border Reivers':['Northumbria','Cumbria'], 'Huscarls':['York','Lincolnshire'],
+    'English Longbowmen':['Welsh Marches','Gwynedd'], 'Ironsides':['Cambridgeshire','Norfolk'], 'Norman Knights':['Kent','Essex'],
+    'Redcoats':['London','Wiltshire'],
+  },
+  france: {
+    'Norman Knights':['Upper Normandy','Lower Normandy'], 'Old Guard':['Île-de-France','Beauce'], 'Knights Templar':['Champagne','Troyes'],
+    'Landsknechts':['Alsace','Lorraine'], 'Swiss Pikemen':['Franche-Comté','Savoy'], 'Gendarmes':['Orléanais','Touraine'],
+    'Gallic Warriors':['Auvergne','Bourbonnais'], 'Camisards':['Cévennes','Vivarais'], 'Genoese Crossbowmen':['Provence','Haute-Provence'],
+    'Almogavars':['Roussillon','Languedoc'], 'Musketeers':['Béarn','Landes'],
+  },
+  balkan: {
+    'Hoplites':['Laconia','Arcadia'], 'Evzones':['Aetolia','Achaea'], 'Thessalian Cavalry':['Larissa','Trikala'],
+    'Phalangites':['West Macedonia','Bitola'], 'Cataphracts':['Thessaloniki','Chalkidiki'], 'Cretan Archers':['Crete'],
+    'Varangian Guard':['Istanbul'], 'Janissaries':['Edirne','Kırklareli'], 'Thracian Peltasts':['Kardzhali','Haskovo'],
+    'Sipahi':['Plovdiv','Pazardzhik'], 'Crimean Tatars':['Dobrich','Silistra'], 'Hajduks':['Veliko Tarnovo','Lovech'],
+    'Stradioti':['Gjirokastër','Epirus'], 'Montenegrin Warriors':['Podgorica','Nikšić'], 'Serbian Knights':['Raška','Rasina'],
+    'Delis':['Sarajevo','Vlasenica'], 'Uskoks':['Lika-Senj','Primorje-Gorski'], 'Grenzers':['Osijek-Baranja','Požega-Slavonia'],
+    'Magyar Horse Archers':['West Bačka','South Bačka'],
+  },
+  italy: {
+    'Landsknechts':['South Tyrol','Trentino'], 'Stradioti':['Venice','Friuli'], 'Lombard League':['Milan','Brescia'],
+    'Bersaglieri':['Turin','Cuneo'], 'Genoese Crossbowmen':['Genoa','Alessandria'], 'Condottieri':['Florence','Siena'],
+    'Roman Legionaries':['Rome','Viterbo'], 'Samnite Warriors':['Molise','Abruzzo'], 'Saracens of Lucera':['Foggia','Bari'],
+    'Redshirts':['Naples','Salerno'], 'Almogavars':['Sassari','Nuoro'], 'Norman Knights':['Palermo','Messina'],
+    'Hoplites':['Catania','Agrigento'], 'Carthaginian Sacred Band':['Tunis','Bizerte'], 'Numidian Riders':['Le Kef','Kasserine'],
+    'Barbary Corsairs':['Algiers','Béjaïa'], 'Zouaves':['Bouïra','Sétif'], 'Tuareg Raiders':['Ouargla','El Oued'],
+  },
+  japan: {
+    'Ainu Hunters':['Hidaka','Tokachi'], 'Nanbu Horsemen':['Morioka','Hachinohe'], 'Date Horse Gunners':['Sendai','Ishinomaki'],
+    'Byakkotai':['Aizu','Fukushima'], 'Uesugi Samurai':['Niigata','Jōetsu'], 'Hatamoto Samurai':['Tokyo','Saitama'],
+    'Takeda Cavalry':['Kai','Nagano'], 'Kamakura Horse Archers':['Izu','Shizuoka'], 'Ikkō-ikki':['Kaga','Toyama'],
+    'Oda Arquebusiers':['Nagoya','Gifu'], 'Iga Shinobi':['Ise','Ōmi'], 'Sōhei':['Kyoto','Echizen'], 'Saika Gunners':['Kii','Osaka'],
+    'Kiheitai':['Nagato','Hiroshima'], 'Murakami Pirates':['Iyo','Fukuyama'], 'Ichiryō Gusoku':['Tosa','Shimanto'],
+    'Yari Ashigaru':['Fukuoka','Bungo'], 'Wakō Pirates':['Nagasaki','Saga'], 'Satsuma Samurai':['Satsuma','Miyazaki'],
+  },
+};
+/** Elite e's key provinces by name on map m: its own on Europe (and elsewhere), the map's in MAP_KEYS on a 1v1 or 2v2 map. */
+export const keysOn = (m: string, e: number) => MAP_KEYS[m] ? MAP_KEYS[m][ELITES[e].name] ?? [] : ELITES[e].regions;
 let resolved: number[][] = [], resolvedFor: Int32Array | null=null;
 /** The province ids of elite e on the map played (empty if any of its provinces is not on this map: it can't be had here). */
 export function regionsOf(e: number){
   if (resolvedFor!==RG.tiles){
     resolvedFor=RG.tiles;
     const byName=new Map<string, number>(); for (let r=1;r<RG.n;r++) if (RG.land[r] && RG.names[r]){ byName.set(RG.names[r],r); const aka=W.map===TUT_MAP ? TUT_KEYS[RG.names[r]] : undefined; if (aka) byName.set(aka,r); }   // (on the tutorial's map two of its regions stand in for the Hoplites')
-    resolved=ELITES.map(E => { const ids=E.regions.map(n => byName.get(n) ?? 0); return ids.length && ids.every(r => r>0) ? ids : []; });
+    resolved=ELITES.map((_,e) => { const ids=keysOn(W.map,e).map(n => byName.get(n) ?? 0); return ids.length && ids.every(r => r>0) ? ids : []; });
   }
   return resolved[e] ?? [];
 }

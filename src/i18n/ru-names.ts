@@ -40,6 +40,17 @@ export const RU_THINGS: Record<string, string> = {
   'Cretan Archers':'Критские лучники', 'Balearic Slingers':'Балеарские пращники', 'Genoese Crossbowmen':'Генуэзские арбалетчики', 'Hussite Handgunners':'Гуситские стрелки',
   'Janissaries':'Янычары', 'Streltsy':'Стрельцы', 'Moroccan Black Guard':'Марокканская чёрная гвардия', 'Magyar Horse Archers':'Мадьярские конные лучники',
   'Crimean Tatars':'Крымские татары', 'Numidian Riders':'Нумидийские всадники', 'Jinetes':'Хинеты', 'Immortals':'Бессмертные',
+  // the small maps' own (since v174)
+  'Irish Kerns':'Ирландские керны', 'Border Reivers':'Пограничные рейверы', 'Schiltron Spearmen':'Копейщики шилтрона', 'Ironsides':'Железнобокие', 'Redcoats':'Красные мундиры',
+  'Gendarmes':'Жандармы', 'Musketeers':'Мушкетёры', 'Gallic Warriors':'Галльские воины', 'Knights Templar':'Тамплиеры', 'Camisards':'Камизары', 'Old Guard':'Старая гвардия',
+  'Varangian Guard':'Варяжская стража', 'Cataphracts':'Катафракты', 'Thessalian Cavalry':'Фессалийская конница', 'Thracian Peltasts':'Фракийские пельтасты', 'Stradioti':'Стратиоты',
+  'Evzones':'Эвзоны', 'Serbian Knights':'Сербские рыцари', 'Hajduks':'Гайдуки', 'Uskoks':'Ускоки', 'Grenzers':'Граничары', 'Montenegrin Warriors':'Черногорские воины', 'Delis':'Дели',
+  'Bersaglieri':'Берсальеры', 'Samnite Warriors':'Самнитские воины', 'Saracens of Lucera':'Сарацины Лучеры', 'Redshirts':'Краснорубашечники',
+  'Carthaginian Sacred Band':'Карфагенский священный отряд', 'Barbary Corsairs':'Берберийские корсары', 'Zouaves':'Зуавы', 'Tuareg Raiders':'Туарегские налётчики', 'Lombard League':'Ломбардская лига',
+  'Hatamoto Samurai':'Самураи-хатамото', 'Takeda Cavalry':'Конница Такэда', 'Oda Arquebusiers':'Аркебузиры Ода', 'Saika Gunners':'Стрелки Сайка', 'Sōhei':'Сохэи', 'Iga Shinobi':'Синоби Ига',
+  'Ikkō-ikki':'Икко-икки', 'Satsuma Samurai':'Самураи Сацумы', 'Date Horse Gunners':'Конные стрелки Датэ', 'Wakō Pirates':'Пираты вако', 'Ainu Hunters':'Айнские охотники',
+  'Murakami Pirates':'Пираты Мураками', 'Byakkotai':'Бяккотай', 'Kiheitai':'Кихэйтай', 'Ichiryō Gusoku':'Итирё-гусоку', 'Kamakura Horse Archers':'Конные лучники Камакуры',
+  'Uesugi Samurai':'Самураи Уэсуги', 'Yari Ashigaru':'Асигару с яри', 'Nanbu Horsemen':'Всадники Нанбу',
   // the building styles
   'Western keep':'Западный донжон', 'Central European baroque':'Центральноевропейское барокко', 'Hanseatic brick':'Ганзейский кирпич', 'Nordic timber':'Северное дерево',
   'Mediterranean':'Средиземноморье', 'Orthodox domes':'Православные купола', 'Greek whitewash':'Греческая побелка', 'Russian kremlin':'Русский кремль', 'Ottoman':'Османский',

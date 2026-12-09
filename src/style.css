@@ -824,6 +824,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .ubMapCard{display:grid;gap:6px;width:min(300px,100%);padding:8px;background:var(--plate-2);border:2px solid var(--edge);text-align:left;color:var(--text);cursor:pointer}
 .ubMapCard:hover{border-color:var(--gold)}
 .ubMapCard canvas{width:100%;height:auto;image-rendering:pixelated;border:1px solid var(--ink);background:#1d3a52}
+.ubMapCard img{width:100%;height:auto;aspect-ratio:900/563;object-fit:cover;border:1px solid var(--ink);background:#1d3a52}
 .ubMapCard span{display:grid}
 .ubMapCard small{color:var(--muted)}
 .ubMapCard.soon{opacity:.5;cursor:default;place-content:center;min-height:120px;border-style:dashed}
