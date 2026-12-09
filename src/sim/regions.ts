@@ -12,7 +12,8 @@
 import { TW, TH, NT, PW, PH, NP, B_EMPTY, B_WORKS, T_FOREST, T_HILLS, T_MOUNT, T_SNOW, T_SHALLOW } from '../core/constants';
 import { mulberry32 } from '../core/rng';
 import { W, owner, occ, isLand, isle, pType, pMain, pBuild, pCenter, terr, elev, landChanged } from './state';
-import { VIEWS } from './mapview';
+import { VIEWS, tileXY } from './mapview';
+import { SEAS, GEN_SEAS } from './seas';
 import { DATA, decodeRaw, capitalsOn } from './realmap';
 import { REGION_DATA } from './regiondata';
 import { NAME_FIX } from './regionnames';
@@ -34,12 +35,13 @@ export const RG = {
   start: new Int32Array(2),               // each region's tiles are tiles[start[r] .. start[r+1])
   tiles: new Int32Array(0),
   adj: [[]] as number[][],                // the regions each one borders on land
-  near: [[]] as number[][],               // ...and over the sea too: those on the same sea zone (claims and attacks reach them; see seaZones)
-  coast: new Uint8Array(1),               // 1 if the region has a coast on the open sea (a sea zone a seed reached, not a lake)
-  sea: new Int32Array(0),                 // the sea zone of each water tile (0 on land): the regions of the sea (since v113 armies sail to them, and fight there)
-  seaN: 0,                                // how many sea zones there are (1..seaN)
-  seaMid: new Int32Array(0),              // [zone] its middle: the water tile of it nearest its centre, where an army sent there holds
-  seaName: [''] as string[],              // [zone] its name: the sea off the province with most coast on it ('Sea off Peloponnese'), or a lake
+  near: [[]] as number[][],               // ...and over the sea too: those on one stretch of it (claims and attacks reach them; see seaZones)
+  coast: new Uint8Array(1),               // 1 if the region has a coast on the open sea (not only on a lake)
+  sea: new Int32Array(0),                 // the sea of each water tile (0 on land, and on a pond): since v173 a few big named seas (sim/seas.ts), only crossed
+  seaN: 0,                                // how many seas there are (1..seaN)
+  seaMid: new Int32Array(0),              // [sea] its middle: the tile of it furthest from its shores and the other seas, where its name goes
+  seaRoom: new Int32Array(0),             // [sea] how far (tiles) its middle is from them: how big its name may be
+  seaName: [''] as string[],              // [sea] its name ('Mediterranean Sea'), or a lake's ('Waters by Ōmi')
   isle: new Int32Array(1),                // the landmass each region's flag stands on
   res: new Uint8Array(1),                 // the good each region's works make: 0 wood (a sawmill), 1 stone (a quarry), 2 copper (a copper mine)
   site: new Int32Array(1),                // the top-left plot of each region's works (2×2 plots round its flag), -1 if it has no room for them
@@ -296,7 +298,7 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
       shortest stretch of water to another coast become one, so it is near the coasts across it;
     - a zone of open ocean that touches no coast joins the coastal zone beside it it shares most water with, so the oceans are split
       among the coasts on them rather than into empty squares.
-    An army sent to a zone holds at its middle: the water tile nearest the centre of its part near the coast. */
+    Since v173 these zones only say which regions are near which: the seas armies sail on are the few big ones of bigSeas, below. */
 function seaZones(){
   const n=RG.n, sea=new Int32Array(NT), step=Math.max(24,Math.round(Math.max(TW,TH)/12));
   const q=new Int32Array(NT); let head=0, tail=0, zones=0;
@@ -369,34 +371,65 @@ function seaZones(){
   for (let t=0;t<NT;t++) if (sea[t]) sea[t]=renum[sea[t]];
   zones=m;
 
-  // each zone's middle (the tile of it nearest the centre of its water within reach of the coast; since v113, where armies sail) and its
-  // name (the province with most coast on it)
-  const dist=new Int32Array(NT).fill(-1); head=0; tail=0;
-  for (let t=0;t<NT;t++) if (sea[t] && around(t).some(j => j>=0 && isLand[j])){ dist[t]=0; q[tail++]=t; }
-  while (head<tail){ const t=q[head++]; for (const j of around(t)) if (j>=0 && sea[j] && dist[j]<0){ dist[j]=dist[t]+1; q[tail++]=j; } }
-  const reach=step*0.6, sx=new Float64Array(zones+1), sy=new Float64Array(zones+1), sk=new Int32Array(zones+1);
-  for (let t=0;t<NT;t++){ const z=sea[t]; if (z && dist[t]>=0 && dist[t]<=reach){ sx[z]+=t%TW; sy[z]+=(t/TW)|0; sk[z]++; } }
-  for (let t=0;t<NT;t++){ const z=sea[t]; if (z && !sk[z]){ sx[z]+=t%TW; sy[z]+=(t/TW)|0; } }
-  for (let t=0;t<NT;t++){ const z=sea[t]; if (z && !sk[z]) sk[z]=-1; }
-  const cnt=new Int32Array(zones+1); for (let t=0;t<NT;t++) if (sea[t]) cnt[sea[t]]++;
-  const mid=new Int32Array(zones+1).fill(-1), md=new Float64Array(zones+1).fill(Infinity);
-  for (let t=0;t<NT;t++){
-    const z=sea[t]; if (!z) continue;
-    const k=sk[z]>0 ? sk[z] : cnt[z], d=(t%TW-sx[z]/k)**2+(((t/TW)|0)-sy[z]/k)**2;
-    if (d<md[z]){ md[z]=d; mid[z]=t; }
-  }
-  const shore=Array.from({ length: zones+1 }, () => new Map<number, number>());
+  // which regions are near which over the water (those on one zone), and which have a coast on the open sea
   const coastal=new Uint8Array(n);
   const coast: Set<number>[]=Array.from({ length: zones+1 }, () => new Set<number>());
   for (let t=0;t<NT;t++){
     const r=region[t]; if (!r || !isLand[t]) continue;
-    for (const k of around(t)) if (k>=0 && sea[k]){ coast[sea[k]].add(r); if (sea[k]<=openN) coastal[r]=1; const mm=shore[sea[k]]; mm.set(r,(mm.get(r) ?? 0)+1); }
+    for (const k of around(t)) if (k>=0 && sea[k]){ coast[sea[k]].add(r); if (sea[k]<=openN) coastal[r]=1; }
   }
-  RG.seaN=zones; RG.seaMid=mid;
-  RG.seaName=['']; for (let z=1;z<=zones;z++){ let br=0, bk=0; for (const [r,k] of shore[z]) if (k>bk || (k===bk && r<br)){ bk=k; br=r; } RG.seaName.push(br ? `${z>openN ? 'Waters by' : 'Sea off'} ${RG.names[br]}` : 'Open sea'); }
   const near: Set<number>[]=Array.from({ length: n }, (_,r) => new Set(RG.adj[r] ?? []));
   for (const c of coast){ const L=[...c]; for (const a of L) for (const b of L) if (a!==b) near[a].add(b); }
-  RG.sea=sea; RG.coast=coastal; RG.near=near.map(s => [...s].sort((a,b) => a-b));
+  RG.coast=coastal; RG.near=near.map(s => [...s].sort((a,b) => a-b));
+  bigSeas();
+}
+/** The seas armies sail on (since v173): a few big named waters (sim/seas.ts), each grown over the water from points of its own, so
+    every water tile is on the sea of the point nearest it by sea; water no point reaches (a lake) is a sea of its own, named after the
+    province with most shore on it. No lines are drawn between them: a sea is only crossed, and two hostile armies on one fight only
+    when they come close (sim/war.ts). Each sea's middle (RG.seaMid) is the tile of it furthest from its shores and its neighbours,
+    where its name goes on the map. */
+const LAKE_MIN = 40;   // water tiles a lake needs to be a sea (to sail on, with a name)
+function bigSeas(){
+  const sea=new Int32Array(NT), q=new Int32Array(NT), names: string[]=[''];
+  const around = (t: number) => { const x=t%TW; return [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; };
+  const v=VIEWS[W.map], spec=W.map!=='gen' && v ? SEAS[W.map] : undefined;
+  const seeds: [number, number][]=[];   // [tile, sea]
+  if (spec) spec.forEach(([name,...pts]) => { names.push(name); for (const [la,lo] of pts){ const p=tileXY(v,la,lo,TW,TH); if (p) seeds.push([p[1]*TW+p[0],names.length-1]); } });
+  else for (const [name,fx,fy] of GEN_SEAS){ names.push(name); seeds.push([Math.min(TH-1,(fy*TH)|0)*TW+Math.min(TW-1,(fx*TW)|0),names.length-1]); }
+  // each point onto the water nearest it (within a few dozen tiles), the first point to a tile keeping it
+  let head=0, tail=0;
+  const seen=new Int32Array(NT).fill(-1), w=new Int32Array(NT);
+  seeds.forEach(([t0,z],i) => {
+    if (!isLand[t0]){ if (!sea[t0]){ sea[t0]=z; q[tail++]=t0; } return; }
+    let h=0, m=0; w[m++]=t0; seen[t0]=i;
+    while (h<m && h<4000){ const c=w[h++]; for (const k of around(c)){ if (k<0 || seen[k]===i) continue; seen[k]=i; if (!isLand[k]){ if (!sea[k]){ sea[k]=z; q[tail++]=k; } return; } w[m++]=k; } }
+  });
+  while (head<tail){ const t=q[head++], z=sea[t]; for (const k of around(t)) if (k>=0 && !isLand[k] && !sea[k]){ sea[k]=z; q[tail++]=k; } }
+  // the water no point reached: a sea of its own each, named after its shore
+  for (let t0=0;t0<NT;t0++){
+    if (isLand[t0] || sea[t0]) continue;
+    const z=names.length; names.push(''); sea[t0]=z; head=0; tail=0; q[tail++]=t0;
+    const shore=new Map<number, number>();
+    while (head<tail){ const t=q[head++]; for (const k of around(t)){ if (k<0) continue; if (isLand[k]){ const r=region[k]; if (r) shore.set(r,(shore.get(r) ?? 0)+1); } else if (!sea[k]){ sea[k]=z; q[tail++]=k; } } }
+    let br=0, bk=0; for (const [r,k] of shore) if (k>bk || (k===bk && r<br)){ bk=k; br=r; }
+    names[z]=br ? `Waters by ${RG.names[br]}` : 'Open sea';
+    if (tail<LAKE_MIN) for (let i=0;i<tail;i++) sea[q[i]]=-1;   // (a pond, or a pool the coast cut off: no sea at all)
+  }
+  for (let t=0;t<NT;t++) if (sea[t]<0) sea[t]=0;
+  // numbered afresh, without the seas that got no water
+  const used=new Uint8Array(names.length); for (let t=0;t<NT;t++) used[sea[t]]=1;
+  const renum=new Int32Array(names.length), out=[''];
+  for (let z=1;z<names.length;z++) if (used[z]){ out.push(names[z]); renum[z]=out.length-1; }
+  for (let t=0;t<NT;t++) if (sea[t]) sea[t]=renum[sea[t]];
+  const N=out.length-1;
+  // each sea's middle: the tile furthest from land, the map's edge and the other seas
+  const dist=new Int32Array(NT).fill(-1); head=0; tail=0;
+  for (let t=0;t<NT;t++){ if (!sea[t]) continue; const x=t%TW, y=(t/TW)|0;
+    if (x===0 || y===0 || x===TW-1 || y===TH-1 || around(t).some(k => k>=0 && sea[k]!==sea[t])){ dist[t]=0; q[tail++]=t; } }
+  while (head<tail){ const t=q[head++]; for (const k of around(t)) if (k>=0 && sea[k]===sea[t] && dist[k]<0){ dist[k]=dist[t]+1; q[tail++]=k; } }
+  const mid=new Int32Array(N+1).fill(-1), md=new Int32Array(N+1).fill(-1);
+  for (let t=0;t<NT;t++){ const z=sea[t]; if (z && dist[t]>md[z]){ md[z]=dist[t]; mid[z]=t; } }
+  RG.sea=sea; RG.seaN=N; RG.seaMid=mid; RG.seaRoom=md; RG.seaName=out;
 }
 
 /** Clears who holds what (a new match, or the kingdoms counted again: sim.ts). */

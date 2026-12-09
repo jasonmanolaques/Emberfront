@@ -274,10 +274,10 @@ export function rightClick(sx: number, sy: number){
   const x=selectedArmy();
   if (!x){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); return; }
   const t=tileAt(sx,sy), r=t>=0 ? region[t] : 0;
-  if (!r && t>=0 && !isLand[t] && RG.sea[t]){   // (the sea: to the middle of that sea region, and it holds there; since v113)
-    const z=RG.sea[t], why=armyProblem(PLAYER,x.id,'sail',z);
+  if (!r && t>=0 && !isLand[t] && RG.sea[t]){   // (the sea: to that spot on it, and it holds there; since v113, since v173 the spot itself)
+    const z=RG.sea[t], why=armyProblem(PLAYER,x.id,'sail',0,t);
     if (why){ toast(why); return; }
-    queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'sail', region:z }); toast(`${rowName(x)} → ${RG.seaName[z]}`); return;
+    queueCommand({ type:'army', nation:PLAYER, army:x.id, order:'sail', tile:t }); toast(`${rowName(x)} → ${RG.seaName[z]}`); return;
   }
   if (!r){ const y=armyAt(sx,sy); if (y) selectArmy(y.id); else deselect(); return; }
   const order=orderFor(PLAYER,x.id,r);   // (an enemy's ground: an attack; ours, an ally's, or ground we occupy: stationed there, to keep it)

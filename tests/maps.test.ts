@@ -3,8 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, T_SNOW, T_MOUNT, MAX_KINGDOMS, EUROPE_KINGDOMS, kingdomLimit, standardKingdoms } from '../src/core/constants';
 import { W, isLand, terr } from '../src/sim/state';
 import { newWorld, startMatch } from '../src/sim/sim';
-import { RG } from '../src/sim/regions';
-import { capitalsOn, REAL_MAPS } from '../src/sim/realmap';
+import { RG, region } from '../src/sim/regions';
+import { capitalsOn, REAL_MAPS, DATA } from '../src/sim/realmap';
 import { VIEWS, tileXY } from '../src/sim/mapview';
 import { STYLE_LIST } from '../src/core/cultures';
 import { hasCultureHouse } from '../src/render/houses';
@@ -31,13 +31,15 @@ function reach(){
 const near = (a: number, b: number) => Math.hypot(a%TW-b%TW, ((a/TW)|0)-((b/TW)|0));
 
 describe('the real-world maps', () => {
-  it('are the Balkans and Anatolia, Europe, the world and the 1v1 and 2v2 maps: all but Europe one landmass every kingdom can cross', () => {
+  it('are the Balkans and Anatolia, Europe, the world and the 1v1 and 2v2 maps: the Balkans and the world one landmass, the rest crossed by boat too', () => {
     expect(REAL_MAPS).toEqual(['balkans','europe','europe-s','world','britain','france','balkan','italy','japan']);
     for (const m of REAL_MAPS){
       newWorld(5,m);
       expect(W.map).toBe(m);
       expect(W.landCount).toBeGreaterThan(NT*0.14);   // (Japan, a long thin land, is the least)
-      if (m!=='europe' && m!=='europe-s') expect(reach()).toBe(W.landCount);   // straits are bridged, stray islets dropped
+      if (m==='balkans' || m==='world') expect(reach()).toBe(W.landCount);   // straits are bridged, stray islets dropped
+      else { expect(DATA[m].includes('C'),m).toBe(false);   // (since v173 no land bridges on the 1v1 and 2v2 maps: their islands are settled by boat)
+        let none=0; for (let t=0;t<NT;t++) if (isLand[t] && !region[t]) none++; expect(none,m).toBe(0); }   // ...and every island is in a province
       let mount=0; for (let t=0;t<NT;t++) if (terr[t]===T_MOUNT || terr[t]===T_SNOW) mount++;
       if (m!=='britain') expect(mount).toBeGreaterThan(200);   // real ranges (Britain's highlands, under 1,350 m, are hills)
     }

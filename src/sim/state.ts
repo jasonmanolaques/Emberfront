@@ -212,7 +212,7 @@ export type Command =
   | { type: 'reinforceAll'; nation: number }                         // every army in the field sends for the men waiting at its barracks
   | { type: 'pick'; nation: number; region: number }                  // the choosing at the start: claim this region (sim/pick.ts)
   | { type: 'leave'; nation: number }                                 // an online player left the match (the server sends it)
-  | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce' | 'sail'; region?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own)
+  | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce' | 'sail'; region?: number; tile?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own); 'sail' to a water tile
 
 export let elev = new Float32Array(NT), moist = new Float32Array(NT);
 // resources: at most one per tile (R_* in resources.ts), harvests left, claimed by a villager

@@ -136,6 +136,17 @@ export const RU_LOG: Record<string, string> = {
   'They are not your protectorate':'Они не ваш протекторат', 'No answer':'Нет ответа', '{}–{} Coalition':'Коалиция {0}–{1}', '{} Coalition':'Коалиция {0}',
   'Unclaimed land':'Ничейная земля', 'Open sea':'Открытое море',
   'Sea off {}':'Море · {0}', 'Waters by {}':'Воды · {0}',
+  // the seas (since v173: sim/seas.ts)
+  'Atlantic Ocean':'Атлантический океан', 'Pacific Ocean':'Тихий океан', 'Indian Ocean':'Индийский океан', 'Arctic Ocean':'Северный Ледовитый океан',
+  'North Sea':'Северное море', 'Norwegian Sea':'Норвежское море', 'Barents Sea':'Баренцево море', 'White Sea':'Белое море', 'Baltic Sea':'Балтийское море',
+  'Mediterranean Sea':'Средиземное море', 'Adriatic Sea':'Адриатическое море', 'Aegean Sea':'Эгейское море', 'Ionian Sea':'Ионическое море',
+  'Black Sea':'Чёрное море', 'Caspian Sea':'Каспийское море', 'Red Sea':'Красное море', 'Persian Gulf':'Персидский залив', 'Gulf of Mexico':'Мексиканский залив',
+  'Caribbean Sea':'Карибское море', 'Hudson Bay':'Гудзонов залив', 'Sea of Japan':'Японское море', 'South China Sea':'Южно-Китайское море',
+  'Bay of Bengal':'Бенгальский залив', 'English Channel':'Ла-Манш', 'Irish Sea':'Ирландское море', 'Tyrrhenian Sea':'Тирренское море',
+  'Ligurian Sea':'Лигурийское море', 'Strait of Sicily':'Сицилийский пролив', 'Gulf of Sidra':'залив Сидра', 'Seto Inland Sea':'Внутреннее Японское море',
+  'East China Sea':'Восточно-Китайское море', 'Sea of Okhotsk':'Охотское море',
+  'North-western Sea':'Северо-западное море', 'Northern Sea':'Северное море', 'North-eastern Sea':'Северо-восточное море', 'Western Sea':'Западное море',
+  'Inner Sea':'Внутреннее море', 'Eastern Sea':'Восточное море', 'South-western Sea':'Юго-западное море', 'Southern Sea':'Южное море', 'South-eastern Sea':'Юго-восточное море',
   // the speech of the armies (render/speech.ts)
   'Once more into the breach!':'Ещё раз — в пролом!', 'They will pay for that mistake!':'Они заплатят за эту ошибку!',
   'Now you will see our wrath!':'Сейчас узнаете наш гнев!', "Gather up! It's time for revenge!":'Сбор! Время мести!',

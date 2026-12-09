@@ -296,7 +296,7 @@ function applyCommand(c: Command){
   } else if (c.type==='reinforceAll'){
     reinforceAll(c.nation);
   } else if (c.type==='army'){
-    armyOrder(c.nation,c.army,c.order,c.region ?? 0);
+    armyOrder(c.nation,c.army,c.order,c.region ?? 0,c.tile ?? -1);
   } else if (c.type==='merge'){
     const x=armyOf(c.a), y=armyOf(c.b);   // (armies are merged and taken apart only at home)
     if ((!x || x.mode===A_HOME) && (!y || y.mode===A_HOME)) mergeArmies(c.nation,c.a,c.b);
