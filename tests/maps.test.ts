@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, T_SNOW, T_MOUNT, MAX_KINGDOMS, EUROPE_KINGDOMS, kingdomLimit, standardKingdoms } from '../src/core/constants';
 import { W, isLand, terr } from '../src/sim/state';
 import { newWorld, startMatch } from '../src/sim/sim';
+import { RG } from '../src/sim/regions';
 import { capitalsOn, REAL_MAPS } from '../src/sim/realmap';
 import { VIEWS, tileXY } from '../src/sim/mapview';
 import { STYLE_LIST } from '../src/core/cultures';
@@ -30,18 +31,32 @@ function reach(){
 const near = (a: number, b: number) => Math.hypot(a%TW-b%TW, ((a/TW)|0)-((b/TW)|0));
 
 describe('the real-world maps', () => {
-  it('are the Balkans and Anatolia, Europe and the world: the first and last one landmass every kingdom can cross', () => {
-    expect(REAL_MAPS).toEqual(['balkans','europe','europe-s','world']);
+  it('are the Balkans and Anatolia, Europe, the world and the 1v1 and 2v2 maps: all but Europe one landmass every kingdom can cross', () => {
+    expect(REAL_MAPS).toEqual(['balkans','europe','europe-s','world','britain','france','balkan','italy','japan']);
     for (const m of REAL_MAPS){
       newWorld(5,m);
       expect(W.map).toBe(m);
-      expect(W.landCount).toBeGreaterThan(NT*0.15);
+      expect(W.landCount).toBeGreaterThan(NT*0.14);   // (Japan, a long thin land, is the least)
       if (m!=='europe' && m!=='europe-s') expect(reach()).toBe(W.landCount);   // straits are bridged, stray islets dropped
       let mount=0; for (let t=0;t<NT;t++) if (terr[t]===T_MOUNT || terr[t]===T_SNOW) mount++;
-      expect(mount).toBeGreaterThan(200);   // real ranges
+      if (m!=='britain') expect(mount).toBeGreaterThan(200);   // real ranges (Britain's highlands, under 1,350 m, are hills)
     }
   });
 
+  it('cut the 1v1 maps (Britain & Ireland, France) into 44 regions and the 2v2 maps (the Balkans, Italy & North Africa, Japan) into 88, for 2 and 4 kingdoms', () => {
+    for (const [m,k,n] of [['britain',2,44],['france',2,44],['balkan',4,88],['italy',4,88],['japan',4,88]] as const){
+      newWorld(5,m);
+      let land=0; for (let r=1;r<RG.n;r++) if (RG.land[r]) land++;
+      expect(land,m).toBe(n);
+      const names=RG.names.slice(1).filter((x,r) => RG.land[r+1]);
+      expect(new Set(names).size,m).toBe(n);   // each its own name
+      expect(names.filter(x => /^(Northern|Southern|Eastern|Western|North-eastern|North-western|South-eastern|South-western) | II+$|Prefecture/.test(x)),m).toEqual([]);   // ...a real place's, not a side of a province
+      expect([kingdomLimit(m),standardKingdoms(m)]).toEqual([k,k]);
+      // a full game: every kingdom founded, even where the map has one capital alone (Japan: the rest come from elsewhere)
+      expect(startMatch(capitalsOn(m)[0].tile,10)).toBe(true);
+      expect(W.nations.filter(x => x && x.alive).length,m).toBe(k);
+    }
+  });
   it('draw Europe at twice the scale, with the sea as it is: islands stand alone, and the mountains are where the ground is high', () => {
     newWorld(5,'europe');
     expect([TW,TH]).toEqual([1824,1488]);   // a tile is about 3 km, from Iceland to Azerbaijan

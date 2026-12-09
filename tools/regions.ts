@@ -13,7 +13,7 @@
    skipped), then their names and the tiles of their flags. */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { VIEWS, colOf, rowOf, type MapView } from '../src/sim/mapview.ts';
-import { BALKANS, EUROPE, WORLD } from '../src/sim/maps.ts';
+import { BALKANS, EUROPE, WORLD, BRITAIN, BALKAN, FRANCE, ITALY, JAPAN } from '../src/sim/maps.ts';
 
 type Ring = number[][];
 type Props = Record<string, unknown>;
@@ -21,9 +21,11 @@ type Geo = { features: { properties: Props; geometry: { type: string; coordinate
 const dir = process.argv[2];
 if (!dir){ console.error('usage: node tools/regions.ts <natural-earth geojson folder> [map ids]'); process.exit(1); }
 const geo=JSON.parse(readFileSync(`${dir}/ne_10m_admin_1_states_provinces.geojson`,'utf8')) as Geo;
-const DATA: Record<string, string> = { balkans: BALKANS, europe: EUROPE, world: WORLD };
+const DATA: Record<string, string> = { balkans: BALKANS, europe: EUROPE, world: WORLD, britain: BRITAIN, balkan: BALKAN, france: FRANCE, italy: ITALY, japan: JAPAN };
 // how many regions each map is cut into (about: merging and splitting land near it)
-const TARGET: Record<string, number> = { europe: 560, balkans: 90, world: 240 };
+// the maps whose count of regions is part of their design (the 1v1 and 2v2 maps): any over it are joined to a neighbour
+const EXACT: Record<string, number> = { britain: 44, france: 44, balkan: 88, italy: 88, japan: 88 };
+const TARGET: Record<string, number> = { europe: 560, balkans: 90, world: 240, britain: 41, balkan: 82.6, france: 41, italy: 82, japan: 92.6 };   // (each a little over its EXACT count, if it has one)
 const C_RANGE=3, C_HIGH=4, C_DESERT=5;
 
 function decodeRaw(s: string, n0: number){
@@ -181,6 +183,17 @@ function draw(id: string){
     for (let i=0;i<T.length;i++) regionOf[T[i]]=got[i]>=0 ? first+got[i] : first;
   }
   // a piece of a cut region that came out tiny (a sliver the growing missed) joins the neighbour it touches most
+  // a map that must have an exact count: the lightest region joins the neighbour it borders most, until the count is met
+  while (EXACT[id] && names.length-1>EXACT[id]){
+    const Rn=names.length, rw=new Float64Array(Rn), nb: Map<number, number>[]=Array.from({ length:Rn }, () => new Map());
+    for (let t=0;t<NT;t++){ const r=regionOf[t]; if (!r) continue; rw[r]+=wOf(t); const x=t%TW;
+      for (const k of [x<TW-1 ? t+1 : -1, t+TW<NT ? t+TW : -1]){ if (k<0) continue; const o=regionOf[k]; if (!o || o===r) continue; nb[r].set(o,(nb[r].get(o) ?? 0)+1); nb[o].set(r,(nb[o].get(r) ?? 0)+1); } }
+    let s=-1; for (let r=1;r<Rn;r++) if (nb[r].size && (s<0 || rw[r]<rw[s])) s=r;
+    if (s<0) break;
+    let b=-1, be=-1; for (const [o,e] of nb[s]) if (e>be){ be=e; b=o; }
+    for (let t=0;t<NT;t++){ const r=regionOf[t]; if (r===s) regionOf[t]=b>s ? b-1 : b; else if (r>s) regionOf[t]=r-1; }
+    names.splice(s,1);
+  }
   // names made unique
   const seen=new Map<string, number>();
   for (let r=1;r<names.length;r++){ const n=names[r]; const c=(seen.get(n) ?? 0)+1; seen.set(n,c); if (c>1) names[r]=`${n} ${['','','II','III','IV','V','VI','VII','VIII'][c] ?? c}`; }

@@ -43,4 +43,18 @@ export const VIEWS: Record<string, MapView> = {
   // the same Europe at two thirds of the size in each direction (4/9 of the tiles), for testing: a tile is about 4.6 km
   'europe-s': { lon0:-25, lon1:51, lat0:71.5, lat1:29, proj:'eq', w:1216, h:992, dem:true, of:'europe' },
   world: { lon0:-169, lon1:191, lat0:78, lat1:-56, proj:'miller', w:640, h:396 },   // cut through the Bering Strait
+  // the 1v1 map: Britain and Ireland, from the Scillies to Orkney (Shetland left out), at a scale that cuts them into 44 regions
+  // of a Europe region's size (a tile is about 2.6 km); the French coast across the Channel is left out
+  britain: { lon0:-10.7, lon1:1.9, lat0:59.45, lat1:49.8, proj:'eq', w:312, h:412, dem:true },
+  // the 2v2 map: the Balkan peninsula, from Slovenia to Crete and the Bosporus, cut into 88 regions of a Europe region's size
+  // (a tile is about 2.4 km); Italy, Hungary, Romania and Anatolia are left out
+  balkan: { lon0:13.3, lon1:29.4, lat0:46.95, lat1:34.75, proj:'eq', w:556, h:552, dem:true },
+  // the second 1v1 map: France from Ouessant to Alsace and the Pyrenees, cut into 44 regions of a Europe region's size; Corsica,
+  // too far out to join, the Channel Islands and the neighbours' land are left out
+  france: { lon0:-5.2, lon1:8.25, lat0:51.15, lat1:42.25, proj:'eq', w:298, h:287, dem:true },
+  // the second 2v2 map: Italy across the sea from North Africa (Algeria's coast, Tunisia, Tripolitania), cut into 88 regions;
+  // the land north of the Alps and east of the Adriatic is left out, and the Sahara below the 32nd parallel
+  italy: { lon0:3, lon1:19, lat0:47.2, lat1:32, proj:'eq', w:486, h:601, dem:true },
+  // the third 2v2 map: Japan's four main islands, from Kyushu to Hokkaido, cut into 88 regions; Korea, China and Russia left out
+  japan: { lon0:128.5, lon1:146, lat0:45.6, lat1:30.95, proj:'eq', w:769, h:820, dem:true },
 };

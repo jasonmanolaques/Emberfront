@@ -23,12 +23,17 @@ export function available(){
   return REALMS.map(country => ({ country, tile: caps?.get(country.code) ?? -1 }));
 }
 
+/** The microstates (and Malta), whose capitals lie on the small maps but who make poor first rivals there. */
+const MICRO=new Set(['VA','SM','MC','AD','LI','LU','MT']);
 const maxKingdoms = () => kingdomLimit(W.map);   // (64 on Europe)
 const maxRivals = () => maxKingdoms()-1;
 /** The rivals a quick pick chooses: the k capitals nearest yours (at random on a generated map), a
     full game (63, or 29 on Europe, at random if more could play), or none. */
 function quick(kind: string, k=0): string[] {
-  const av=shuffle(available().filter(a => a.country.code!==client.me).map(a => a.country.code));
+  const all=shuffle(available().filter(a => a.country.code!==client.me));
+  // (on a 1v1 or 2v2 map the countries whose capitals lie on it first: Ireland against Britain, Tunisia, Algeria or Libya against Italy)
+  const home=(a: { tile: number; country: { code: string } }) => a.tile>=0 && !MICRO.has(a.country.code);
+  const av=(kingdomLimit(W.map)<=4 ? [...all.filter(home), ...all.filter(a => !home(a))] : all).map(a => a.country.code);
   if (kind==='none') return [];
   if (kind==='full') return av.slice(0,maxRivals());
   if (kind==='standard') return av.slice(0,Math.min(standardKingdoms(W.map),maxKingdoms())-1);   // (64 kingdoms on Europe, 24 elsewhere, the rivals drawn at random from every flag)
@@ -92,7 +97,14 @@ export function openFlags(chosen: (code: string) => void){ openNations(); onFlag
 /** The player's flag: his country online, and the one he plays alone (the rivals keep clear of it). */
 export function chooseFlag(code: string){
   if (!countryByCode.get(code)) return;
-  client.me=code; client.rivals=client.rivals.filter(c => c!==code); keep(); summary();
+  playAs(code); keep(); summary();
+}
+/** You play `code`: if it was one of the rivals, another takes its place, so the count stays (on a 1v1 map the one rival may be the
+    country you then choose: Ireland comes in for Britain). */
+function playAs(code: string){
+  const k=client.rivals.length;
+  client.me=code; client.rivals=client.rivals.filter(c => c!==code);
+  if (client.rivals.length<k) client.rivals.push(...quick('random',maxRivals()).filter(c => !client.rivals.includes(c)).slice(0,k-client.rivals.length));
 }
 
 /* The list shows one kind of flag at a time (since v118): Historical (the countries of today and the kingdoms of the past) or Fantasy. */
@@ -137,7 +149,7 @@ list.addEventListener('click', e => {
   if (li.classList.contains('locked') || (countryByCode.get(code)?.kind==='fantasy' && fantasyLocked())){ toast('Log in with Discord to use fantasy flags'); return; }
   if (onFlag && client.state!=='intro'){ shutNations(); return; }   // (a match began while it was open: the choice comes too late)
   if (onFlag && (e.target as HTMLElement).closest('.play')){ const f=onFlag; chooseFlag(code); closeNations(); f(code); return; }
-  if ((e.target as HTMLElement).closest('.play')){ client.me=code; client.rivals=client.rivals.filter(c => c!==code); render(); return; }
+  if ((e.target as HTMLElement).closest('.play')){ playAs(code); render(); return; }
   if ((e.target as HTMLElement).closest('input')){
     const box=(e.target as HTMLInputElement);
     if (box.checked && client.rivals.length>=maxRivals()){ box.checked=false; toast(`Max ${maxKingdoms()} kingdoms`); return; }

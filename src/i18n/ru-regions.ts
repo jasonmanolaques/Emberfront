@@ -1,4 +1,4 @@
-/* The Russian names of the Europe map's regions (sim/regiondata.ts, with sim/regionnames.ts's corrections), in their usual Russian form. */
+/* The Russian names of the real maps' regions (Europe's, and since v169 the 1v1 and 2v2 maps') (sim/regiondata.ts, with sim/regionnames.ts's corrections), in their usual Russian form. */
 export const RU_REGIONS: Record<string, string> = {
   // the far north
   'Scoresby Sound':'Скорсби-Саунд', 'Blosseville Coast':'Берег Блоссевиля', 'Varanger':'Варангер', 'Alta':'Альта', 'Tana':'Тана', 'Kautokeino':'Каутокейно',
@@ -116,4 +116,58 @@ export const RU_REGIONS: Record<string, string> = {
   'Jebel Akhdar':'Джебель-Ахдар', 'Marrakesh':'Марракеш', 'Tadla':'Тадла', 'Misrata':'Мисурата', 'Ghadames':'Гадамес', 'Tabelbala':'Табельбала', 'Béni Abbès':'Бени-Аббес',
   'Mizdah':'Мизда', 'Butnan':'Бутнан', 'Souss':'Сус', 'Drâa':'Драа', 'Matrouh':'Матрух', 'Nile Delta':'Дельта Нила', 'North Sinai':'Северный Синай', 'Sirte':'Сирт',
   'Ajdabiya':'Адждабия', 'Guelmim':'Гульмим', 'Cairo':'Каир',
+  // the 1v1 and 2v2 maps (since v169)
+  // Britain and Ireland
+  'Sutherland':'Сатерленд', 'Lochaber':'Лохабер', 'Hebrides':'Гебриды', 'Inverness':'Инвернесс', 'Perthshire':'Пертшир', 'Argyll':'Аргайл',
+  'Lanarkshire':'Ланаркшир', 'Glasgow':'Глазго', 'Lothian':'Лотиан', 'Northumbria':'Нортумбрия', 'Galloway':'Галлоуэй', 'Antrim':'Антрим',
+  'Tyrone':'Тирон', 'Belfast':'Белфаст', 'North Yorkshire':'Северный Йоркшир', 'Dublin':'Дублин', 'Mayo':'Мейо', 'York':'Йорк', 'Galway':'Голуэй',
+  'Offaly':'Оффали', 'Lincolnshire':'Линкольншир', 'Staffordshire':'Стаффордшир', 'Leicester':'Лестер', 'Gwynedd':'Гуинет', 'Limerick':'Лимерик',
+  'Welsh Marches':'Валлийская марка', 'Norfolk':'Норфолк', 'Wexford':'Уэксфорд', 'Glamorgan':'Гламорган', 'Cambridgeshire':'Кембриджшир',
+  'Birmingham':'Бирмингем', 'Kerry':'Керри', 'Dyfed':'Дивед', 'Essex':'Эссекс', 'Cork':'Корк', 'Somerset':'Сомерсет', 'Wiltshire':'Уилтшир',
+  'London':'Лондон', 'Devon and Cornwall':'Девон и Корнуолл',
+  // France
+  'Flanders':'Фландрия', 'Picardy':'Пикардия', 'Champagne':'Шампань', 'Upper Normandy':'Верхняя Нормандия', 'Aisne':'Эна',
+  'Lower Normandy':'Нижняя Нормандия', 'Île-de-France':'Иль-де-Франс', 'Beauce':'Бос', 'Lower Brittany':'Нижняя Бретань',
+  'Upper Brittany':'Верхняя Бретань', 'Troyes':'Труа', 'Maine':'Мен', 'Vosges':'Вогезы', 'Orléanais':'Орлеане', 'Burgundy':'Бургундия',
+  'Nantes':'Нант', 'Anjou':'Анжу', 'Touraine':'Турень', 'Berry':'Берри', 'Charolais':'Шароле', 'Dauphiné':'Дофине', 'Charente':'Шаранта',
+  'Lyonnais':'Лионне', 'Gironde':'Жиронда', 'Vivarais':'Виваре', 'Haute-Provence':'Верхний Прованс', 'Quercy':'Керси', 'Cévennes':'Севенны',
+  'Provence':'Прованс', 'Toulouse':'Тулуза', 'Béarn':'Беарн', 'Roussillon':'Руссильон',
+  // the Balkans
+  'Lower Carniola':'Нижняя Крайна', 'Podravina':'Подравина', 'Ljubljana':'Любляна', 'Littoral':'Приморье', 'West Bačka':'Западная Бачка',
+  'Central Banat':'Средний Банат', 'Zagreb':'Загреб', 'Primorje-Gorski':'Приморско-Горански', 'Požega-Slavonia':'Пожешко-Славонска',
+  'South Banat':'Южный Банат', 'Una-Sana':'Унско-Санский', 'Doboj':'Добой', 'Lika-Senj':'Лика-Сень', 'Belgrade':'Белград', 'Mačva':'Мачва',
+  'Sarajevo':'Сараево', 'Bor':'Бор', 'Vlasenica':'Власеница', 'Livno':'Ливно', 'Nišava':'Нишава', 'Raška':'Рашка', 'Montana':'Монтана',
+  'Zaječar':'Зайечар', 'Silistra':'Силистра', 'Split-Dalmatia':'Сплитско-Далматинска', 'Dobrich':'Добрич',
+  'East Herzegovina':'Восточная Герцеговина', 'Targovishte':'Тырговиште', 'Pleven':'Плевен', 'Rasina':'Расина', 'Varna':'Варна', 'Pljevlja':'Плевля',
+  'Nikšić':'Никшич', 'Lovech':'Ловеч', 'Pristina':'Приштина', 'Botevgrad':'Ботевград', 'Yambol':'Ямбол', 'Podgorica':'Подгорица', 'Peja':'Печ',
+  'Plovdiv':'Пловдив', 'Pazardzhik':'Пазарджик', 'Kumanovo':'Куманово', 'Skopje':'Скопье', 'Haskovo':'Хасково', 'Blagoevgrad':'Благоевград',
+  'Strumica':'Струмица', 'Dibër':'Дибра', 'Edirne':'Эдирне', 'Kardzhali':'Кырджали', 'Evros':'Эврос', 'Kavala':'Кавала', 'Bitola':'Битола',
+  'Tirana':'Тирана', 'Istanbul':'Стамбул', 'Chalkidiki':'Халкидики', 'Thessaloniki':'Салоники', 'Serres':'Серре',
+  'West Macedonia':'Западная Македония', 'Gjirokastër':'Гирокастра', 'Epirus':'Эпир', 'Larissa':'Лариса', 'Trikala':'Трикала', 'Boeotia':'Беотия',
+  'Phthiotis':'Фтиотида', 'Aetolia':'Этолия', 'Attica':'Аттика', 'Laconia':'Лакония', 'Arcadia':'Аркадия', 'Achaea':'Ахайя',
+  // Italy and North Africa
+  'South Tyrol':'Южный Тироль', 'Venice':'Венеция', 'Friuli':'Фриули', 'Bergamo':'Бергамо', 'Trentino':'Трентино', 'Novara':'Новара',
+  'Milan':'Милан', 'Verona':'Верона', 'Mantua':'Мантуя', 'Alessandria':'Алессандрия', 'Ferrara':'Феррара', 'Parma':'Парма', 'Modena':'Модена',
+  'Genoa':'Генуя', 'Lucca':'Лукка', 'Urbino':'Урбино', 'Florence':'Флоренция', 'Siena':'Сиена', 'Ancona':'Анкона', 'Maremma':'Маремма',
+  'Corsica':'Корсика', 'Abruzzo':'Абруццо', 'Viterbo':'Витербо', 'Rome':'Рим', 'Molise':'Молизе', 'Frosinone':'Фрозиноне', 'Foggia':'Фоджа',
+  'Naples':'Неаполь', 'Bari':'Бари', 'Sassari':'Сассари', 'Basilicata':'Базиликата', 'Salento':'Саленто', 'Salerno':'Салерно', 'Nuoro':'Нуоро',
+  'Oristano':'Ористано', 'Cosenza':'Козенца', 'Cagliari':'Кальяри', 'Messina':'Мессина', 'Palermo':'Палермо', 'Catania':'Катания',
+  'Bizerte':'Бизерта', 'Agrigento':'Агридженто', 'Béja':'Беджа', 'Tunis':'Тунис', 'Annaba':'Аннаба', 'Algiers':'Алжир', 'Béjaïa':'Беджая',
+  'Bouïra':'Буира', 'Constantine':'Константина', 'Sétif':'Сетиф', 'Siliana':'Сильяна', 'Le Kef':'Эль-Кеф', 'Sousse':'Сус',
+  'Oum El Bouaghi':'Умм-эль-Буаги', 'Kairouan':'Кайруан', 'Bou Saâda':'Бу-Саада', 'Batna':'Батна', 'Ouled Naïl':'Улед-Наиль', 'Khenchela':'Хеншела',
+  'Sidi Bouzid':'Сиди-Бузид', 'Ouled Djellal':'Улед-Джеллаль', 'Gafsa':'Гафса', 'El Oued':'Эль-Уэд', 'Gabès':'Габес', 'Medenine':'Меденин',
+  'Zuwara':'Зуара', 'Jabal Nafusa':'Джебель-Нефуса',
+  // Japan
+  'Matsumae':'Мацумаэ', 'Sōya':'Соя', 'Hidaka':'Хидака', 'Sorachi':'Сорати', 'Monbetsu':'Момбецу', 'Kushiro':'Кусиро', 'Setana':'Сэтана',
+  'Furano':'Фурано', 'Rumoi':'Румои', 'Yūbari':'Юбари', 'Hakodate':'Хакодате', 'Kitami':'Китами', 'Nemuro':'Немуро', 'Tokachi':'Токати',
+  'Nayoro':'Наёро', 'Sapporo':'Саппоро', 'Otaru':'Отару', 'Asahikawa':'Асахикава', 'Yakumo':'Якумо', 'Daisetsu':'Дайсэцу', 'Shiretoko':'Сиретоко',
+  'Tsugaru':'Цугару', 'Shimokita':'Симокита', 'Hachinohe':'Хатинохе', 'Yokote':'Ёкотэ', 'Noshiro':'Носиро', 'Akita':'Акита', 'Kuji':'Кудзи',
+  'Kitakami':'Китаками', 'Morioka':'Мориока', 'Miyako':'Мияко', 'Yamagata':'Ямагата', 'Shōnai':'Сёнай', 'Ishinomaki':'Исиномаки', 'Sendai':'Сендай',
+  'Jōetsu':'Дзёэцу', 'Murakami':'Мураками', 'Niigata':'Ниигата', 'Tadami':'Тадами', 'Fukushima':'Фукусима', 'Iwaki':'Иваки', 'Aizu':'Айдзу',
+  'Kaga':'Кага', 'Tochigi':'Тотиги', 'Gunma':'Гумма', 'Iida':'Иида', 'Nagano':'Нагано', 'Matsumoto':'Мацумото', 'Toyama':'Тояма', 'Mito':'Мито',
+  'Gifu':'Гифу', 'Hida':'Хида', 'Tajimi':'Тадзими', 'Echizen':'Этидзэн', 'Saitama':'Сайтама', 'Chiba':'Тиба', 'Kai':'Каи', 'Tokyo':'Токио',
+  'Kyoto':'Киото', 'Kobe':'Кобе', 'Tajima':'Тадзима', 'Ōmi':'Оми', 'Shizuoka':'Сидзуока', 'Izu':'Идзу', 'Izumo':'Идзумо', 'Tottori':'Тоттори',
+  'Nagoya':'Нагоя', 'Mimasaka':'Мимасака', 'Okayama':'Окаяма', 'Ise':'Исэ', 'Hiroshima':'Хиросима', 'Fukuyama':'Фукуяма', 'Osaka':'Осака',
+  'Nagato':'Нагато', 'Awa':'Ава', 'Kii':'Кии', 'Iyo':'Иё', 'Fukuoka':'Фукуока', 'Shimanto':'Симанто', 'Tosa':'Тоса', 'Bungo':'Бунго', 'Saga':'Сага',
+  'Nagasaki':'Нагасаки', 'Yatsushiro':'Яцусиро', 'Kumamoto':'Кумамото', 'Miyazaki':'Миядзаки', 'Nobeoka':'Нобэока', 'Satsuma':'Сацума',
 };

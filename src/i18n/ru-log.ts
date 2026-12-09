@@ -90,7 +90,7 @@ export const RU_LOG: Record<string, string> = {
   'resource buildings join in pairs':'добывающие постройки объединяются по две', 'resource buildings join in fours':'добывающие постройки объединяются по четыре',
   'Someone':'Кто-то',
   '{} soldier':'{0} {0|солдат|солдата|солдат}', '{} soldiers':'{0} {0|солдат|солдата|солдат}',
-  'Europe':'Европа', 'Tap open land to found your capital':'Нажмите на свободную землю, чтобы основать столицу',
+  'Europe':'Европа', 'Britain & Ireland':'Британия и Ирландия', 'Balkans':'Балканы', 'Italy & North Africa':'Италия и Северная Африка', 'Tap open land to found your capital':'Нажмите на свободную землю, чтобы основать столицу',
   'Choose your country first':'Сначала выберите страну', 'Pick your start · {} s {}':'Выберите начало · {0} с {1}',
   'Pick open land, away from water and mountains':'Выберите свободную землю вдали от воды и гор',
   '{} is founded! Expand fast':'{0} основан! Расширяйтесь быстрее', 'No free land on your border':'У вашей границы нет свободной земли',

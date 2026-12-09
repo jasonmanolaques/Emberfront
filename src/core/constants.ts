@@ -74,8 +74,11 @@ export const EUROPE_S_KINGDOMS = 64;      // ...and on the small Europe (two thi
 /** The standard match on a generated map: you and 23 rivals. */
 export const STANDARD_KINGDOMS = 24;
 /** The standard match on a map: on Europe a full one, you and 63 rivals (measured: the late game keeps up with it); elsewhere STANDARD_KINGDOMS. */
-export const standardKingdoms = (map: string | null | undefined) => map==='europe' || map==='europe-s' ? 64 : STANDARD_KINGDOMS;
-export const kingdomLimit = (map: string | null | undefined) => map==='europe' ? EUROPE_KINGDOMS : map==='europe-s' ? EUROPE_S_KINGDOMS : MAX_KINGDOMS;
+/** The 1v1 and 2v2 maps (since v169): two kingdoms on Britain & Ireland and on France (44 regions), four on the Balkans, Italy & North
+    Africa and Japan (88 regions); a full game there is all the room the map has. */
+export const SMALL_MAPS: Record<string, number> = { britain:2, france:2, balkan:4, italy:4, japan:4 };
+export const standardKingdoms = (map: string | null | undefined) => (map && SMALL_MAPS[map]) || (map==='europe' || map==='europe-s' ? 64 : STANDARD_KINGDOMS);
+export const kingdomLimit = (map: string | null | undefined) => (map && SMALL_MAPS[map]) || (map==='europe' ? EUROPE_KINGDOMS : map==='europe-s' ? EUROPE_S_KINGDOMS : MAX_KINGDOMS);
 /** Is this one of the Europe maps (their rivals are drawn at random, a limited number of them)? */
 export const isEurope = (map: string | null | undefined) => map==='europe' || map==='europe-s';
 export const PLAYER_COL = '#ffd23f';     // the player's highlight (kingdoms take their colours from their flags: core/countries.ts)

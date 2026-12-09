@@ -173,11 +173,37 @@ function encode(code: Uint8Array){   // (H: hills)
   return out;
 }
 
-interface Spec { id: string; land: string[]; lakes: string; minKeep: number; maxGap: number; bridges?: [number, number][][]; islands?: boolean; minLake?: number; dem?: string }
+interface Spec { id: string; land: string[]; lakes: string; minKeep: number; maxGap: number; bridges?: [number, number][][]; islands?: boolean; minLake?: number; dem?: string;
+  erase?: string[];                                   // countries (Natural Earth's ADM0_A3) whose land is left out: the sea instead
+  cut?: { country: string; at: [number, number][] }; }   // ...and a country's land inside this outline (latitude, longitude) left out too
 const SPECS: Spec[] = [
   { id:'balkans', land:['ne_10m_land'], lakes:'ne_50m_lakes', minKeep:300, maxGap:7 },
   // the big one, at four times a generated map's area twice over: the sea as it is, every island on its own
   { id:'europe', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:12, maxGap:0, islands:true, minLake:6, dem:'europe-dem.bin' },
+  // Britain and Ireland (the 1v1 map): France left out; Ireland joined to Scotland across the North Channel, the Isle of Man to
+  // Galloway, the Outer Hebrides to Skye, Orkney to Caithness; the smaller islands within a few tiles joined, the rest dropped
+  { id:'britain', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:40, maxGap:5, minLake:6, dem:'britain-dem.bin', erase:['FRA','GGY','JEY'],
+    bridges:[ [[55.30,-5.80],[55.20,-6.06]], [[54.40,-4.37],[54.68,-4.39]], [[57.61,-6.63],[57.60,-7.12]], [[58.64,-3.03],[58.80,-2.95]] ] },
+  // the Balkans (the 2v2 map): Italy, Austria, Hungary, Romania and the rest left out, and Anatolia (Turkey's land across the
+  // Dardanelles, the Sea of Marmara and the Bosporus); Crete joined to the Peloponnese by Kythira and Antikythera
+  { id:'balkan', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:40, maxGap:5, minLake:6, dem:'balkan-dem.bin',
+    erase:['ITA','AUT','HUN','ROU','MDA','UKR','SVK','SMR','VAT','CYP','CYN'],
+    cut:{ country:'TUR', at:[[40.02,26.17],[40.10,26.32],[40.15,26.395],[40.22,26.47],[40.30,26.60],[40.377,26.68],[40.45,26.85],[40.60,27.3],[40.75,28.2],
+      [40.95,28.95],[41.02,29.00],[41.08,29.06],[41.17,29.10],[41.24,29.13],[41.40,29.25],[41.40,31],[35,31],[35,25.4],[39.8,25.4]] },
+    bridges:[ [[36.47,23.10],[36.26,22.99],[35.88,23.30],[35.62,23.58]] ] },
+  // France (the second 1v1 map): Britain, Spain, Italy and the rest left out, and Corsica, too far out to join
+  { id:'france', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:40, maxGap:5, minLake:6, dem:'france-dem.bin',
+    erase:['GBR','GGY','JEY','IMN','BEL','LUX','DEU','CHE','LIE','ITA','MCO','AND','ESP','NLD'] },
+  // Italy and North Africa (a 2v2 map): France's mainland (not Corsica), the Alps' far side, the Balkans and Spain's islands left out;
+  // Corsica joined to Elba, Sicily to Cap Bon by Pantelleria, Sardinia to Bizerte by La Galite, Malta to Sicily
+  { id:'italy', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:40, maxGap:5, minLake:6, dem:'italy-dem.bin',
+    erase:['ESP','AND','CHE','LIE','AUT','DEU','SVN','HRV','BIH','MNE','SRB','KOS','ALB','MKD','GRC','HUN','SVK','CZE','MCO'],
+    cut:{ country:'FRA', at:[[47.5,2.5],[47.5,8.3],[42.6,8.3],[42.6,2.5]] },
+    bridges:[ [[42.70,9.45],[42.76,10.12]], [[37.05,11.05],[36.83,11.95],[37.65,12.58]], [[37.25,9.85],[37.53,8.93],[38.90,8.63]], [[35.95,14.35],[36.72,14.75]] ] },
+  // Japan (a 2v2 map): Hokkaido joined to Honshu across the Tsugaru Strait, Sado to Niigata; the far islands dropped
+  { id:'japan', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:40, maxGap:5, minLake:6, dem:'japan-dem.bin',
+    erase:['KOR','PRK','CHN','RUS'],
+    bridges:[ [[41.25,140.35],[41.40,140.20]], [[37.88,138.50],[37.80,138.82]] ] },
   { id:'world', land:['ne_50m_land'], lakes:'ne_50m_lakes', minKeep:34, maxGap:8,
     // the North Atlantic: Baffin Island to Greenland, Greenland to Iceland, Iceland by the Faroes to Scotland;
     // and Java along the Lesser Sunda Islands and Timor to Australia
@@ -199,6 +225,12 @@ for (const s of SPECS){
   const code=new Uint8Array(NT), regions=load('ne_10m_geography_regions_polys');
   for (const l of s.land) fillLayer(v, load(l), () => true, (t) => { code[t]=C_LAND; });
   fillLayer(v, load(s.lakes), () => true, (t) => { code[t]=C_SEA; });
+  if (s.erase){ const out=new Set(s.erase); fillLayer(v, load('ne_10m_admin_0_countries'), (p) => out.has(p.ADM0_A3 as string), (t) => { code[t]=C_SEA; }); }
+  if (s.cut){
+    const inC=new Uint8Array(NT); fillLayer(v, load('ne_10m_admin_0_countries'), (p) => p.ADM0_A3===s.cut!.country, (t) => { inC[t]=1; });
+    const ring=[...s.cut.at, s.cut.at[0]].map(([la,lo]) => [lo,la]);
+    fillPolygon(v,[ring],(t) => { if (inC[t]) code[t]=C_SEA; });
+  }
   if (s.minLake) fillPonds(code,s.minLake);
   if (s.islands){
     const caps=new Set<number>(); for (const k of COUNTRIES){ const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p) continue;

@@ -11,12 +11,12 @@ import { TW, TH, NT, NP, PW, T_DEEP, T_WATER, T_SHALLOW, T_BEACH, T_GRASS, T_DRY
 import { mulberry32, type Noise } from '../core/rng';
 import { W, elev, moist, terr, isLand, pBuild, pCenter } from './state';
 import { VIEWS, latOf, tileXY } from './mapview';
-import { BALKANS, EUROPE, WORLD } from './maps';
+import { BALKANS, EUROPE, WORLD, BRITAIN, BALKAN, FRANCE, ITALY, JAPAN } from './maps';
 import { dcos, dsin, hypot } from '../core/dmath';
 import { COUNTRIES, type Country } from '../core/countries';
 
 const C_BRIDGE=2, C_RANGE=3, C_HIGH=4, C_DESERT=5, C_PLATEAU=6, C_HILL=7;
-export const DATA: Record<string, string> = { balkans: BALKANS, europe: EUROPE, 'europe-s': EUROPE, world: WORLD };
+export const DATA: Record<string, string> = { balkans: BALKANS, europe: EUROPE, 'europe-s': EUROPE, world: WORLD, britain: BRITAIN, france: FRANCE, balkan: BALKAN, italy: ITALY, japan: JAPAN };
 export const REAL_MAPS = Object.keys(DATA);
 
 /** The stored grid of map `id`: the kind of ground on each tile. */

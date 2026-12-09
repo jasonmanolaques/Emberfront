@@ -1040,6 +1040,8 @@ div.qempty p{margin:0}
 .mapc span{position:absolute;left:0;right:0;bottom:0;display:grid;gap:1px;padding:18px 9px 7px;background:linear-gradient(180deg,transparent,rgba(8,12,18,.9))}
 .mapc b{font:700 19px/1 var(--f-tag);letter-spacing:.08em;text-transform:uppercase}
 .mapc small{font-size:12px;color:#cfd8e0}
+/* a phone: the six maps two to a row (since v169), so the country and Start stay near */
+@media (max-width:560px){ .semaps{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px} .mapc span{padding:12px 6px 5px} .mapc b{font-size:13px;letter-spacing:.04em} .mapc small{font-size:10px} }
 .mapc.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--ink),0 0 0 4px rgba(255,210,63,.35)}
 .mapc.on::after{content:"✓";position:absolute;top:6px;right:6px;width:22px;height:22px;display:grid;place-items:center;background:var(--gold);color:#2b1e02;font:700 14px/1 var(--f-ui);border:2px solid var(--ink)}
 .sbots{display:flex;align-items:center;gap:12px}

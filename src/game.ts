@@ -241,6 +241,12 @@ const men = (k: number) => `${k} soldier${k===1 ? '' : 's'}`;
     still build small generated worlds, sim/mapgen.ts). */
 export const MAPS: { name: string; map: string; seed?: number; thumb?: string }[] = [
   { name:'Europe', map:'europe-s', thumb:'maps/europe.webp' },   // the real continent (the smaller of the two drawn)
+  // the 1v1 maps (44 regions) and the 2v2 maps (88 regions), since v169
+  { name:'Britain & Ireland', map:'britain', thumb:'maps/britain.webp' },
+  { name:'France', map:'france', thumb:'maps/france.webp' },
+  { name:'Balkans', map:'balkan', thumb:'maps/balkan.webp' },
+  { name:'Italy & North Africa', map:'italy', thumb:'maps/italy.webp' },
+  { name:'Japan', map:'japan', thumb:'maps/japan.webp' },
 ];
 /** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it (or on `map`, from that seed: online). */
 export function newGame(seed?: number, map?: string){

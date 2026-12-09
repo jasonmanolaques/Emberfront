@@ -192,6 +192,8 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
         chosen.push(p); placed.push([x,y]); taken.push(p.country);
       }
     }
+    // a map with too few capitals for them all (France has Paris alone): the rest are countries from elsewhere, at random places
+    while (chosen.length<rivals){ const k=pickCountry(COUNTRIES,taken); if (!k) break; chosen.push({ country:k, tile:-1 }); taken.push(k); }
   }
   // at random places instead of their capitals (each keeping its own country): anywhere on land with room, or never more than NEAR_FAR of the tiles from another kingdom
   if (placement!=='real' || chosen.some(c => c.tile<0)){
