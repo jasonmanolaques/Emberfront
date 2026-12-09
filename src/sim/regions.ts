@@ -39,8 +39,8 @@ export const RG = {
   coast: new Uint8Array(1),               // 1 if the region has a coast on the open sea (not only on a lake)
   sea: new Int32Array(0),                 // the sea of each water tile (0 on land, and on a pond): since v173 a few big named seas (sim/seas.ts), only crossed
   seaN: 0,                                // how many seas there are (1..seaN)
-  seaMid: new Int32Array(0),              // [sea] its middle: the tile of it furthest from its shores and the other seas, where its name goes
-  seaRoom: new Int32Array(0),             // [sea] how far (tiles) its middle is from them: how big its name may be
+  seaMid: new Int32Array(0),              // [sea] its middle: the tile of it furthest from its shores and the other seas
+  seaRoom: new Int32Array(0),             // [sea] how far (tiles) its middle is from them
   seaName: [''] as string[],              // [sea] its name ('Mediterranean Sea'), or a lake's ('Waters by Ōmi')
   isle: new Int32Array(1),                // the landmass each region's flag stands on
   res: new Uint8Array(1),                 // the good each region's works make: 0 wood (a sawmill), 1 stone (a quarry), 2 copper (a copper mine)
@@ -385,9 +385,9 @@ function seaZones(){
 }
 /** The seas armies sail on (since v173): a few big named waters (sim/seas.ts), each grown over the water from points of its own, so
     every water tile is on the sea of the point nearest it by sea; water no point reaches (a lake) is a sea of its own, named after the
-    province with most shore on it. No lines are drawn between them: a sea is only crossed, and two hostile armies on one fight only
-    when they come close (sim/war.ts). Each sea's middle (RG.seaMid) is the tile of it furthest from its shores and its neighbours,
-    where its name goes on the map. */
+    province with most shore on it. A thin faint line shows where one ends (render/terrain.ts); a sea is only crossed, and two hostile
+    armies on one fight only when they come close (sim/war.ts). Each sea's middle (RG.seaMid) is the tile of it furthest from its shores
+    and its neighbours. */
 const LAKE_MIN = 40;   // water tiles a lake needs to be a sea (to sail on, with a name)
 function bigSeas(){
   const sea=new Int32Array(NT), q=new Int32Array(NT), names: string[]=[''];

@@ -728,21 +728,6 @@ let fontsVer=0; try { document.fonts.addEventListener('loadingdone',() => { font
 // the zoom itself, so a name at rest is sharp. At most NAME_BUILDS are drawn again in a frame)
 const NAME_STEPS = 4, NAME_SLACK = 1.45, NAME_BUILDS = 3, NAME_REST_MS = 180, NAME_ROW = 4096;
 let zoomSeen = 0, zoomMovedAt = 0;
-/** The seas' names (since v173: no lines part them), pale and slanted in the middle of each, as big as its water allows. Screen space. */
-function drawSeaNames(alpha: number){
-  const w=view.width, h=view.height, zoom=cam.zoom, dpr=cam.dpr;
-  ctx.save(); ctx.globalAlpha=alpha*0.8; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
-  for (let z=1;z<=RG.seaN;z++){
-    const t=RG.seaMid[z], room=RG.seaRoom[z]; if (t<0 || room<4) continue;
-    const name=tr(RG.seaName[z]), len=Math.max(4,[...name].length);
-    const fs=Math.min(room*0.55,room*4.2/len,30)*RS*zoom, px=Math.min(fs,30*dpr); if (px<9*dpr) continue;
-    const sx=((t%TW)*RS+RS/2-cam.x)*zoom, sy=(((t/TW)|0)*RS+RS/2-cam.y)*zoom; if (sx<-px*len || sx>w+px*len || sy<-px || sy>h+px) continue;
-    ctx.font=`italic 600 ${px.toFixed(1)}px Georgia, 'Times New Roman', serif`;
-    ctx.lineWidth=Math.max(1.5,px*0.12); ctx.strokeStyle='rgba(10,30,48,.55)'; ctx.fillStyle='#a9cbe2';
-    ctx.strokeText(name,sx,sy); ctx.fillText(name,sx,sy);
-  }
-  ctx.restore();
-}
 function drawLandNames(alpha: number, now: number){
   if (nameArt.size>W.nations.length+8) nameArt.clear();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
@@ -1109,7 +1094,7 @@ export function render(now: number, dt: number){
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
   ctx.globalAlpha=1;
-  if (nameA>0){ drawSeaNames(nameA); drawLandNames(nameA,now); }
+  if (nameA>0) drawLandNames(nameA,now);
   if (ov>0 && client.state==='play') drawArmyFlags(ov);
   // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
   // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
