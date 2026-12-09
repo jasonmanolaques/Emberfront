@@ -87,7 +87,7 @@ export const RU_UI: Record<string, string> = {
   'At war':'Война', 'Click for diplomacy':'Нажмите для дипломатии', 'Occupied by {}':'Оккупирован: {0}', 'Market +7.5% ducats':'Рынок +7,5% дукатов', 'Farmland':'Пашня',
   '{}% settled':'заселено {0}%', 'Garrison {}/{}':'Гарнизон {0}/{1}', '{} tower':'{0} {0|башня|башни|башен}', '{} towers':'{0} {0|башня|башни|башен}',
   'Conscription locked to keep every barracks full':'Призыв закреплён: все казармы полны', 'Conscription unlocked':'Призыв откреплён',
-  'Leave the match for good?':'Покинуть матч навсегда?', 'Hills':'Холмы', 'Mountains':'Горы', 'Forest':'Лес',
+  'Leave the match for good?':'Покинуть матч навсегда?', 'Leave the game':'Выйти из игры', 'Leave this game?':'Выйти из этой игры?', 'Leave the tutorial?':'Покинуть обучение?', 'Hills':'Холмы', 'Mountains':'Горы', 'Forest':'Лес',
   'Deep sea':'Глубокое море', 'Shallows':'Мелководье', 'Beach':'Пляж', 'Grassland':'Луга', 'Savanna':'Саванна', 'Desert':'Пустыня', 'Snowfield':'Снега',
   // ---- the army panels (ui/command.ts, ui/army.ts, ui/armies.ts)
   'Army':'Армия', '{} men':'{0} {0|человек|человека|человек}', '{} out · {} at home':'{0} в походе · {1} дома', 'Low':'Низкое', 'Medium':'Среднее', 'High':'Высокое', 'Elite':'Элита',

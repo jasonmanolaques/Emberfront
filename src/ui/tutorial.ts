@@ -19,6 +19,7 @@ import { cam, view, focusOn } from '../render/camera';
 import { isPhone } from './phone';
 import { toggleBuildPanel } from './build';
 import { deselect } from './command';
+import { tr } from '../core/i18n';
 
 interface Step {
   title: string;
@@ -394,7 +395,7 @@ function build(){
     s?.skip?.(); b.disabled=true;
     setTimeout(() => { if (at===i && !met) b.disabled=false; },3000);   // (if it did not take, it may be tried again)
   };
-  card.querySelector<HTMLButtonElement>('.tgQuit')!.onclick=() => { if (confirm('Leave the tutorial?')) location.reload(); };
+  card.querySelector<HTMLButtonElement>('.tgQuit')!.onclick=() => { if (confirm(tr('Leave the tutorial?'))) location.reload(); };
   card.querySelector<HTMLButtonElement>('.tgFold')!.onclick=() => { folded=!folded; show(); };
   view.addEventListener('pointerdown',() => { if (client.tutorial && isPhone() && !folded && at<LAST){ folded=true; show(); } });   // (on a phone the card folds away when the map is touched: ▸ opens it again)
 }

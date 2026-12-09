@@ -182,7 +182,11 @@ export function bindInput(){
   $('start').onclick=startGame;
   $('tutorial').onclick=startTutorialGame;
   $('again').onclick=()=>{ if (client.online){ quitMatch(); return; } $('over').hidden=true; showHUD(false); client.state='intro'; nextMap(); $('intro').hidden=false; };   // (online: out of the match, for good)
-  $('leaveMatch').onclick=()=>{ if (client.online && confirm(tr('Leave the match for good?'))) quitMatch(); };   // back to the start card, to choose again
+  // the exit button, in every mode (since v171): online out of the match for good; solo and the tutorial back to the main menu
+  $('leaveMatch').onclick=()=>{
+    if (client.online){ if (confirm(tr('Leave the match for good?'))) quitMatch(); return; }
+    if (confirm(tr(client.tutorial ? 'Leave the tutorial?' : 'Leave this game?'))) location.reload();   // (the simplest clean slate, as the tutorial's own × does)
+  };
   $('watch').onclick=()=>{ $('over').hidden=true; $('scrim').hidden=true; };
   window.addEventListener('keydown',e=>{
     const tag=(e.target as HTMLElement).tagName;

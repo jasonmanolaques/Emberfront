@@ -291,7 +291,7 @@ export function startOnline(seed: number, map: string, me: number, humans: strin
 /** The start card's button: the 15 seconds of choosing a starting region begin (sim/pick.ts), every kingdom choosing at once. */
 export function startGame(){
   if (!client.me){ toast('Choose your country first'); return; }
-  $('intro').hidden=true; $('scrim').hidden=true;
+  $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
   if (!handPicked()) client.rivals=randomRivals(client.rivals.length);   // (the rivals drawn at random, afresh for each game, as many as chosen: since v167)
   beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name], [client.style]);
   client.fonts=[]; client.fonts[PLAYER]=client.font;
@@ -329,7 +329,7 @@ export function startTutorialGame(){
   setPlayer(1);
   if (!startTutorial(countryByCode.get(client.me),client.name,client.style)){ client.tutorial=false; toast('The tutorial could not start'); return; }
   client.fonts=[]; client.fonts[PLAYER]=client.font;
-  $('intro').hidden=true; $('scrim').hidden=true;
+  $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
   enterPlay();
   toggleBuildPanel(false);
   beginGuide();
