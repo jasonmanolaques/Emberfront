@@ -21,6 +21,7 @@ import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
 import { needsFocus } from '../sim/research';
 import { outcome, type Outcome } from '../sim/victory';
+import { baseBirth } from '../sim/modes';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
   meVillagers:$('meVillagers'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
@@ -175,7 +176,7 @@ function topBar(me: Nation){
   const perMin=60/(PRODUCE_TICKS*TICK/GAME_SPEED);   // (cycles in a minute on the clock)
   ['tbWood','tbStone','tbCopper'].forEach((id,g) => { $(id).textContent=fmt(me.stock[g]); const r=$(id+'R'); r.textContent=`+${fmt(made[g]*perMin)}/min`; r.classList.toggle('zero',!made[g]); });
   const menu=$('tbPopMenu'); if (menu.hidden) return;
-  const pct=(v: number) => `+${+(v*100).toFixed(1)}%`, every=HUMAN_EVERY*TICK/GAME_SPEED, next=me.capTile>=0 ? Math.max(0,(HUMAN_EVERY-me.humanProg)/humanRate(me,people)*TICK/GAME_SPEED) : -1;
+  const pct=(v: number) => `+${+(v*100).toFixed(1)}%`, every=HUMAN_EVERY/baseBirth()*TICK/GAME_SPEED, next=me.capTile>=0 ? Math.max(0,(HUMAN_EVERY-me.humanProg)/humanRate(me,people)*TICK/GAME_SPEED) : -1;
   const html=`<div class="row"><span>People</span><b style="color:#e9eef3">${fmt(people)}</b></div>`
     +`<div class="note">Growth bonuses</div>`
     +`<div class="row"><span>Farms</span><b>${pct(farms)}</b></div>`

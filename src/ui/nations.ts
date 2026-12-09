@@ -4,7 +4,7 @@
    begins every kingdom has 15 seconds to choose the region it starts in (sim/pick.ts). Quick picks draw
    5, 10 or 20 at random, the standard match, a full game, or none. */
 import { VIEWS } from '../sim/mapview';
-import { TW, kingdomLimit, isEurope, standardKingdoms } from '../core/constants';
+import { TW, kingdomLimit, isEurope, standardKingdoms, soloKingdoms, GRAND_ON_SMALL } from '../core/constants';
 import { REALMS, countryByCode, type Country } from '../core/countries';
 import { W } from '../sim/state';
 import { capitalsOn } from '../sim/realmap';
@@ -25,8 +25,10 @@ export function available(){
 
 /** The microstates (and Malta), whose capitals lie on the small maps but who make poor first rivals there. */
 const MICRO=new Set(['VA','SM','MC','AD','LI','LU','MT']);
-const maxKingdoms = () => kingdomLimit(W.map);   // (64 on Europe)
+const maxKingdoms = () => soloKingdoms(W.map,client.soloMode);   // (64 on Europe; 2 in a 1v1, 4 in a 2v2: since v172)
 const maxRivals = () => maxKingdoms()-1;
+/** A standard match's kingdoms: the map's own number; a Grand Ducat on a 1v1 or 2v2 map all the room it has (since v172). */
+const stdKingdoms = () => client.soloMode==='grand' && GRAND_ON_SMALL[W.map] ? GRAND_ON_SMALL[W.map] : Math.min(standardKingdoms(W.map),maxKingdoms());
 /** The rivals a quick pick chooses: the k capitals nearest yours (at random on a generated map), a
     full game (63, or 29 on Europe, at random if more could play), or none. */
 function quick(kind: string, k=0): string[] {
@@ -36,7 +38,7 @@ function quick(kind: string, k=0): string[] {
   const av=(kingdomLimit(W.map)<=4 ? [...all.filter(home), ...all.filter(a => !home(a))] : all).map(a => a.country.code);
   if (kind==='none') return [];
   if (kind==='full') return av.slice(0,maxRivals());
-  if (kind==='standard') return av.slice(0,Math.min(standardKingdoms(W.map),maxKingdoms())-1);   // (64 kingdoms on Europe, 24 elsewhere, the rivals drawn at random from every flag)
+  if (kind==='standard') return av.slice(0,Math.min(stdKingdoms(),maxKingdoms())-1);   // (64 kingdoms on Europe, 24 elsewhere, the rivals drawn at random from every flag)
   return av.slice(0,k);
 }
 /** A fair shuffle (Fisher–Yates; sorting by a random comparison favours the head of the list, and the kingdoms of the past and of legend
@@ -48,6 +50,8 @@ function shuffle<T>(a: T[]){ for (let i=a.length-1;i>0;i--){ const j=Math.floor(
 export function randomRivals(k?: number){ return k===undefined ? quick('standard') : quick('random',Math.max(1,Math.min(maxRivals(),k))); }
 /** How many rivals the map has room for. */
 export const rivalRoom = () => maxRivals();
+/** A standard match's rivals on this map in the Solo mode chosen (1 in a 1v1, 3 in a 2v2). */
+export const standardRivals = () => stdKingdoms()-1;
 /** The Solo page's slider (since v167): k rivals, those already chosen kept as far as they go and the rest drawn at random; a random draw,
     made afresh for each game. */
 export function setRivalCount(k: number){
@@ -79,7 +83,7 @@ function summary(){
   const k=countryByCode.get(client.me);
   $('pcFlag').style.cssText=k ? flagCSS(k.code) : '';
   $('pcName').textContent=k?.name ?? 'Choose your country';
-  $('pcRivals').textContent=`${client.rivals.length} rival${client.rivals.length===1?'':'s'}`;
+  $('pcRivals').textContent=client.soloMode==='skirmish' && client.rivals.length===3 ? '1 ally · 2 rivals' : `${client.rivals.length} rival${client.rivals.length===1?'':'s'}`;   // (2v2: the first is your teammate)
   const start=$('start') as HTMLButtonElement;
   start.textContent = k ? `Start as ${k.name}` : 'Choose your country';
   start.disabled=!k || !client.rivals.length;
@@ -135,9 +139,9 @@ function render(){
   $('nHint').textContent='Pick your country. Tick rivals, or leave them random.';
   $('nHint').classList.remove('lockhint');
   const full=win.querySelector<HTMLButtonElement>('.nquick button[data-q="full"]')!, n=Math.min(maxKingdoms(), available().length);
-  full.hidden = n<=standardKingdoms(W.map);   // (on Europe the standard match is all the room there is)
+  full.hidden = n<=stdKingdoms();   // (on Europe the standard match is all the room there is)
   full.textContent = isEurope(W.map) ? `Random ${n-1}` : n<maxKingdoms() ? `All · ${n}` : `Full game · ${maxKingdoms()}`;
-  const std=win.querySelector<HTMLButtonElement>('.nquick button[data-q="standard"]')!, k=Math.min(standardKingdoms(W.map),n);
+  const std=win.querySelector<HTMLButtonElement>('.nquick button[data-q="standard"]')!, k=Math.min(stdKingdoms(),n);
   std.textContent=`Standard · ${k}`;
   std.title=`${k-1} random rivals`;
   full.title = isEurope(W.map) ? `${n-1} random rivals` : `${maxKingdoms()-1} rivals`;

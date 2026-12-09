@@ -55,12 +55,12 @@ function send(p: Player, m: ToClient){ if (p.ws.readyState===WebSocket.OPEN) p.w
 const clean = (s: unknown, n: number) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,n);
 
 function info(l: Lobby): LobbyInfo {
-  return { id: l.id, mode: l.mode, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code, lv: q.acct?.level ?? 0 })), max: QUEUE[l.mode].players };
+  return { id: l.id, mode: l.mode, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code, lv: q.acct?.level ?? 0, team: queue.teamOf(q) })), max: QUEUE[l.mode].players };
 }
 /** Tells every player not in a match about the queue: every lobby coming up, who joined it, and when it begins (the browser shows the modes its player turned on). */
 function broadcastLobbies(){
   const on=online(), inGames=playing(), lobbies=queue.list().map(info);
-  for (const p of players){ if (p.match) continue; send(p,{ type:'lobbies', lobbies, joined: queue.of(p)?.id ?? null, online: on, playing: inGames }); }
+  for (const p of players){ if (p.match) continue; send(p,{ type:'lobbies', lobbies, joined: queue.of(p)?.id ?? null, team: queue.teamOf(p), online: on, playing: inGames }); }
 }
 function leaveLobby(p: Player){ queue.leave(p); }
 /** What the queue did: matches to begin, and the players it could find no room for told so. */
@@ -76,7 +76,8 @@ function startMatch(l: Lobby){
   matches.add(m);
   const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name), styles=ps.map(p => p.style), fonts=ps.map(p => p.font);
   const rivals=spec.bots ? spec.kingdoms-ps.length : 0;   // (bots fill Grand Ducat's empty places; 1v1 and 2v2 are the players alone)
-  ps.forEach((p,i) => { p.match=m; p.nation=i+1; p.xpDone=false; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, fonts, rivals, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
+  const teams=l.mode==='skirmish' ? queue.balance({ ...l, players: ps }) : undefined;   // (2v2: two even teams, from what the players chose)
+  ps.forEach((p,i) => { p.match=m; p.nation=i+1; p.xpDone=false; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, fonts, rivals, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN, mode: l.mode, teams }); });
   console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map} (${l.mode}), seed ${seed}`);
 }
 /** One turn: the commands gathered since the last, to everyone. */
@@ -143,6 +144,7 @@ function onMessage(p: Player, raw: string){
       if (typeof r==='string'){ send(p,{ type:'error', text:r }); break; }
       apply(r); broadcastLobbies(); break;
     }
+    case 'team': { if (p.match) return; const e=queue.setTeam(p,Number(msg.team)); if (e) send(p,{ type:'error', text:e }); broadcastLobbies(); break; }   // (2v2: since v172)
     case 'leave': leaveLobby(p); broadcastLobbies(); break;
     case 'cmd': command(p,msg.c); break;
     case 'hash': hash(p,msg.turn,msg.h); break;

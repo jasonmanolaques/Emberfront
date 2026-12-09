@@ -7,7 +7,7 @@ import { ELITES, TRAIT_NAMES, TRAIT_INFO, regionsOf, unlocked } from '../sim/eli
 import { RG } from '../sim/regions';
 import { elitePortrait } from '../render/hires';
 import { R_HOUSING, R_INFANTRY, hasMedics } from '../sim/research';
-import { TASK_FORGE, TASK_HOME_GO, ARMOR_COPPER, improvements } from '../sim/population';
+import { TASK_FORGE, TASK_HOME_GO, armorPrice, improvements } from '../sim/population';
 import { units, armorWanted, smithReaches } from '../sim/army';
 import { openResearch } from './research';
 import { openArmy } from './army';
@@ -20,6 +20,7 @@ import { drawIcon } from '../render/sprites';
 import { styleOf } from '../render/style';
 import { ui, toast } from './hud';
 import { $ } from './dom';
+import { teamsOn } from '../sim/modes';
 
 const panel=$('buildPanel'), list=$('buildList'), tip=$('btip'), title=$('buildTitle');
 /** The building menus on the right: what each holds. */
@@ -175,7 +176,7 @@ export function toggleBuildPanel(open?: boolean, cat=category){
   panel.hidden=!show;
   const c=CATEGORIES.find(c => c.id===category)!;
   title.textContent=c.name;
-  for (const [key,b] of rows) b.hidden=key>=ELITE_KEY ? c.id!=='military' || !unlocked(PLAYER,key-ELITE_KEY) : !c.types.includes(key>=BLOCK ? key-BLOCK : key);
+  for (const [key,b] of rows) b.hidden=key>=ELITE_KEY ? c.id!=='military' || !unlocked(PLAYER,key-ELITE_KEY) : !c.types.includes(key>=BLOCK ? key-BLOCK : key) || (key===B_EMBASSY && teamsOn());   // (no embassies in a 2v2: since v172)
   eliteHint();
   $('openResearch').hidden=c.id!=='society';   // (the research panel is a button away, not only a click on a station)
   for (const b of document.querySelectorAll<HTMLElement>('.qbuild .cat')) b.setAttribute('aria-expanded',String(show && b.dataset.cat===category));
@@ -239,7 +240,7 @@ export function clickOwnBuilding(t: number){
     const pad=me.tier[R_INFANTRY]<2;   // (before infantry research he makes padded armour, free; since v115)
     toast(!b ? 'Waiting for a smith'
       : b.load>=1 ? 'Delivering armour' : b.task===TASK_FORGE ? 'Forging armour'
-      : !pad && me.stock[2]<ARMOR_COPPER ? 'Needs copper'
+      : !pad && me.stock[2]<armorPrice() ? 'Needs copper'
       : !(units[PLAYER] ?? []).some(u => smithReaches(u,(q%PW)*8+4,((q/PW)|0)*8+7.5)) ? 'No barracks in range'
       : (units[PLAYER] ?? []).some(u => smithReaches(u,(q%PW)*8+4,((q/PW)|0)*8+7.5) && armorWanted(me,u,[0,0,0,0])) ? 'No path to the barracks' : 'All armour racks full and up to date');
     return true;

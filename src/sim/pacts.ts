@@ -34,6 +34,7 @@ import { declareIndependence, bordering, allied, allyProblem, allyAnswer, atWar,
 export { coalLeadOf, coalMembers, COALITION_MAX };
 import { isTraitor } from './goods';
 import { RG } from './regions';
+import { teammates, teamsOn } from './modes';
 export { isTraitor };
 
 const SEC = 10*GAME_SPEED;                   // ticks a second on the clock
@@ -107,6 +108,7 @@ function holds(q: number){
 }
 /** Any treaty or tie between a and b to cut? */
 export function cutProblem(a: number, b: number): string | null {
+  if (teammates(a,b)) return 'Teammates stay allies to the end';
   const any=tradeOf(a,b) || allied(a,b) || leaderOf(a)===b || leaderOf(b)===a || embassyFor(a,b)>=0 || embassyFor(b,a)>=0;
   return any ? null : 'There are no ties with them to cut';
 }
@@ -165,6 +167,7 @@ export function joinersFor(side: number, enemy: number): { who: number; forced: 
 export function treatyProblem(a: number, b: number, kind: number): string | null {
   const A=W.nations[a], B=W.nations[b];
   if (!A?.alive || !B?.alive || !b || a===b) return 'That kingdom is gone';
+  if (teamsOn()) return 'No treaties in a team match';
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
   if (kind===T_ALLY){ const no=allyProblem(a,b); if (no) return no; }   // (the coalition's rules first: they say more than a full embassy)
   const emb=embassyProblem(a,b); if (emb) return emb;
@@ -250,6 +253,7 @@ export function cancelProblem(a: number, b: number, kind: number): string | null
   if (kind===T_TRADE) return tradeOf(a,b) ? null : 'You don\'t trade with them';
   if (kind===T_ALLY){
     if (!allied(a,b)) return 'You are not allies';
+    if (teammates(a,b)) return 'Teammates stay allies to the end';
     if (leaderOf(a)===b || leaderOf(b)===a) return 'You are in a federation';
     if (leaderOf(a)) return 'Your overlord leads your alliances';
     return null;
@@ -402,6 +406,7 @@ export function updatePacts(){
     for (const c of W.calls){
       const on2=inCrisis(c.a,c.d) || !!W.wars[c.a*M+c.d];
       if (!on2 || !N[c.to]?.alive || !N[c.from]?.alive || !allied(c.to,c.from)) continue;
+      if (teammates(c.to,c.from)){ due.push([c,true]); keep.push(c); continue; }   // (a 2v2 team: a war on one is a war on both, answered at once: since v172)
       if (!N[c.to].isPlayer && now-c.at>=BOT_WAIT) due.push([c,botAnswerCall(c)]);
       else if (now-c.at>=CALL_TICKS) due.push([c,false]);
       keep.push(c);

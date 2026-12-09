@@ -27,6 +27,7 @@ import { dcos, dsin, hypot } from '../core/dmath';
 // specks of land no region reached become sea at map setup (sim/regions.ts tidyLand, since v113): the land and water are labelled again
 landHooks.relabel=() => { labelWorld(); const lt: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t]) lt.push(t); W.landTiles=Int32Array.from(lt); W.landCount=lt.length; };
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
+import { incomeScale } from './modes';
 
 
 /* ---------- nations ---------- */
@@ -330,7 +331,7 @@ export const taxRate = (n: Nation) => baseTaxRate(n)*(foundBonus(n) ? 1+FOUND_TA
 export const FOUND_TAX = 1, FOUND_LAND = 2;
 export function incomeParts(n: Nation){
   let lost=0; for (let b=1;b<W.M;b++) lost+=W.occCount[n.id*W.M+b];   // (land the enemy occupies pays no tax)
-  const tax=baseTaxRate(n)*n.taxpayers, land=LAND_TAX*Math.max(0,n.tiles-lost), found=foundBonus(n) ? tax*FOUND_TAX+land*FOUND_LAND : 0;   // (the founding bonus on its own line: since v141)
+  const k=incomeScale(), tax=baseTaxRate(n)*n.taxpayers*k, land=LAND_TAX*Math.max(0,n.tiles-lost)*k, found=foundBonus(n) ? tax*FOUND_TAX+land*FOUND_LAND : 0;   // (the founding bonus on its own line: since v141)
   const boost=(tax+land+found)*(MINTER_BONUS*n.minters+MARKET_BONUS*n.markets);   // (coin minters, and the markets of the regions it holds: since v122)
   const draft=(tax+land+found+boost)*DRAFT_LOSS*Math.max(0,Math.min(1,n.soldierShare));   // (conscription: the hands under arms are lost to the economy)
   return { tax, land, found, boost, draft, soldiers:n.wageS, militia:n.wageM, towers:fortUpkeep(n.id) };

@@ -239,6 +239,10 @@
       </div>
       <p class="qempty" id="mpEmpty" hidden>No matches in the queue for these modes yet</p>
       <div class="olstatus" id="olLine" hidden><span class="dot" id="olDot"></span><span id="olStatus">Connecting…</span></div>
+      <div class="olteams" id="olTeams" hidden>
+        <div class="olthead"><b>Choose your team <em id="olTeamMap" data-notr></em></b><span id="olTeamNote">Two players a team · teammates stay allies to the end</span></div>
+        <div class="oltrow" id="olTeamRow" role="group" aria-label="Teams"></div>
+      </div>
       <ul id="olPlayers" hidden></ul>
       <div class="qempty" id="mpOffline" hidden><p>Online play needs the game's server, which this page doesn't have.</p><button type="button" class="ghost" id="mpToSolo">Play Solo</button></div>
     </div>
@@ -275,9 +279,15 @@
     <div class="page" id="pgSolo" data-page="solo" role="dialog" hidden>
       <header class="phead"><button type="button" class="x pclose" aria-label="Close" title="Close">×</button><h2>Solo</h2><p>Set up a match of your own against the computer</p></header>
       <div class="scen" id="solo">
+        <div class="srow"><span class="slabel">Game mode</span><div id="seModes" class="semodes" role="radiogroup" aria-label="Game mode">
+          <button type="button" role="radio" data-m="grand"><b>Grand Ducat</b><small>As many kingdoms as you like</small></button>
+          <button type="button" role="radio" data-m="skirmish"><b>2v2</b><small>You and an ally against two</small></button>
+          <button type="button" role="radio" data-m="duel"><b>1v1</b><small>You against one rival</small></button>
+        </div></div>
+        <div class="srow" id="seTeamRow" hidden><span class="slabel">Your team</span><div class="oltrow" id="seTeams" role="radiogroup" aria-label="Your team"></div></div>
         <div class="srow"><span class="slabel">Map</span><div id="seMaps" class="semaps" role="radiogroup" aria-label="Map"></div></div>
         <div class="srow"><span class="slabel">Your country</span><button id="pickCountry" class="pick" title="Choose your country and your rivals"><i class="flag" id="pcFlag"></i><span id="pcName">Choose your country</span><span class="tag" id="pcRivals"></span></button></div>
-        <div class="srow"><span class="slabel">Rivals <b id="seBotsN">0</b> <small id="seBotsMax"></small></span>
+        <div class="srow" id="seBotsRow"><span class="slabel">Rivals <b id="seBotsN">0</b> <small id="seBotsMax"></small></span>
           <div class="sbots"><input id="seBots" type="range" min="1" max="63" step="1" value="1" aria-label="How many computer kingdoms"><button type="button" class="ghost" id="seHand" title="Pick each rival yourself">Choose by hand</button></div>
         </div>
         <button id="start" class="primary" disabled>Choose your country</button>

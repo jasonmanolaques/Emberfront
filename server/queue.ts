@@ -7,8 +7,11 @@
    - A lobby that fills starts at once, and its mode schedules one more at the end of its line.
    - When a lobby's time is up it starts with the players it has, if they are at least the mode's `min` (and, for 2v2, an even number:
      the last to join goes on to the next lobby); otherwise its players go on to the mode's next lobby, still queued. An empty one just
-     goes. Either way the mode schedules one more. */
-import { QUEUE, QUEUE_MODES, QUEUE_AHEAD, QUEUE_GAP, type QueueMode } from '../src/net/protocol.ts';
+     goes. Either way the mode schedules one more.
+   - In a 2v2 lobby each player may choose a team (one of TEAM_COUNT colours), as long as it has room (half the lobby). When the match
+     starts the teams are made even (balance): the two teams chosen most keep their players, and whoever chose another, or none, fills
+     the places left. The choice goes with the player to the next lobby; joining another lobby by hand starts afresh. */
+import { QUEUE, QUEUE_MODES, QUEUE_AHEAD, QUEUE_GAP, TEAM_COUNT, type QueueMode } from '../src/net/protocol.ts';
 
 export interface QLobby<P> { id: string; mode: QueueMode; map: string; endsAt: number; players: P[]; }
 /** What a tick or a join did: the lobbies that start now (each with its players), and the players moved on to another lobby. */
@@ -19,6 +22,7 @@ export class Queue<P> {
   private turn: Record<QueueMode, string[]> = { grand: [], skirmish: [], duel: [] };
   private last: Record<QueueMode, string> = { grand: '', skirmish: '', duel: '' };
   private seq = 0;
+  private teams = new Map<P, number>();   // a 2v2 player's team (since v172)
   /** now: the clock (ms); scale: every time shortened by it (tests, LOBBY_MS); rand: the shuffle's randomness. */
   private now: () => number; private scale: number; private rand: () => number;
   constructor(now: () => number, scale = 1, rand: () => number = Math.random){
@@ -68,12 +72,37 @@ export class Queue<P> {
     const ev: QEvents<P>={ start: [], moved: [], dropped: [] };
     if (l.players.includes(p)) return ev;
     if (l.players.length>=QUEUE[l.mode].players) return 'That match is full: choose another';
+    if (this.of(p)!==l) this.teams.delete(p);
     this.leave(p);
     l.players.push(p);
     if (l.players.length>=QUEUE[l.mode].players){ this.remove(l); ev.start.push(l); this.fill(l.mode); }
     return ev;
   }
-  leave(p: P){ for (const l of this.lobbies) l.players=l.players.filter(q => q!==p); }
+  leave(p: P){ for (const l of this.lobbies) l.players=l.players.filter(q => q!==p); this.teams.delete(p); }
+  /** The team p chose (0: none). */
+  teamOf(p: P){ return this.teams.get(p) ?? 0; }
+  /** p chooses team t in its 2v2 lobby (0: none). Returns an error to show them, or null. */
+  setTeam(p: P, t: number): string | null {
+    const l=this.of(p);
+    if (!l || l.mode!=='skirmish') return 'Join a 2v2 match first';
+    if (!Number.isInteger(t) || t<0 || t>TEAM_COUNT) return 'No such team';
+    if (t && l.players.filter(q => q!==p && this.teamOf(q)===t).length>=QUEUE[l.mode].players/2) return 'That team is full';
+    if (t) this.teams.set(p,t); else this.teams.delete(p);
+    return null;
+  }
+  /** The teams of lobby l's players as its match starts (in its players' order): two even teams, the two chosen most kept. */
+  balance(l: QLobby<P>): number[] {
+    const ps=l.players, size=Math.max(1,Math.ceil(ps.length/2)), count=new Map<number, number>();
+    ps.forEach(p => { const t=this.teamOf(p); if (t) count.set(t,(count.get(t) ?? 0)+1); });
+    const firstPick=(t: number) => ps.findIndex(p => this.teamOf(p)===t);
+    const main=[...count.keys()].sort((a,b) => count.get(b)!-count.get(a)! || firstPick(a)-firstPick(b)).slice(0,2);
+    for (let t=1;main.length<2 && t<=TEAM_COUNT;t++) if (!main.includes(t)) main.push(t);
+    const out=ps.map(() => 0), room=new Map(main.map(t => [t,size]));
+    ps.forEach((p,i) => { const t=this.teamOf(p); if (room.get(t)){ out[i]=t; room.set(t,room.get(t)!-1); } });
+    ps.forEach((_,i) => { if (out[i]) return; const t=main.find(m => room.get(m)! > 0)!; out[i]=t; room.set(t,room.get(t)!-1); });
+    for (const p of ps) this.teams.delete(p);   // (they are in the match now)
+    return out;
+  }
 
   /** The clock: lobbies whose time is up start, or pass their players on (see the top). */
   tick(): QEvents<P> {

@@ -108,4 +108,32 @@ describe('queue (v170)', () => {
     expect(q.list(['duel']).length).toBe(QUEUE_AHEAD);
     expect(q.list().some(l => l.id===d.id)).toBe(false);
   });
+
+  it('2v2: a team is chosen in the lobby (half the lobby at most), and the match starts with two even teams', () => {
+    const { q }=make();
+    const s=first(q,'skirmish');
+    for (const p of ['a','b','c']) ok(q.join(p,s.id));
+    expect(q.setTeam('a',1)).toBeNull(); expect(q.setTeam('b',1)).toBeNull();
+    expect(q.setTeam('c',1)).toMatch(/full/);
+    expect(q.setTeam('c',11)).toMatch(/No such/);
+    expect(q.setTeam('c',4)).toBeNull();
+    expect(q.teamOf('c')).toBe(4);
+    const d=first(q,'duel'); ok(q.join('z',d.id)); expect(q.setTeam('z',2)).toMatch(/2v2/);
+    const ev=ok(q.join('d',s.id));
+    expect(ev.start[0].id).toBe(s.id);
+    expect(q.balance(ev.start[0])).toEqual([1,1,4,4]);
+  });
+
+  it('balances any choice into two teams of two: the two chosen most kept, the rest filling in', () => {
+    const { q }=make();
+    const s=first(q,'skirmish');
+    for (const p of ['a','b','c']) ok(q.join(p,s.id));
+    q.setTeam('a',5); q.setTeam('b',6); q.setTeam('c',7);
+    const ev=ok(q.join('d',s.id));   // (full: it starts)
+    expect(q.balance(ev.start[0])).toEqual([5,6,5,6]);
+    const s2=q.list(['skirmish'])[1];
+    for (const p of ['e','f']) ok(q.join(p,s2.id));
+    expect(q.balance(s2)).toEqual([1,2]);   // (none chosen: the first colours, one each)
+  });
 });
+

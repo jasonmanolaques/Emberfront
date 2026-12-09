@@ -14,6 +14,8 @@ import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/good
 import { embassiesOf, embassyFor, embassyOf, freeEmbassy, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
   T_TRADE, T_ALLY, T_FED, TRADE_TICKS, TRADE_SHARE, CALL_TICKS, TRAITOR_TICKS, APPROVE_TICKS, coalitions, coalLeadOf, coalMembers, COALITION_MAX } from '../src/sim/pacts';
 
+import { setMode, teamsOn, TEAM_COLORS } from '../src/sim/modes';
+
 const N = (i: number) => W.nations[i];
 const M = () => W.M;
 const run = (n: number) => { for (let i=0;i<n;i++) tick(); };
@@ -385,5 +387,28 @@ describe('v100: embassies taken, and the independence war', () => {
     expect(leaderOf(2)).toBe(1); expect(allied(1,2)).toBe(true);
     expect(W.rOwner[ofProt]).toBe(1);                              // (the overlord keeps it)
     expect(W.rOwner[ofLord]).toBe(1); expect(W.rOcc[ofLord]).toBe(0);   // (the protectorate's gain goes back)
+  });
+});
+
+describe('2v2 teams (v172)', () => {
+  it('teammates are allies from the start, in one coalition, for good; a war on one is joined by the other at once; no treaties, no embassies', () => {
+    world();
+    setMode('skirmish',[0,1,1,2,2]);
+    expect(teamsOn()).toBe(true);
+    expect(allied(1,2) && allied(3,4)).toBe(true);
+    expect(allied(1,3) || allied(2,4)).toBe(false);
+    expect(coalLeadOf(2)).toBe(1); expect(coalLeadOf(4)).toBe(3);
+    expect(coalitions().find(c => c.leader===1)?.name).toBe('Red team');
+    expect(N(1).hex).toBe(TEAM_COLORS[0].hex); expect(N(3).hex).toBe(TEAM_COLORS[1].hex);
+    expect(cancelProblem(1,2,T_ALLY)).toMatch(/Teammates/);
+    expect(cutProblem(2,1)).toMatch(/Teammates/);
+    expect(treatyProblem(1,3,T_TRADE)).toMatch(/team match/);
+    expect(placeProblem(N(1),0,B_EMBASSY)).toMatch(/embassies/);
+    run(SEC*3); expect(allied(1,2)).toBe(true);   // (no embassy holds it: it stands all the same)
+    border(3,2,0);
+    expect(declareWar(3,2)).toBe(true);
+    run(2);
+    expect(callsTo(1).length).toBe(0);   // (answered at once: the player is not asked)
+    expect(W.joins.some(j => j.who===1 && j.side===2)).toBe(true);
   });
 });

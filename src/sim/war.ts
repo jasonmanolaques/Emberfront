@@ -33,6 +33,7 @@ import { deliver, isTraitor } from './goods';
 import { ELITES, ELITE_WAGE, LOYAL_WAGE, T_LOYAL, hasTrait, T_CHARGE, T_FAST, T_FURY, T_PIERCE, T_PIKE, T_HEAVY, T_SHIELD, T_VOLLEY, T_ACCURATE, T_SKIRMISH } from './elite';
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
+import { unitCostScale } from './modes';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
@@ -165,7 +166,7 @@ export function resetWar(M: number){
   W.ally=new Uint8Array(MM); W.allyAt=new Int32Array(MM); W.allyName={}; W.atWar=new Uint8Array(MM); W.grudge=new Int32Array(MM).fill(-1e9); W.offers=new Int32Array(MM); W.offerKind=new Uint8Array(MM);
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
-  W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
+  W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.mode='grand'; W.team=new Uint8Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
   warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear(); settled.clear();
 }
 
@@ -177,7 +178,7 @@ export function mayStand(h: Human, o: number){
 /** What soldier h costs a second: a flat 0.22 wherever he is and whatever he does (since v115), an archer a tenth more; militia nothing. */
 export function wageOf(h: Human){
   if (h.kind!==H_SOLDIER || h.militia || h.gar) return 0;   // (militia and a castle's garrison are unpaid)
-  return h.elite ? ELITE_WAGE*(hasTrait(h,T_LOYAL) ? LOYAL_WAGE : 1) : WAGE*(h.arch ? ARCHER_WAGE : 1);   // (an elite is a professional: since v131)
+  return (h.elite ? ELITE_WAGE*(hasTrait(h,T_LOYAL) ? LOYAL_WAGE : 1) : WAGE*(h.arch ? ARCHER_WAGE : 1))*unitCostScale();   // (×2 in 1v1 and 2v2: sim/modes.ts)   // (an elite is a professional: since v131)
 }
 
 /* ---------- war: declared, a crisis, then fought ---------- */

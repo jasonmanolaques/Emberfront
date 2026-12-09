@@ -24,6 +24,7 @@ import { allocIsles } from './naval';
 import { scanContacts, census } from './census';
 import { hypot } from '../core/dmath';
 import { on } from './events';
+import { setMode, type GameMode } from './modes';
 
 export const PICK_TICKS = 15*GAME_SPEED*10;   // the time to choose: 15 seconds on the clock
 const MIN_LAND = 40;                         // tiles a region needs to be chosen (with a castle's block among them)
@@ -61,7 +62,9 @@ function castleSpot(r: number): [number, number] | null {
     named, or `rivals` of them drawn at random), none of them founded yet. A player whose country is no country or already taken plays one
     drawn at random (online, two players may ask for the same). `nicks`: the names the players gave their kingdoms ('' keeps the
     country's); `styles`: the cultures they build in ('' or none: their flag's; since v119). Returns false if no player has a kingdom. */
-export function beginPick(me: string | string[], rivals: string[] | number, nicks: string[] = [], styles: string[] = []): boolean {
+/** rules (since v172): the match's game mode, and in a 2v2 each kingdom's team in order (the humans, then the bots): sim/modes.ts. */
+export interface MatchRules { mode?: GameMode; teams?: number[] }
+export function beginPick(me: string | string[], rivals: string[] | number, nicks: string[] = [], styles: string[] = [], rules: MatchRules = {}): boolean {
   const people=Array.isArray(me) ? me : [me];
   if (!people.length || (!Array.isArray(me) && !countryByCode.get(me))) return false;
   const N=W.nations, taken: Country[]=[];
@@ -83,6 +86,7 @@ export function beginPick(me: string | string[], rivals: string[] | number, nick
   tellApart(N);
   W.M=N.length; W.contact=new Int32Array(W.M*W.M);
   resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
+  setMode(rules.mode ?? 'grand',[0,...(rules.teams ?? [])]);   // (after resetWar: the teams are alliances)
   const spot=new Map<number, [number, number]>(), open: number[]=[];
   let land=0;
   for (let r=1;r<RG.n;r++){ if (!RG.land[r]) continue; land+=RG.land[r]; if (RG.land[r]<MIN_LAND) continue; const s=castleSpot(r); if (s){ spot.set(r,s); open.push(r); } }

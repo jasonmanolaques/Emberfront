@@ -787,6 +787,21 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   .qnext{flex:0 0 auto;min-width:0;width:100%;flex-direction:row;max-height:none;overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
   .qcard{flex:0 0 128px;width:128px}
 }
+/* 2v2: the team picker under the queue, ten colours, two players a team (v172) */
+.olteams{display:grid;gap:7px;padding:9px 10px;background:rgba(15,24,34,.84);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink)}
+.olteams[hidden]{display:none}
+.olthead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}
+.olthead b{font:700 14px/1.1 var(--f-tag);letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.olthead b em{font-style:normal;color:#e9eef3}
+.olthead span{font-size:12px;color:#cfd8e0}
+.oltrow{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+.tsw{position:relative;aspect-ratio:1;min-width:0;padding:0;background:var(--tm);border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.25);cursor:pointer}
+.tsw:hover:not(:disabled){outline:2px solid var(--gold);outline-offset:1px}
+.tsw.mine{outline:3px solid #fff;outline-offset:1px}
+.tsw:disabled{cursor:not-allowed;filter:saturate(.35) brightness(.6)}
+.tsw .tsn{position:absolute;inset:0;display:grid;place-items:center;font:700 12px/1 var(--f-tag);color:#fff;text-shadow:0 1px 0 #000,0 0 3px #000}
+#olPlayers li.tm{box-shadow:inset 3px 0 0 var(--tm);padding-left:6px}
+@media (max-width:520px){ .oltrow{grid-template-columns:repeat(5,1fr)} }
 /* quick deployment and the bigger Home button (since v128) */
 #cmList .ao.deploy,#cmList .ao.homeb{display:block;width:100%;padding:9px 12px;font-size:14px;font-weight:700;text-align:left;border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.25),2px 2px 0 rgba(0,0,0,.35)}
 #cmList .ao.deploy{background:#2f5f9a;color:#fff}
@@ -1063,6 +1078,15 @@ div.qempty p{margin:0}
 .mapc small{font-size:12px;color:#cfd8e0}
 /* a phone: the six maps two to a row (since v169), so the country and Start stay near */
 @media (max-width:560px){ .semaps{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px} .mapc span{padding:12px 6px 5px} .mapc b{font-size:13px;letter-spacing:.04em} .mapc small{font-size:10px} }
+.semodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.semodes button{display:grid;gap:3px;padding:9px 10px;background:#0e1620;border:2px solid var(--edge);box-shadow:0 0 0 1px var(--ink);color:#fff;text-align:left;cursor:pointer}
+.semodes button b{font:700 17px/1 var(--f-tag);letter-spacing:.06em;text-transform:uppercase}
+.semodes button small{font-size:12px;color:#cfd8e0}
+.semodes button:hover{border-color:var(--gold)}
+.semodes button.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--ink),0 0 0 4px rgba(255,210,63,.35)}
+.semodes button.on b{color:var(--gold)}
+#seTeams{max-width:420px}
+@media (max-width:560px){ .semodes{gap:6px} .semodes button{padding:7px 6px} .semodes button b{font-size:14px} .semodes button small{font-size:10px} }
 .mapc.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--ink),0 0 0 4px rgba(255,210,63,.35)}
 .mapc.on::after{content:"✓";position:absolute;top:6px;right:6px;width:22px;height:22px;display:grid;place-items:center;background:var(--gold);color:#2b1e02;font:700 14px/1 var(--f-ui);border:2px solid var(--ink)}
 .sbots{display:flex;align-items:center;gap:12px}

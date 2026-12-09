@@ -13,6 +13,7 @@ import { on } from './events';
 import { deliver, isTraitor } from './goods';
 import { ELITES, unlocked } from './elite';
 import { RG, region } from './regions';
+import { teamsOn } from './modes';
 
 function igniteOne(q: number){ if (pBurn[q]>0) return; pBurn[q]=2.5+W.srand()*2.5; W.burning.push(q); on.plotIgnited(q); }
 /** Sets plot q on fire; a building that covers several plots goes up in flames all together. */
@@ -261,6 +262,7 @@ export function placeProblem(n: Nation, q: number, type: number, over: Over='non
   if (type===B_TOWER) return 'Pick a region';
   if (type===B_NAVAL) return NAVAL ? navalSite(n,q,over).problem : 'Ports are closed';
   if (type===B_HOSPITAL && !hasMedics(n)) return 'Research field medics first';
+  if (type===B_EMBASSY && teamsOn()) return 'No embassies in a team match';   // (2v2: the teams are set, there are no treaties: since v172)
   const [w,h]=SIZE[type] ?? [1,1];
   if (q<0 || q%PW+w>PW || ((q/PW)|0)+h>PH) return 'There is no room to build there';
   for (const k of footprint(q,type)){ const p=plotProblem(n,k,over); if (p) return w*h>1 && p==='Something already stands there' ? `Needs ${w}×${h} free plots` : p; }

@@ -20,6 +20,8 @@ import { setupFonts, setFont, shutFonts } from './fonts';
 import { setupAccount, settingsChanged, gainedXp, shutAccount } from './account';
 import { PLAYER } from '../core/constants';
 import { modeOn, MODES } from './menu';
+import { TEAM_COLORS } from '../sim/modes';
+import { tr } from '../core/i18n';
 
 interface Turn { n: number; c: unknown[] }
 export const net = {
@@ -28,6 +30,7 @@ export const net = {
   everUp: false,         // connected at least once (a page with no server behind it never is: the panel says so and stops trying)
   lobbies: [] as LobbyInfo[],   // the queue: every lobby coming up, soonest first (since v170)
   joined: null as string | null,   // the lobby we joined
+  team: 0,               // our team in a 2v2 lobby (1..10), as the server has it (since v172)
   at: 0,                 // when the queue last came (its times count down from then)
   online: 0, playing: 0,
   turns: [] as Turn[],   // turns come in, waiting to be played
@@ -83,13 +86,13 @@ function closeTitleWindows(){
 
 function onMessage(m: ToClient){
   if (m.type==='welcome' || m.type==='lobbies'){ net.online=m.online; net.playing=m.playing; }
-  if (m.type==='lobbies'){ net.lobbies=m.lobbies; net.joined=m.joined; net.at=performance.now(); panel(); }
+  if (m.type==='lobbies'){ net.lobbies=m.lobbies; net.joined=m.joined; net.team=m.team ?? 0; net.at=performance.now(); autoTeam(); panel(); }
   else if (m.type==='error') toast(m.text);
   else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
     net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
     closeTitleWindows();
-    startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? []);
+    startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? [],{ mode:m.mode ?? 'grand', teams:m.teams });
   }
   else if (m.type==='turn'){ net.turns.push({ n:m.n, c:m.c }); if (document.hidden) keepUp(); }   // (a tab in the background plays each turn as it comes: since v157)
   else if (m.type==='desync'){ net.desync=true; toast('Out of sync with other players'); }
@@ -192,10 +195,43 @@ function panel(){
   });
   // who joined: the lobby you are in, else the big card's
   const J=net.lobbies.find(l => l.id===net.joined) ?? L;
+  teamPanel(net.lobbies.find(l => l.id===net.joined));
   const list=$('olPlayers');
-  const html=J.players.map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
+  const html=J.players.map(p => { const k=countryByCode.get(p.code), t=p.team ? TEAM_COLORS[p.team-1] : null; return `<li${t ? ` class="tm" style="--tm:${t.hex}" title="${esc(t.name)} team"` : ''}>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
   if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
   list.hidden=!html;
+}
+/* ---------- 2v2 teams (since v172) ----------
+   In a 2v2 lobby the player chooses one of ten teams, each a colour, two players a team (half the lobby); the server keeps the choice and
+   makes the teams even when the match starts (server/queue.ts). The colour last chosen is kept in this browser and asked for again on joining
+   the next 2v2, if it has room. */
+const TEAM_KEY='emberfront.team';
+let teamWanted=0;   // the team asked for on joining a 2v2 lobby (the one last chosen)
+function teamPanel(J: LobbyInfo | undefined){
+  const box=$('olTeams'), show=!!J && J.mode==='skirmish' && !client.online;
+  box.hidden=!show; if (!show) return;
+  const size=Math.max(1,J!.max/2), row=$('olTeamRow');
+  $('olTeamMap').textContent=`· ${tr(mapOf(J!.map)?.name ?? J!.map)} · ${secs(J!)}`;   // (the match it is for: it may be a small card out of sight)
+  if (!row.children.length) row.innerHTML=TEAM_COLORS.map((c,i) => `<button type="button" class="tsw" data-t="${i+1}" style="--tm:${c.hex}" title="${esc(c.name)} team" aria-label="${esc(c.name)} team"><span class="tsn"></span></button>`).join('');
+  TEAM_COLORS.forEach((c,i) => {
+    const b=row.children[i] as HTMLButtonElement, t=i+1, on=J!.players.filter(p => p.team===t).length, mine=net.team===t;
+    b.classList.toggle('mine',mine); b.disabled=!mine && on>=size;
+    b.querySelector('.tsn')!.textContent=mine ? '✓' : on ? `${on}/${size}` : '';
+    b.setAttribute('aria-pressed',String(mine));
+  });
+}
+/** Joined a 2v2 lobby with no team yet: ask for the one last chosen (if it has room). */
+function autoTeam(){
+  const J=net.lobbies.find(l => l.id===net.joined);
+  if (!J || J.mode!=='skirmish' || net.team || !teamWanted || teamWanted===-1) return;
+  if (J.players.filter(p => p.team===teamWanted).length>=J.max/2) return;
+  send({ type:'team', team: teamWanted }); teamWanted=-1;   // (once a lobby: -1 until the player chooses again)
+}
+function chooseTeam(t: number){
+  const next=net.team===t ? 0 : t;   // (the one chosen again: no team)
+  send({ type:'team', team: next });
+  net.team=next; panel();
+  try { if (next) localStorage.setItem(TEAM_KEY,String(next)); } catch { /* no storage */ }
 }
 /** The queue drawn again at once (a game mode turned on or off). */
 export const refreshQueue = () => panel();
@@ -213,7 +249,7 @@ const me = () => ({ name: client.name, code: client.me, style: client.style, fon
 export function leaveLobby(){ if (net.joined){ send({ type:'leave' }); net.joined=null; panel(); } }
 const resend = () => { if (net.joined) send({ type:'join', lobby: net.joined, ...me() }); };
 /** A click on a lobby's card: join it, or leave it if you are in it. */
-function toggle(id: string | undefined){ if (!id) return; if (net.joined===id) send({ type:'leave' }); else send({ type:'join', lobby: id, ...me() }); }
+function toggle(id: string | undefined){ if (!id) return; if (net.joined===id) send({ type:'leave' }); else { send({ type:'join', lobby: id, ...me() }); try { teamWanted=+(localStorage.getItem(TEAM_KEY) ?? 0) || 0; } catch { /* no storage */ } } }
 
 export function setupOnline(){
   document.addEventListener('visibilitychange',() => { if (client.online) keepUp(); });
@@ -227,6 +263,8 @@ export function setupOnline(){
   $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); settingsChanged(); });
   $('olCard').onclick=() => { typed(); toggle(($('olCard') as HTMLElement).dataset.id); };
   $('olNext').addEventListener('click',e => { const b=(e.target as HTMLElement).closest<HTMLElement>('.qcard'); if (b){ typed(); toggle(b.dataset.id); } });
+  $('olTeamRow').addEventListener('click',e => { const b=(e.target as HTMLElement).closest<HTMLButtonElement>('.tsw'); if (b && !b.disabled) chooseTeam(+b.dataset.t!); });
+  try { teamWanted=+(localStorage.getItem(TEAM_KEY) ?? 0) || 0; } catch { /* no storage */ }
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
   setupStyles(() => { resend(); settingsChanged(); });

@@ -45,6 +45,7 @@ import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './researc
 import { ELITES, ELITE_TRAIN_TICKS, T_FAST } from './elite';
 import { hypot } from '../core/dmath';
 import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
+import { unitCostScale, baseBirth } from './modes';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
 
 export const H_VILLAGER = 0, H_SOLDIER = 1;
@@ -91,7 +92,7 @@ export const FOUND_TICKS = 90*GAME_SPEED*10;     // ...for the first minute and 
 /** The new settlement's bonus to raising people: FOUND_BONUS in its first minute, then nothing. */
 export const foundRule = { on: true };          // (tests that count births switch it off)
 export const foundBonus = (n: Nation) => foundRule.on && n.capTile>=0 && W.tickN-n.foundAt<FOUND_TICKS ? FOUND_BONUS : 0;
-export const humanRate = (n: Nation, people: number) => (1+FARM_BONUS*(n.farms+FIELD_FARMS*n.fields)+houseBonus(n,people)+foundBonus(n));   // (each region of farmland held: 4 farms more, since v111)   // (a besieged capital raises its people at the usual rate: they come out as militia)
+export const humanRate = (n: Nation, people: number) => (baseBirth()+FARM_BONUS*(n.farms+FIELD_FARMS*n.fields)+houseBonus(n,people)+foundBonus(n));   // (each region of farmland held: 4 farms more, since v111)   // (a besieged capital raises its people at the usual rate: they come out as militia)
 const TRAIN_TICKS = 30;          // ticks inside the barracks to switch role (3 s)
 const PATROL_R = 36;             // pixels around the capital door soldiers patrol when there is no barracks
 export const HOME_PACE = 1.15;   // soldiers on their own kingdom's land move 15% faster
@@ -115,6 +116,8 @@ export const FIX_TICKS = (tier: number) => FIX_SECONDS[tier]*GAME_SPEED*10;
 export const REHIRE_TICKS = 50;  // ticks after a builder or smith falls before another villager takes his place (5 s)
 export const FORGE_TICKS = 20*GAME_SPEED*10;   // ticks a smith works on a piece of armour: 20 seconds on the clock
 export const ARMOR_COPPER = 1;   // copper each piece of reinforced or heavy armour takes (5 before v115); padded armour is free
+/** What a piece of armour costs in this match: ARMOR_COPPER, twice it in 1v1 and 2v2 (sim/modes.ts). */
+export const armorPrice = () => ARMOR_COPPER*unitCostScale();
 
 /** Switching role: walking to a barracks (or the castle) for it, or inside training. */
 export const switching = (h: Human) => h.task===TASK_TO_TRAIN || h.task===TASK_INSIDE;
@@ -918,7 +921,7 @@ function goForge(h: Human){
     if (unitAt(h.dest)!==u) h.dest=nearestPlot(u.plots,h.x,h.y);
     const [x,y]=frontOf(h.dest); h.tx=x; h.ty=y; h.task=TASK_SMITH_DELIVER; walkTo(h,x,y); h.wait=0; return true;
   }
-  const price=bestArmor(n)>=2 ? ARMOR_COPPER : 0;   // (padded armour, before infantry research, costs nothing)
+  const price=bestArmor(n)>=2 ? armorPrice() : 0;   // (padded armour, before infantry research, costs nothing)
   if (n.capTile<0 || n.stock[2]<price) return false;
   // the barracks nearest the smithy that still wants armour (racks to fill, or outdated pieces to replace), within his reach, and that he can walk to
   // (one across the water or behind the enemy's lines is passed over): the nearest is made full and up to date before the next (since v133)

@@ -86,7 +86,7 @@ function wishlist(n: Nation, exposed: boolean){
   if (n.minters < 1+(n.tiles/1500|0)) w.push(B_MINTER);
   // learning once the kingdom has found its feet, and a guild to build on what it learns
   if (n.farms && n.tiles>=300 && !TOPICS.every(t => maxed(n,t)) && n.labs < 1+(n.tiles/2500|0)) w.push(B_RESEARCH);
-  if (n.farms>=2 && n.tiles>=150 && freeEmbassy(n.id)<0 && n.embassies<1+(n.tiles/1200|0)) w.push(B_EMBASSY);   // (diplomats: an embassy serves one country, so one more when all serve others)
+  if (!teamsOn() && n.farms>=2 && n.tiles>=150 && freeEmbassy(n.id)<0 && n.embassies<1+(n.tiles/1200|0)) w.push(B_EMBASSY);   // (diplomats: an embassy serves one country, so one more when all serve others)
   if (n.tier[R_HOUSING]>=2 && n.guilds < 1+(n.tiles/4000|0)) w.push(B_GUILD);
   if (n.tier[R_INFANTRY]>=2 && n.barracks && n.smithies < 1+(n.barracks/6|0)) w.push(B_SMITHY);
   // a hospital (more with a bigger army and a bigger land) once field medics are learned: fewer soldiers lost for good
@@ -664,6 +664,7 @@ import { botSea } from './botsea';
 import { ELITES, regionsOf, unlockedOf, eliteOfRegion } from './elite';
 import { hypot } from '../core/dmath';
 import { freeEmbassy, joinersFor } from './pacts';
+import { teamsOn } from './modes';
 /** What an elite's key province is worth to kingdom o when settling (since v129): twice another, three times when o already holds (owns) the
     rest of its elite's set, so it would unlock the elite. */
 export function keyWorth(o: number, r: number){

@@ -30,6 +30,8 @@ export const client = {
   fonts: [] as string[], // [kingdom] the lettering of each kingdom's name in this match: the players' choices, '' for the rest (bots)
   placement: 'real' as 'real' | 'random' | 'near',   // where the rivals are founded on a real map: at their capitals, at random, or at random but near each other
   rivals: [] as string[],   // the countries chosen to play against
+  soloMode: 'grand' as 'grand' | 'skirmish' | 'duel',   // the game mode of a Solo match, on any map (since v172: sim/modes.ts)
+  soloTeam: 1,              // the player's team colour in a Solo 2v2 (1..10)
   choices: {} as Record<number, { me: string; rivals: string[]; hand?: boolean }>,   // what was chosen on each map (by MAPS index)          // the army (campaign id) the player has taken in hand with a right-click, or -1
 };
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;

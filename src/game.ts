@@ -24,7 +24,7 @@ import { onStory } from './ui/story';
 import { resetPeople, spriteTier } from './render/people';
 import { resetSpeech, say, pick, LINES } from './render/speech';
 import { regionName, RG, region } from './sim/regions';
-import { beginPick, pickProblem, picking, pickLeft, cancelPick } from './sim/pick';
+import { beginPick, pickProblem, picking, pickLeft, cancelPick, type MatchRules } from './sim/pick';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 import { setupBuildPanel, toggleBuildPanel } from './ui/build';
 import { ui, log, toast, showHUD, checkEnd, onEliminated, onCapitalFell, onBuildingPlaced } from './ui/hud';
@@ -276,12 +276,12 @@ export function step(){
 
 /** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
     (kingdoms 1, 2, ...), the bots after them; the 15 seconds of choosing, moved by the server's turns like the rest of the match. */
-export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], styles: string[], rivals: number, fonts: string[] = []){
+export function startOnline(seed: number, map: string, me: number, humans: string[], nicks: string[], styles: string[], rivals: number, fonts: string[] = [], rules: MatchRules = {}){
   const i=MAPS.findIndex(m => m.map===map); if (i>=0) client.mapIndex=i;
   client.online=true;
   newGame(seed,map);
   setPlayer(me);
-  beginPick(humans,rivals,nicks,styles);
+  beginPick(humans,rivals,nicks,styles,rules);
   client.fonts=['',...humans.map((_,i) => fonts[i] ?? '')];   // (the players are kingdoms 1, 2, ... in order; the bots keep the game's lettering)
   client.me=W.nations[me]?.code ?? client.me;
   $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
@@ -293,7 +293,10 @@ export function startGame(){
   if (!client.me){ toast('Choose your country first'); return; }
   $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
   if (!handPicked()) client.rivals=randomRivals(client.rivals.length);   // (the rivals drawn at random, afresh for each game, as many as chosen: since v167)
-  beginPick(client.me, client.rivals.filter(c => c!==client.me), [client.name], [client.style]);
+  // the Solo game mode (since v172): a 2v2 is the player and the first rival against the other two, each team in its colour
+  const mode=client.soloMode, mine=client.soloTeam, theirs=mine===2 ? 1 : 2;
+  const rivals=client.rivals.filter(c => c!==client.me).slice(0,mode==='duel' ? 1 : mode==='skirmish' ? 3 : undefined);
+  beginPick(client.me, rivals, [client.name], [client.style], { mode, teams: mode==='skirmish' ? [mine,mine,theirs,theirs] : undefined });
   client.fonts=[]; client.fonts[PLAYER]=client.font;
   client.state='pick'; ui.banner.hidden=false; pickBanner();
   showHUD(false); fitCam();

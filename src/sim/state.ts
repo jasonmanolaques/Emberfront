@@ -3,6 +3,7 @@
 import { NT, NP, PW, TW, TH, setGrid } from '../core/constants';
 import type { Rng } from '../core/rng';
 import type { Field } from './field';
+import type { GameMode } from './modes';
 
 /** A trade agreement between a and b: every TRADE_TICKS each gets a share of what the other made since the last exchange (sa, sb: what each
     had made in all, then). */
@@ -265,6 +266,8 @@ export const W = {
   humans: [] as Human[], humanSeq: 0,
   sleepQ: [] as number[],           // the houses with villagers asleep in them (pSleep), in the order they were first slept in
   armies: [] as Army[],              // every kingdom's armies (sim/war.ts)
+  mode: 'grand' as GameMode,         // the match's game mode (sim/modes.ts: since v172)
+  team: new Uint8Array(1),           // [o] kingdom o's team in a 2v2 (1..10, a colour of TEAM_COLORS), or 0
   coalLead: new Int32Array(1),       // [o] the leader of the coalition o is in (o itself if it leads one; 0: none). Since v163 only a coalition's leader invites
   indep: new Int32Array(1),          // [p] while protectorate p fights its independence war (or its crisis), the overlord it rose against (0: none)
   leader: new Int32Array(1),         // [o] the federation leader o is a protectorate of (0: none)

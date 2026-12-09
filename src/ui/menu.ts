@@ -14,12 +14,13 @@ import { client } from '../client';
 import { countryByCode } from '../core/countries';
 import { cultureOf } from '../core/cultures';
 import { fontById } from '../core/fonts';
-import { kingdomLimit } from '../core/constants';
+import { soloKingdoms } from '../core/constants';
+import { TEAM_COLORS } from '../sim/modes';
 import { flagCSS } from '../render/flags';
 import { drawStylePreview } from '../render/sprites';
 import { MAPS, newGame } from '../game';
 import { openUnits } from './units';
-import { rivalRoom, setRivalCount, openNations, handPicked } from './nations';
+import { rivalRoom, setRivalCount, openNations, handPicked, standardRivals } from './nations';
 import { refreshQueue } from './online';
 import { lang } from '../core/i18n';
 
@@ -99,12 +100,25 @@ function solo(){
       const b=document.createElement('button'); b.type='button'; b.className='mapc'; b.setAttribute('role','radio'); b.dataset.i=String(i);
       if (m.thumb){ const img=document.createElement('img'); img.src=m.thumb; img.alt=''; b.append(img); }
       const cap=document.createElement('span'); const t=document.createElement('b'); t.textContent=m.name; const s=document.createElement('small');
-      s.textContent=`Up to ${kingdomLimit(m.map)} kingdoms`; cap.append(t,s); b.append(cap);
+      s.className='mk'; cap.append(t,s); b.append(cap);
       b.onclick=() => { if (client.mapIndex!==i){ client.mapIndex=i; newGame(); } solo(); };
       maps.append(b);
     });
   }
-  for (const b of maps.querySelectorAll<HTMLButtonElement>('.mapc')){ const s=Number(b.dataset.i)===client.mapIndex; b.classList.toggle('on',s); b.setAttribute('aria-checked',String(s)); }
+  for (const b of maps.querySelectorAll<HTMLButtonElement>('.mapc')){
+    const i=Number(b.dataset.i), s=i===client.mapIndex; b.classList.toggle('on',s); b.setAttribute('aria-checked',String(s));
+    b.querySelector('.mk')!.textContent=client.soloMode==='grand' ? `Up to ${soloKingdoms(MAPS[i].map,'grand')} kingdoms` : client.soloMode==='duel' ? '2 kingdoms' : '4 kingdoms';
+  }
+  // the game mode (since v172), on any map: 1v1 and 2v2 have their own rules (sim/modes.ts) and a fixed number of kingdoms
+  const mode=client.soloMode;
+  for (const b of $('seModes').querySelectorAll<HTMLButtonElement>('button')){ const s=b.dataset.m===mode; b.classList.toggle('on',s); b.setAttribute('aria-checked',String(s)); }
+  $('seBotsRow').hidden=mode!=='grand'; $('seTeamRow').hidden=mode!=='skirmish';
+  const fixed=mode==='duel' ? 1 : mode==='skirmish' ? 3 : 0;
+  if (fixed && client.rivals.filter(c => c!==client.me).length!==fixed) setRivalCount(fixed);
+  else if (!fixed && client.rivals.length>rivalRoom()) setRivalCount(rivalRoom());
+  const teams=$('seTeams');
+  if (!teams.children.length) teams.innerHTML=TEAM_COLORS.map((c,i) => `<button type="button" class="tsw" role="radio" data-t="${i+1}" style="--tm:${c.hex}" title="${c.name} team" aria-label="${c.name} team"><span class="tsn"></span></button>`).join('');
+  for (const b of teams.querySelectorAll<HTMLButtonElement>('.tsw')){ const s=Number(b.dataset.t)===client.soloTeam; b.classList.toggle('mine',s); b.setAttribute('aria-checked',String(s)); b.querySelector('.tsn')!.textContent=s ? '✓' : ''; }
   const r=$('seBots') as HTMLInputElement, max=rivalRoom();
   r.max=String(max);
   if (document.activeElement!==r) r.value=String(Math.max(1,Math.min(max,client.rivals.length)));
@@ -113,7 +127,24 @@ function solo(){
   r.style.setProperty('--fill',`${(Math.max(1,client.rivals.length)-1)/Math.max(1,max-1)*100}%`);
 }
 
+const SOLO_KEY='emberfront.solo';
+/** The Solo page's mode and team, kept in this browser. */
+function keepSolo(){ try { localStorage.setItem(SOLO_KEY,JSON.stringify({ mode: client.soloMode, team: client.soloTeam })); } catch { /* no storage */ } }
 export function setupMenu(){
+  try {
+    const s=JSON.parse(localStorage.getItem(SOLO_KEY) ?? 'null');
+    if (s && ['grand','skirmish','duel'].includes(s.mode)) client.soloMode=s.mode;
+    if (s && Number.isInteger(s.team) && s.team>=1 && s.team<=TEAM_COLORS.length) client.soloTeam=s.team;
+  } catch { /* no storage, or nothing kept */ }
+  $('seModes').addEventListener('click',e => {
+    const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-m]'); if (!b || b.dataset.m===client.soloMode) return;
+    client.soloMode=b.dataset.m as typeof client.soloMode; keepSolo();
+    setRivalCount(standardRivals()); solo();
+  });
+  $('seTeams').addEventListener('click',e => {
+    const b=(e.target as HTMLElement).closest<HTMLButtonElement>('.tsw'); if (!b) return;
+    client.soloTeam=Number(b.dataset.t); keepSolo(); solo();
+  });
   if (lang==='ru') $('skName').textContent='Схватка';   // (the dictionary's "Skirmish" is the elite trait, a different word in Russian)
   try {
     const m=JSON.parse(localStorage.getItem(MODES_KEY) ?? 'null');
