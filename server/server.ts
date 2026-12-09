@@ -1,10 +1,10 @@
 /* ---------- Ducat's server (since v116) ----------
    Runs no game. It serves the built site (dist/) and, on /ws, keeps the lobbies and relays the matches:
 
-   - A public lobby on the small Europe is always open, counting down 60 s (LOBBY_MS). When the time is up and nobody joined, it is dropped
-     and a new one starts counting; when at least one player joined, the match begins for them, the bots filling the other places, and a
-     new public lobby opens at once. So a new one is always counting down, whatever matches are being played.
-   - There is no other lobby (the private ones went in v117): everyone who joins the next match plays it together.
+   - The queue (since v170: queue.ts): every game mode (Grand Ducat on Europe, 2v2 and 1v1 on their own maps in turn) always has lobbies
+     coming up, each counting down on its own clock; a full one starts at once, one whose time is up starts with the players it has
+     (Grand Ducat's bots fill the other places; 1v1 and 2v2 have none, and pass too few players on to their next lobby). There are no
+     private lobbies (they went in v117).
    - In a match the server gathers the players' commands and every TURN_MS sends them to everyone as one numbered turn (lockstep: each
      browser plays the same turns and computes the same game). It sets the kingdom on every command to the sender's own, so nobody can
      give orders for another. A player whose connection closes is gone for good: his kingdom stays, doing nothing ('leave'), and he can't
@@ -15,14 +15,15 @@
 
    Accounts (Discord login, settings, feedback) are in accounts.ts.
 
-   Run: node server/server.ts (PORT, default 8080; LOBBY_MS to shorten the countdown for tests). */
+   Run: node server/server.ts (PORT, default 8080; LOBBY_MS to shorten the countdowns for tests: every mode's in step with Grand Ducat's). */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { accountRoute, setupAccounts, accountsOn, accountOf, awardMatch } from './accounts.ts';
-import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, PUBLIC_MAP, KINGDOMS, MAX_PLAYERS, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, levelOf, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
+import { Queue, type QLobby, type QEvents } from './queue.ts';
+import { PROTOCOL, TURN_MS, TICKS_PER_TURN, LOBBY_MS as LOBBY_DEFAULT, QUEUE, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, levelOf, type LobbyInfo, type ToClient, type ToServer } from '../src/net/protocol.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const LOBBY_MS = Number(process.env.LOBBY_MS ?? LOBBY_DEFAULT);
@@ -33,19 +34,17 @@ const CMDS_PER_TURN = 20;         // commands a player may send in one turn (mor
 const MAX_TURNS = 4*3600*10;      // a match ends after four hours whatever happens
 const COMMANDS = new Set(['ally','approve','army','attack','build','call','colonize','cutTies','declare','deescalate','draftAll','endWar','merge','peace','pick','reinforceAll','research','ship','soldiers','treaty','treatyAnswer','treatyCancel','unmerge']);
 
-interface Player { ws: WebSocket; name: string; code: string; style: string; font: string; lobby: Lobby | null; match: Match | null; nation: number; sent: number;
+interface Player { ws: WebSocket; name: string; code: string; style: string; font: string; match: Match | null; nation: number; sent: number;
   acct: { id: string; level: number } | null;   // logged in (since v147): his account, else a guest
   xpDone: boolean;                               // his XP for the match he is in is given (once a match)
   sid: string; cid: number; }                    // his browser's id (all its tabs alike: '' if it sent none), and this connection's
-interface Lobby { id: string; map: string; endsAt: number; players: Player[]; }
+type Lobby = QLobby<Player>;
 interface Match { id: number; players: Player[]; turn: number; pending: unknown[]; timer: NodeJS.Timeout; hashes: Map<number, number>; desynced: boolean; started: number; }
 
 const players = new Set<Player>();
 const matches = new Set<Match>();
-let publicLobby = openPublic();
+const queue = new Queue<Player>(() => Date.now(), LOBBY_MS/LOBBY_DEFAULT);
 let matchSeq = 0;
-
-function openPublic(): Lobby { return { id: 'p'+Date.now().toString(36), map: PUBLIC_MAP, endsAt: Date.now()+LOBBY_MS, players: [] }; }
 const playing = () => { let k=0; for (const m of matches) k+=m.players.length; return k; };
 /** Who a connection is: his account, else his browser, else just this connection. */
 const who = (p: Player) => p.acct ? 'a:'+p.acct.id : p.sid ? 's:'+p.sid : 'c:'+p.cid;
@@ -56,26 +55,29 @@ function send(p: Player, m: ToClient){ if (p.ws.readyState===WebSocket.OPEN) p.w
 const clean = (s: unknown, n: number) => String(s ?? '').replace(/[^\p{L}\p{N} _.'-]/gu,'').trim().slice(0,n);
 
 function info(l: Lobby): LobbyInfo {
-  return { id: l.id, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code, lv: q.acct?.level ?? 0 })), max: MAX_PLAYERS };
+  return { id: l.id, mode: l.mode, map: l.map, left: Math.max(0,l.endsAt-Date.now()), players: l.players.map(q => ({ name: q.name, code: q.code, lv: q.acct?.level ?? 0 })), max: QUEUE[l.mode].players };
 }
-/** Tells every player not in a match about the next one: who joined it, and when it begins. */
+/** Tells every player not in a match about the queue: every lobby coming up, who joined it, and when it begins (the browser shows the modes its player turned on). */
 function broadcastLobbies(){
-  const on=online(), inGames=playing(), lobby=info(publicLobby);
-  for (const p of players){ if (p.match) continue; send(p,{ type:'lobby', lobby, you: p.lobby===publicLobby, online: on, playing: inGames }); }
+  const on=online(), inGames=playing(), lobbies=queue.list().map(info);
+  for (const p of players){ if (p.match) continue; send(p,{ type:'lobbies', lobbies, joined: queue.of(p)?.id ?? null, online: on, playing: inGames }); }
 }
-function leaveLobby(p: Player){
-  const l=p.lobby; if (!l) return;
-  l.players=l.players.filter(q => q!==p); p.lobby=null;
+function leaveLobby(p: Player){ queue.leave(p); }
+/** What the queue did: matches to begin, and the players it could find no room for told so. */
+function apply(ev: QEvents<Player>){
+  for (const l of ev.start) startMatch(l);
+  for (const p of ev.dropped) send(p,{ type:'error', text:'No room in the next match: join another' });
 }
 
 /* ---------- matches ---------- */
 function startMatch(l: Lobby){
-  const ps=l.players.slice(0,MAX_PLAYERS); if (!ps.length) return;
+  const spec=QUEUE[l.mode], ps=l.players.slice(0,spec.players); if (!ps.length) return;
   const m: Match={ id: ++matchSeq, players: ps, turn: 0, pending: [], timer: setInterval(() => step(m),TURN_MS), hashes: new Map(), desynced: false, started: Date.now() };
   matches.add(m);
   const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name), styles=ps.map(p => p.style), fonts=ps.map(p => p.font);
-  ps.forEach((p,i) => { p.lobby=null; p.match=m; p.nation=i+1; p.xpDone=false; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, fonts, rivals: KINGDOMS-ps.length, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
-  console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map}, seed ${seed}`);
+  const rivals=spec.bots ? spec.kingdoms-ps.length : 0;   // (bots fill Grand Ducat's empty places; 1v1 and 2v2 are the players alone)
+  ps.forEach((p,i) => { p.match=m; p.nation=i+1; p.xpDone=false; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, fonts, rivals, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN }); });
+  console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map} (${l.mode}), seed ${seed}`);
 }
 /** One turn: the commands gathered since the last, to everyone. */
 function step(m: Match){
@@ -130,16 +132,16 @@ function onMessage(p: Player, raw: string){
       if (msg.v!==PROTOCOL){ send(p,{ type:'error', text:'This page is out of date: reload it to play online' }); break; }
       if (typeof msg.sid==='string' && /^[a-z0-9]{16,40}$/.test(msg.sid)) p.sid=msg.sid;
       send(p,{ type:'welcome', v: PROTOCOL, online: online(), playing: playing() }); break;
-    case 'join': {   // (into the next match; again while in it: a new name or flag, keeping the place)
+    case 'join': {   // (into a lobby of the queue, out of any other; again while in it: a new name or flag, keeping the place)
       if (p.match) return;
-      const l=publicLobby;
-      if (p.lobby!==l && l.players.length>=MAX_PLAYERS){ send(p,{ type:'error', text:'The next match is full: wait for the one after' }); return; }
-      if (p.lobby!==l) for (const q of players) if (q!==p && who(q)===who(p) && (q.lobby || q.match)){ send(p,{ type:'error', text:q.match ? 'You are playing in another tab' : 'You joined in another tab' }); return; }   // (one kingdom a person)
+      const id=String(msg.lobby ?? ''), was=queue.of(p);
+      if (was?.id!==id) for (const q of players) if (q!==p && who(q)===who(p) && (queue.of(q) || q.match)){ send(p,{ type:'error', text:q.match ? 'You are playing in another tab' : 'You joined in another tab' }); return; }   // (one kingdom a person)
       p.name=clean(msg.name,16); p.code=clean(msg.code,3).toUpperCase(); p.style=String(msg.style ?? '').replace(/[^a-z]/g,'').slice(0,16);
       p.font=String(msg.font ?? '').replace(/[^a-z]/g,'').slice(0,16);
       if (accountsOn && !p.acct){ if (FANTASY_FLAGS.includes(p.code)) p.code=''; if (FANTASY_STYLES.includes(p.style)) p.style=''; p.font=''; }   // (fantasy, and a lettering of one's own, are for accounts)
-      if (p.lobby!==l){ p.lobby=l; l.players.push(p); }
-      broadcastLobbies(); break;
+      const r=queue.join(p,id);
+      if (typeof r==='string'){ send(p,{ type:'error', text:r }); break; }
+      apply(r); broadcastLobbies(); break;
     }
     case 'leave': leaveLobby(p); broadcastLobbies(); break;
     case 'cmd': command(p,msg.c); break;
@@ -148,15 +150,8 @@ function onMessage(p: Player, raw: string){
   }
 }
 
-/* ---------- the clock: the public lobby, every quarter second ---------- */
-setInterval(() => {
-  const now=Date.now();
-  if (now>=publicLobby.endsAt){
-    const l=publicLobby; publicLobby=openPublic();   // (a new one counts down at once, matches or not)
-    if (l.players.length) startMatch(l);
-  }
-  broadcastLobbies();
-},250);
+/* ---------- the clock: the queue, every quarter second ---------- */
+setInterval(() => { apply(queue.tick()); broadcastLobbies(); },250);
 
 /* ---------- the site ---------- */
 const TYPES: Record<string, string> = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.json':'application/json', '.woff2':'font/woff2', '.ico':'image/x-icon', '.webp':'image/webp' };
@@ -177,12 +172,12 @@ async function serveFile(req: IncomingMessage, res: ServerResponse){
 const http=createServer((req,res) => { serveFile(req,res).catch(() => { res.writeHead(500); res.end(); }); });
 const wss=new WebSocketServer({ server: http, path: '/ws', maxPayload: MAX_MSG });
 wss.on('connection',(ws,req) => {
-  const p: Player={ ws, name: '', code: '', style: '', font: '', lobby: null, match: null, nation: 0, sent: 0, acct: null, xpDone: false, sid: '', cid: ++connSeq };
+  const p: Player={ ws, name: '', code: '', style: '', font: '', match: null, nation: 0, sent: 0, acct: null, xpDone: false, sid: '', cid: ++connSeq };
   void accountOf(req).then(a => { if (a) p.acct={ id: a.id, level: levelOf(a.xp) }; });
   players.add(p);   // (welcomed once it says hello, and who it is)
   ws.on('message',data => onMessage(p,String(data)));
   ws.on('close',() => { leaveLobby(p); leaveMatch(p); players.delete(p); });
   ws.on('error',() => {});
 });
-http.listen(PORT,() => console.log(`ducat server on :${PORT} (lobby ${LOBBY_MS/1000} s)`));
+http.listen(PORT,() => console.log(`ducat server on :${PORT} (Grand Ducat lobbies ${LOBBY_MS/1000} s)`));
 void setupAccounts();

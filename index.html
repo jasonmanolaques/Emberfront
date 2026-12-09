@@ -226,14 +226,17 @@
       <h1 class="wordmark">DUCAT</h1>
     <div class="hub" id="hub">
       <button id="meChip" class="mechip" type="button" title="Change your kingdom in the Kingdom Designer"><i class="flag" id="meFlag"></i><span><em>Playing as</em><b id="meName">Your kingdom</b></span><span class="edit">Edit</span></button>
-      <button id="olCard" class="matchcard" type="button" hidden aria-label="Join the next match">
-      <img id="olMap" alt="">
-      <span class="badge mode">Grand Ducat</span>
-      <span class="badge timer" id="olTimer">60s</span>
-      <span class="badge count" id="olCount">0/30</span>
-      <span class="cardfoot"><b>Europe</b><span id="olSub">64 kingdoms · bots fill the empty places</span></span>
-      <span class="joined" id="olJoined">Join</span>
-    </button>
+      <div class="qrow">
+        <button id="olCard" class="matchcard" type="button" hidden aria-label="Join this match">
+          <img id="olMap" alt="">
+          <span class="badge mode" id="olMode">Grand Ducat</span>
+          <span class="badge timer" id="olTimer">60s</span>
+          <span class="badge count" id="olCount">0/30</span>
+          <span class="cardfoot"><b id="olMapName">Europe</b><span id="olSub">64 kingdoms · bots fill the empty places</span></span>
+          <span class="joined" id="olJoined">Join</span>
+        </button>
+        <div class="qnext" id="olNext" hidden aria-label="The matches after it"></div>
+      </div>
       <p class="qempty" id="mpEmpty" hidden>No matches in the queue for these modes yet</p>
       <div class="olstatus" id="olLine" hidden><span class="dot" id="olDot"></span><span id="olStatus">Connecting…</span></div>
       <ul id="olPlayers" hidden></ul>
@@ -245,8 +248,8 @@
       <header class="phead"><button type="button" class="x pclose" aria-label="Close" title="Close">×</button><h2>Multiplayer</h2><p>Choose the modes you want to see in your queue</p></header>
       <div class="modes" id="modes" role="group" aria-label="Game modes">
         <button type="button" class="mode" data-mode="grand" aria-pressed="false"><i class="mcheck" aria-hidden="true"></i><span><b>Grand Ducat</b><small>Europe · up to 30 players, bots fill the rest</small></span></button>
-        <button type="button" class="mode" data-mode="skirmish" aria-pressed="false"><i class="mcheck" aria-hidden="true"></i><span><b id="skName" data-notr>Skirmish</b><small>2 v 2 · no bots</small></span></button>
-        <button type="button" class="mode" data-mode="duel" aria-pressed="false"><i class="mcheck" aria-hidden="true"></i><span><b>Duel</b><small>1 v 1</small></span></button>
+        <button type="button" class="mode" data-mode="skirmish" aria-pressed="false"><i class="mcheck" aria-hidden="true"></i><span><b id="skName" data-notr>Skirmish</b><small>2 v 2 · Balkans, Italy, Japan · no bots</small></span></button>
+        <button type="button" class="mode" data-mode="duel" aria-pressed="false"><i class="mcheck" aria-hidden="true"></i><span><b>Duel</b><small>1 v 1 · Britain, France · no bots</small></span></button>
         <button type="button" class="mode" data-mode="zombie" aria-pressed="false"><i class="mcheck" aria-hidden="true"></i><span><b>Zombie</b><small>Hold out against the horde</small></span></button>
       </div>
     </div>

@@ -9,8 +9,8 @@ import { client } from '../client';
 import { W } from '../sim/state';
 import { commandSink } from '../sim/sim';
 import { advance, stateHash } from '../sim/match';
-import { PROTOCOL, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, type ToClient, type ToServer, type LobbyInfo } from '../net/protocol';
-import { startOnline, finishPick, step as afterStep } from '../game';
+import { PROTOCOL, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, QUEUE, QUEUE_MODES, type ToClient, type ToServer, type LobbyInfo, type QueueMode } from '../net/protocol';
+import { startOnline, finishPick, step as afterStep, MAPS } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
 import { openFlags, chooseFlag, shutNations } from './nations';
@@ -26,8 +26,9 @@ export const net = {
   ws: null as WebSocket | null,
   up: false,             // connected
   everUp: false,         // connected at least once (a page with no server behind it never is: the panel says so and stops trying)
-  lobby: null as LobbyInfo | null,
-  inLobby: false,        // we joined the next match
+  lobbies: [] as LobbyInfo[],   // the queue: every lobby coming up, soonest first (since v170)
+  joined: null as string | null,   // the lobby we joined
+  at: 0,                 // when the queue last came (its times count down from then)
   online: 0, playing: 0,
   turns: [] as Turn[],   // turns come in, waiting to be played
   ticksPerTurn: 2,
@@ -66,7 +67,7 @@ function connect(){
   ws.onmessage=e => { let m: ToClient; try { m=JSON.parse(String(e.data)); } catch { return; } onMessage(m); };
   ws.onclose=() => {
     const wasPlaying=client.online;
-    net.ws=null; net.up=false; net.lobby=null; net.inLobby=false;
+    net.ws=null; net.up=false; net.lobbies=[]; net.joined=null;
     if (wasPlaying) leftMatch('Connection lost');
     net.retry++; panel();
     if (net.everUp || net.retry<3) setTimeout(connect,Math.min(30000,2000*2**net.retry));   // (the title keeps trying, more slowly each time)
@@ -81,11 +82,11 @@ function closeTitleWindows(){
 }
 
 function onMessage(m: ToClient){
-  if (m.type==='welcome' || m.type==='lobby'){ net.online=m.online; net.playing=m.playing; }
-  if (m.type==='lobby'){ net.lobby=m.lobby; net.inLobby=m.you; panel(); }
+  if (m.type==='welcome' || m.type==='lobbies'){ net.online=m.online; net.playing=m.playing; }
+  if (m.type==='lobbies'){ net.lobbies=m.lobbies; net.joined=m.joined; net.at=performance.now(); panel(); }
   else if (m.type==='error') toast(m.text);
   else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
-    net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.inLobby=false; net.lobby=null; net.resultSent=false;
+    net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
     closeTitleWindows();
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? []);
@@ -139,29 +140,60 @@ export function quitMatch(){ sendResult(false,W.nations[PLAYER]?.peak ?? 0); if 
    joined it: a click joins it (or leaves it). Who joined is listed under it, with their flags. Every player plays online, in the next match
    (since v121 there is no Solo button); only without a server (a page opened from a file, the preview on claude.ai) is the game alone
    offered, as the one way to play there. Since v167 it is the Multiplayer page of the title's top bar (ui/menu.ts): the queue shows the
-   matches of the game modes the player turned on; only Grand Ducat (this map, every player online) has matches yet. Solo has a page of
-   its own. */
+   matches of the game modes the player turned on (since v170 each mode has its own lobbies and clock: the queue below). Solo has a page
+   of its own. */
 /** No server behind this page (a page opened from a file, the preview on claude.ai, or none answering): online play is not to be had. */
 export const serverless = () => !serverUrl() || (!net.everUp && net.retry>=3);
+/** How each queue mode is shown: its badge, and the line under the map's name. */
+const MODE_TAG: Record<QueueMode, string> = { grand: 'Grand Ducat', skirmish: '2v2', duel: '1v1' };
+const MODE_SUB: Record<QueueMode, string> = { grand: '64 kingdoms · bots fill the empty places', skirmish: '4 players · no bots', duel: '2 players · no bots' };
+const mapOf = (id: string) => MAPS.find(m => m.map===id);
+/** A lobby's time left now (the server's figure, counted down since it came). */
+const leftOf = (l: LobbyInfo) => Math.max(0,l.left-(performance.now()-net.at));
+const secs = (l: LobbyInfo) => `${Math.ceil(leftOf(l)/1000)}s`;
+/** The queue the player sees: the lobbies of the modes the player turned on, soonest first. */
+const shown = () => net.lobbies.filter(l => modeOn(l.mode)).sort((a,b) => a.left-b.left);
+const NEXT_MAX = 6;   // small cards after the big one
+/* The queue on the main menu (since v170, after OpenFront's): the soonest lobby of the modes turned on as the big card, the ones after it
+   as small cards beside it in the order they begin, each with its own countdown; a click on any joins that one (or leaves it). */
 function panel(){
-  const none=serverless(), grand=modeOn('grand'), any=MODES.some(modeOn);
-  const card=$('olCard') as HTMLButtonElement, L=net.lobby, inIt=net.inLobby;
-  card.hidden=none || !grand; $('olLine').hidden=none;
+  const none=serverless(), Q=none ? [] : shown(), any=MODES.some(modeOn), queued=QUEUE_MODES.some(m => modeOn(m));
+  const card=$('olCard') as HTMLButtonElement, L=Q[0] ?? null, inIt=!!L && net.joined===L.id;
+  card.hidden=none || !L; $('olLine').hidden=none; $('olNext').hidden=none || Q.length<2;
   $('mpOffline').hidden=!none;
-  const empty=$('mpEmpty'); empty.hidden=none || grand; empty.textContent=any ? 'No matches in the queue for these modes yet' : 'Turn on a game mode to see its matches';
-  if (none || !grand){ $('olPlayers').hidden=true; if (none) return; }
-  const img=$('olMap') as HTMLImageElement; if (!img.getAttribute('src')) img.src='maps/europe.webp';
-  card.disabled=!net.up || !L;
-  card.classList.toggle('in',inIt);
-  $('olTimer').textContent = L ? `${Math.ceil(L.left/1000)}s` : '–';
-  $('olCount').textContent = L ? `${L.players.length}/${L.max}` : `0/30`;
-  $('olJoined').textContent = inIt ? "✓ You're in" : 'Join';
-  card.setAttribute('aria-label', inIt ? 'Leave the next match' : 'Join the next match');
+  const empty=$('mpEmpty'); empty.hidden=none || !!L || (queued && !net.up);
+  empty.textContent=!any ? 'Turn on a game mode to see its matches' : !queued ? 'No matches in the queue for these modes yet' : 'Waiting for the queue…';
   $('olStatus').textContent = !net.up ? 'Connecting to the server…' : `${net.online} online · ${net.playing} playing`;
   $('olDot').classList.toggle('on',net.up);
-  if (!grand) return;
+  if (none || !L){ $('olPlayers').hidden=true; return; }
+  const m=mapOf(L.map), img=$('olMap') as HTMLImageElement, src=m?.thumb ?? 'maps/europe.webp';
+  if (img.getAttribute('src')!==src) img.src=src;
+  card.dataset.id=L.id; card.disabled=!net.up;
+  card.classList.toggle('in',inIt);
+  $('olMode').textContent=MODE_TAG[L.mode];
+  $('olMapName').textContent=m?.name ?? L.map;
+  $('olSub').textContent=MODE_SUB[L.mode];
+  $('olTimer').textContent=secs(L);
+  $('olCount').textContent=`${L.players.length}/${L.max}`;
+  $('olJoined').textContent = inIt ? "✓ You're in" : 'Join';
+  card.setAttribute('aria-label', inIt ? 'Leave this match' : 'Join this match');
+  // the ones after it, small: made again only when the lobbies change, their times and counts set every time
+  const next=Q.slice(1,1+NEXT_MAX), box=$('olNext'), key=next.map(l => l.id).join(',');
+  if (box.dataset.k!==key){
+    box.dataset.k=key;
+    box.innerHTML=next.map(l => { const n=mapOf(l.map); return `<button type="button" class="qcard" data-id="${l.id}"><img src="${n?.thumb ?? 'maps/europe.webp'}" alt=""><span class="qt"></span><span class="qfoot"><em>${esc(MODE_TAG[l.mode])}</em><b>${esc(n?.name ?? l.map)}</b><small class="qn"></small></span></button>`; }).join('');
+  }
+  next.forEach((l,i) => {
+    const b=box.children[i] as HTMLButtonElement, mine=net.joined===l.id;
+    b.classList.toggle('in',mine); b.disabled=!net.up;
+    b.querySelector('.qt')!.textContent=mine ? `✓ ${secs(l)}` : secs(l);
+    b.querySelector('.qn')!.textContent=`${l.players.length}/${l.max}`;
+    b.title=mine ? 'Click to leave this match' : 'Click to join this match';
+  });
+  // who joined: the lobby you are in, else the big card's
+  const J=net.lobbies.find(l => l.id===net.joined) ?? L;
   const list=$('olPlayers');
-  const html=(L?.players ?? []).map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
+  const html=J.players.map(p => { const k=countryByCode.get(p.code); return `<li>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
   if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
   list.hidden=!html;
 }
@@ -178,8 +210,10 @@ function flagSlot(){
 const me = () => ({ name: client.name, code: client.me, style: client.style, font: client.font });
 /** Joined, a new name or flag is sent at once (the list shows it). */
 /** Out of the next match's lobby, if this browser joined it (the tutorial begins). */
-export function leaveLobby(){ if (net.inLobby){ send({ type:'leave' }); net.inLobby=false; panel(); } }
-const resend = () => { if (net.inLobby) send({ type:'join', ...me() }); };
+export function leaveLobby(){ if (net.joined){ send({ type:'leave' }); net.joined=null; panel(); } }
+const resend = () => { if (net.joined) send({ type:'join', lobby: net.joined, ...me() }); };
+/** A click on a lobby's card: join it, or leave it if you are in it. */
+function toggle(id: string | undefined){ if (!id) return; if (net.joined===id) send({ type:'leave' }); else send({ type:'join', lobby: id, ...me() }); }
 
 export function setupOnline(){
   document.addEventListener('visibilitychange',() => { if (client.online) keepUp(); });
@@ -191,7 +225,8 @@ export function setupOnline(){
   name.addEventListener('change',() => { typed(); try { localStorage.setItem(NAME_KEY,client.name); } catch { /* no storage */ } resend(); settingsChanged(); });
   name.addEventListener('keydown',e => { if (e.key==='Enter') name.blur(); });
   $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); settingsChanged(); });
-  $('olCard').onclick=() => { typed(); if (net.inLobby) send({ type:'leave' }); else send({ type:'join', ...me() }); };
+  $('olCard').onclick=() => { typed(); toggle(($('olCard') as HTMLElement).dataset.id); };
+  $('olNext').addEventListener('click',e => { const b=(e.target as HTMLElement).closest<HTMLElement>('.qcard'); if (b){ typed(); toggle(b.dataset.id); } });
   window.addEventListener('beforeunload',e => { if (client.online){ e.preventDefault(); } });
   try { const f=sessionStorage.getItem(FLASH_KEY); if (f){ sessionStorage.removeItem(FLASH_KEY); setTimeout(() => toast(f),300); } } catch { /* no storage */ }
   setupStyles(() => { resend(); settingsChanged(); });

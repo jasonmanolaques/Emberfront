@@ -1,0 +1,111 @@
+// The public queue (since v170): each mode runs its own line of lobbies on its own timer, the maps take turns, a full lobby starts at once,
+// and lobbies that run out of time start with who they have or pass them on.
+import { describe, it, expect } from 'vitest';
+import { Queue } from '../server/queue.ts';
+import { QUEUE, QUEUE_MODES, QUEUE_AHEAD, QUEUE_GAP, type QueueMode } from '../src/net/protocol';
+
+/** A queue on a clock the test moves; a seeded shuffle so every run is the same. */
+function make(seed = 1){
+  let t=1_000_000, s=seed;
+  const rand=() => { s=(s*16807)%2147483647; return s/2147483647; };
+  const q=new Queue<string>(() => t, 1, rand);
+  return { q, at: (ms: number) => { t=ms; }, now: () => t };
+}
+const first = (q: Queue<string>, m: QueueMode) => q.list([m])[0];
+const ok = <T,>(r: string | T): T => { if (typeof r==='string') throw new Error(r); return r; };
+
+describe('queue (v170)', () => {
+  it('keeps QUEUE_AHEAD lobbies per mode, each mode on its own timer, no two starting within the gap', () => {
+    const { q }=make();
+    for (const m of QUEUE_MODES){
+      const l=q.list([m]);
+      expect(l.length).toBe(QUEUE_AHEAD);
+      for (let i=1;i<l.length;i++) expect(l[i].endsAt-l[i-1].endsAt).toBeGreaterThanOrEqual(QUEUE[m].every);
+    }
+    const all=q.list();
+    for (let i=1;i<all.length;i++) expect(all[i].endsAt-all[i-1].endsAt).toBeGreaterThanOrEqual(QUEUE_GAP);
+  });
+
+  it('never ties start times or breaks the gap as the clock runs on for a long while', () => {
+    const { q, at, now }=make(7);
+    for (let i=0;i<400;i++){
+      at(now()+1000); q.tick();
+      const all=q.list();
+      for (let k=1;k<all.length;k++) expect(all[k].endsAt-all[k-1].endsAt).toBeGreaterThanOrEqual(QUEUE_GAP);
+      for (const m of QUEUE_MODES) expect(q.list([m]).length).toBe(QUEUE_AHEAD);
+    }
+  });
+
+  it('rotates every map of a mode in rounds, never the same map twice running', () => {
+    const { q, at }=make(3);
+    const seen: Record<string,string[]>={};
+    for (let i=0;i<60;i++){
+      const l=q.list()[0];
+      (seen[l.mode] ??= []).push(l.map);
+      at(l.endsAt); q.tick();
+    }
+    for (const m of ['skirmish','duel'] as const){
+      const maps=seen[m], n=QUEUE[m].maps.length;
+      expect(maps.length).toBeGreaterThan(n*2);
+      for (let i=1;i<maps.length;i++) expect(maps[i]).not.toBe(maps[i-1]);
+      for (let r=0;r+n<=maps.length;r+=n) expect([...maps.slice(r,r+n)].sort()).toEqual([...QUEUE[m].maps].sort());
+    }
+  });
+
+  it('starts a full lobby at once, before its time, and schedules another', () => {
+    const { q }=make();
+    const d=first(q,'duel');
+    expect(ok(q.join('a',d.id)).start).toEqual([]);
+    const ev=ok(q.join('b',d.id));
+    expect(ev.start.map(l => l.id)).toEqual([d.id]);
+    expect(ev.start[0].players).toEqual(['a','b']);
+    expect(q.list().some(l => l.id===d.id)).toBe(false);
+    expect(q.list(['duel']).length).toBe(QUEUE_AHEAD);
+    expect(q.of('a')).toBeNull();
+  });
+
+  it('keeps a player in one lobby at a time, and lets them leave', () => {
+    const { q }=make();
+    const g=first(q,'grand'), s=first(q,'skirmish');
+    ok(q.join('a',g.id)); ok(q.join('a',s.id));
+    expect(q.of('a')?.id).toBe(s.id);
+    expect(g.players).toEqual([]);
+    q.leave('a');
+    expect(q.of('a')).toBeNull();
+    expect(typeof q.join('a','nope')).toBe('string');
+  });
+
+  it('at time up: starts with enough players, else passes them on to the next lobby of the mode', () => {
+    const { q, at }=make();
+    const g=first(q,'grand');
+    ok(q.join('a',g.id)); at(g.endsAt);
+    expect(q.tick().start.map(l => l.id)).toContain(g.id);   // (Grand starts with one: bots fill the rest)
+
+    const d=first(q,'duel'), next=q.list(['duel'])[1];
+    ok(q.join('x',d.id)); at(d.endsAt);
+    const ev=q.tick();
+    expect(ev.start.some(l => l.id===d.id)).toBe(false);
+    expect(ev.moved).toEqual(['x']);
+    expect(q.of('x')?.id).toBe(next.id);
+  });
+
+  it('2v2 starts only with an even number: the last to join goes on to the next lobby', () => {
+    const { q, at }=make();
+    const s=first(q,'skirmish'), next=q.list(['skirmish'])[1];
+    for (const p of ['a','b','c']) ok(q.join(p,s.id));
+    at(s.endsAt);
+    const ev=q.tick();
+    const st=ev.start.find(l => l.id===s.id)!;
+    expect(st.players).toEqual(['a','b']);
+    expect(q.of('c')?.id).toBe(next.id);
+  });
+
+  it('an empty lobby just goes, and the line is made up again', () => {
+    const { q, at }=make();
+    const d=first(q,'duel'); at(d.endsAt);
+    const ev=q.tick();
+    expect(ev.start.length+ev.moved.length+ev.dropped.length).toBe(0);
+    expect(q.list(['duel']).length).toBe(QUEUE_AHEAD);
+    expect(q.list().some(l => l.id===d.id)).toBe(false);
+  });
+});

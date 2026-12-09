@@ -694,6 +694,7 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 /* ---------- the title's hub (since v117, after OpenFront's): name and flag, the next match's card, the players, solo ---------- */
 #intro.title{overflow-y:auto;gap:14px}
 .hub{width:min(480px,calc(100vw - 32px));display:grid;gap:10px}
+.hub:has(.qnext:not([hidden])){width:min(660px,calc(100vw - 32px))}
 .idrow{display:flex;gap:8px;align-items:stretch}
 .idrow .idlabel{display:none}
 #olName{flex:1;min-width:0;height:44px;padding:0 12px;background:rgba(15,24,34,.86);color:#fff;border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);font:600 18px var(--f-ui);text-align:center}
@@ -765,6 +766,26 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   .matchcard .cardfoot b{font-size:24px}
   .matchcard .cardfoot span{display:none}
   .flagslot{max-width:40%}
+}
+/* the queue row: the soonest match big on the left, the ones after it small on the right in time order (v170) */
+.qrow{display:flex;gap:10px;align-items:stretch;min-width:0}
+.qrow .matchcard{flex:1 1 auto;min-width:0}
+.qnext{flex:0 0 150px;display:flex;flex-direction:column;gap:7px;max-height:calc((min(660px,100vw - 32px) - 160px)*10/16);overflow:auto;scrollbar-width:thin}
+.qnext[hidden]{display:none}
+.qcard{position:relative;flex:0 0 auto;display:block;width:100%;aspect-ratio:16/9;padding:0;overflow:hidden;background:#0e1620;border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);cursor:pointer;color:#fff;font-family:var(--f-ui);text-align:left}
+.qcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.85)}
+.qcard:hover{border-color:var(--gold)}
+.qcard.in{border-color:#5fd068}
+.qcard .qt{position:absolute;top:4px;right:4px;padding:2px 5px;background:rgba(10,18,26,.85);border:1px solid var(--ink);font:700 12px/1 var(--f-tag);color:var(--gold)}
+.qcard.in .qt{color:#5fd068}
+.qcard .qfoot{position:absolute;left:0;right:0;bottom:0;display:grid;padding:12px 6px 4px;background:linear-gradient(180deg,transparent,rgba(8,12,18,.9));line-height:1.1}
+.qcard .qfoot em{font:700 10px/1 var(--f-tag);font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#cfd8e0}
+.qcard .qfoot b{font:700 13px/1.1 var(--f-tag);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:28px}
+.qcard .qn{position:absolute;right:5px;bottom:4px;font:700 11px/1 var(--f-tag);color:#cfd8e0}
+@media (max-width:620px){
+  .qrow{flex-direction:column}
+  .qnext{flex:0 0 auto;min-width:0;width:100%;flex-direction:row;max-height:none;overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+  .qcard{flex:0 0 128px;width:128px}
 }
 /* quick deployment and the bigger Home button (since v128) */
 #cmList .ao.deploy,#cmList .ao.homeb{display:block;width:100%;padding:9px 12px;font-size:14px;font-weight:700;text-align:left;border:2px solid var(--ink);box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 -2px 0 rgba(0,0,0,.25),2px 2px 0 rgba(0,0,0,.35)}

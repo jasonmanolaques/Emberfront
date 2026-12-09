@@ -1,9 +1,9 @@
 /* ---------- the title's top bar (since v167) ----------
    The main menu is the coin and the name in front, the player's kingdom, and the queue of online matches under them (ui/online.ts).
    A bar across the top opens a window for each of five things, none of them chosen until clicked, each shut with its X:
-   - Multiplayer: the game modes the player wants in his queue, turned on and off (kept in this browser); shut it and the queue on the
-     main menu shows those modes. Only Grand Ducat, the Europe map with every player online and bots in the empty places, has matches
-     yet: Skirmish (2 v 2, no bots), Duel (1 v 1) and Zombie may be turned on, and show nothing.
+   - Multiplayer: the game modes the player wants in their queue, turned on and off (kept in this browser); shut it and the queue on the
+     main menu shows those modes' matches, soonest first (since v170 each mode has its own: Grand Ducat on Europe with bots in the empty
+     places, Skirmish 2 v 2 and Duel 1 v 1 on their own maps in turn, no bots: server/queue.ts). Zombie has no matches yet.
    - Kingdom Designer: everything about how the player's kingdom looks (name, lettering, flag, style), with a picture of it.
    - Solo: a match of one's own against the computer: the map, your country, and how many rivals (as many as the map has room for).
    - Unit Codex: the professional units of each map (ui/units.ts), in its own window.
@@ -26,11 +26,11 @@ import { lang } from '../core/i18n';
 /** The game modes of the online queue, in the order shown. */
 export const MODES = ['grand', 'skirmish', 'duel', 'zombie'] as const;
 export type Mode = typeof MODES[number];
-const MODES_KEY='emberfront.modes';
+const MODES_KEY='emberfront.modes2';   // (a new key in v170, when 2v2 and 1v1 got matches: everyone starts with all three on)
 const TABS = ['multi', 'designer', 'solo', 'codex', 'tutorial'] as const;
 type Tab = typeof TABS[number];
 
-let on=new Set<Mode>(['grand']);   // (Grand Ducat, until the player chooses otherwise)
+let on=new Set<Mode>(['grand','skirmish','duel']);   // (every mode with matches, until the player chooses otherwise)
 /** Is game mode m turned on in the player's queue? */
 export const modeOn = (m: Mode) => on.has(m);
 
