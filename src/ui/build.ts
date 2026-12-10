@@ -13,7 +13,7 @@ import { openResearch } from './research';
 import { openArmy } from './army';
 import { openNaval, closeNaval } from './naval';
 import { queueCommand } from '../sim/sim';
-import { eliteStructure, STRUCTURES, canAfford, costFor, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, towerProblem, slotNear, fortSlots, towerRule, type Structure } from '../sim/buildings';
+import { eliteStructure, STRUCTURES, canAfford, costFor, tenths, placeProblem, structureOf, SIZE, BLOCKABLE, blockPlan, towerProblem, slotNear, fortSlots, towerRule, type Structure } from '../sim/buildings';
 import { GOOD_NAME } from '../sim/resources';
 import { client } from '../client';
 import { drawIcon } from '../render/sprites';
@@ -111,7 +111,7 @@ export function refreshBuildPanel(){
       b.setAttribute('aria-disabled', String(!ok || !open)); b.classList.toggle('on', client.placing===B_ELITE && client.elite===e);
       let k=0; for (const q of me.blds) if (pElite[q]===e && pOwner[q]===PLAYER) k++;
       (b.querySelector('.bn i') as HTMLElement).textContent = k ? '×'+k : '';
-      for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){ const g=+sp.dataset.good!; (sp.lastChild as Text).textContent=String(price[g]); sp.classList.toggle('short', me.stock[g]<price[g]); }
+      for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){ const g=+sp.dataset.good!; (sp.lastChild as Text).textContent=String(tenths(price[g])); sp.classList.toggle('short', me.stock[g]<price[g]); }
       continue;
     }
     const four=key>=BLOCK, type=four ? key-BLOCK : key, s=structureOf(type)!;
@@ -126,7 +126,7 @@ export function refreshBuildPanel(){
     let first=true;
     for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){
       const g=+sp.dataset.good!;
-      sp.hidden=free && !first; (sp.lastChild as Text).textContent=free ? ' free' : String(cost[g]); first=false;
+      sp.hidden=free && !first; (sp.lastChild as Text).textContent=free ? ' free' : String(tenths(cost[g])); first=false;
       sp.classList.toggle('short', me.stock[g]<cost[g]);
     }
   }
@@ -138,7 +138,7 @@ export function refreshBuildPanel(){
 function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
   const me=W.nations[PLAYER];
   const price=me ? (four ? blockCost(me,s.type) : costFor(me,s)) : s.cost.map(c => c*(four ? 4 : 1));
-  const cost=price.some(c => c) ? price.map((n,g)=>n ? `${n} ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : 'free';
+  const cost=price.some(c => c) ? price.map((n,g)=>n ? `${tenths(n)} ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : 'free';
   const short=me ? price.map((n,g)=>n>me.stock[g] ? `${Math.ceil(n-me.stock[g])} more ${GOOD_NAME[g]}` : '').filter(Boolean).join(', ') : '';
   tip.innerHTML=`<span class="t1"></span><span></span><span class="t3"></span>${short?'<span class="short"></span>':''}`;
   const [t1,t2,t3,t4]=tip.children as unknown as HTMLElement[];

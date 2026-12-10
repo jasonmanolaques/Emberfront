@@ -7,6 +7,8 @@ import { TW, TH } from '../src/core/constants';
 import { W, owner, isLand, terr, road, pType, pOwner, pVar, pBurn, pTimer } from '../src/sim/state';
 import { newWorld, startMatch, queueCommand, tick } from '../src/sim/sim';
 import './scenario.js';
+import { GRAND, GRAND_RULES } from '../src/sim/modes';
+Object.assign(GRAND, GRAND_RULES);   // (the matches as played: Grand Ducat's real economy, since v179)
 
 const goldenPath = new URL('./golden.json', import.meta.url);
 const golden = JSON.parse(readFileSync(goldenPath, 'utf8'));

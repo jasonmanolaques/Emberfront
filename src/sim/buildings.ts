@@ -13,7 +13,7 @@ import { on } from './events';
 import { deliver, isTraitor } from './goods';
 import { ELITES, unlocked } from './elite';
 import { RG, region } from './regions';
-import { teamsOn } from './modes';
+import { teamsOn, buildScale } from './modes';
 
 function igniteOne(q: number){ if (pBurn[q]>0) return; pBurn[q]=2.5+W.srand()*2.5; W.burning.push(q); on.plotIgnited(q); }
 /** Sets plot q on fire; a building that covers several plots goes up in flames all together. */
@@ -200,10 +200,13 @@ const FIRST_FREE: number[] = [];   // (none since v111: every kingdom makes 1 of
     owns makes the next one dearer (RISE: 5% of the base price for farms and watchtowers, 10% for the others). */
 export function costFor(n: Nation, s: Structure): number[] {
   if (FIRST_FREE.includes(s.type) && countOf(n,s.type)===0) return [0,0,0];
-  const rise=RISE[s.type];
-  if (rise) { const k=ownedFor(n,s.type); return s.cost.map(c => c ? Math.round(c*(1+rise*k)) : 0); }
+  const rise=RISE[s.type], f=buildScale(), k=rise ? ownedFor(n,s.type) : 0;
+  if (f!==1) return s.cost.map(c => c ? tenths(c*f*(1+(rise ?? 0)*k)) : 0);   // (Grand Ducat, since v179: 10% off, to a tenth)
+  if (rise) return s.cost.map(c => c ? Math.round(c*(1+rise*k)) : 0);
   return s.cost;
 }
+/** A price to the nearest tenth (Grand Ducat's 10% off would round away on the cheap buildings: 3 wood is 2.7). */
+export const tenths = (x: number) => Math.round(x*10)/10;
 export const canAfford = (n: Nation, s: Structure) => costFor(n,s).every((c,g) => n.stock[g]>=c);
 
 /** What a new building may replace: nothing ('none'), a house or the frame of one ('houses': what bots

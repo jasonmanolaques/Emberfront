@@ -1,6 +1,7 @@
 /* ---------- game modes and teams (since v172) ----------
    A match is played as one of three modes, online (the queue: src/net/protocol.ts) or alone (the Solo page, on any map):
-   - Grand Ducat: the usual rules.
+   - Grand Ducat: the usual rules, with (since v179) gold income and soldiers' wages half as much again (×1.5) and every building 10% cheaper,
+     for quicker expansion.
    - 2v2 (skirmish) and 1v1 (duel), the small modes, for a quicker start: gold comes in twice as fast and soldiers cost twice as much
      (their wages and the copper for their armour), and the base rate of new villagers is four times the usual. None of this is
      written anywhere in the game: it is how these modes are played.
@@ -20,10 +21,20 @@ export const SMALL_INCOME = 2;   // gold income ×2
 export const SMALL_COST = 2;     // soldiers' wages and armour ×2
 export const SMALL_BIRTH = 4;    // the base rate of new villagers: 4 (1 in Grand Ducat), the bonuses of farms and houses on top
 
+/** Grand Ducat's economy (since v179): gold income ×1.5, the soldiers' wages (the running costs) ×1.5, every building 10% cheaper.
+    (The game never changes GRAND: the tests of the base numbers set it to 1s, tests/setup.ts.) */
+export const GRAND_RULES = Object.freeze({ income: 1.5, wages: 1.5, build: 0.9 });
+export const GRAND = { ...GRAND_RULES };
+
 /** Is this match played by the small modes' rules? */
 export const smallRules = () => W.mode!=='grand';
-export const incomeScale = () => smallRules() ? SMALL_INCOME : 1;
+export const incomeScale = () => smallRules() ? SMALL_INCOME : GRAND.income;
+/** Soldiers' armour (copper): twice the price in the small modes. */
 export const unitCostScale = () => smallRules() ? SMALL_COST : 1;
+/** Soldiers' wages: twice in the small modes, half as much again in Grand Ducat. */
+export const wageScale = () => smallRules() ? SMALL_COST : GRAND.wages;
+/** Buildings' prices: 10% off in Grand Ducat. */
+export const buildScale = () => smallRules() ? 1 : GRAND.build;
 export const baseBirth = () => smallRules() ? SMALL_BIRTH : 1;
 
 /** The ten team colours a player may choose from (index+1 is the team's number: 0 is no team). */

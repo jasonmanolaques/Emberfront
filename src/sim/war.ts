@@ -33,7 +33,7 @@ import { deliver, isTraitor } from './goods';
 import { ELITES, ELITE_WAGE, LOYAL_WAGE, T_LOYAL, hasTrait, T_CHARGE, T_FAST, T_FURY, T_PIERCE, T_PIKE, T_HEAVY, T_SHIELD, T_VOLLEY, T_ACCURATE, T_SKIRMISH } from './elite';
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
-import { unitCostScale } from './modes';
+import { wageScale } from './modes';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
@@ -179,7 +179,7 @@ export function mayStand(h: Human, o: number){
 /** What soldier h costs a second: a flat 0.22 wherever he is and whatever he does (since v115), an archer a tenth more; militia nothing. */
 export function wageOf(h: Human){
   if (h.kind!==H_SOLDIER || h.militia || h.gar) return 0;   // (militia and a castle's garrison are unpaid)
-  return (h.elite ? ELITE_WAGE*(hasTrait(h,T_LOYAL) ? LOYAL_WAGE : 1) : WAGE*(h.arch ? ARCHER_WAGE : 1))*unitCostScale();   // (×2 in 1v1 and 2v2: sim/modes.ts)   // (an elite is a professional: since v131)
+  return (h.elite ? ELITE_WAGE*(hasTrait(h,T_LOYAL) ? LOYAL_WAGE : 1) : WAGE*(h.arch ? ARCHER_WAGE : 1))*wageScale();   // (×2 in 1v1 and 2v2, ×1.5 in Grand Ducat since v179: sim/modes.ts)   // (an elite is a professional: since v131)
 }
 
 /* ---------- war: declared, a crisis, then fought ---------- */

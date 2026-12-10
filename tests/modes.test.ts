@@ -1,15 +1,18 @@
 // Game modes (since v172): 1v1 and 2v2 play by quicker rules (gold ×2, soldiers ×2 dearer, villagers born four times as fast at base);
-// Grand Ducat as ever. The teams of a 2v2 are in pacts.test.ts.
-import { describe, it, expect } from 'vitest';
+// Grand Ducat (since v179): gold ×1.5, wages ×1.5, buildings 10% cheaper. The teams of a 2v2 are in pacts.test.ts.
+import { describe, it, expect, afterEach } from 'vitest';
 import { W } from '../src/sim/state';
 import { newWorld } from '../src/sim/sim';
 import { incomeParts } from '../src/sim/sim';
 import { beginPick } from '../src/sim/pick';
 import { humanRate, armorPrice, ARMOR_COPPER } from '../src/sim/population';
-import { setMode, teamsOn } from '../src/sim/modes';
+import { setMode, teamsOn, GRAND, GRAND_RULES } from '../src/sim/modes';
+import { wageOf } from '../src/sim/war';
+import { costFor, structureOf, STRUCTURES } from '../src/sim/buildings';
+import { B_BARRACKS } from '../src/core/constants';
 
 describe('game modes (v172)', () => {
-  it('1v1 and 2v2: gold twice as fast, soldiers and armour twice as dear, four times the base births; Grand Ducat unchanged', () => {
+  it('1v1 and 2v2: gold twice as fast, soldiers and armour twice as dear, four times the base births (against the base numbers)', () => {
     newWorld(5,'britain');
     expect(beginPick('GB',1,[],[],{ mode:'duel' })).toBe(true);
     expect(W.mode).toBe('duel'); expect(teamsOn()).toBe(false);
@@ -29,5 +32,26 @@ describe('game modes (v172)', () => {
     newWorld(5,'balkan'); beginPick('GR',3);
     expect(W.mode).toBe('grand'); expect(teamsOn()).toBe(false);
     setMode('duel'); expect(teamsOn()).toBe(false);   // (teams only in a 2v2)
+  });
+
+  describe('Grand Ducat economy (v179)', () => {
+    afterEach(() => { Object.assign(GRAND, { income: 1, wages: 1, build: 1 }); });
+    it('gold income and soldiers\' wages ×1.5, every building 10% cheaper (to a tenth); armour as ever; the small modes unchanged', () => {
+      newWorld(5,'britain'); beginPick('GB',1);
+      const n=W.nations[1]; n.taxpayers=50; n.tiles=400; n.capTile=0;
+      const h={ elite:0, arch:false } as any;
+      const base={ ...incomeParts(n) }, wage=wageOf(h), cost=STRUCTURES.map(s => costFor(n,s)), armour=armorPrice();
+      Object.assign(GRAND, GRAND_RULES);
+      expect(W.mode).toBe('grand');
+      const now=incomeParts(n);
+      expect(now.tax).toBeCloseTo(base.tax*1.5); expect(now.land).toBeCloseTo(base.land*1.5);
+      expect(wageOf(h)).toBeCloseTo(wage*1.5);
+      expect(armorPrice()).toBe(armour);
+      STRUCTURES.forEach((s,i) => costFor(n,s).forEach((c,g) => expect(c).toBeCloseTo(Math.round(cost[i][g]*0.9*10)/10)));
+      expect(costFor(n,structureOf(B_BARRACKS)!)).toEqual([2.7,1.8,4.5]);   // (3 wood, 2 stone, 5 copper before)
+      setMode('duel');
+      expect(incomeParts(n).tax).toBeCloseTo(base.tax*2); expect(wageOf(h)).toBeCloseTo(wage*2);
+      expect(costFor(n,structureOf(B_BARRACKS)!)).toEqual([3,2,5]);
+    });
   });
 });
