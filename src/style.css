@@ -819,7 +819,10 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 #units .dhead{display:flex;align-items:center;gap:8px}
 #units .dhead h2{flex:1;font-size:clamp(24px,4vw,32px)}
 #units .x{width:32px;height:32px;padding:0;font-size:19px;line-height:1}
-#ubMaps{display:grid;gap:12px;align-content:start}
+#ubMaps{display:grid;gap:12px;align-content:start;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--gold) rgba(0,0,0,.25)}   /* (the maps scroll, dragged by a finger on a phone: since v177) */
+#ubMaps::-webkit-scrollbar{width:8px}
+#ubMaps::-webkit-scrollbar-track{background:rgba(0,0,0,.25)}
+#ubMaps::-webkit-scrollbar-thumb{background:var(--gold);border-radius:4px}
 .ubMapRow{display:flex;flex-wrap:wrap;gap:12px}
 .ubMapCard{display:grid;gap:6px;width:min(300px,100%);padding:8px;background:var(--plate-2);border:2px solid var(--edge);text-align:left;color:var(--text);cursor:pointer}
 .ubMapCard:hover{border-color:var(--gold)}
@@ -851,6 +854,12 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
   #ubBrowse:not([hidden]){grid-template-columns:1fr;grid-template-rows:minmax(180px,40%) 1fr}
   .ubRight{order:-1}
   #ubInfo{font-size:12px}
+}
+@media (max-width:560px){   /* a phone: the maps two to a row, so all seven are a short drag apart */
+  .ubMapRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ubMapCard{width:auto;padding:5px;gap:4px}
+  .ubMapCard b{font-size:14px;line-height:1.15}
+  .ubMapCard small{font-size:11px}
 }
 .tlink{width:min(360px,calc(100% - 24px));height:42px;background:rgba(15,24,34,.86);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);color:#e9eef3;font:600 15px var(--f-ui);letter-spacing:.04em;cursor:pointer}
 .tlink:hover{border-color:var(--gold);color:var(--gold)}

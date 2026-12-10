@@ -84,10 +84,19 @@ function closeTitleWindows(){
   const a=document.activeElement; if (a instanceof HTMLElement && a!==document.body) a.blur();
 }
 
+/** A page left open across an update (since v177): the server says it is out of date. On the title, with no match, solo game or
+    tutorial under way, it loads the new one at once (at most once in ten minutes, should the new page somehow not have come yet). */
+function staleReload(text: string){
+  if (!/out of date/.test(text) || client.state!=='intro' || client.tutorial) return false;
+  const KEY='emberfront.staleReload', now=Date.now();
+  try { const last=Number(sessionStorage.getItem(KEY) || 0); if (now-last<600000) return false; sessionStorage.setItem(KEY,String(now)); } catch { return false; }
+  location.reload(); return true;
+}
+
 function onMessage(m: ToClient){
   if (m.type==='welcome' || m.type==='lobbies'){ net.online=m.online; net.playing=m.playing; }
   if (m.type==='lobbies'){ net.lobbies=m.lobbies; net.joined=m.joined; net.team=m.team ?? 0; net.at=performance.now(); autoTeam(); panel(); }
-  else if (m.type==='error') toast(m.text);
+  else if (m.type==='error'){ if (!staleReload(m.text)) toast(m.text); }
   else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
     net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
