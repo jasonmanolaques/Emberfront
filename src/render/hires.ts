@@ -1188,6 +1188,73 @@ ART[105] = {
   ...W.spear,
 };
 
+/* ---------- Russia's own in place of the old roster's from lands now waste (since v178): the European Russian provinces' ---------- */
+// Druzhina (the retinue of Novgorod's prince, who beat the Swedes on the Neva in 1240): a conical helm with a mail aventail, a mail shirt over a red tunic, a red cloak, the red
+// teardrop shield with its gold cross; the sword
+ART[106] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', T:'#b8262a', t:'#8a1a14', S:'#b8262a', R:'#6a1a14', C:'#b8262a', c:'#8a1a14', L:'#5a4636', l:'#3f3126' },
+  back: [L(-2,5, 'C', 'CC', 'Cc', 'cc', 'c.'), ...KITE(L(-2,7, '.G.', 'GGG', '.G.'))],
+  legs: BOOTS,
+  body: BODY('.MMMMM..', '.MmMMMk.', '.MMmMMk.', '.TTTTTk.', '.GGGGGk.', '.TtTtTt.'),
+  head: HEAD('....h...', '...hHh..', '..dHHHh.', '.dHHHHHh', '.MMkkek.', '.MMkkkkk', '.MMyyyy.'),
+  ...W.sword,
+};
+// Ushkuiniki (Novgorod's river raiders, on Lake Onega and far beyond): a cap banded in fur, a padded grey-blue coat, the round
+// shield; the axe
+ART[107] = {
+  pal: { B:'#6a4a2a', b:'#4a321c', r:'#3a6a8a', T:'#4a5a6a', t:'#33404c', S:'#3a6a8a', R:'#6a4a2a', L:'#4a3a2a', l:'#2e241a', F:'#3a2a1a' },
+  back: [ROUND],
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TtTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..rrrr..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.axe,
+};
+// Don Cossacks: a tall black cap with its red top, a dark blue coat, the red stripe down blue trousers; the long Cossack lance, on a bay
+ART[108] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', r:'#c4202a', T:'#2a3a6a', t:'#1c284a', R:'#c4202a', L:'#2a3a6a', l:'#1c284a', F:'#1c1c22' },
+  legs: LEGS(['..LLLL..', '..RL.RL.', '..RL.RL.', '..FF.FF.', '..FF.FFF'], ['..LLLL..', '.RL..RL.', '.RL...RL', 'FF....FF', 'FF....FF']),
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TtTTTk.', '.RRRRRk.', '.TtTtTt.'),
+  head: HEAD('..rrr...', '.BBBBB..', '.BBBBBB.', 'BbBBBBBB', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.lance,
+};
+// Bashkir Archers (the "northern Cupids" of 1814): a tall green cap banded in fur, a green kaftan trimmed in gold, a quiver; the bow,
+// on a dun horse
+ART[109] = {
+  pal: { B:'#5a3a1a', b:'#3a2a1a', r:'#2a5a3a', T:'#2a5a3a', t:'#1c3e28', V:'#e0c040', L:'#4a3a2a', l:'#2e241a', F:'#3a2a1a' },
+  back: [QUIVER],
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TVTTTk.', '.TTVTTk.', '.TVTTTk.', '.XXXXXk.', '.TtTtTT.'),
+  head: HEAD('...rr...', '..rrrr..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yyykkkk', '..yyyy..'),
+  ...W.bow,
+};
+// Kalmyk Horsemen (of the steppe by the lower Volga): a yellow cap with its red tassel and black brim, an ochre robe with a red sash;
+// the sabre, on a bay horse
+ART[110] = {
+  pal: { Y:'#e0c040', r:'#c4202a', B:'#1c1c22', T:'#c8902a', t:'#9a6a1a', R:'#c4202a', L:'#3a2a1a', l:'#2a1e14', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TtTTTk.', '.RRRRRk.', '.TtTtTt.'),
+  head: HEAD('...rr...', '..YYYY..', '.YYYYYY.', 'BBBBBBBB', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.sabre,
+};
+// Dagestani Riflemen (the mountaineers of Shamil's long war): a grey papakha, a beard, the dark cherkeska with its rows of silver
+// cartridge cases on the chest; the long rifle
+ART[111] = {
+  pal: { P:'#6a6a6a', Q:'#8a8a8a', T:'#2e2e34', t:'#1e1e24', C:'#c8ccd0', L:'#2e2e34', l:'#1e1e24', F:'#1c1c22' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.CTTCTk.', '.CTTCTk.', '.TTTTTk.', '.GGGGGk.', '.TtTtTt.'),
+  head: HEAD('..PPPP..', '.PQPQPP.', 'PPPPPPPP', '.yykkek.', '.yyykkkk', '.yyyyyy.'),
+  ...W.musket,
+};
+// Circassian Horsemen (of Kabarda, the finest riders of the Caucasus): a steel cap with its mail falling to the shoulders, mail over a
+// dark cherkeska; the shashka, on a white horse
+ART[112] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', T:'#3a3a3a', t:'#26262a', C:'#c8ccd0', L:'#3a3a3a', l:'#26262a', F:'#1c1c22' },
+  legs: BOOTS,
+  body: BODY('..MMMM..', '.MmMMMk.', '.MMmMMk.', '.TCTCTk.', '.GGGGGk.', '.TtTtTt.'),
+  head: HEAD('...hh...', '..hHHh..', '.dHHHHh.', '.MMkkek.', '.MMkkkkk', '.MMMyyy.'),
+  ...W.sabre,
+};
+
 /** The letters of each figure's grids that its palette lacks (drawn as nothing): for the tests. */
 export function artGaps(){
   const out: string[]=[];

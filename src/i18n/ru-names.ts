@@ -58,6 +58,8 @@ export const RU_THINGS: Record<string, string> = {
   'Oirat Horse Archers':'Ойратские конные лучники', 'Evenk Hunters':'Эвенкийские охотники', 'Buryat Riders':'Бурятские всадники', 'Sakha Warriors':'Воины саха',
   'Daur Warriors':'Даурские воины', 'Albazin Defenders':'Защитники Албазина', 'Jurchen Cavalry':'Чжурчжэньская конница', 'Promyshlenniki':'Промышленники',
   'Koryak Warriors':'Корякские воины', 'Chukchi Warriors':'Чукотские воины',
+  'Druzhina':'Дружина', 'Ushkuiniki':'Ушкуйники', 'Don Cossacks':'Донские казаки', 'Bashkir Archers':'Башкирские лучники',
+  'Kalmyk Horsemen':'Калмыцкие всадники', 'Dagestani Riflemen':'Дагестанские стрелки', 'Circassian Horsemen':'Черкесские всадники',
   // the building styles
   'Western keep':'Западный донжон', 'Central European baroque':'Центральноевропейское барокко', 'Hanseatic brick':'Ганзейский кирпич', 'Nordic timber':'Северное дерево',
   'Mediterranean':'Средиземноморье', 'Orthodox domes':'Православные купола', 'Greek whitewash':'Греческая побелка', 'Russian kremlin':'Русский кремль', 'Ottoman':'Османский',

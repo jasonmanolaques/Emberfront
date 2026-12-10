@@ -38,7 +38,7 @@ function europe(home: string){
 describe('elite units', () => {
   it('are 33 on Europe, each tied to provinces that are all on the Europe map; the Roman Legionaries to Umbria and L\'Aquila', () => {
     newWorld(5,'europe-s');
-    expect(ELITES.length-1).toBe(105);
+    expect(ELITES.length-1).toBe(112);
     for (let e=1;e<=33;e++) expect(regionsOf(e).length).toBe(ELITES[e].regions.length);
     for (let e=34;e<ELITES.length;e++){ expect(ELITES[e].regions).toEqual([]); expect(regionsOf(e)).toEqual([]); }   // (the small maps' own: since v174)
     const all=ELITES.slice(1).flatMap(E => E.regions); expect(new Set(all).size).toBe(all.length);   // (no province serves two)
@@ -61,6 +61,9 @@ describe('elite units', () => {
     newWorld(5,'italy'); expect(regionsOf(1).map(r => RG.names[r])).toEqual(['Catania','Agrigento']);   // (the Hoplites of Magna Graecia)
     newWorld(5,'japan'); expect(unlockedOf(1)).toEqual([]);
     newWorld(5,'russia'); expect(Object.keys(MAP_KEYS.russia).length).toBe(33);   // (as many as Europe's: since v176)
+    for (const name of ['Hakkapeliitta','Zaporozhian Cossacks','Magyar Horse Archers','Caroleans','Mamluks','Immortals','Cataphracts'])
+      expect(MAP_KEYS.russia[name],name).toBeUndefined();   // (none from the lands that are waste on this map: since v178)
+    expect(ELITES.filter(E => MAP_KEYS.russia[E.name]).filter(E => E.ranged).length).toBe(13);   // (20 melee, 13 ranged, as on Europe)
     { const xs=ELITES.slice(1).filter(E => regionsOf(E.id).length).map(E => RG.flag[regionsOf(E.id)[0]]%TW), w=TW/4, bands=[0,0,0,0];
       for (const x of xs) bands[Math.min(3,(x/w)|0)]++;
       for (const b of bands) expect(b).toBeGreaterThanOrEqual(4); }   // (spread from the Baltic to the Bering Sea, each quarter of the map with some)

@@ -69,6 +69,9 @@ const STATS: [number, number, number, number][] = [
   [110,10,20,T_VOLLEY], [180,24,0,T_PIERCE], [165,22,0,T_FAST], [165,19,0,T_LOYAL], [210,21,0,T_HEAVY], [125,12,19,T_FAST],           // Evens, Yermak, Siberian Tatars, Nenets, Kirghiz, Oirats
   [115,11,22,T_PIERCE], [190,22,0,T_CHARGE], [180,18,0,T_PIKE], [170,22,0,T_FAST], [130,12,18,T_LOYAL], [215,22,0,T_HEAVY],          // Evenks, Buryats, Sakha, Daurs, Albazin, Jurchens
   [120,13,20,T_SKIRMISH], [190,21,0,T_SHIELD], [160,26,0,T_FURY],                                                                     // Promyshlenniki, Koryaks, Chukchi
+  // European Russia's own (since v178), in place of the old roster's from lands that are waste there
+  [200,22,0,T_SHIELD], [165,25,0,T_FURY], [170,23,0,T_FAST], [120,12,20,T_SKIRMISH], [185,22,0,T_CHARGE], [125,12,22,T_ACCURATE],   // Druzhina, Ushkuiniki, Don, Bashkirs, Kalmyks, Dagestanis
+  [205,21,0,T_HEAVY],                                                                                                                 // Circassians
 ];
 const M = false, R = true;
 export const ELITES: Elite[] = ([
@@ -180,6 +183,14 @@ export const ELITES: Elite[] = ([
   { id:103, name:'Promyshlenniki', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'musket', shield:'none', body:'#6a5a3a', trim:'#c8b08a', helmCol:'#5a3a1a' } },
   { id:104, name:'Koryak Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'spear', shield:'targe', body:'#e0d8c0', trim:'#7a6a4a', helmCol:'#6a5a3a' } },
   { id:105, name:'Chukchi Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'spear', shield:'none', body:'#a8946a', trim:'#5a3a2a', helmCol:'#e8dcc0' } },
+  // European Russia's own (since v178): where the old roster's men came from lands that are waste on the Russia map
+  { id:106, name:'Druzhina', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'sword', shield:'kite', body:'#8f979e', trim:'#b8262a', helmCol:'#c8ccd0', cape:'#b8262a' } },
+  { id:107, name:'Ushkuiniki', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'axe', shield:'round', body:'#4a5a6a', trim:'#3a6a8a', helmCol:'#6a4a2a' } },
+  { id:108, name:'Don Cossacks', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'lance', shield:'none', body:'#2a3a6a', trim:'#c4202a', helmCol:'#1c1c22', horse:'#6b4a2a' } },
+  { id:109, name:'Bashkir Archers', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'bow', shield:'none', body:'#2a5a3a', trim:'#e0c040', helmCol:'#5a3a1a', horse:'#c8b08a' } },
+  { id:110, name:'Kalmyk Horsemen', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'sabre', shield:'none', body:'#c8902a', trim:'#c4202a', helmCol:'#e0c040', horse:'#8a5a2a' } },
+  { id:111, name:'Dagestani Riflemen', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'musket', shield:'none', body:'#2e2e34', trim:'#c8ccd0', helmCol:'#6a6a6a' } },
+  { id:112, name:'Circassian Horsemen', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'sabre', shield:'none', body:'#8f979e', trim:'#3a3a3a', helmCol:'#c8ccd0', horse:'#e2dccc' } },
 ] as Omit<Elite,'hp'|'blow'|'arrow'>[]).map((E,i) => ({ ...E, trait: STATS[i][3], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
 
 /* ---------- stats ---------- */
@@ -195,13 +206,15 @@ export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;
     one for an island or a great city). An elite may serve on several maps, from other provinces on each (the Norman Knights hold
     Normandy in France, Kent and Essex in Britain, Palermo and Messina in Italy); on these maps only the elites listed here are had. */
 export const MAP_KEYS: Record<string, Record<string, string[]>> = {
-  // Russia (Grand Ducat's second map, since v175): as many as Europe, 33 (since v176), spread as its regions are: the old roster's
-  // units whose homes lie in it (all but the Ainu west of the Urals), and 21 of its own beyond them, from West Siberia to Kamchatka
+  // Russia (Grand Ducat's second map, since v175): as many as Europe, 33 (since v176), spread as its regions are, and every one of them
+  // a people of the land it holds (since v178): none from the lands that are grey waste there (Finland, Ukraine, the Caucasus beyond the
+  // border, Persia, Egypt...). Five of the old roster whose homes are in Russia's own provinces, and 28 of its own
   russia: {
-    'Streltsy':['Moscow','Vladimir'], 'Varangian Guard':['Veliky Novgorod','Pskov'], 'Zaporozhian Cossacks':['Rostov-on-Don','Volgodonsk'],
-    'Crimean Tatars':['Sevastopol','Yeysk'], 'Teutonic Knights':['Kaliningrad'], 'Hakkapeliitta':['Petrozavodsk','Segezha'],
-    'Caroleans':['Saint Petersburg','Tikhvin'], 'Magyar Horse Archers':['Ufa','Sterlitamak'], 'Mamluks':['Astrakhan','Elista'],
-    'Ainu Hunters':['Yuzhno-Sakhalinsk','Poronaysk'], 'Immortals':['Makhachkala'], 'Cataphracts':['Vladikavkaz','Nalchik'],
+    'Streltsy':['Moscow','Vladimir'], 'Varangian Guard':['Veliky Novgorod','Pskov'], 'Teutonic Knights':['Kaliningrad'],
+    'Crimean Tatars':['Sevastopol','Yeysk'], 'Ainu Hunters':['Yuzhno-Sakhalinsk','Poronaysk'],
+    'Druzhina':['Saint Petersburg','Tikhvin'], 'Ushkuiniki':['Petrozavodsk','Segezha'], 'Don Cossacks':['Rostov-on-Don','Volgodonsk'],
+    'Bashkir Archers':['Ufa','Sterlitamak'], 'Kalmyk Horsemen':['Astrakhan','Elista'], 'Dagestani Riflemen':['Makhachkala'],
+    'Circassian Horsemen':['Vladikavkaz','Nalchik'],
     'Khanty Warriors':['Surgut','Khanty-Mansiysk'], 'Nenets Warriors':['Salekhard','Labytnangi'], 'Pomor Hunters':['Lower Taz','Krasnoselkup'],
     "Yermak's Cossacks":['Tobolsk','Tyumen'], 'Siberian Tatars':['Omsk','Tara'], 'Oirat Horse Archers':['Gorno-Altaysk','Biysk'],
     'Yenisei Kirghiz':['Abakan','Kyzyl'], 'Evenk Hunters':['Tura','Nidym'], 'Buryat Riders':['Ulan-Ude','Gusinoozyorsk'],
