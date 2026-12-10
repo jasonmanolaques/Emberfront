@@ -997,6 +997,197 @@ ART[84] = {
   ...W.lance,
 };
 
+/* ---------- Russia's own elites (since v176), all beyond the Urals: from West Siberia to Kamchatka ---------- */
+// Khanty Warriors (the Ob princes' men, in mail and helms of their own): a conical helm with a mail aventail, a mail shirt over a dark
+// green tunic, the round shield of birch bark and hide; the sword
+ART[85] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', T:'#3a5a3a', t:'#26402a', S:'#c8a46a', R:'#6a4a2a', L:'#5a4636', l:'#3f3126' },
+  back: [ROUND],
+  legs: BOOTS,
+  body: BODY('.MMMMM..', '.MmMMMk.', '.MMmMMk.', '.TTTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('....h...', '...hHh..', '..dHHHh.', '.dHHHHHh', '.MMkkek.', '.MMkkkkk', '.MMyyyy.'),
+  ...W.sword,
+};
+// Yukaghir Warriors (of the Kolyma, once the masters of the northeast): a cap of pale reindeer fur, a dark hide coat beaded in red,
+// the round shield; the axe
+ART[86] = {
+  pal: { B:'#d8ccb0', b:'#a89c80', r:'#8a6a4a', T:'#5a3a2a', t:'#3e281c', E:'#c4202a', S:'#8a6a4a', R:'#3e281c', L:'#5a3a2a', l:'#3e281c', F:'#2a1e14' },
+  back: [ROUND],
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TEtTTk.', '.TTEtTk.', '.TtTETk.', '.XXXXXk.', '.TETETE.'),
+  head: HEAD('..rrrr..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.axe,
+};
+// Pomor Hunters (the White Sea men who sailed on to Mangazeya on the Taz): a dark sealskin hood, a grey-blue coat edged in white, a
+// beard; the gun
+ART[87] = {
+  pal: { H:'#3a3a44', h:'#5a5a66', W:'#e8e0cc', T:'#5a6a7a', t:'#3e4a56', L:'#4a3a2a', l:'#2e241a', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..WWWW..', '.TTTTTk.', '.TtTTTk.', '.TTTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..HHHH..', '.HhhhhH.', '.HHkkeH.', '.HHkkkkk', '.HHyyyK.', '..HyyH..'),
+  ...W.musket,
+};
+// Transbaikal Cossacks (of the Chinese frontier, yellow-striped): a tall black papakha with its yellow top, a dark green coat, a
+// yellow belt, the stripe down the trousers; the rifle
+ART[88] = {
+  pal: { B:'#1c1c22', b:'#3a3a44', Y:'#e0c040', T:'#2a4a3a', t:'#1c3428', L:'#2a3a5a', l:'#1c2840', F:'#1c1c22' },
+  legs: LEGS(['..LLLL..', '..YL.YL.', '..YL.YL.', '..FF.FF.', '..FF.FFF'], ['..LLLL..', '.YL..YL.', '.YL...YL', 'FF....FF', 'FF....FF']),
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TtTTTk.', '.YYYYYk.', '.TtTtTt.'),
+  head: HEAD('..YYYY..', '.BBBBBB.', '.BbBBBB.', 'BBBBBBBB', '.yykkek.', '.yykkkkk', '..yyyyy.'),
+  ...W.musket,
+};
+// Nanai Warriors (of the lower Amur, dressed in the skins of the fish they lived by): bare-headed, the hair in a braid, a pale
+// fish-skin robe with its dark blue spirals; the spear
+ART[89] = {
+  pal: { W:'#c8c0a8', V:'#a8a088', B:'#2a3a5a', L:'#c8c0a8', l:'#a8a088', F:'#4a3a2a' },
+  legs: ROBE,
+  body: BODY('..WWWW..', '.WBWWWk.', '.WWBBWk.', '.WBWWWk.', '.BBBBBk.', '.WBWVBW.'),
+  head: HEAD('..yyyy..', '.yyyyyy.', 'yyyykkk.', 'y.ykkek.', 'y.ykkkkk', '...yyK..'),
+  ...W.spear,
+};
+// Itelmen Archers (of southern Kamchatka): a hood of dark fur, a coat of dog fur edged in red, a quiver; the bow
+ART[90] = {
+  pal: { H:'#5a3a22', h:'#7a5a3a', T:'#a8845a', t:'#7a5e3e', R:'#c4202a', L:'#7a5e3e', l:'#5a4028', F:'#3a2a1a' },
+  back: [QUIVER],
+  legs: BOOTS,
+  body: BODY('..RRRR..', '.TTTTTk.', '.TtTTTk.', '.TTTtTk.', '.XXXXXk.', '.RTRTRT.'),
+  head: HEAD('..HHHH..', '.HhhhhH.', 'HHkkekH.', 'HHkkkkk.', '.HHkkH..'),
+  ...W.bow,
+};
+// Even Archers (of the Verkhoyansk mountains): a cap of pale reindeer fur, a dark coat with the beaded apron of the Evens in blue
+// and white, a quiver; the bow
+ART[91] = {
+  pal: { B:'#d8ccb0', b:'#a89c80', T:'#6a4a3a', t:'#4a3228', E:'#3a6a8a', W:'#f0ece2', L:'#6a4a3a', l:'#4a3228', F:'#2a1e14' },
+  back: [QUIVER],
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TEWETk.', '.TWEWTk.', '.TEWETk.', '.XXXXXk.', '.TETETt.'),
+  head: HEAD('..BBBB..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yyykkkk', '..yyyy..'),
+  ...W.bow,
+};
+// Yermak's Cossacks (who took Sibir in 1582): a misyurka, the spiked cap with its mail, a mail shirt over a dark red kaftan, a beard;
+// the long-bladed berdysh
+ART[92] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', T:'#8a2a2a', t:'#5e1c1c', L:'#2a4a8a', l:'#1c3466', F:'#5a3a22' },
+  legs: BOOTS,
+  body: BODY('..MMMM..', '.TMMMTk.', '.TMmMTk.', '.TMMMTk.', '.GGGGGk.', '.TtTtTT.'),
+  head: HEAD('....p...', '...hH...', '..hHHh..', '.dHHHHh.', '.MykkekM', '.Myykkkk', '..yyyyy.'),
+  ...W.axe,
+};
+// Siberian Tatars (Kuchum's khanate): a fur hat with a purple crown, a purple kaftan trimmed in gold; the sabre, on a dark horse
+ART[93] = {
+  pal: { B:'#5a3a1a', b:'#3a2a1a', r:'#6a4a8a', T:'#6a4a8a', t:'#4a3264', V:'#e0c040', L:'#4a3a2a', l:'#2e241a', F:'#3a2a1a' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TVTTTk.', '.TTTTTk.', '.TVTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..rr....', '.BBBB...', 'BBBBBB..', 'BbBBBBB.', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.sabre,
+};
+// Nenets Warriors (of the tundra): the malitsa, a parka of pale reindeer fur with its hood, a band of red and dark patterns, fur boots;
+// the hatchet
+ART[94] = {
+  pal: { W:'#e8dcc0', V:'#c0b498', R:'#c4202a', D:'#3a2a1e', L:'#e8dcc0', l:'#c0b498', F:'#3a2a1e' },
+  legs: LEGS(['..WWWW..', '..WV.WV.', '..WV.WV.', '..DD.DD.', '..DD.DDD'], ['..WWWW..', '.WV..WV.', '.WV...WV', 'DD....DD', 'DD....DD']),
+  body: BODY('.WWWWW..', '.WVWWWk.', '.WWVWWk.', '.RDRDRk.', '.WWWWWk.', '.WVWVWW.'),
+  head: HEAD('..WWWW..', '.WWWWWW.', 'WWkkkkW.', 'WWkkekW.', 'WWkkkkk.', '.WWkkW..'),
+  ...W.axe,
+};
+// Yenisei Kirghiz (the armoured horsemen of the Minusinsk basin): a spiked helm with its red tassel, lamellar from neck to knee, a
+// red cloak; the lance, on a black horse
+ART[95] = {
+  pal: { H:'#c8ccd0', h:'#f1f3f5', d:'#7d878f', M:'#8f979e', m:'#60686f', P:'#b8bec4', Q:'#7d878f', T:'#b8262a', t:'#8a1a14', L:'#8f979e', l:'#60686f', F:'#60686f' },
+  back: [L(-2,5, 'T', 'TT', 'Tt', 'tt', 'tt', 't.')],
+  legs: LEGS(['..PQPQ..', '..Mm.Mm.', '..Mm.Mm.', '..Mm.Mm.', '..mm.mmm'], ['..PQPQ..', '.Mm..Mm.', '.Mm...Mm', 'Mm....Mm', 'mm....mm']),
+  body: BODY('.TPQPQ..', '.TQPQPk.', '.TPQPQk.', '.TQPQPk.', '.GGGGGk.', '.PQPQPQ.'),
+  head: HEAD('...TT...', '...hH...', '..hHHh..', '.dHHHHh.', '.dHHHHHh', '.dHkkek.', '.MMkkkkk', '.MMMMM..'),
+  ...W.lance,
+};
+// Oirat Horse Archers (of the Altai): a red-tasselled cap with a dark turned-up brim, a red deel with a yellow sash, a quiver; the bow,
+// on a bay horse
+ART[96] = {
+  pal: { B:'#3a2a1a', b:'#5a4a3a', r:'#c4202a', T:'#b8262a', t:'#8a1a14', E:'#e0c040', L:'#3a2a1a', l:'#2a1e14', F:'#2a1e14' },
+  back: [QUIVER],
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TtTTTk.', '.TTtTTk.', '.TTTtTk.', '.EEEEEk.', '.TtTtTt.'),
+  head: HEAD('...rr...', '..rrrr..', '..BBBB..', '.bBBBBb.', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.bow,
+};
+// Evenk Hunters (of the taiga): a fur hood, a coat of pale hide beaded in blue and red, a quiver; the bow
+ART[97] = {
+  pal: { H:'#6a4a2a', h:'#8a6a4a', T:'#a8845a', t:'#7a5e3e', B:'#3a6a8a', R:'#c4202a', L:'#8a6a4a', l:'#6a4a2a', F:'#3a2a1a' },
+  back: [QUIVER],
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TBTTTk.', '.TTRTTk.', '.TBTTTk.', '.XXXXXk.', '.BTBTBT.'),
+  head: HEAD('..hHHh..', '.hHHHHh.', 'HHyykkk.', 'HHykkek.', '.Hykkkkk', '..yyyK..'),
+  ...W.bow,
+};
+// Buryat Riders (by Lake Baikal): a pointed blue hat with its red tassel and fur brim, a blue deel trimmed in gold; the lance, on a
+// brown horse
+ART[98] = {
+  pal: { B:'#5a3a1a', b:'#3a2a1a', r:'#c4202a', T:'#2a4a8a', t:'#1c3466', V:'#e0c040', L:'#3a2a1a', l:'#2a1e14', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TVVTTk.', '.TTVTTk.', '.TTTVTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('...r....', '..rTT...', '.TTTTT..', 'BBBBBBB.', '.yykkek.', '.yyykkkk', '..yyyK..'),
+  ...W.lance,
+};
+// Sakha Warriors (the Yakuts, master smiths): an iron helm, a shirt of iron plates over furs edged in white; the batyya, a long blade
+// on a long shaft
+ART[99] = {
+  pal: { H:'#8a929a', h:'#c8ced2', d:'#5a6268', M:'#6a6a72', m:'#4a4a52', W:'#e8e0cc', T:'#5a3a2a', L:'#5a3a2a', l:'#3a2a1a', F:'#3a2a1a' },
+  legs: BOOTS,
+  body: BODY('..WWWW..', '.MmMmMk.', '.mMmMmk.', '.MmMmMk.', '.XXXXXk.', '.WTWTWT.'),
+  head: HEAD('...hh...', '..hHHh..', '.dHHHHh.', '.dHHHHHh', '.yykkek.', '.yykkkkk', '..yyyK..'),
+  ...W.pike,
+};
+// Daur Warriors (of the Zeya and the upper Amur): a black cap with its red knot, a long blue robe edged in white; the sabre
+ART[100] = {
+  pal: { B:'#2a2a2a', b:'#4a4a4a', r:'#c4202a', T:'#3a5a8a', t:'#26406a', W:'#e8e0cc', L:'#3a5a8a', l:'#26406a', F:'#2a1e14' },
+  legs: ROBE,
+  body: BODY('..WWWW..', '.TTWTTk.', '.TtTWTk.', '.TTTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('...r....', '..BBBB..', '.BBBBBB.', '.yykkek.', '.yyykkkk', '..yyyy..'),
+  ...W.sabre,
+};
+// Albazin Defenders (who held the Amur fort through two sieges): an iron kettle helm, a dark red kaftan with gold buttons; the musket
+ART[101] = {
+  pal: { H:'#8a929a', h:'#c8ced2', d:'#5a6268', T:'#6a2a2a', t:'#4a1c1c', V:'#d8b04a', L:'#3a3a3a', l:'#2a2a2a', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TtVTTk.', '.TtVTTk.', '.TtVTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..hHHh..', '.hHHHHh.', 'dHHHHHHd', '.yykkek.', '.yyykkkk', '..yyyyy.'),
+  ...W.musket,
+};
+// Jurchen Cavalry (the "iron pagodas" of the Amur and the Ussuri): a dark iron helm with its red tassel and neck guard, dark iron
+// lamellar edged in red; the lance, on a black horse
+ART[102] = {
+  pal: { H:'#3a3a40', h:'#5a5a64', d:'#1e1e24', P:'#4a4a52', Q:'#2e2e34', R:'#c4202a', L:'#4a4a52', l:'#2e2e34', F:'#1e1e24' },
+  legs: LEGS(['..PQPQ..', '..Pl.Pl.', '..Pl.Pl.', '..Pl.Pl.', '..FF.FFF'], ['..PQPQ..', '.Pl..Pl.', '.Pl...Pl', 'Pl....Pl', 'FF....FF']),
+  body: BODY('..PQPQ..', '.RQPQPk.', '.RPQPQk.', '.RQPQPk.', '.RRRRRk.', '.PQPQPQ.'),
+  head: HEAD('...R....', '...RR...', '..hHHh..', '.dHHHHh.', 'dHHHHHHh', 'dHkkek..', 'dHkkkkk.', 'd..kkK..'),
+  ...W.lance,
+};
+// Promyshlenniki (the fur traders who went on to the Pacific): a fur hat, a brown coat lined with pale fur, a beard; the musket
+ART[103] = {
+  pal: { B:'#5a3a1a', b:'#3a2a1a', T:'#6a5a3a', t:'#4a3e28', V:'#c8b08a', L:'#4a3a2a', l:'#2e241a', F:'#2a1e14' },
+  legs: BOOTS,
+  body: BODY('..VVVV..', '.TVTTTk.', '.TVTTTk.', '.TVTTTk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..BBBB..', '.BBBBBB.', 'BbBBBBBb', '.yykkek.', '.yyykkkk', '.yyyyyy.'),
+  ...W.musket,
+};
+// Koryak Warriors (of northern Kamchatka): a fur hood, armour of bone plates, the tall board shield behind; the spear
+ART[104] = {
+  pal: { H:'#6a5a3a', h:'#8a7a5a', B:'#e0d8c0', b:'#b0a888', T:'#7a6a4a', t:'#5a4a32', S:'#8a6a3a', R:'#5a4024', L:'#7a6a4a', l:'#5a4a32', F:'#3a2a1a' },
+  back: [L(-3,3, 'RRRR', 'RSSR', 'RSSR', 'RSSR', 'RSSR', 'RSSR', 'RSSR', 'RRRR')],
+  legs: BOOTS,
+  body: BODY('..BBBB..', '.BbBbBk.', '.bBbBbk.', '.BbBbBk.', '.XXXXXk.', '.TtTtTt.'),
+  head: HEAD('..HHHH..', '.HhhhhH.', 'HHkkekH.', 'HHkkkkk.', '.HHkkH..'),
+  ...W.spear,
+};
+// Chukchi Warriors (never subdued): a hood of pale fur, armour of walrus hide laced in dark thongs; the spear
+ART[105] = {
+  pal: { H:'#e8dcc0', h:'#c0b498', T:'#a8946a', t:'#7a6a48', D:'#5a3a2a', L:'#7a6a48', l:'#5a4a32', F:'#3a2a1a' },
+  legs: BOOTS,
+  body: BODY('..TTTT..', '.TtTtTk.', '.TDTDTk.', '.TtTtTk.', '.DDDDDk.', '.TtTtTt.'),
+  head: HEAD('..HHHH..', '.HHHHHH.', 'HHkkkkH.', 'HHkkekH.', 'HHkkkkk.', '.HHkkH..'),
+  ...W.spear,
+};
+
 /** The letters of each figure's grids that its palette lacks (drawn as nothing): for the tests. */
 export function artGaps(){
   const out: string[]=[];

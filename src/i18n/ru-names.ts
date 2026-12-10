@@ -51,6 +51,13 @@ export const RU_THINGS: Record<string, string> = {
   'Ikkō-ikki':'Икко-икки', 'Satsuma Samurai':'Самураи Сацумы', 'Date Horse Gunners':'Конные стрелки Датэ', 'Wakō Pirates':'Пираты вако', 'Ainu Hunters':'Айнские охотники',
   'Murakami Pirates':'Пираты Мураками', 'Byakkotai':'Бяккотай', 'Kiheitai':'Кихэйтай', 'Ichiryō Gusoku':'Итирё-гусоку', 'Kamakura Horse Archers':'Конные лучники Камакуры',
   'Uesugi Samurai':'Самураи Уэсуги', 'Yari Ashigaru':'Асигару с яри', 'Nanbu Horsemen':'Всадники Нанбу',
+  // Russia's own (since v176)
+  'Khanty Warriors':'Хантыйские воины', 'Yukaghir Warriors':'Юкагирские воины', 'Pomor Hunters':'Поморские промысловики', 'Transbaikal Cossacks':'Забайкальские казаки',
+  'Nanai Warriors':'Нанайские воины', 'Itelmen Archers':'Ительменские лучники', 'Even Archers':'Эвенские лучники',
+  "Yermak's Cossacks":'Казаки Ермака', 'Siberian Tatars':'Сибирские татары', 'Nenets Warriors':'Ненецкие воины', 'Yenisei Kirghiz':'Енисейские кыргызы',
+  'Oirat Horse Archers':'Ойратские конные лучники', 'Evenk Hunters':'Эвенкийские охотники', 'Buryat Riders':'Бурятские всадники', 'Sakha Warriors':'Воины саха',
+  'Daur Warriors':'Даурские воины', 'Albazin Defenders':'Защитники Албазина', 'Jurchen Cavalry':'Чжурчжэньская конница', 'Promyshlenniki':'Промышленники',
+  'Koryak Warriors':'Корякские воины', 'Chukchi Warriors':'Чукотские воины',
   // the building styles
   'Western keep':'Западный донжон', 'Central European baroque':'Центральноевропейское барокко', 'Hanseatic brick':'Ганзейский кирпич', 'Nordic timber':'Северное дерево',
   'Mediterranean':'Средиземноморье', 'Orthodox domes':'Православные купола', 'Greek whitewash':'Греческая побелка', 'Russian kremlin':'Русский кремль', 'Ottoman':'Османский',

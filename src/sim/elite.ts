@@ -64,6 +64,11 @@ const STATS: [number, number, number, number][] = [
   [150,18,0,T_FURY], [190,26,0,T_CHARGE], [130,13,20,T_SKIRMISH], [150,23,0,T_FAST], [115,12,22,T_PIERCE], [120,12,19,T_SKIRMISH], // Ikkō-ikki, Satsuma, Date, Wakō, Ainu, Murakami
   [115,12,18,T_LOYAL], [120,12,21,T_PIERCE], [160,19,0,T_LOYAL], [135,12,22,T_ACCURATE], [190,23,0,T_PIERCE], [150,16,0,T_PIKE],   // Byakkotai, Kiheitai, Chōsokabe, Kamakura, Uesugi, Yari Ashigaru
   [180,21,0,T_FAST],                                                                                             // Nanbu
+  // Russia (since v176)
+  [190,21,0,T_SHIELD], [160,25,0,T_FURY], [120,11,22,T_ACCURATE], [140,18,19,T_ALLROUND], [175,23,0,T_CHARGE], [120,12,20,T_SKIRMISH],  // Khanty, Yukaghirs, Pomors, Transbaikal, Nanai, Itelmens
+  [110,10,20,T_VOLLEY], [180,24,0,T_PIERCE], [165,22,0,T_FAST], [165,19,0,T_LOYAL], [210,21,0,T_HEAVY], [125,12,19,T_FAST],           // Evens, Yermak, Siberian Tatars, Nenets, Kirghiz, Oirats
+  [115,11,22,T_PIERCE], [190,22,0,T_CHARGE], [180,18,0,T_PIKE], [170,22,0,T_FAST], [130,12,18,T_LOYAL], [215,22,0,T_HEAVY],          // Evenks, Buryats, Sakha, Daurs, Albazin, Jurchens
+  [120,13,20,T_SKIRMISH], [190,21,0,T_SHIELD], [160,26,0,T_FURY],                                                                     // Promyshlenniki, Koryaks, Chukchi
 ];
 const M = false, R = true;
 export const ELITES: Elite[] = ([
@@ -153,6 +158,28 @@ export const ELITES: Elite[] = ([
   { id:82, name:'Uesugi Samurai', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'sabre', shield:'none', body:'#1c2a40', trim:'#6aa0d8', helmCol:'#1c2a40', plume:'#d8b04a' } },
   { id:83, name:'Yari Ashigaru', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'pike', shield:'none', body:'#2a3a5a', trim:'#e8e0cc', helmCol:'#2a2a2e' } },
   { id:84, name:'Nanbu Horsemen', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'lance', shield:'none', body:'#5a3a6a', trim:'#e8e0cc', helmCol:'#3a3a3a', plume:'#e6eaee', horse:'#2a2a2a' } },
+  // Russia's own (since v176): all beyond the Urals, where the old roster has but one, from West Siberia to Kamchatka
+  { id:85, name:'Khanty Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'sword', shield:'round', body:'#8f979e', trim:'#3a5a3a', helmCol:'#c8ccd0' } },
+  { id:86, name:'Yukaghir Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'fur', weapon:'axe', shield:'round', body:'#5a3a2a', trim:'#c4202a', helmCol:'#8a6a4a' } },
+  { id:87, name:'Pomor Hunters', regions:[], ranged:R, trait:0, skin:{ helm:'hood', weapon:'musket', shield:'none', body:'#5a6a7a', trim:'#e8e0cc', helmCol:'#3a3a44' } },
+  { id:88, name:'Transbaikal Cossacks', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'musket', shield:'none', body:'#2a4a3a', trim:'#e0c040', helmCol:'#1c1c22' } },
+  { id:89, name:'Nanai Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'bare', weapon:'spear', shield:'none', body:'#c8c0a8', trim:'#2a3a5a', helmCol:'#1c1c22' } },
+  { id:90, name:'Itelmen Archers', regions:[], ranged:R, trait:0, skin:{ helm:'hood', weapon:'bow', shield:'none', body:'#a8845a', trim:'#c4202a', helmCol:'#5a3a22' } },
+  { id:91, name:'Even Archers', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'bow', shield:'none', body:'#6a4a3a', trim:'#3a6a8a', helmCol:'#d8ccb0' } },
+  { id:92, name:"Yermak's Cossacks", regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'axe', shield:'none', body:'#8a2a2a', trim:'#8f979e', helmCol:'#c8ccd0' } },
+  { id:93, name:'Siberian Tatars', regions:[], ranged:M, trait:0, skin:{ helm:'fur', weapon:'sabre', shield:'none', body:'#6a4a8a', trim:'#e0c040', helmCol:'#5a3a1a', horse:'#5a4030' } },
+  { id:94, name:'Nenets Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'axe', shield:'none', body:'#e8dcc0', trim:'#c4202a', helmCol:'#e8dcc0' } },
+  { id:95, name:'Yenisei Kirghiz', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'lance', shield:'none', body:'#8f979e', trim:'#b8262a', helmCol:'#c8ccd0', plume:'#b8262a', horse:'#2a2a2a' } },
+  { id:96, name:'Oirat Horse Archers', regions:[], ranged:R, trait:0, skin:{ helm:'cap', weapon:'bow', shield:'none', body:'#b8262a', trim:'#e0c040', helmCol:'#3a2a1a', horse:'#8a5a2a' } },
+  { id:97, name:'Evenk Hunters', regions:[], ranged:R, trait:0, skin:{ helm:'hood', weapon:'bow', shield:'none', body:'#a8845a', trim:'#3a6a8a', helmCol:'#6a4a2a' } },
+  { id:98, name:'Buryat Riders', regions:[], ranged:M, trait:0, skin:{ helm:'fur', weapon:'lance', shield:'none', body:'#2a4a8a', trim:'#e0c040', helmCol:'#5a3a1a', horse:'#6b4a2a' } },
+  { id:99, name:'Sakha Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'kettle', weapon:'pike', shield:'none', body:'#6a6a72', trim:'#e8e0cc', helmCol:'#8a929a' } },
+  { id:100, name:'Daur Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'sabre', shield:'none', body:'#3a5a8a', trim:'#e8e0cc', helmCol:'#2a2a2a' } },
+  { id:101, name:'Albazin Defenders', regions:[], ranged:R, trait:0, skin:{ helm:'kettle', weapon:'musket', shield:'none', body:'#6a2a2a', trim:'#d8b04a', helmCol:'#8a929a' } },
+  { id:102, name:'Jurchen Cavalry', regions:[], ranged:M, trait:0, skin:{ helm:'great', weapon:'lance', shield:'none', body:'#4a4a52', trim:'#c4202a', helmCol:'#3a3a40', plume:'#c4202a', horse:'#3a3a3a' } },
+  { id:103, name:'Promyshlenniki', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'musket', shield:'none', body:'#6a5a3a', trim:'#c8b08a', helmCol:'#5a3a1a' } },
+  { id:104, name:'Koryak Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'spear', shield:'targe', body:'#e0d8c0', trim:'#7a6a4a', helmCol:'#6a5a3a' } },
+  { id:105, name:'Chukchi Warriors', regions:[], ranged:M, trait:0, skin:{ helm:'hood', weapon:'spear', shield:'none', body:'#a8946a', trim:'#5a3a2a', helmCol:'#e8dcc0' } },
 ] as Omit<Elite,'hp'|'blow'|'arrow'>[]).map((E,i) => ({ ...E, trait: STATS[i][3], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
 
 /* ---------- stats ---------- */
@@ -168,12 +195,20 @@ export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;
     one for an island or a great city). An elite may serve on several maps, from other provinces on each (the Norman Knights hold
     Normandy in France, Kent and Essex in Britain, Palermo and Messina in Italy); on these maps only the elites listed here are had. */
 export const MAP_KEYS: Record<string, Record<string, string[]>> = {
-  // Russia (Grand Ducat's second map, since v175): the old roster's units whose homes lie in it
+  // Russia (Grand Ducat's second map, since v175): as many as Europe, 33 (since v176), spread as its regions are: the old roster's
+  // units whose homes lie in it (all but the Ainu west of the Urals), and 21 of its own beyond them, from West Siberia to Kamchatka
   russia: {
     'Streltsy':['Moscow','Vladimir'], 'Varangian Guard':['Veliky Novgorod','Pskov'], 'Zaporozhian Cossacks':['Rostov-on-Don','Volgodonsk'],
     'Crimean Tatars':['Sevastopol','Yeysk'], 'Teutonic Knights':['Kaliningrad'], 'Hakkapeliitta':['Petrozavodsk','Segezha'],
     'Caroleans':['Saint Petersburg','Tikhvin'], 'Magyar Horse Archers':['Ufa','Sterlitamak'], 'Mamluks':['Astrakhan','Elista'],
     'Ainu Hunters':['Yuzhno-Sakhalinsk','Poronaysk'], 'Immortals':['Makhachkala'], 'Cataphracts':['Vladikavkaz','Nalchik'],
+    'Khanty Warriors':['Surgut','Khanty-Mansiysk'], 'Nenets Warriors':['Salekhard','Labytnangi'], 'Pomor Hunters':['Lower Taz','Krasnoselkup'],
+    "Yermak's Cossacks":['Tobolsk','Tyumen'], 'Siberian Tatars':['Omsk','Tara'], 'Oirat Horse Archers':['Gorno-Altaysk','Biysk'],
+    'Yenisei Kirghiz':['Abakan','Kyzyl'], 'Evenk Hunters':['Tura','Nidym'], 'Buryat Riders':['Ulan-Ude','Gusinoozyorsk'],
+    'Transbaikal Cossacks':['Chita','Nerchinsk'], 'Sakha Warriors':['Yakutsk','Pokrovsk'], 'Even Archers':['Verkhoyansk','Batagay'],
+    'Albazin Defenders':['Skovorodino','Tynda'], 'Daur Warriors':['Blagoveshchensk','Svobodny'], 'Nanai Warriors':['Khabarovsk','Amursk'],
+    'Jurchen Cavalry':['Vladivostok','Spassk-Dalny'], 'Promyshlenniki':['Okhotsk','Arka'], 'Yukaghir Warriors':['Srednekolymsk','Yukagir Plateau'],
+    'Koryak Warriors':['Palana','Utkholok'], 'Itelmen Archers':['Petropavlovsk-Kamchatsky','Southern Kamchatka'], 'Chukchi Warriors':['Anadyr','Beringovsky'],
   },
   britain: {
     'Highlanders':['Inverness','Lochaber'], 'Schiltron Spearmen':['Lothian','Perthshire'], 'Gallowglass':['Tyrone','Donegal'],

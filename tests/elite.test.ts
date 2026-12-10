@@ -1,6 +1,6 @@
 // Elite units: unlocked by holding key provinces, trained in their own barracks (30 s a man), no armour, traits in battle.
 import { describe, it, expect } from 'vitest';
-import { NP, B_ELITE, B_BARRACKS, B_ARCHERY, GAME_SPEED } from '../src/core/constants';
+import { NP, B_ELITE, B_BARRACKS, B_ARCHERY, GAME_SPEED, TW } from '../src/core/constants';
 import { botThink, eliteDue, eliteWant, levyCap, keyWorth } from '../src/sim/bots';
 import type { Nation } from '../src/sim/state';
 import { W, pType, pElite, pOwner, pCenter, owner } from '../src/sim/state';
@@ -38,7 +38,7 @@ function europe(home: string){
 describe('elite units', () => {
   it('are 33 on Europe, each tied to provinces that are all on the Europe map; the Roman Legionaries to Umbria and L\'Aquila', () => {
     newWorld(5,'europe-s');
-    expect(ELITES.length-1).toBe(84);
+    expect(ELITES.length-1).toBe(105);
     for (let e=1;e<=33;e++) expect(regionsOf(e).length).toBe(ELITES[e].regions.length);
     for (let e=34;e<ELITES.length;e++){ expect(ELITES[e].regions).toEqual([]); expect(regionsOf(e)).toEqual([]); }   // (the small maps' own: since v174)
     const all=ELITES.slice(1).flatMap(E => E.regions); expect(new Set(all).size).toBe(all.length);   // (no province serves two)
@@ -46,8 +46,8 @@ describe('elite units', () => {
     expect(ELITES.slice(1,34).filter(E => E.ranged).length).toBe(13);   // (and 20 melee)
   });
 
-  it('on the 1v1 maps are at least 10, on the 2v2 maps at least 18, each from provinces of its own on that map (since v174)', () => {
-    for (const [m,least] of [['britain',10],['france',10],['balkan',18],['italy',18],['japan',18]] as [string,number][]){
+  it('on the 1v1 maps are at least 10, on the 2v2 maps at least 18, on Russia as many as on Europe, each from provinces of its own on that map (since v174)', () => {
+    for (const [m,least] of [['britain',10],['france',10],['balkan',18],['italy',18],['japan',18],['russia',33]] as [string,number][]){
       newWorld(5,m);
       const here=Object.keys(MAP_KEYS[m]);
       expect(here.length).toBeGreaterThanOrEqual(least);
@@ -60,6 +60,10 @@ describe('elite units', () => {
     newWorld(5,'britain'); expect(regionsOf(ELITES.findIndex(E => E.name==='Highlanders')).map(r => RG.names[r])).toEqual(['Inverness','Lochaber']);
     newWorld(5,'italy'); expect(regionsOf(1).map(r => RG.names[r])).toEqual(['Catania','Agrigento']);   // (the Hoplites of Magna Graecia)
     newWorld(5,'japan'); expect(unlockedOf(1)).toEqual([]);
+    newWorld(5,'russia'); expect(Object.keys(MAP_KEYS.russia).length).toBe(33);   // (as many as Europe's: since v176)
+    { const xs=ELITES.slice(1).filter(E => regionsOf(E.id).length).map(E => RG.flag[regionsOf(E.id)[0]]%TW), w=TW/4, bands=[0,0,0,0];
+      for (const x of xs) bands[Math.min(3,(x/w)|0)]++;
+      for (const b of bands) expect(b).toBeGreaterThanOrEqual(4); }   // (spread from the Baltic to the Bering Sea, each quarter of the map with some)
     for (const k of Object.values(MAP_KEYS)) for (const name of Object.keys(k)) expect(ELITES.some(E => E.name===name),name).toBe(true);
     const anywhere=ELITES.slice(1).filter(E => !E.regions.length && !Object.values(MAP_KEYS).some(k => k[E.name]));
     expect(anywhere).toEqual([]);   // (every elite is had somewhere)

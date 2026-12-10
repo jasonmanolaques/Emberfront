@@ -97,8 +97,8 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   get shots(){return shots;}, get particles(){return fx.pcount;}, get tileStats(){return tileStats;},
   setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
   splat:noteSplat, get on(){ return simOn; }, renderMs:(n: number)=>{ const t=performance.now(); for (let i=0;i<n;i++) render(performance.now(),0); return (performance.now()-t)/n; },
-  eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=3*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
-    for (let e=1;e<ELITES.length;e++){ const i=e-1; g.drawImage(elitePortrait(1,e,ELITES[e].skin.horse,s,e%3===0 ? 2 : 0),(i%cols)*32*s,((i/cols)|0)*40*s); }
+  eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=Math.ceil((ELITES.length-1)/cols)*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
+    for (let e=1;e<ELITES.length;e++){ const i=e-1; g.drawImage(elitePortrait(W.nations[1] ? 1 : 0,e,ELITES[e].skin.horse,s,e%3===0 ? 2 : 0),(i%cols)*32*s,((i/cols)|0)*40*s); }
     return c.toDataURL(); },
   get net(){return net;}, newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
   navalSites:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (navalSite(n,q).orient>=0) out.push(q); return out; },
