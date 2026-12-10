@@ -241,6 +241,7 @@ const men = (k: number) => `${k} soldier${k===1 ? '' : 's'}`;
     still build small generated worlds, sim/mapgen.ts). */
 export const MAPS: { name: string; map: string; seed?: number; thumb?: string }[] = [
   { name:'Europe', map:'europe-s', thumb:'maps/europe.webp' },   // the real continent (the smaller of the two drawn)
+  { name:'Russia', map:'russia', thumb:'maps/russia.webp' },      // Grand Ducat's second map (since v175): Russia alone, its neighbours grey waste
   // the 1v1 maps (44 regions) and the 2v2 maps (88 regions), since v169
   { name:'Britain & Ireland', map:'britain', thumb:'maps/britain.webp' },
   { name:'France', map:'france', thumb:'maps/france.webp' },

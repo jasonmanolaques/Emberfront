@@ -77,13 +77,14 @@ export const STANDARD_KINGDOMS = 24;
 /** The 1v1 and 2v2 maps (since v169): two kingdoms on Britain & Ireland and on France (44 regions), four on the Balkans, Italy & North
     Africa and Japan (88 regions); a full game there is all the room the map has. */
 export const SMALL_MAPS: Record<string, number> = { britain:2, france:2, balkan:4, italy:4, japan:4 };
-export const standardKingdoms = (map: string | null | undefined) => (map && SMALL_MAPS[map]) || (map==='europe' || map==='europe-s' ? 64 : STANDARD_KINGDOMS);
-export const kingdomLimit = (map: string | null | undefined) => (map && SMALL_MAPS[map]) || (map==='europe' ? EUROPE_KINGDOMS : map==='europe-s' ? EUROPE_S_KINGDOMS : MAX_KINGDOMS);
+export const standardKingdoms = (map: string | null | undefined) => (map && SMALL_MAPS[map]) || (isEurope(map) ? 64 : STANDARD_KINGDOMS);
+export const kingdomLimit = (map: string | null | undefined) => (map && SMALL_MAPS[map]) || (map==='europe' ? EUROPE_KINGDOMS : map==='europe-s' || map==='russia' ? EUROPE_S_KINGDOMS : MAX_KINGDOMS);
 /** A Grand Ducat played alone on a 1v1 or 2v2 map (since v172): room for this many kingdoms (about one for every five or six regions). */
 export const GRAND_ON_SMALL: Record<string, number> = { britain:8, france:8, balkan:16, italy:16, japan:16 };
 /** How many kingdoms a Solo match of this mode has room for on this map: 2 in a 1v1, 4 in a 2v2, else as many as the map has room for. */
 export const soloKingdoms = (map: string | null | undefined, mode: string) =>
   mode==='duel' ? 2 : mode==='skirmish' ? 4 : (map && GRAND_ON_SMALL[map]) || kingdomLimit(map);
-/** Is this one of the Europe maps (their rivals are drawn at random, a limited number of them)? */
-export const isEurope = (map: string | null | undefined) => map==='europe' || map==='europe-s';
+/** Is this one of Grand Ducat's big maps, the Europe maps or (since v175) Russia, as big, with as many regions: a full match there is 64 kingdoms,
+    their rivals drawn at random? */
+export function isEurope(map: string | null | undefined){ return map==='europe' || map==='europe-s' || map==='russia'; }
 export const PLAYER_COL = '#ffd23f';     // the player's highlight (kingdoms take their colours from their flags: core/countries.ts)

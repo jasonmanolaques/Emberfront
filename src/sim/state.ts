@@ -218,6 +218,8 @@ export let elev = new Float32Array(NT), moist = new Float32Array(NT);
 // resources: at most one per tile (R_* in resources.ts), harvests left, claimed by a villager
 export let terr = new Uint8Array(NT), isLand = new Uint8Array(NT), owner = new Uint8Array(NT), road = new Uint8Array(NT);
 export let frontMark = new Int32Array(NT);
+// waste (since v175, the Russia map): the neighbours' land, grey; land to look at, but no one's and in no region: never held, built on or crossed
+export let waste = new Uint8Array(NT);
 export let isle = new Uint16Array(NT);   // each landmass (4-connected land) has an id from 1; 0 for water
 export let sea = new Uint16Array(NT);    // each body of water has an id from 1; 0 for land
 export let ferry = new Uint8Array(NT);   // sea lanes a kingdom's villagers cross by boat: the kingdom's id, or 0
@@ -249,7 +251,7 @@ export function resizeGrid(w: number, h: number){
   setGrid(w,h);
   elev=new Float32Array(NT); moist=new Float32Array(NT);
 
-  terr=new Uint8Array(NT); isLand=new Uint8Array(NT); owner=new Uint8Array(NT); road=new Uint8Array(NT); frontMark=new Int32Array(NT); occ=new Uint8Array(NT); isle=new Uint16Array(NT); sea=new Uint16Array(NT); ferry=new Uint8Array(NT);
+  terr=new Uint8Array(NT); isLand=new Uint8Array(NT); owner=new Uint8Array(NT); road=new Uint8Array(NT); frontMark=new Int32Array(NT); waste=new Uint8Array(NT); occ=new Uint8Array(NT); isle=new Uint16Array(NT); sea=new Uint16Array(NT); ferry=new Uint8Array(NT);
   pType=new Uint8Array(NP); pOwner=new Uint8Array(NP); pVar=new Uint8Array(NP); pBuild=new Uint8Array(NP);
   pMain=new Int32Array(NP); pCenter=new Int32Array(NP); pBurn=new Float32Array(NP); pTimer=new Float32Array(NP);
   pAband=new Uint8Array(NP); pIn=new Uint8Array(NP); pSleep=new Uint8Array(NP); pSleepO=new Uint8Array(NP); pHp=new Float32Array(NP); pArmor=[new Uint8Array(0), new Uint8Array(NP), new Uint8Array(NP), new Uint8Array(NP)];

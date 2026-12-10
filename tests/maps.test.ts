@@ -1,14 +1,18 @@
 // The real-world maps, and kingdoms as real countries with their flags and capitals.
 import { describe, it, expect } from 'vitest';
 import { TW, TH, NT, T_SNOW, T_MOUNT, MAX_KINGDOMS, EUROPE_KINGDOMS, kingdomLimit, standardKingdoms } from '../src/core/constants';
-import { W, isLand, terr } from '../src/sim/state';
+import { W, isLand, terr, waste, owner, isle } from '../src/sim/state';
 import { newWorld, startMatch } from '../src/sim/sim';
 import { RG, region } from '../src/sim/regions';
 import { capitalsOn, REAL_MAPS, DATA } from '../src/sim/realmap';
 import { VIEWS, tileXY } from '../src/sim/mapview';
 import { STYLE_LIST } from '../src/core/cultures';
 import { hasCultureHouse } from '../src/render/houses';
-import { beginPick } from '../src/sim/pick';
+import { beginPick, claimRegion, pickTick, endPick, picking } from '../src/sim/pick';
+import { setOwner } from '../src/sim/territory';
+import { QUEUE } from '../src/net/protocol';
+import { RU_NAMES } from '../src/i18n/ru';
+import { readFileSync } from 'node:fs';
 import { COUNTRIES, HISTORICAL, FANTASY, REALMS, countryByCode, flagPixels, flagSmall, colourGap } from '../src/core/countries';
 import { HI_W, HI_H, flagHi, hiDrawn, scale3x } from '../src/core/flaghi';
 import { cultureOf, TRADITIONS } from '../src/render/capitals';
@@ -32,14 +36,14 @@ const near = (a: number, b: number) => Math.hypot(a%TW-b%TW, ((a/TW)|0)-((b/TW)|
 
 describe('the real-world maps', () => {
   it('are the Balkans and Anatolia, Europe, the world and the 1v1 and 2v2 maps: the Balkans and the world one landmass, the rest crossed by boat too', () => {
-    expect(REAL_MAPS).toEqual(['balkans','europe','europe-s','world','britain','france','balkan','italy','japan']);
+    expect(REAL_MAPS).toEqual(['balkans','europe','europe-s','world','britain','france','balkan','italy','japan','russia']);
     for (const m of REAL_MAPS){
       newWorld(5,m);
       expect(W.map).toBe(m);
       expect(W.landCount).toBeGreaterThan(NT*0.14);   // (Japan, a long thin land, is the least)
       if (m==='balkans' || m==='world') expect(reach()).toBe(W.landCount);   // straits are bridged, stray islets dropped
       else { expect(DATA[m].includes('C'),m).toBe(false);   // (since v173 no land bridges on the 1v1 and 2v2 maps: their islands are settled by boat)
-        let none=0; for (let t=0;t<NT;t++) if (isLand[t] && !region[t]) none++; expect(none,m).toBe(0); }   // ...and every island is in a province
+        let none=0; for (let t=0;t<NT;t++) if (isLand[t] && !region[t] && !waste[t]) none++; expect(none,m).toBe(0); }   // ...and every island is in a province
       let mount=0; for (let t=0;t<NT;t++) if (terr[t]===T_MOUNT || terr[t]===T_SNOW) mount++;
       if (m!=='britain') expect(mount).toBeGreaterThan(200);   // real ranges (Britain's highlands, under 1,350 m, are hills)
     }
@@ -292,5 +296,38 @@ describe('countries', () => {
     const nr=run('near'); expect(nr.ns.length).toBe(24);
     const far=TW*0.07*1.7, close=nr.ns.filter(n => nr.ns.some(o => o!==n && near(n.capTile,o.capTile)<far)).length;
     expect(close).toBeGreaterThanOrEqual(15);                 // everyone has another kingdom within reach
+  });
+});
+
+describe('Russia (since v175)', () => {
+  it('is cut into about as many regions as Europe, its neighbours grey wasteland no one may hold, and is a Grand Ducat map', () => {
+    newWorld(5,'russia');
+    expect(W.map).toBe('russia');
+    const names=new Set<string>(); let regions=0;
+    for (let r=1;r<RG.n;r++){ if (!RG.land[r]) continue; regions++; names.add(RG.names[r]); expect(RU_NAMES[RG.names[r]],RG.names[r]).toBeTruthy(); }
+    expect(regions).toBeGreaterThan(560); expect(regions).toBeLessThan(600);
+    expect(names.size).toBe(regions);   // (every region's name its own)
+    let w=0, land=0;
+    for (let t=0;t<NT;t++){ if (!isLand[t]) continue; if (waste[t]){ w++; expect(region[t]).toBe(0); } else land++; }
+    expect(w).toBeGreaterThan(100000);
+    expect(W.landCount).toBe(land);   // (the wasteland isn't counted as land to hold)
+    const at=(lat: number, lon: number) => { const p=tileXY(VIEWS.russia,lat,lon,TW,TH)!; return p[1]*TW+p[0]; };
+    expect(waste[at(53.9,27.6)]).toBe(1);   // Minsk
+    expect(waste[at(55.75,37.6)]).toBe(0);  // Moscow
+    expect(isle[at(54.7,20.5)]).not.toBe(isle[at(55.75,37.6)]);   // Kaliningrad is reached by sea
+    expect([standardKingdoms('russia'), kingdomLimit('russia')]).toEqual([64, 64]);
+    expect(QUEUE.grand.maps).toContain('russia');
+    expect(readFileSync('src/game.ts','utf8')).toContain("map:'russia'");   // (and in the solo maps)
+  });
+
+  it('starts a match by choosing regions, and no kingdom ever holds the wasteland', () => {
+    newWorld(5,'russia'); beginPick('RU',7);
+    let t=0; for (let i=0;i<NT;i++) if (waste[i] && isLand[i]){ t=i; break; }
+    setOwner(t,1); expect(owner[t]).toBe(0);
+    for (let i=0;i<60 && picking;i++) pickTick();
+    endPick();
+    let held=0; for (let i=0;i<NT;i++) if (waste[i] && owner[i]) held++;
+    expect(held).toBe(0);
+    expect(W.nations.filter(n => n.alive).length).toBeGreaterThan(5);
   });
 });

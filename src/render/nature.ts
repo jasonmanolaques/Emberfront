@@ -3,7 +3,7 @@
    cacti, drawn into the nature canvas of each tile of the picture under its buildings
    (render/tiles.ts) when the tile is made. Sprites are small outlined pixel drawings, made once and stamped. */
 import { TW, TH, RS, T_DESERT } from '../core/constants';
-import { terr, isLand } from '../sim/state';
+import { terr, isLand, waste } from '../sim/state';
 import { hash2 } from './terrain';
 import { rows, sprite, type Pal } from './pixel';
 import { CH, painters, natureCtx, type Tile } from './tiles';
@@ -21,7 +21,7 @@ function cactusSprite(){
   return cactus;
 }
 /** Is there a cactus on tile (x,y)? A few in the desert. */
-const cactusAt = (x: number, y: number) => isLand[y*TW+x]===1 && terr[y*TW+x]===T_DESERT && hash2(x*7+5,y*11+1)<0.007;
+const cactusAt = (x: number, y: number) => isLand[y*TW+x]===1 && !waste[y*TW+x] && terr[y*TW+x]===T_DESERT && hash2(x*7+5,y*11+1)<0.007;
 
 /** Paints the cacti of picture tile c: every map tile whose sprite may reach into it. A tile with
     none gets no canvas. */

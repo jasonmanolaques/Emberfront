@@ -7,15 +7,16 @@ into one folder as 6_{x}_{y}.png. Then:
   python3 tools/dem.py <tile folder> <out file> lon0 lon1 lat0 lat1 width height
 writes the elevation in metres at the middle of every tile of that framing (plain latitude and
 longitude, row by row from the north-west corner) as little-endian 16-bit integers.
-With --fetch, it downloads the tiles it needs first. Needs Pillow."""
+With --fetch, it downloads the tiles it needs first; --zoom=5 takes the coarser tiles (enough for a big map,
+like Russia, a quarter as many to fetch). Needs Pillow."""
 import math, os, struct, subprocess, sys
 from PIL import Image
 
-Z = 6
+Z = next((int(a[7:]) for a in sys.argv if a.startswith('--zoom=')), 6)
 N = 2 ** Z
 
 def main():
-    args = [a for a in sys.argv[1:] if a != '--fetch']
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
     folder, out = args[0], args[1]
     lon0, lon1, lat0, lat1 = map(float, args[2:6])
     w, h = int(args[6]), int(args[7])

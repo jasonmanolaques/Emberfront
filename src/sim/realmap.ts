@@ -9,14 +9,14 @@
    for the map's shading. */
 import { TW, TH, NT, NP, PW, T_DEEP, T_WATER, T_SHALLOW, T_BEACH, T_GRASS, T_DRY, T_FOREST, T_DESERT, T_HILLS, T_MOUNT, T_SNOW } from '../core/constants';
 import { mulberry32, type Noise } from '../core/rng';
-import { W, elev, moist, terr, isLand, pBuild, pCenter } from './state';
+import { W, elev, moist, terr, isLand, waste, pBuild, pCenter } from './state';
 import { VIEWS, latOf, tileXY } from './mapview';
-import { BALKANS, EUROPE, WORLD, BRITAIN, BALKAN, FRANCE, ITALY, JAPAN } from './maps';
+import { BALKANS, EUROPE, WORLD, BRITAIN, BALKAN, FRANCE, ITALY, JAPAN, RUSSIA } from './maps';
 import { dcos, dsin, hypot } from '../core/dmath';
 import { COUNTRIES, type Country } from '../core/countries';
 
 const C_BRIDGE=2, C_RANGE=3, C_HIGH=4, C_DESERT=5, C_PLATEAU=6, C_HILL=7;
-export const DATA: Record<string, string> = { balkans: BALKANS, europe: EUROPE, 'europe-s': EUROPE, world: WORLD, britain: BRITAIN, france: FRANCE, balkan: BALKAN, italy: ITALY, japan: JAPAN };
+export const DATA: Record<string, string> = { balkans: BALKANS, europe: EUROPE, 'europe-s': EUROPE, world: WORLD, britain: BRITAIN, france: FRANCE, balkan: BALKAN, italy: ITALY, japan: JAPAN, russia: RUSSIA };
 export const REAL_MAPS = Object.keys(DATA);
 
 /** The stored grid of map `id`: the kind of ground on each tile. */
@@ -36,7 +36,7 @@ function decode(id: string){
 }
 export function decodeRaw(s: string, n0: number){
   const code=new Uint8Array(n0); let t=0;
-  for (const m of s.matchAll(/([A-H])([0-9a-z]+)/g)){ const k=m[1].charCodeAt(0)-65, n=parseInt(m[2],36); code.fill(k,t,t+n); t+=n; }
+  for (const m of s.matchAll(/([A-P])([0-9a-z]+)/g)){ const k=m[1].charCodeAt(0)-65, n=parseInt(m[2],36); code.fill(k,t,t+n); t+=n; }
   return code;
 }
 /** Steps (4-connected) from the nearest tile where `src` holds, up to `cap`, over tiles where `walk` holds. */
@@ -85,6 +85,8 @@ function climateAt(a: number){
 
 export function genRealMap(id: string, seed: number){
   const v=VIEWS[id], code=decode(id), r=mulberry32(seed);
+  // (waste, the stored kind plus 8: land of its own kind, marked, and from here on the kind alone)
+  for (let t=0;t<NT;t++){ waste[t]=code[t]>=8 ? 1 : 0; code[t]&=7; }
   // (the ground's patchwork keeps the same size in tiles on a bigger map: Europe, twice the scale, has twice as many patches across)
   const nE=perlin((r()*4294967296)>>>0), nM=perlin((r()*4294967296)>>>0), sc=7/Math.min(TH,744);
   for (let t=0;t<NT;t++) isLand[t]=code[t] ? 1 : 0;
@@ -99,11 +101,11 @@ export function genRealMap(id: string, seed: number){
       const t=y*TW+x, k=code[t], n=swirl(nE,x*sc,y*sc,5), m=swirl(nM,x*sc+40,y*sc+40,5);
       moist[t]=m;
       if (!k){ const d=depth[t]; terr[t]=d<=1 ? T_SHALLOW : d<=4 ? T_WATER : T_DEEP; elev[t]=sea-0.004*Math.min(d,30)-0.002; continue; }
-      const dl=inland[t];
+      const dl=inland[t], af=v.fray ? a+(n-0.5)*2*v.fray+(m-0.5)*v.fray : a;   // (the latitude the tundra and the ice go by: frayed on a map so far north)
       let tr: number;
       const wet=m+climate+(dl<=3 ? 0.07 : dl>25 ? -0.08 : 0);
       // (where the deserts are is known on Europe: elsewhere the driest ground there is dry grassland)
-      const low=() => a>=66 && wet<0.5 ? T_DRY : wet<0.3 ? (v.dem && a>=36 ? T_DRY : T_DESERT) : wet<0.42 ? T_DRY : wet<0.63 ? T_GRASS : T_FOREST;
+      const low=() => af>=66 && wet<0.5 ? T_DRY : wet<0.3 ? (v.dem && a>=36 ? T_DRY : T_DESERT) : wet<0.42 ? T_DRY : wet<0.63 ? T_GRASS : T_FOREST;
       if (k===C_BRIDGE) tr=T_BEACH;
       else if (v.dem && (k===C_RANGE || k===C_HIGH)){
         // from real elevation: high ground is snow inside and mountain at its edge; the ranges are mountain, hills at their foot
@@ -118,7 +120,7 @@ export function genRealMap(id: string, seed: number){
       else if (k===C_DESERT) tr = n>0.84 ? T_HILLS : n>0.74 || m>0.68 || m+(10-Math.min(10,desertIn[t]))*0.035>0.66 ? T_DRY : T_DESERT;
       else if (k===C_PLATEAU) tr = n>0.64 ? T_HILLS : m<0.52 ? T_DRY : T_GRASS;
       else if (nearRange[t]<=2 && n>0.6) tr=T_HILLS;
-      else if (a>=72 && n>0.38) tr=T_SNOW;
+      else if (af>=72 && n>0.38) tr=T_SNOW;
       else tr=low();
       if (dl===1 && (tr===T_GRASS || tr===T_DRY || tr===T_DESERT) && n<0.36) tr=T_BEACH;
       terr[t]=tr;
@@ -129,7 +131,7 @@ export function genRealMap(id: string, seed: number){
   }
   // capitals lie in valleys and on plains: the ranges' coarse outlines give way around each one
   for (const k of COUNTRIES){
-    const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p) continue;
+    const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p || waste[p[1]*TW+p[0]]) continue;   // (not in the waste: no one plays there)
     for (let dy=-9;dy<=9;dy++) for (let dx=-9;dx<=9;dx++){
       const X: number=p[0]+dx, Y: number=p[1]+dy, d=hypot(dx,dy); if (X<0||Y<0||X>=TW||Y>=TH || d>9) continue;
       const t=Y*TW+X; if (!isLand[t]) continue;
@@ -140,7 +142,7 @@ export function genRealMap(id: string, seed: number){
   // a capital by the sea with no room for a castle at hand gets a harbour: the nearest block that is
   // mostly land is filled in
   for (const k of COUNTRIES){
-    const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p) continue;
+    const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p || waste[p[1]*TW+p[0]]) continue;
     const bx0=Math.round(p[0]/4)-1, by0=Math.round(p[1]/4)-1;
     const fits=(bx: number, by: number, need: number) => {
       if (bx<0 || by<0 || bx+2>PW || by+2>(TH>>2)) return false;
@@ -154,14 +156,14 @@ export function genRealMap(id: string, seed: number){
     if (!best) continue;
     for (let y=best[1]*4;y<best[1]*4+8;y++) for (let x=best[0]*4;x<best[0]*4+8;x++){ const t=y*TW+x; if (!isLand[t]){ isLand[t]=1; terr[t]=T_GRASS; elev[t]=sea+0.02; } }
   }
-  const lt: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t]) lt.push(t);
+  const lt: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && !waste[t]) lt.push(t);   // (the land that counts: not the waste)
   W.landTiles=Int32Array.from(lt); W.landCount=lt.length;
   W.seaLevel=sea; W.heightRange=top-sea;
   for (let q=0;q<NP;q++){
     const px=q%PW, py=(q/PW)|0; let n=0;
     for (let y=py*4;y<py*4+4;y++) for (let x=px*4;x<px*4+4;x++) n+=isLand[y*TW+x];
     const c=pCenter[q];
-    pBuild[q] = n>=12 && isLand[c] ? 1 : 0;   // mountains and snowfields too: any ground with room
+    pBuild[q] = n>=12 && isLand[c] && !waste[c] ? 1 : 0;   // mountains and snowfields too: any ground with room (not the waste)
   }
 }
 
@@ -174,7 +176,7 @@ export function capitalsOn(id: string): { country: Country; tile: number }[] {
     // a capital on the coast may fall a tile into the sea: the nearest land, close by
     let best=-1, bd=9;
     for (let dy=-2;dy<=2;dy++) for (let dx=-2;dx<=2;dx++){ const X=p[0]+dx, Y=p[1]+dy; if (X<0||Y<0||X>=TW||Y>=TH) continue; const k2=Y*TW+X, d=dx*dx+dy*dy; if (isLand[k2] && d<bd){ bd=d; best=k2; } }
-    if (best>=0) out.push({ country:k, tile: isLand[t] ? t : best });
+    if (best>=0 && !waste[isLand[t] ? t : best]) out.push({ country:k, tile: isLand[t] ? t : best });   // (none in the waste)
   }
   return out;
 }

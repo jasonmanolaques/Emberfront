@@ -4,11 +4,11 @@
    browser plays every turn's TICKS_PER_TURN steps after putting the turn's commands in the queue, so all of them compute the same game.
    Shared by the server and the browser: plain types and numbers only. */
 
-export const PROTOCOL = 13;              // bumped when the messages change: a browser and a server of different versions don't play together
+export const PROTOCOL = 14;              // bumped when the messages change: a browser and a server of different versions don't play together
 export const TURN_MS = 100;             // a turn every 100 ms...
 export const TICKS_PER_TURN = 2;        // ...of two steps (the game runs 20 steps a second on the clock)
 export const LOBBY_MS = 60_000;         // a Grand Ducat lobby is open 60 s (the other modes' times are in QUEUE, in step with it)
-export const PUBLIC_MAP = 'europe-s';   // Grand Ducat is played on the small Europe...
+export const PUBLIC_MAP = 'europe-s';   // Grand Ducat is played on the small Europe (and since v175 on Russia, in turn: QUEUE)...
 export const KINGDOMS = 64;             // ...with 64 kingdoms, the bots filling the places nobody took
 export const MAX_PLAYERS = 30;          // at most 30 people in a match
 
@@ -19,7 +19,7 @@ export const MAX_PLAYERS = 30;          // at most 30 people in a match
 export type QueueMode = 'grand' | 'skirmish' | 'duel';
 export interface ModeSpec { maps: string[]; players: number; kingdoms: number; min: number; every: number; even?: boolean; bots: boolean }
 export const QUEUE: Record<QueueMode, ModeSpec> = {
-  grand: { maps: ['europe-s'], players: MAX_PLAYERS, kingdoms: KINGDOMS, min: 1, every: LOBBY_MS, bots: true },
+  grand: { maps: ['europe-s','russia'], players: MAX_PLAYERS, kingdoms: KINGDOMS, min: 1, every: LOBBY_MS, bots: true },
   skirmish: { maps: ['balkan','italy','japan'], players: 4, kingdoms: 4, min: 2, every: 45_000, even: true, bots: false },
   duel: { maps: ['britain','france'], players: 2, kingdoms: 2, min: 2, every: 35_000, bots: false },
 };

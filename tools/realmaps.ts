@@ -40,8 +40,10 @@ function polygons(g: { type: string; coordinates: unknown } | null): Ring[][] {
 function fillPolygon(v: MapView, rings: Ring[], put: (t: number) => void){
   const wrap=v.lon1-v.lon0>=359.9, rows=new Map<number, number[]>();
   for (const ring of rings){
+    // (a map across the date line: a ring wholly in the west longitudes is drawn a turn of the globe east, Chukotka's beside the rest)
+    const sh=!wrap && v.lon1>180 && ring.every(p => p[0]<0) ? 360 : 0;
     for (let i=0;i+1<ring.length;i++){
-      const x1=colOf(v,ring[i][0],TW), y1=rowOf(v,ring[i][1],TH), x2=colOf(v,ring[i+1][0],TW), y2=rowOf(v,ring[i+1][1],TH);
+      const x1=colOf(v,ring[i][0]+sh,TW), y1=rowOf(v,ring[i][1],TH), x2=colOf(v,ring[i+1][0]+sh,TW), y2=rowOf(v,ring[i+1][1],TH);
       if (y1===y2) continue;
       const lo=Math.min(y1,y2), hi=Math.max(y1,y2);
       for (let r=Math.max(0,Math.ceil(lo-0.5));r<=Math.min(TH-1,Math.floor(hi-0.5));r++){
@@ -176,7 +178,8 @@ function encode(code: Uint8Array){   // (H: hills)
 interface Spec { id: string; land: string[]; lakes: string; minKeep: number; maxGap: number; bridges?: [number, number][][]; islands?: boolean; minLake?: number; dem?: string;
   boats?: boolean;                                    // its islands are reached by boat (since v173: the 1v1 and 2v2 maps): no bridges stay
   erase?: string[];                                   // countries (Natural Earth's ADM0_A3) whose land is left out: the sea instead
-  cut?: { country: string; at: [number, number][] }; }   // ...and a country's land inside this outline (latitude, longitude) left out too
+  cut?: { country: string; at: [number, number][] };   // ...and a country's land inside this outline (latitude, longitude) left out too
+  waste?: string; }                                   // the one country (ADM0_A3) played on: everyone else's land stays, as grey waste no one can hold (its kind plus 8)
 const SPECS: Spec[] = [
   { id:'balkans', land:['ne_10m_land'], lakes:'ne_50m_lakes', minKeep:300, maxGap:7 },
   // the big one, at four times a generated map's area twice over: the sea as it is, every island on its own
@@ -206,6 +209,8 @@ const SPECS: Spec[] = [
   { id:'japan', boats:true, land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:40, maxGap:5, minLake:6, dem:'japan-dem.bin',
     erase:['KOR','PRK','CHN','RUS'],
     bridges:[ [[41.25,140.35],[41.40,140.20]], [[37.88,138.50],[37.80,138.82]] ] },
+  // Russia (Grand Ducat's second map): its neighbours' land is waste; its own islands each on their own, by boat, as on Europe
+  { id:'russia', land:['ne_10m_land','ne_10m_minor_islands'], lakes:'ne_10m_lakes', minKeep:12, maxGap:0, islands:true, minLake:6, dem:'russia-dem.bin', waste:'RUS' },
   { id:'world', land:['ne_50m_land'], lakes:'ne_50m_lakes', minKeep:34, maxGap:8,
     // the North Atlantic: Baffin Island to Greenland, Greenland to Iceland, Iceland by the Faroes to Scotland;
     // and Java along the Lesser Sunda Islands and Timor to Australia
@@ -219,7 +224,8 @@ try { for (const m of readFileSync(new URL('../src/sim/maps.ts', import.meta.url
 let ts=`/* ---------- the real-world maps, drawn by tools/realmaps.ts from Natural Earth (public domain) ----------
    Each is the game's grid of tiles, run-length encoded: a letter for the kind of ground
    (A sea, B land, C a land bridge across a strait, D a mountain range, E a high range, F desert,
-   G plateau) followed by the length of the run in base 36. Generated: do not edit. */
+   G plateau, H hills; I to P the same eight as waste, land no one can hold) followed by the length of the run in base 36.
+   Generated: do not edit. */
 `;
 for (const s of SPECS){
   if (!redo.includes(s)){ ts+=`export const ${s.id.toUpperCase()} = '${kept.get(s.id.toUpperCase()) ?? ''}';\n`; continue; }
@@ -255,9 +261,17 @@ for (const s of SPECS){
     fillLayer(v, regions, (p) => kind(p)==='Desert', (t) => { if (code[t]===C_LAND || code[t]===C_PLATEAU) code[t]=C_DESERT; });
     fillLayer(v, regions, (p) => kind(p)==='Range/mtn', (t, p) => { if (code[t] && code[t]!==C_BRIDGE && code[t]!==C_HIGH) code[t]=(p.SCALERANK as number)<=2 ? C_HIGH : C_RANGE; });
   }
-  const counts=[0,0,0,0,0,0,0,0]; for (const k of code) counts[k]++;
+  if (s.waste){
+    // each land tile to the country it lies in (the coast the outlines miss to the nearest), and all but the one played on made waste
+    const own=new Uint8Array(NT), q=new Int32Array(NT); let h=0, n=0;
+    fillLayer(v, load('ne_10m_admin_0_countries'), () => true, (t, p) => { if (code[t] && !own[t]) own[t]=p.ADM0_A3===s.waste ? 1 : 2; });
+    for (let t=0;t<NT;t++) if (own[t]) q[n++]=t;
+    while (h<n){ const c=q[h++], x=c%TW; for (const k of [x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]) if (k>=0 && k<NT && code[k] && !own[k]){ own[k]=own[c]; q[n++]=k; } }
+    for (let t=0;t<NT;t++) if (code[t] && own[t]!==1) code[t]|=8;
+  }
+  const counts=new Array(16).fill(0); for (const k of code) counts[k]++;
   const data=encode(code);
-  console.log(s.id, 'sea/land/bridge/range/high/desert/plateau/hill', counts.join('/'), 'bytes', data.length);
+  console.log(s.id, 'sea/land/bridge/range/high/desert/plateau/hill (then waste)', counts.join('/'), 'bytes', data.length);
   ts+=`export const ${s.id.toUpperCase()} = '${data}';\n`;
 }
 writeFileSync(new URL('../src/sim/maps.ts', import.meta.url), ts);

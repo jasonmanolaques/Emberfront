@@ -2,7 +2,7 @@
    No DOM, no canvas: this runs the same in a browser, a server or a test. */
 import { B_TOWER, B_WORKS, TW, TH, NT, PW, PH, GEN_W, GEN_H, MAX_KINGDOMS, kingdomLimit, TICK, T_MOUNT, T_SNOW, B_CASTLE, B_CPART, GOLD_START, GOODS_START, BASE_GOODS, TAX_PER_VILLAGER, TAX_PER_TIER, DRAFT_LOSS, LAND_TAX, MINTER_BONUS, MARKET_BONUS, WAGE, NAVAL } from '../core/constants';
 import { mulberry32 } from '../core/rng';
-import { W, resizeGrid, pCenter, owner, occ, isLand, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pSleep, pSleepO, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pEmbT, pElite, type Nation, type Command } from './state';
+import { W, resizeGrid, pCenter, owner, occ, isLand, waste, terr, road, frontMark, pType, pOwner, pVar, pMain, pBurn, pTimer, pIn, pSleep, pSleepO, pAband, pHp, pTier, pSpan, pArmor, pArch, pEmb, pEmbT, pElite, type Nation, type Command } from './state';
 import { on } from './events';
 import { genMap } from './mapgen';
 import { genRealMap, capitalsOn, REAL_MAPS } from './realmap';
@@ -25,7 +25,7 @@ import { isTraitor, PROTECT_GOLD, deliver } from './goods';
 import { cutTies, proposeTreaty, cancelTreaty, answerTreaty, answerCall, approveWar, updatePacts, T_ALLY } from './pacts';
 import { dcos, dsin, hypot } from '../core/dmath';
 // specks of land no region reached become sea at map setup (sim/regions.ts tidyLand, since v113): the land and water are labelled again
-landHooks.relabel=() => { labelWorld(); const lt: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t]) lt.push(t); W.landTiles=Int32Array.from(lt); W.landCount=lt.length; };
+landHooks.relabel=() => { labelWorld(); const lt: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && !waste[t]) lt.push(t); W.landTiles=Int32Array.from(lt); W.landCount=lt.length; };
 import { labelWorld, allocIsles, resetNaval, updateNaval, queueShip, colonize } from './naval';
 import { incomeScale } from './modes';
 
@@ -58,7 +58,7 @@ function pickCountry(pool: Country[], taken: Country[]){
 
 function blockOK(bx: number, by: number){
   if (bx<0||by<0||bx+1>=PW||by+1>=PH) return false;
-  for (let y=by*4;y<by*4+8;y++) for (let x=bx*4;x<bx*4+8;x++){ const t=y*TW+x; if (!isLand[t]||terr[t]===T_MOUNT||terr[t]===T_SNOW||owner[t]) return false; }
+  for (let y=by*4;y<by*4+8;y++) for (let x=bx*4;x<bx*4+8;x++){ const t=y*TW+x; if (!isLand[t]||waste[t]||terr[t]===T_MOUNT||terr[t]===T_SNOW||owner[t]) return false; }
   for (const q of [by*PW+bx, by*PW+bx+1, (by+1)*PW+bx, (by+1)*PW+bx+1]) if (pType[q]===B_WORKS) return false;   // (a region's works stand there)
   return true;
 }
@@ -99,6 +99,7 @@ export function newWorld(seed: number, map='gen'){
   if (W.map==='gen'){ resizeGrid(GEN_W,GEN_H); genMap(seed); }
   else if (W.map===TUT_MAP){ resizeGrid(TUT_W,TUT_H); genTutorialMap(); }   // (the tutorial's own small land: sim/tutmap.ts)
   else { resizeGrid(VIEWS[W.map].w,VIEWS[W.map].h); genRealMap(W.map,7); }   // a real map's ground is the same every match
+  if (W.map==='gen' || W.map===TUT_MAP) waste.fill(0);   // (only a real map has waste: genRealMap marks it)
   owner.fill(0); occ.fill(0); road.fill(0); frontMark.fill(0);
   pType.fill(0); pOwner.fill(0); pBurn.fill(0); pTimer.fill(0); pVar.fill(0); pAband.fill(0); pIn.fill(0); pSleep.fill(0); pSleepO.fill(0); W.sleepQ=[]; pHp.fill(0); pTier.fill(0); pSpan.fill(0); pArmor[1].fill(0); pArmor[2].fill(0); pArmor[3].fill(0); pArch.fill(0); pEmb.fill(0); pEmbT.fill(0); pElite.fill(0);   // (a barracks' archers, an embassy's country, an elite barracks: none left from a match before)
   W.burning=[]; W.attacks=[]; W.boats=[]; W.attackSeq=0; W.commands.length=0;

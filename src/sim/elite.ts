@@ -168,6 +168,13 @@ export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;
     one for an island or a great city). An elite may serve on several maps, from other provinces on each (the Norman Knights hold
     Normandy in France, Kent and Essex in Britain, Palermo and Messina in Italy); on these maps only the elites listed here are had. */
 export const MAP_KEYS: Record<string, Record<string, string[]>> = {
+  // Russia (Grand Ducat's second map, since v175): the old roster's units whose homes lie in it
+  russia: {
+    'Streltsy':['Moscow','Vladimir'], 'Varangian Guard':['Veliky Novgorod','Pskov'], 'Zaporozhian Cossacks':['Rostov-on-Don','Volgodonsk'],
+    'Crimean Tatars':['Sevastopol','Yeysk'], 'Teutonic Knights':['Kaliningrad'], 'Hakkapeliitta':['Petrozavodsk','Segezha'],
+    'Caroleans':['Saint Petersburg','Tikhvin'], 'Magyar Horse Archers':['Ufa','Sterlitamak'], 'Mamluks':['Astrakhan','Elista'],
+    'Ainu Hunters':['Yuzhno-Sakhalinsk','Poronaysk'], 'Immortals':['Makhachkala'], 'Cataphracts':['Vladikavkaz','Nalchik'],
+  },
   britain: {
     'Highlanders':['Inverness','Lochaber'], 'Schiltron Spearmen':['Lothian','Perthshire'], 'Gallowglass':['Tyrone','Donegal'],
     'Irish Kerns':['Kerry','Cork'], 'Border Reivers':['Northumbria','Cumbria'], 'Huscarls':['York','Lincolnshire'],

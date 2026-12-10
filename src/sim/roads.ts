@@ -5,12 +5,13 @@
    it in small boats (a strait, a bay in the way, a way home from an island), so every way exists and
    no army is ever stuck on a shore. */
 import { TW, TH, NT, TMULT } from '../core/constants';
-import { W, owner, terr, isLand } from './state';
+import { W, owner, terr, isLand, waste } from './state';
 import { hypot } from '../core/dmath';
 import { RG, region } from './regions';
 
 const WATER_COST = 7;            // a tile of water costs this much (soldiers row across)
 const THIRD_COST = 3;            // a third kingdom's ground (neither ours, an ally's nor an enemy's) costs this much more
+const WASTE_COST = 60;           // a tile of the wasteland (since v175): land in no region, gone round by any other way there is, the sea too
 
 let gCost=new Float32Array(0), gSeen=new Int32Array(0), gFrom=new Int32Array(0), gSeq=0;
 let heap=new Int32Array(0), heapK=new Float32Array(0);
@@ -28,6 +29,7 @@ function search(o: number, s: number, g: number, x0: number, y0: number, x1: num
     if (cSeen[t]===stamp) return cVal[t];
     let c: number;
     if (!isLand[t]) c=WATER_COST;
+    else if (waste[t]) c=WASTE_COST;
     else { c=TMULT[terr[t]] || 1; if (o){ const w=owner[t]; if (w && w!==o && !atWar[o*M+w] && !ally[o*M+w]) c*=THIRD_COST; } }
     cSeen[t]=stamp; cVal[t]=c; return c;
   };
@@ -91,7 +93,7 @@ function coarse(s: number, g: number): number[] {
   const bs=(((s/TW)|0)>>2)*BW+((s%TW)>>2), bg=(((g/TW)|0)>>2)*BW+((g%TW)>>2), gx=bg%BW, gy=(bg/BW)|0;
   const h=(b: number) => { const dx=Math.abs(b%BW-gx), dy=Math.abs(((b/BW)|0)-gy); return (dx+dy-0.59*Math.min(dx,dy))*1.2; };
   const stamp=++gSeq; let n=0;
-  const cost=(b: number) => { if (cSeen[b]===stamp) return cVal[b]; const t=mid(b), c=isLand[t] ? TMULT[terr[t]] || 1 : WATER_COST; cSeen[b]=stamp; cVal[b]=c; return c; };
+  const cost=(b: number) => { if (cSeen[b]===stamp) return cVal[b]; const t=mid(b), c=waste[t] ? WASTE_COST : isLand[t] ? TMULT[terr[t]] || 1 : WATER_COST; cSeen[b]=stamp; cVal[b]=c; return c; };
   const push=(t: number, k: number) => { if (n>=heap.length) return; let i=n++; while (i>0){ const p=(i-1)>>1; if (heapK[p]<=k) break; heap[i]=heap[p]; heapK[i]=heapK[p]; i=p; } heap[i]=t; heapK[i]=k; };
   const pop=() => { const top=heap[0], lt=heap[--n], lk=heapK[n]; let i=0; for (;;){ let c=2*i+1; if (c>=n) break; if (c+1<n && heapK[c+1]<heapK[c]) c++; if (heapK[c]>=lk) break; heap[i]=heap[c]; heapK[i]=heapK[c]; i=c; } heap[i]=lt; heapK[i]=lk; return top; };
   gSeen[bs]=stamp; gCost[bs]=0; gFrom[bs]=-1; push(bs,h(bs));
@@ -182,7 +184,7 @@ function straighten(tiles: number[]): number[] {
     let best=i+1;
     let wet=false, rough=1;
     for (let j=i+1;j<tiles.length && j<=i+160;j++){
-      const t=tiles[j]; if (!isLand[t]) wet=true; else rough=Math.max(rough,TMULT[terr[t]] || 1);
+      const t=tiles[j]; if (!isLand[t]) wet=true; else rough=Math.max(rough,waste[t] ? WASTE_COST : TMULT[terr[t]] || 1);
       if (clear(tiles[i],t,wet,rough)) best=j;
     }
     out.push(tiles[best]); i=best;
@@ -195,7 +197,7 @@ function clear(a: number, b: number, wet: boolean, rough: number){
   for (let k=1;k<n;k++){
     const t=((ay+(by-ay)*k/n)|0)*TW+((ax+(bx-ax)*k/n)|0);
     if (!isLand[t]){ if (!wet) return false; continue; }
-    if ((TMULT[terr[t]] || 1)>rough+1e-6) return false;
+    if ((waste[t] ? WASTE_COST : TMULT[terr[t]] || 1)>rough+1e-6) return false;
   }
   return true;
 }

@@ -15,7 +15,7 @@
    This file holds what needs no war: the land and the sea told apart, docks, routes over the water,
    ships, colonies, the landing zone a coast gives. */
 import { TW, TH, NT, PW, B_NAVAL, B_CASTLE, B_CPART, GAME_SPEED } from '../core/constants';
-import { W, owner, occ, isLand, isle, sea, ferry, pType, pOwner, pBurn, pSpan, landChanged, type Nation, type Ship } from './state';
+import { W, owner, occ, isLand, waste, isle, sea, ferry, pType, pOwner, pBurn, pSpan, landChanged, type Nation, type Ship } from './state';
 import { setOwner, launchOn } from './territory';
 import { dims } from './buildings';
 import { datan2, dcos, dsin, hypot } from '../core/dmath';
@@ -42,15 +42,15 @@ export function labelWorld(){
   let ni=0, ns=0;
   for (let t0=0;t0<NT;t0++){
     const land=isLand[t0]===1, arr=land ? isle : sea;
-    if (arr[t0]) continue;
+    if (arr[t0] || waste[t0]) continue;   // (the waste is on no landmass: since v175 Kaliningrad, cut off by it, is reached by sea)
     const id=land ? Math.min(65535,++ni) : Math.min(65535,++ns);
     let head=0, tail=0; arr[t0]=id; queue[tail++]=t0;
     while (head<tail){
       const t=queue[head++], x=t%TW;
-      if (x>0 && arr[t-1]===0 && (isLand[t-1]===1)===land){ arr[t-1]=id; queue[tail++]=t-1; }
-      if (x<TW-1 && arr[t+1]===0 && (isLand[t+1]===1)===land){ arr[t+1]=id; queue[tail++]=t+1; }
-      if (t>=TW && arr[t-TW]===0 && (isLand[t-TW]===1)===land){ arr[t-TW]=id; queue[tail++]=t-TW; }
-      if (t<NT-TW && arr[t+TW]===0 && (isLand[t+TW]===1)===land){ arr[t+TW]=id; queue[tail++]=t+TW; }
+      if (x>0 && arr[t-1]===0 && (isLand[t-1]===1)===land && !waste[t-1]){ arr[t-1]=id; queue[tail++]=t-1; }
+      if (x<TW-1 && arr[t+1]===0 && (isLand[t+1]===1)===land && !waste[t+1]){ arr[t+1]=id; queue[tail++]=t+1; }
+      if (t>=TW && arr[t-TW]===0 && (isLand[t-TW]===1)===land && !waste[t-TW]){ arr[t-TW]=id; queue[tail++]=t-TW; }
+      if (t<NT-TW && arr[t+TW]===0 && (isLand[t+TW]===1)===land && !waste[t+TW]){ arr[t+TW]=id; queue[tail++]=t+TW; }
     }
   }
   W.isleCount=ni;
@@ -254,7 +254,7 @@ export const COAST_REACH = 10;   // tiles from the shore that land on the mainla
     nearest the click; on one it has, the click must be within COAST_REACH tiles of a coast. */
 export interface SettlePlan { base: number; water: number; lands: number; path: number[]; }
 export function settlePlan(n: Nation, t: number): SettlePlan | string {
-  if (t<0 || !isLand[t] || owner[t]) return 'Click unclaimed land';
+  if (t<0 || !isLand[t] || owner[t] || waste[t]) return 'Click unclaimed land';
   const bases=basesOf(n);
   if (!bases.length) return 'Needs a naval base';
   if (n.fleet<1) return 'Needs a ship';

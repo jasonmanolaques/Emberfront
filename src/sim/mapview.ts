@@ -10,6 +10,7 @@ export interface MapView {
   w: number; h: number;         // its size in tiles (bigger than a generated map's, so close capitals have room)
   of?: string;                  // its ground is another map's, drawn again at this size
   dem?: boolean;                // its mountains and hills were drawn from real elevation, tile by tile (else from named ranges)
+  fray?: number;                // degrees of latitude the climate's bands wander by, with the noise (a map far into the Arctic: no straight tundra line)
 }
 const RAD = Math.PI/180;
 const millerY = (lat: number) => 1.25*dlog(dtan(Math.PI/4+0.4*lat*RAD));
@@ -31,6 +32,7 @@ export function latOf(v: MapView, y: number, h: number){
 export function tileXY(v: MapView, lat: number, lon: number, w: number, h: number): [number, number] | null {
   let L=lon;
   if (v.lon1-v.lon0>=359.9){ while (L<v.lon0) L+=360; while (L>=v.lon0+360) L-=360; }
+  else if (v.lon1>180 && L<v.lon1-360) L+=360;   // (a map across the date line, like Russia's: Chukotka's west longitudes are past 180)
   const x=Math.floor(colOf(v,L,w)), y=Math.floor(rowOf(v,lat,h));
   return x<0 || y<0 || x>=w || y>=h ? null : [x,y];
 }
@@ -56,5 +58,8 @@ export const VIEWS: Record<string, MapView> = {
   // the land north of the Alps and east of the Adriatic is left out, and the Sahara below the 32nd parallel
   italy: { lon0:3, lon1:19, lat0:47.2, lat1:32, proj:'eq', w:486, h:601, dem:true },
   // the third 2v2 map: Japan's four main islands, from Kyushu to Hokkaido, cut into 88 regions; Korea, China and Russia left out
+  // Grand Ducat's second map: Russia from Kaliningrad to Chukotka past the date line, and from Franz Josef Land to the Caucasus,
+  // cut into as many regions as Europe's (a tile is about 6 km at the 60th parallel); the neighbours' land is grey waste, no one's
+  russia: { lon0:19, lon1:191.2, lat0:82, lat1:40.8, proj:'eq', w:1656, h:792, dem:true, fray:4 },
   japan: { lon0:128.5, lon1:146, lat0:45.6, lat1:30.95, proj:'eq', w:769, h:820, dem:true },
 };

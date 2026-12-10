@@ -3,7 +3,7 @@ import { quitMatch } from './online';
 import { TNAME, TMULT, PLAYER, UI_SCALE } from '../core/constants';
 import { countryByCode } from '../core/countries';
 import { fmt } from '../core/util';
-import { W, owner, occ, terr, isLand } from '../sim/state';
+import { W, owner, occ, terr, isLand, waste } from '../sim/state';
 import { allied, atWar, armyProblem, orderFor } from '../sim/war';
 import { queueCommand } from '../sim/sim';
 import { client } from '../client';
@@ -65,6 +65,15 @@ function updateTip(e: PointerEvent){
     return;
   }
   if (!hover.mouse || client.state!=='play' || hover.tile<0 || !isLand[hover.tile] || drag?.moved){ ui.tip.hidden=true; return; }
+  if (waste[hover.tile]){   // (the neighbours' land, grey: since v175)
+    ui.tip.innerHTML=`<span class="t1"></span><span class="t2"></span>`;
+    ui.tip.children[0].textContent='Wasteland'; ui.tip.children[1].textContent='Beyond the borders: no one may hold it'; ui.tip.hidden=false;
+    const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
+    let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
+    if (x+tipR.width>gr.width-8) x=e.clientX-gr.left-tipR.width-12; if (y+tipR.height>gr.height-8) y=e.clientY-gr.top-tipR.height-12;
+    ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
+    return;
+  }
   const t=hover.tile, o=owner[t], tr=terr[t], landCount=W.landCount;
   let l1, l2, l3: string;
   if (o){ const n=W.nations[o]; l1=n.name+(o===PLAYER ? ' (you)' : n.nick ? ` (${countryByCode.get(n.code)?.name ?? 'player'})` : ''); l2=`⚔ ${fmt(n.strength)} · ${(n.tiles/landCount*100).toFixed(1)}%`; }
@@ -128,7 +137,7 @@ function endPointer(e: PointerEvent){
         else if (o && o!==PLAYER){ closeResearch(); closeArmy(); closeNaval(); openDiplomacy(o); }   // another kingdom: talk first
         else if (!clickOwnBuilding(t)){
           if (armyOpen()) closeArmy(); else if (navalOpen()) closeNaval(); else if (researchOpen()) closeResearch(); else if (diplomacyOpen()) closeDiplomacy();
-          else if (t>=0 && (!o || openOwn(t)) && isLand[t] && !wasOpen) openExpand(t,e.clientX,e.clientY);   // unclaimed land (or your side of a region nobody controls yet, since v108): how much to spend settling it
+          else if (t>=0 && (!o || openOwn(t)) && isLand[t] && !waste[t] && !wasOpen) openExpand(t,e.clientX,e.clientY);   // unclaimed land (or your side of a region nobody controls yet, since v108): how much to spend settling it
         }
       }
     }

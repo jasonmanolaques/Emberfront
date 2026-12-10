@@ -8,7 +8,7 @@
 import { client } from '../client';
 import { TW, TH, NT, RS, PW, T_DEEP, T_WATER, T_SHALLOW, T_GRASS, T_DRY, T_FOREST, T_DESERT, T_HILLS, T_MOUNT, T_BEACH, T_SNOW, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_PART, B_SITE, B_WORKS } from '../core/constants';
 import { clamp, hexRGB, mixc, pack, type RGB } from '../core/util';
-import { W, owner, occ, terr, isLand, elev, road, pType, pMain, pOwner, pCenter } from '../sim/state';
+import { W, owner, occ, terr, isLand, waste, elev, road, pType, pMain, pOwner, pCenter } from '../sim/state';
 import { styleOf } from './style';
 import { region, RG } from '../sim/regions';
 import { CH, painters, resetTiles, tileOfPx, type Tile } from './tiles';
@@ -93,7 +93,7 @@ function terrainOf(x: number, y: number){
       }
       const p=px[sy*RS+sx]; p[0]=col[0]*f; p[1]=col[1]*f; p[2]=col[2]*f;
     }
-    if (land && tr<T_HILLS && tr!==T_BEACH){
+    if (land && tr<T_HILLS && tr!==T_BEACH && !waste[t]){
       // a tuft of grass or a flower here and there, two pixels tall
       if ((tr===T_GRASS || tr===T_DRY || tr===T_FOREST) && h<0.22){
         const tx=1+((h*97|0)&1)+((h*31|0)%2), ty=2;
@@ -101,7 +101,10 @@ function terrainOf(x: number, y: number){
         px[ty*RS+tx]=dk; px[(ty-1)*RS+tx]=lt;
       } else if (tr===T_GRASS && h>0.985){ px[RS+1+((h*1e5|0)&1)]=FLOWERS[(h*1e6|0)%FLOWERS.length]; }
     }
+    if (land && waste[t]) for (const p of px) greyed(p);   // (the waste: its ground, grey; since v175)
 }
+/** A colour made the waste's grey: its lightness kept, a little flattened, faintly cold. */
+function greyed(p: RGB){ const g=p[0]*0.3+p[1]*0.59+p[2]*0.11, v=g*0.55+44; p[0]=v; p[1]=v; p[2]=v+5; }
 /** The overview's colour for the ground of tile t: its terrain lit by its slope, the sea paler by
     the coast, a road its road. */
 function overviewGround(t: number){
@@ -113,6 +116,7 @@ function overviewGround(t: number){
     f+=clamp((a-b)/W.heightRange*(tr>=T_HILLS ? 7 : 0.8),-0.3,0.3);   // (lowland barely: at a pixel a tile its gentle slope only streaks)
   } else if (landAt(x-1,y) || landAt(x+1,y) || landAt(x,y-1) || landAt(x,y+1)) c=mixc(c,PAL.surf,0.5);
   else if (tr===T_SHALLOW) c=mixc(c,PAL.surf,0.15);
+  if (waste[t]){ const p: RGB=[c[0]*f,c[1]*f,c[2]*f]; greyed(p); return pack(p[0],p[1],p[2]); }
   return pack(c[0]*f,c[1]*f,c[2]*f);
 }
 /** Works out the overview's ground for the whole map (a new map). */

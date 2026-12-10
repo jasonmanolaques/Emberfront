@@ -11,7 +11,7 @@
    high its flag stands, who occupies it, and how much of it each kingdom owns) lives in W. */
 import { TW, TH, NT, PW, PH, NP, B_EMPTY, B_WORKS, T_FOREST, T_HILLS, T_MOUNT, T_SNOW, T_SHALLOW } from '../core/constants';
 import { mulberry32 } from '../core/rng';
-import { W, owner, occ, isLand, isle, pType, pMain, pBuild, pCenter, terr, elev, landChanged } from './state';
+import { W, owner, occ, isLand, waste, isle, pType, pMain, pBuild, pCenter, terr, elev, landChanged } from './state';
 import { VIEWS, tileXY } from './mapview';
 import { SEAS, GEN_SEAS } from './seas';
 import { DATA, decodeRaw, capitalsOn } from './realmap';
@@ -128,15 +128,15 @@ export const landHooks: { relabel: () => void } = { relabel: () => {} };   // (s
 function tidyLand(g: { names: string[]; flags: Int32Array }, caps: { tile: number; country: { name: string } }[]){
   const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
   const grow=(from: number) => { for (let h=from;h<q.length;h++){ const t=q[h], x=t%TW;
-    for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=region[t]; q.push(k); } } };
+    for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; q.push(k); } } };
   grow(0);
   // an island no region reached with a country's capital on it (Malta) is a region of its own, named after the country
   const extra: number[]=[];
-  for (const c of caps){ const t=c.tile; if (t<0 || t>=NT || !isLand[t] || region[t]) continue;
+  for (const c of caps){ const t=c.tile; if (t<0 || t>=NT || !isLand[t] || region[t] || waste[t]) continue;
     const r=g.names.length+1; g.names.push(c.country.name); extra.push(-1); region[t]=r; const at=q.length; q.push(t); grow(at); }
   if (extra.length){ const f=new Int32Array(g.names.length+1).fill(-1); f.set(g.flags.subarray(0,Math.min(g.flags.length,f.length))); g.flags=f; }
   let n=0;
-  for (let t=0;t<NT;t++) if (isLand[t] && !region[t]){ isLand[t]=0; terr[t]=T_SHALLOW; n++; }
+  for (let t=0;t<NT;t++) if (isLand[t] && !region[t] && !waste[t]){ isLand[t]=0; terr[t]=T_SHALLOW; n++; }   // (the waste stays: grey land, in no region)
   return n;
 }
 /** Is the 2×2 block at (bx,by) on, or right beside, the castle of a capital at plot (cx,cy) (its castle's block: findBlock in sim.ts)? */
@@ -190,7 +190,7 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
   { const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
     const dist=new Uint8Array(NT);
     for (let h=0;h<q.length;h++){ const t=q[h], x=t%TW; if (dist[t]>=3) continue;
-      for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=region[t]; dist[k]=dist[t]+1; q.push(k); } } }
+      for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; dist[k]=dist[t]+1; q.push(k); } } }
   for (let t=0;t<NT;t++) if (!isLand[t]) region[t]=0;
   // the tiles of each region, together
   const land=new Int32Array(n); for (let t=0;t<NT;t++) if (region[t]) land[region[t]]++;

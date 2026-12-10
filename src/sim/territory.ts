@@ -1,6 +1,6 @@
 /* ---------- territory & combat ---------- */
 import { GAME_SPEED, TW, TH, NT, PW, PH, TMULT, B_TOWER, B_CASTLE, B_CPART, B_BARRACKS, GOLD_PER_TILE, isStructure } from '../core/constants';
-import { W, owner, occ, terr, isLand, isle, frontMark, pType, pOwner, pBurn, landChanged, type Attack } from './state';
+import { W, owner, occ, terr, isLand, waste, isle, frontMark, pType, pOwner, pBurn, landChanged, type Attack } from './state';
 import { on } from './events';
 import { ignite, captureBuilding } from './buildings';
 import { hypot } from '../core/dmath';
@@ -44,7 +44,7 @@ export function occIsleAdd(t: number, o: number, b: number, n: number){
 }
 /** Tile t becomes o's. A building on it burns, unless `keep` (the ground is ceded in a peace deal): then it stays, and is o's. */
 export function setOwner(t: number, o: number, keep=false){
-  const prev=owner[t]; if (prev===o) return;
+  const prev=owner[t]; if (prev===o || (o && waste[t])) return;   // (the waste is no one's, ever: since v175)
   if (occ[t]){ W.occCount[prev*W.M+occ[t]]--; occIsleAdd(t,prev,occ[t],-1); occ[t]=0; }   // changing hands ends any occupation
   recountEdges(t,prev,o);
   owner[t]=o; landChanged(prev); landChanged(o);
