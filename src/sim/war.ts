@@ -145,7 +145,8 @@ const stung = (h: Human | undefined, e: Human) => { if (h && h.elite && PERKS[h.
 /** The damage h does to a castle's walls ×, by his trait. */
 const wallsOf = (h: Human) => h.elite ? PERKS[h.elite].walls : 1;
 const looted = (h: Human | undefined) => { if (h && h.elite){ const g=PERKS[h.elite].loot; if (g){ const n=W.nations[h.o]; if (n) n.gold+=g; } } };
-export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
+export const STRIKE_SWING = 0.15;
+export const CLOSE_K = 0.5;          // a melee skirmisher's throw up close does half his blow (since v181)     // a blow that lands is -15%, 0 or +15% of its damage, at random
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
 export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4;
 export const CRISIS_TICKS = 30*GAME_SPEED*10;     // a declaration of war is a crisis for 30 s on the clock (40 s before v128), then it is war
@@ -1483,7 +1484,7 @@ function fight(x: Army, y: Army){
     if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own,f.foe); if (k) dealt.push([e.h,k,h.o,f.foe,h]); }
     else if (e && ph===PH_FIRE && h.elite && PERKS[h.elite].close && !h.arch && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){   // (a melee skirmisher fires up close in the fire phases: the man before him, for his blow, as a missile; since v131)
       on.arrowShot(h.x,h.y-3,e.h.x,e.h.y-2,false,e.h.id,h.id);
-      if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*perkMul(h,e.h,true,f.own,f.foe)*diceFactor(rollOf(h,f.own.roll || 3))*dmgMul(h.o),h.o,f.foe,h]);
+      if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*CLOSE_K*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*perkMul(h,e.h,true,f.own,f.foe)*diceFactor(rollOf(h,f.own.roll || 3))*dmgMul(h.o),h.o,f.foe,h]);
     }
     else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
       const q=W.nations[sc].capPlot; on.swing(h.id,-1);

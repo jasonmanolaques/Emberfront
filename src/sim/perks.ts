@@ -73,7 +73,7 @@ const ROWS: [string, string, string][] = [
   ["Hedgehog", "D HORSE 1.8", "+80% damage against cavalry"],   // 6 Swiss Pikemen
   ["Gewalthaufen", "D MANY 1.3", "+30% damage when their army outnumbers the enemy"],   // 7 Landsknechts
   ["Pike and shot", "auraShot 1.12", "their army's missiles +12%"],   // 8 Tercios
-  ["Azcona", "close", "hurl javelins up close in the ranged phase"],   // 9 Almogavars
+  ["Azcona", "close", "hurl javelins up close in the ranged phase (half a blow)"],   // 9 Almogavars
   ["Highland charge", "TS PRE .5", "-50% missile damage until the lines meet"],   // 10 Highlanders
   ["Sparth axe", "D PRO 1.35", "+35% damage against professionals"],   // 11 Gallowglass
   ["Shield-burg", "T FEW .7", "-30% damage when their army is outnumbered"],   // 12 Huscarls

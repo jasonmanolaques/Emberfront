@@ -30,40 +30,42 @@ export interface Elite {
   perk: Perk;                                 // its trait (sim/perks.ts; `trait` is its index there, its own id since v181)
 }
 /** Each elite's hit points, melee blow and missile damage (since v131), by id; the fourth column, its v131 trait, is history (since v181 each
-    has its own: sim/perks.ts). */
+    has its own: sim/perks.ts). Since v181 the stats are set against the trait, measured in battle: a professional beats the best levy (tier III)
+    man for man, and the less its trait does in an ordinary battle the stronger its base (a plain trait, a strong body; a trait that wins
+    battles, a leaner one); the pikes are lighter for their reach. */
 const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10, T_ALLROUND = 11, T_LOYAL = 12;
 const STATS: [number, number, number, number][] = [
   [0,0,0,0],
-  [200,20,0,T_HEAVY], [180,17,0,T_PIKE], [200,23,0,T_SHIELD], [200,25,0,T_CHARGE], [220,22,0,T_HEAVY],          // Hoplites, Phalangites, Legionaries, Hussars, Teutonic Knights
-  [180,17,0,T_PIKE], [180,25,0,T_PIERCE], [170,20,0,T_PIKE], [150,20,0,T_FAST], [170,23,0,T_CHARGE],            // Swiss, Landsknechts, Tercios, Almogavars, Highlanders
-  [200,20,0,T_PIERCE], [190,22,0,T_FURY], [150,27,0,T_FURY], [160,20,0,T_SKIRMISH], [170,20,0,T_FAST],          // Gallowglass, Huscarls, Berserkers, Caroleans, Hakkapeliitta
-  [170,23,0,T_FAST], [200,20,0,T_CHARGE], [180,22,0,T_HEAVY], [200,20,0,T_CHARGE], [210,20,0,T_HEAVY],          // Cossacks, Norman Knights, Condottieri, Sipahi, Mamluks
-  [120,11,25,T_ACCURATE], [130,11,23,T_ACCURATE], [100,9,20,T_VOLLEY], [150,12,25,T_PIERCE], [125,12,30,T_PIERCE], // Longbowmen, Cretans, Balearics, Genoese, Hussites
-  [135,18,22,T_ALLROUND], [120,17,17,T_VOLLEY], [130,12,15,T_LOYAL], [120,11,21,T_FAST], [120,13,20,T_FAST],    // Janissaries, Streltsy, Black Guard, Magyars, Tatars
-  [130,12,18,T_FAST], [140,17,18,T_ALLROUND], [135,9,20,T_LOYAL],                                               // Numidians, Jinetes, Immortals
+  [200,20,0,T_HEAVY], [175,17,0,T_PIKE], [195,22,0,T_SHIELD], [185,23,0,T_CHARGE], [205,21,0,T_HEAVY],          // Hoplites, Phalangites, Legionaries, Hussars, Teutonic Knights
+  [170,16,0,T_PIKE], [180,25,0,T_PIERCE], [150,18,0,T_PIKE], [175,23,0,T_FAST], [185,25,0,T_CHARGE],            // Swiss, Landsknechts, Tercios, Almogavars, Highlanders
+  [210,21,0,T_PIERCE], [200,23,0,T_FURY], [155,28,0,T_FURY], [180,23,0,T_SKIRMISH], [185,22,0,T_FAST],          // Gallowglass, Huscarls, Berserkers, Caroleans, Hakkapeliitta
+  [190,26,0,T_FAST], [210,21,0,T_CHARGE], [195,24,0,T_HEAVY], [220,22,0,T_CHARGE], [210,20,0,T_HEAVY],          // Cossacks, Norman Knights, Condottieri, Sipahi, Mamluks
+  [110,11,21,T_ACCURATE], [130,11,19,T_ACCURATE], [100,9,24,T_VOLLEY], [120,12,22,T_PIERCE], [110,12,23,T_PIERCE], // Longbowmen, Cretans, Balearics, Genoese, Hussites
+  [135,18,21,T_ALLROUND], [120,17,22,T_VOLLEY], [130,12,23,T_LOYAL], [120,11,23,T_FAST], [120,13,24,T_FAST],    // Janissaries, Streltsy, Black Guard, Magyars, Tatars
+  [130,12,23,T_FAST], [140,17,20,T_ALLROUND], [135,9,20,T_LOYAL],                                               // Numidians, Jinetes, Immortals
   // the small maps' own (since v174): Britain
-  [120,12,18,T_SKIRMISH], [170,21,0,T_FAST], [180,18,0,T_PIKE], [200,23,0,T_CHARGE], [125,15,18,T_VOLLEY],     // Kerns, Reivers, Schiltron, Ironsides, Redcoats
+  [120,12,24,T_SKIRMISH], [200,25,0,T_FAST], [165,16,0,T_PIKE], [195,22,0,T_CHARGE], [125,15,17,T_VOLLEY],     // Kerns, Reivers, Schiltron, Ironsides, Redcoats
   // France
-  [210,24,0,T_CHARGE], [125,16,22,T_PIERCE], [160,25,0,T_FURY], [220,22,0,T_HEAVY], [120,13,20,T_SKIRMISH], [140,18,20,T_ALLROUND],   // Gendarmes, Musketeers, Gauls, Templars, Camisards, Old Guard
+  [195,22,0,T_CHARGE], [125,16,20,T_PIERCE], [175,27,0,T_FURY], [210,21,0,T_HEAVY], [120,13,24,T_SKIRMISH], [140,18,19,T_ALLROUND],   // Gendarmes, Musketeers, Gauls, Templars, Camisards, Old Guard
   // the Balkans
-  [210,24,0,T_LOYAL], [230,22,0,T_HEAVY], [190,22,0,T_CHARGE], [120,13,19,T_SKIRMISH], [170,21,0,T_FAST], [130,17,19,T_ALLROUND],   // Varangians, Cataphracts, Thessalians, Peltasts, Stradioti, Evzones
-  [210,23,0,T_CHARGE], [160,21,0,T_FAST], [125,16,19,T_SKIRMISH], [125,12,21,T_ACCURATE], [165,24,0,T_FURY], [170,24,0,T_FURY],      // Serbian Knights, Hajduks, Uskoks, Grenzers, Montenegrins, Delis
+  [195,22,0,T_LOYAL], [210,20,0,T_HEAVY], [185,21,0,T_CHARGE], [120,13,22,T_SKIRMISH], [190,24,0,T_FAST], [130,17,21,T_ALLROUND],   // Varangians, Cataphracts, Thessalians, Peltasts, Stradioti, Evzones
+  [205,22,0,T_CHARGE], [195,25,0,T_FAST], [125,16,20,T_SKIRMISH], [125,12,22,T_ACCURATE], [185,27,0,T_FURY], [175,25,0,T_FURY],      // Serbian Knights, Hajduks, Uskoks, Grenzers, Montenegrins, Delis
   // Italy and North Africa
-  [125,14,19,T_FAST], [170,21,0,T_FAST], [125,11,20,T_LOYAL], [135,18,19,T_ALLROUND], [210,21,0,T_HEAVY],                          // Bersaglieri, Samnites, Saracens, Redshirts, Sacred Band
-  [155,25,0,T_FURY], [125,15,19,T_SKIRMISH], [165,22,0,T_FAST], [190,19,0,T_SHIELD],                                              // Corsairs, Zouaves, Tuareg, Lombard League
+  [125,14,23,T_FAST], [200,25,0,T_FAST], [125,11,21,T_LOYAL], [135,18,21,T_ALLROUND], [210,21,0,T_HEAVY],                          // Bersaglieri, Samnites, Saracens, Redshirts, Sacred Band
+  [175,28,0,T_FURY], [125,15,22,T_SKIRMISH], [190,26,0,T_FAST], [210,21,0,T_SHIELD],                                              // Corsairs, Zouaves, Tuareg, Lombard League
   // Japan
-  [200,23,0,T_HEAVY], [210,24,0,T_CHARGE], [115,10,18,T_VOLLEY], [120,10,22,T_ACCURATE], [170,23,0,T_PIKE], [140,24,0,T_FAST],     // Hatamoto, Takeda, Oda, Saika, Sōhei, Shinobi
-  [150,18,0,T_FURY], [190,26,0,T_CHARGE], [130,13,20,T_SKIRMISH], [150,23,0,T_FAST], [115,12,22,T_PIERCE], [120,12,19,T_SKIRMISH], // Ikkō-ikki, Satsuma, Date, Wakō, Ainu, Murakami
-  [115,12,18,T_LOYAL], [120,12,21,T_PIERCE], [160,19,0,T_LOYAL], [135,12,22,T_ACCURATE], [190,23,0,T_PIERCE], [150,16,0,T_PIKE],   // Byakkotai, Kiheitai, Chōsokabe, Kamakura, Uesugi, Yari Ashigaru
-  [180,21,0,T_FAST],                                                                                             // Nanbu
+  [195,22,0,T_HEAVY], [195,22,0,T_CHARGE], [115,10,17,T_VOLLEY], [120,10,22,T_ACCURATE], [150,20,0,T_PIKE], [170,29,0,T_FAST],     // Hatamoto, Takeda, Oda, Saika, Sōhei, Shinobi
+  [195,23,0,T_FURY], [180,24,0,T_CHARGE], [130,13,21,T_SKIRMISH], [175,27,0,T_FAST], [115,12,22,T_PIERCE], [120,12,24,T_SKIRMISH], // Ikkō-ikki, Satsuma, Date, Wakō, Ainu, Murakami
+  [115,12,24,T_LOYAL], [120,12,21,T_PIERCE], [205,24,0,T_LOYAL], [135,12,20,T_ACCURATE], [190,23,0,T_PIERCE], [145,15,0,T_PIKE],   // Byakkotai, Kiheitai, Chōsokabe, Kamakura, Uesugi, Yari Ashigaru
+  [205,24,0,T_FAST],                                                                                             // Nanbu
   // Russia (since v176)
-  [190,21,0,T_SHIELD], [160,25,0,T_FURY], [120,11,22,T_ACCURATE], [140,18,19,T_ALLROUND], [175,23,0,T_CHARGE], [120,12,20,T_SKIRMISH],  // Khanty, Yukaghirs, Pomors, Transbaikal, Nanai, Itelmens
-  [110,10,20,T_VOLLEY], [180,24,0,T_PIERCE], [165,22,0,T_FAST], [165,19,0,T_LOYAL], [210,21,0,T_HEAVY], [125,12,19,T_FAST],           // Evens, Yermak, Siberian Tatars, Nenets, Kirghiz, Oirats
-  [115,11,22,T_PIERCE], [190,22,0,T_CHARGE], [180,18,0,T_PIKE], [170,22,0,T_FAST], [130,12,18,T_LOYAL], [215,22,0,T_HEAVY],          // Evenks, Buryats, Sakha, Daurs, Albazin, Jurchens
-  [120,13,20,T_SKIRMISH], [190,21,0,T_SHIELD], [160,26,0,T_FURY],                                                                     // Promyshlenniki, Koryaks, Chukchi
+  [210,23,0,T_SHIELD], [180,28,0,T_FURY], [120,11,23,T_ACCURATE], [140,18,22,T_ALLROUND], [170,23,0,T_CHARGE], [120,12,24,T_SKIRMISH],  // Khanty, Yukaghirs, Pomors, Transbaikal, Nanai, Itelmens
+  [110,10,23,T_VOLLEY], [185,25,0,T_PIERCE], [190,26,0,T_FAST], [205,24,0,T_LOYAL], [205,21,0,T_HEAVY], [125,12,22,T_FAST],           // Evens, Yermak, Siberian Tatars, Nenets, Kirghiz, Oirats
+  [115,11,24,T_PIERCE], [205,24,0,T_CHARGE], [165,16,0,T_PIKE], [190,24,0,T_FAST], [130,12,23,T_LOYAL], [210,21,0,T_HEAVY],          // Evenks, Buryats, Sakha, Daurs, Albazin, Jurchens
+  [120,13,24,T_SKIRMISH], [200,22,0,T_SHIELD], [170,28,0,T_FURY],                                                                     // Promyshlenniki, Koryaks, Chukchi
   // European Russia's own (since v178), in place of the old roster's from lands that are waste there
-  [200,22,0,T_SHIELD], [165,25,0,T_FURY], [170,23,0,T_FAST], [120,12,20,T_SKIRMISH], [185,22,0,T_CHARGE], [125,12,22,T_ACCURATE],   // Druzhina, Ushkuiniki, Don, Bashkirs, Kalmyks, Dagestanis
-  [205,21,0,T_HEAVY],                                                                                                                 // Circassians
+  [200,22,0,T_SHIELD], [180,28,0,T_FURY], [185,25,0,T_FAST], [120,12,22,T_SKIRMISH], [190,23,0,T_CHARGE], [125,12,22,T_ACCURATE],   // Druzhina, Ushkuiniki, Don, Bashkirs, Kalmyks, Dagestanis
+  [210,21,0,T_HEAVY],                                                                                                                 // Circassians
 ];
 const M = false, R = true;
 export const ELITES: Elite[] = ([

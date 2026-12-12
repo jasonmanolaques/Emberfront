@@ -188,10 +188,10 @@ describe('v131', () => {
 
   it('every elite has its own hit points, blow and missile damage', () => {
     expect([ELITES[by('Hoplites')].hp, ELITES[by('Hoplites')].blow]).toEqual([200,20]);
-    expect([ELITES[by('Teutonic Knights')].hp, ELITES[by('Berserkers')].blow]).toEqual([220,27]);
-    const lb=ELITES[by('English Longbowmen')]; expect([lb.hp,lb.blow,lb.arrow]).toEqual([120,11,25]);
-    expect(maxHp(el('Teutonic Knights'))).toBe(220); expect(blowOf(el('Berserkers'))).toBe(27);
-    expect(arrowOf(el('English Longbowmen'))).toBe(25); expect(arrowOf(el('Streltsy'))).toBe(17);
+    expect([ELITES[by('Teutonic Knights')].hp, ELITES[by('Berserkers')].blow]).toEqual([205,28]);
+    const lb=ELITES[by('English Longbowmen')]; expect([lb.hp,lb.blow,lb.arrow]).toEqual([110,11,21]);
+    expect(maxHp(el('Teutonic Knights'))).toBe(205); expect(blowOf(el('Berserkers'))).toBe(28);
+    expect(arrowOf(el('English Longbowmen'))).toBe(21); expect(arrowOf(el('Streltsy'))).toBe(22);
     expect(HIT_CHANCE).toBe(0.8);
   });
 
@@ -247,7 +247,7 @@ describe('v181', () => {
 
   it('upkeep, volleys and training by trait: a timar at home, the Black Guard, Oda\'s volley, one set of armour', () => {
     expect(wageOf(el('Sipahi'))).toBeCloseTo(0.5*0.3,9); expect(wageOf(el('Sipahi',{ war:7 }))).toBeCloseTo(0.5,9);   // (home: not on campaign)
-    expect(arrowOf(el('Oda Arquebusiers'))).toBe(18*3);
+    expect(arrowOf(el('Oda Arquebusiers'))).toBe(17*3);
     expect(PERKS[by('Ichiryō Gusoku')].train).toBe(0.4);
     expect(PERKS[by('English Longbowmen')].deep).toBe(true); expect(PERKS[by('Cretan Archers')].hit).toBe(0.8);
   });

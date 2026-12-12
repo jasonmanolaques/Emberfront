@@ -212,7 +212,7 @@ export const RU_UI: Record<string, string> = {
   "Hedgehog":"Ёж", "+80% damage against cavalry":"+80% урона по коннице",
   "Gewalthaufen":"Гевальтхауфен", "+30% damage when their army outnumbers the enemy":"+30% урона, когда их армия многочисленнее врага",
   "Pike and shot":"Пика и мушкет", "their army's missiles +12%":"+12% урона стрелков их армии",
-  "Azcona":"Ацкона", "hurl javelins up close in the ranged phase":"метают дротики вблизи в фазе дальнего боя",
+  "Azcona":"Ацкона", "hurl javelins up close in the ranged phase (half a blow)":"метают дротики вблизи в фазе дальнего боя (полудар)",
   "Highland charge":"Горская атака", "-50% missile damage until the lines meet":"-50% урона от стрел, пока линии не сошлись",
   "Sparth axe":"Секира", "+35% damage against professionals":"+35% урона по профессионалам",
   "Shield-burg":"Стена щитов", "-30% damage when their army is outnumbered":"-30% урона, когда их армия в меньшинстве",
