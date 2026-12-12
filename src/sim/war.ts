@@ -23,14 +23,17 @@ import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, 
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
-import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, type Unit } from './army';
+import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
 import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
 import { findWay, rideWay, resetWays } from './roads';
 export { findWay };
 import { census } from './census';
 import { deliver, isTraitor } from './goods';
-import { ELITES, ELITE_WAGE, LOYAL_WAGE, T_LOYAL, hasTrait, T_CHARGE, T_FAST, T_FURY, T_PIERCE, T_PIKE, T_HEAVY, T_SHIELD, T_VOLLEY, T_ACCURATE, T_SKIRMISH } from './elite';
+import { ELITES, ELITE_WAGE, perkOf, isPike, isMounted } from './elite';
+import { PERKS, G_WATER, C_A, C_HORSE, C_FOOT, C_SHOT, C_PRO, C_LEVY, C_MIL, C_SPEAR, C_VHURT, C_VWHOLE, C_VLEAD, C_TOWER, C_HURT, C_WHOLE, C_HOME,
+  C_AWAY, C_CAPITAL, C_GROUND, C_CLASH, C_RECHARGE, C_FIRST, C_EARLY, C_PRE, C_LATE, C_FEW, C_MANY, C_STAND, C_ATTACK, C_SIEGE, C_ALLY, C_LEADER, C_FLEE,
+  hasAura, type Rule } from './perks';
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
 import { wageScale } from './modes';
@@ -47,23 +50,101 @@ export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia
 /** What a blow or a missile does to a building or a castle's walls: a tenth of a blow, a thirtieth of a missile (since v131, when the men's
     numbers went up tenfold and more: the buildings stand as long as before). */
 const BLD_BLOW = 0.1, BLD_ARROW = 1/30;
-/* ---------- the elites' traits in a battle (sim/elite.ts) ---------- */
-/** What h's blow on e is multiplied by, by their traits (since v131): a charge doubles it through the first melee phase in which the lines
-    meet (all its strikes: the clash), fury adds half once below half health, armour-piercing 15% against anyone; heavy
-    troops take a fifth less. */
-export function meleeMul(h: Human, e: Human, line: Army | null){
+/* ---------- the professionals' traits in a battle (sim/perks.ts, since v181) ---------- */
+/** The army h fights in, if any. */
+const armyIn = (h: Human) => h.war>=0 ? armyById.get(h.war) : undefined;
+/** The ground bit of the tile at (x,y), as sim/perks.ts's GROUND. */
+const groundAt = (x: number, y: number) => { const t=tileOf(x,y); return isLand[t] ? 1<<terr[t] : G_WATER; };
+/** Does rule r's condition hold, for s (the man whose rule it is) and o (the other: the target of his blow, or who strikes him; null: a
+    tower or the castle), sA and oA their armies? */
+function holds(r: Rule, s: Human, o: Human | null, sA: Army | undefined, oA: Army | undefined): boolean {
+  switch (r.cond){
+    case C_A: return true;
+    case C_HORSE: return !!o && !!o.elite && isMounted(o.elite);
+    case C_FOOT: return !!o && o.kind===H_SOLDIER && !o.arch && !(o.elite && isMounted(o.elite));
+    case C_SHOT: return !!o && o.arch;
+    case C_PRO: return !!o && !!o.elite;
+    case C_LEVY: return !!o && !o.elite;
+    case C_MIL: return !!o && (o.militia || o.kind!==H_SOLDIER);
+    case C_SPEAR: return !!o && o.kind===H_SOLDIER && !o.arch && !o.militia && (!o.elite || /^(spear|pike)$/.test(ELITES[o.elite].skin.weapon));
+    case C_VHURT: return !!o && o.hp<maxHp(o)/2;
+    case C_VWHOLE: return !!o && o.hp>=maxHp(o)*0.75;
+    case C_VLEAD: return !!o && o.lead>0;
+    case C_TOWER: return !o;
+    case C_HURT: return s.hp<maxHp(s)/2;
+    case C_WHOLE: return s.hp>=maxHp(s)*0.75;
+    case C_HOME: return owner[tileOf(s.x,s.y)]===s.o;
+    case C_AWAY: { const w=owner[tileOf(s.x,s.y)]; return !!w && w!==s.o; }
+    case C_CAPITAL: { const n=W.nations[s.o]; return !!n && n.capTile>=0 && region[tileOf(s.x,s.y)]===region[n.capTile]; }
+    case C_GROUND: return (r.ground & groundAt(s.x,s.y))!==0;
+  }
+  if (!sA) return false;
+  const t=W.tickN-sA.since, battle=sA.mode===A_BATTLE, met=sA.clash!==undefined && sA.clash>=0;
+  switch (r.cond){
+    case C_CLASH: return met && W.tickN-sA.clash!<PHASE_TICKS;
+    case C_RECHARGE: { const d=W.tickN-sA.clash!; return met && d>=2*PHASE_TICKS && d<3*PHASE_TICKS; }
+    case C_FIRST: return battle && ((t/PHASE_TICKS)|0)%2===1 && t%PHASE_TICKS<BATTLE_TICK;
+    case C_EARLY: return battle && t<PHASE_TICKS;
+    case C_PRE: return battle && !met;
+    case C_LATE: return battle && t>=4*PHASE_TICKS;
+    case C_FEW: return battle && !!sA.pkFew;
+    case C_MANY: return battle && !!sA.pkMany;
+    case C_STAND: return battle && sA.stand;
+    case C_ATTACK: return battle && !sA.stand;
+    case C_SIEGE: return (battle && !!sA.pkSiege) || besieging(sA);
+    case C_ALLY: return sA.guests.length>0 || sA.host>=0;
+    case C_LEADER: return sA.leader>=0 && (byId.get(sA.leader)?.hp ?? 0)>0;
+    case C_FLEE: return !!oA && (oA.order===O_RETREAT || oA.order===O_RETURN);
+  }
+  return false;
+}
+/** What h's blow or missile on e is multiplied by, by their traits and their armies' (since v181; v131's twelve before): h's damage rules,
+    e's damage-taken rules (unless h's pierce them), and the guards of their armies. h null: a tower or the castle shooting at e. hA and eA are
+    their armies if the caller has them (else they are looked for, only when a rule needs them). */
+export function perkMul(h: Human | null, e: Human, shot: boolean, hA?: Army, eA?: Army): number {
   let k=1;
-  if (line && hasTrait(h,T_CHARGE) && line.clash!==undefined && line.clash>=0 && W.tickN-line.clash<PHASE_TICKS) k*=2;
-  if (hasTrait(h,T_FURY) && h.hp<maxHp(h)/2) k*=1.5;
-  if (hasTrait(h,T_PIERCE)) k*=1.15;
-  if (hasTrait(e,T_HEAVY)) k*=0.8;
+  const P=h && h.elite ? PERKS[h.elite] : undefined, Q=e.elite ? PERKS[e.elite] : undefined;
+  if (h && !hA) hA=armyIn(h);
+  if (hA && hA.aDeal!==undefined){ k*=hA.aDeal*(shot ? hA.aShot! : hA.aBlow!); }
+  if (P) for (const r of P.dealt){
+    if (r.kind && (r.kind===2)!==shot) continue;
+    if (r.cond===C_FLEE && !eA) eA=armyIn(e);
+    if (holds(r,h!,e,hA,eA)) k*=r.k;
+  }
+  const pierce=!!P && P.pierce;
+  if (!eA && (e.war>=0)) eA=armyIn(e);
+  if (eA && eA.aTake!==undefined && !(pierce && eA.aTake<1)) k*=eA.aTake;
+  if (Q) for (const r of Q.taken){
+    if (r.kind && (r.kind===2)!==shot) continue;
+    if (pierce && r.k<1) continue;
+    if (holds(r,e,h,eA,hA)) k*=r.k;
+  }
   return k;
 }
-/** What an arrow (bolt, shot, stone, javelin) of h's on e does (since v131): an archer's 15, an elite's his own (ELITES), three times that for
-    a volley (every other one); armour-piercing 15% more on anyone, a shield wall takes 65% less and heavy troops a fifth less. */
-export const arrowOf = (h: Human) => h.elite ? ELITES[h.elite].arrow*(hasTrait(h,T_VOLLEY) ? 3 : 1) : ARROW_DMG;
-export function arrowMul(h: Human, e: Human){ let k=1; if (hasTrait(h,T_PIERCE)) k*=1.15; if (hasTrait(e,T_SHIELD)) k*=0.35; if (hasTrait(e,T_HEAVY)) k*=0.8; return k; }
-const hitOf = (h: Human) => hasTrait(h,T_ACCURATE) ? 0.8 : ARROW_HIT;
+/** v131's names for the two ways in: a blow of h's on e in his line's battle, and a missile. */
+export const meleeMul = (h: Human, e: Human, line: Army | null) => perkMul(h,e,false,line ?? undefined);
+export const arrowMul = (h: Human, e: Human) => perkMul(h,e,true);
+/** What a missile (arrow, bolt, shot, stone, javelin) of h's does (since v131): an archer's 15, a professional's his own (ELITES), three times
+    that for a volley (every other one). */
+export const arrowOf = (h: Human) => h.elite ? ELITES[h.elite].arrow*(PERKS[h.elite].volley ? 3 : 1) : ARROW_DMG;
+const hitOf = (h: Human) => (h.elite && PERKS[h.elite].hit) || ARROW_HIT;
+/** The chance a blow of h's lands: 8 in 10, a professional's with a strike of his own more. */
+const strikeOf = (h: Human) => (h.elite && PERKS[h.elite].strike) || HIT_CHANCE;
+/** The die h's line rolled, as it counts for him: a steady man's below 3 is 3. */
+const rollOf = (h: Human, roll: number) => h.elite && PERKS[h.elite].steady ? Math.max(3,roll) : roll;
+export const VENOM_TICKS = 60*GAME_SPEED*10;   // a poisoned man doesn't heal for 60 s on the clock
+/** What h heals a tick, at home or not (the war's HEAL, by his trait; nothing while poisoned). */
+export function healOf(h: Human, home: boolean){
+  if (h.venom!==undefined){ if (h.venom>W.tickN) return 0; h.venom=undefined; }
+  const P=h.elite ? PERKS[h.elite] : undefined;
+  return P ? HEAL*P.heal*(home ? P.healHome : 1) : HEAL;
+}
+/** A hit of h's on e has landed (blow or missile): a venomous man's poisons him. */
+const stung = (h: Human | undefined, e: Human) => { if (h && h.elite && PERKS[h.elite].venom) e.venom=W.tickN+VENOM_TICKS; };
+/** e has fallen to h: a looter's kingdom gets his gold. */
+/** The damage h does to a castle's walls ×, by his trait. */
+const wallsOf = (h: Human) => h.elite ? PERKS[h.elite].walls : 1;
+const looted = (h: Human | undefined) => { if (h && h.elite){ const g=PERKS[h.elite].loot; if (g){ const n=W.nations[h.o]; if (n) n.gold+=g; } } };
 export const STRIKE_SWING = 0.15;     // a blow that lands is -15%, 0 or +15% of its damage, at random
 export const A_HOME = 0, A_MARCH = 1, A_HOLD = 2, A_BATTLE = 3;   // an army: at its barracks, marching, holding where it stands, fighting
 export const O_NONE = 0, O_ATTACK = 1, O_DEFEND = 2, O_RETURN = 3, O_RETREAT = 4;
@@ -176,10 +257,18 @@ export function mayStand(h: Human, o: number){
   if (o===0 || o===h.o) return true;
   return h.war>=0 && armyById.has(h.war);
 }
+/** A professional's wage, by his trait (since v181): its own factor, at home (not on campaign), outside his kingdom's land, or earned in an
+    enemy's (a blackmailer's: his wage the other way). */
+function eliteWage(h: Human){
+  const P=PERKS[h.elite]; let k=P.wage;
+  if (P.wageHome!==1 && h.war<0) k*=P.wageHome;
+  if (P.wageAway!==1 || P.blackmail){ const w=owner[tileOf(h.x,h.y)]; if (w && w!==h.o){ k*=P.wageAway; if (P.blackmail && W.atWar[h.o*W.M+w]) k=-k; } }
+  return k;
+}
 /** What soldier h costs a second: a flat 0.22 wherever he is and whatever he does (since v115), an archer a tenth more; militia nothing. */
 export function wageOf(h: Human){
   if (h.kind!==H_SOLDIER || h.militia || h.gar) return 0;   // (militia and a castle's garrison are unpaid)
-  return (h.elite ? ELITE_WAGE*(hasTrait(h,T_LOYAL) ? LOYAL_WAGE : 1) : WAGE*(h.arch ? ARCHER_WAGE : 1))*wageScale();   // (×2 in 1v1 and 2v2, ×1.5 in Grand Ducat since v179: sim/modes.ts)   // (an elite is a professional: since v131)
+  return (h.elite ? ELITE_WAGE*eliteWage(h) : WAGE*(h.arch ? ARCHER_WAGE : 1))*wageScale();   // (×2 in 1v1 and 2v2, ×1.5 in Grand Ducat since v179: sim/modes.ts)   // (an elite is a professional: since v131)
 }
 
 /* ---------- war: declared, a crisis, then fought ---------- */
@@ -519,9 +608,9 @@ function membersOf(x: Army): Human[] {
 const fit = (h: Human) => h.hp>0 && !indoors(h) && !switching(h) && h.boat<0;
 /** How many files a phalanx of n men has: wide and shallow. */
 /** The priority line of a man: spearmen fight in front, pikes behind them (since v131), archers stand at the back. */
-export const lineOf = (h: Human) => h.arch ? LINE_ARCHER : hasTrait(h,T_PIKE) ? LINE_PIKE : LINE_SPEAR;
+export const lineOf = (h: Human) => h.arch ? LINE_ARCHER : isPike(h) ? LINE_PIKE : LINE_SPEAR;
 /** The kind of rows a man stands in: 0 the spearmen's, 1 the pikes', 2 the archers'. */
-const kindOf = (h: Human) => h.arch ? 2 : hasTrait(h,T_PIKE) ? 1 : 0;
+const kindOf = (h: Human) => h.arch ? 2 : isPike(h) ? 1 : 0;
 /** The kind of a row (by its first man). */
 function rowKind(row: number[]){ for (const id of row) if (id){ const h=byId.get(id); return h ? kindOf(h) : 0; } return 0; }
 /** Is this row an archers' row (by its first man)? */
@@ -629,15 +718,32 @@ function segBox(ax: number, ay: number, bx: number, by: number, x0: number, y0: 
   return t1-t0>1e-6;
 }
 /** A reinforcement's pace, pixels a second: RIDE_SP, slowed by rough ground as an army's march is (so half as fast again as an army there),
-    as quick at sea as on open land; a fast elite 40% quicker (since v115). */
-export const riderPace = (h: Human) => { const t=tileOf(h.x,h.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1; return RIDE_SP/Math.sqrt(tm)*(hasTrait(h,T_FAST) ? 1.5 : 1); };
-/** How much faster an army marches for its fast men (since v131): all of them 50%, over half 33%, 30% to half 20%, fewer 10%, none 0. */
-export function fastPace(men: Human[]){
+    as quick at sea as on open land; a professional by his trait (since v181: his pace, his ride, his ground). */
+export const riderPace = (h: Human) => {
+  const t=tileOf(h.x,h.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1, P=h.elite ? PERKS[h.elite] : undefined;
+  if (!P) return RIDE_SP/Math.sqrt(tm);
+  const g=isLand[t] ? 1<<terr[t] : G_WATER, rough=(P.rough & g)!==0;
+  return RIDE_SP/(rough && P.roughK===1 ? 1 : Math.sqrt(tm))*P.pace*P.ride*(rough ? P.roughK : 1);
+};
+/** The step a share f of an army's men gets of their trait's speed-up (since v131): all of them all of it, over half two thirds, 30% to half
+    two fifths, fewer a fifth. */
+const share = (f: number) => f>=1 ? 1 : f>0.5 ? 0.66 : f>=0.3 ? 0.4 : 0.2;
+/** How much faster an army marches for its men's traits, on tile t (since v131; since v181 each its own): its quick men's pace, and its men
+    at home on the ground there (a rough-ground k, or not slowed by it at all: k 1), each by the share of such men. */
+export function fastPace(men: Human[], t=-1){
   if (!men.length) return 1;
-  let k=0; for (const h of men) if (hasTrait(h,T_FAST)) k++;
-  if (!k) return 1;
-  const f=k/men.length;
-  return f>=1 ? 1.5 : f>0.5 ? 1.33 : f>=0.3 ? 1.2 : 1.1;
+  const g=t<0 ? 0 : isLand[t] ? 1<<terr[t] : G_WATER, tm=t<0 ? 1 : isLand[t] ? TMULT[terr[t]] || 1 : 1.6;
+  let n=0, best=1, r=0, rk=0;
+  for (const h of men){
+    if (!h.elite) continue;
+    const P=PERKS[h.elite];
+    if (P.pace>1){ n++; if (P.pace>best) best=P.pace; }
+    if (P.rough & g){ r++; rk=Math.max(rk,P.roughK===1 ? Math.sqrt(tm) : P.roughK); }
+  }
+  let k=1;
+  if (n) k*=1+(best-1)*share(n/men.length);
+  if (r && rk>1) k*=1+(rk-1)*share(r/men.length);
+  return k;
 }
 /** A reinforcement rides a step toward (gx,gy). */
 function ride(h: Human, gx: number, gy: number){
@@ -914,11 +1020,33 @@ function homeStep(x: Army){
       const h=row[i] ? byId.get(row[i]) : undefined; if (!h || h.o!==x.o || h.war>=0 || !fit(h)) continue;
       led.add(h.id);
       if (h.cool>0) h.cool--;
-      if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL);
+      if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,true));
       if (h.duel>=0) unbind(h);
       if (h.foe>=0) h.foe=-1;
     }   // (no walk to his place: at home he is inside the barracks, out of sight; since v112)
   }
+}
+/** What army x's men's traits do for it as a whole (since v181), counted every BOOK ticks: its guards' army-wide factors (each full with
+    UNIT_SIZE of them, less with fewer), how much faster it takes regions and wins its own back (by the share of such men, as the pace), and
+    whether healers, foragers or deep-shooting men are among them. */
+function armyPerks(x: Army, men: Human[]){
+  let aura: Map<number, number> | null=null, take=1, nt=0, back=1, nb=0, regen=false, forage=false, deep=false;
+  for (const h of men){
+    if (!h.elite) continue;
+    const P=PERKS[h.elite];
+    if (hasAura(P)){ aura ??= new Map(); aura.set(h.elite,(aura.get(h.elite) ?? 0)+1); }
+    if (P.take>1){ nt++; take=Math.max(take,P.take); }
+    if (P.retake>1){ nb++; back=Math.max(back,P.retake); }
+    if (P.regen) regen=true; if (P.forage) forage=true; if (P.deep) deep=true;
+  }
+  if (aura){
+    let d=1, b=1, s=1, t=1;
+    for (const [e,n] of aura){ const P=PERKS[e], f=Math.min(1,n/UNIT_SIZE); d*=1+(P.aDeal-1)*f; b*=1+(P.aBlow-1)*f; s*=1+(P.aShot-1)*f; t*=1+(P.aTake-1)*f; }
+    x.aDeal=d; x.aBlow=b; x.aShot=s; x.aTake=t;
+  } else if (x.aDeal!==undefined){ x.aDeal=x.aBlow=x.aShot=x.aTake=undefined; }
+  x.pkTake=nt ? 1+(take-1)*share(nt/men.length) : undefined;
+  x.pkBack=nb ? 1+(back-1)*share(nb/men.length) : undefined;
+  x.pkRegen=regen || undefined; x.pkForage=forage || undefined; x.pkDeep=deep || undefined;
 }
 /** One tick of army x: the men of its phalanx to their places, and the phalanx on its way. */
 function stepArmy(x: Army){
@@ -941,16 +1069,18 @@ function stepArmy(x: Army){
     if (x.order===O_RETURN){ const [gx,gy]=doorOf(W.nations[x.o]); for (const h of men){ led.add(h.id); if (h.cool>0) h.cool--; walk(h,gx,gy); } x.men=men.length; return; }   // (back in through the gate)
   }
   tidyRows(x,men);
+  if ((W.tickN+x.id)%BOOK===0) armyPerks(x,men);
   if (x.mode!==A_HOME && !men.length){ lost(x); return; }   // (nobody left in the ranks: it has lost, and any on their way to it ride back to its barracks; since v126 it no longer waits for them where it fell)
   if (x.mode===A_HOME){
     const [hx,hy,fx,fy]=homeSpot(x); x.x=hx; x.y=hy; x.fx=fx; x.fy=fy; x.trail.length=0;
-    for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL); }
+    for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,true)); }
   } else if (x.mode===A_MARCH){
     columnRanks(x,depthAll(x));
     if (x.pend.length && wayNow(x)){ x.path=findWay(x.o,x.x,x.y,x.pend[0],x.pend[1],effortOf(x)); x.pend.length=0; }
     if (!x.pend.length) march(x,men);   // (its way not worked out yet: it waits where it stands)
   }
-  if ((x.mode===A_MARCH || x.mode===A_HOLD) && !occupying(x)){ for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL); } }   // (out of battle in the field, as at home; in a battle, or occupying, not at all)
+  if ((x.mode===A_MARCH || x.mode===A_HOLD) && (x.pkForage || !occupying(x))){ const occ=!!x.pkForage && occupying(x); for (const h of men){ if (h.hp<maxHp(h) && (!occ || (h.elite && PERKS[h.elite].forage))) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false)); } }
+  if (x.mode===A_BATTLE && x.pkRegen) for (const h of men) if (h.elite && PERKS[h.elite].regen && h.hp>0 && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false));   // (a healer's men heal in battle too: since v181)   // (out of battle in the field, as at home; in a battle, or occupying, not at all)
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
   if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
@@ -978,12 +1108,12 @@ function stepArmy(x: Army){
 const settled=new Set<number>();
 function holdStep(x: Army){
   for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; }   // (one fallen, gone in, or now another army's: looked at in full this tick)
-  const heal=!occupying(x);
+  const heal=!occupying(x), forage=!!x.pkForage;
   for (const row of x.rows) for (const id of row){
     const h=byId.get(id)!;
     led.add(h.id);
     if (h.cool>0) h.cool--;
-    if (heal && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+HEAL);
+    if ((heal || (forage && h.elite && PERKS[h.elite].forage)) && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false));
     if (h.duel>=0) unbind(h);
     if (h.foe>=0) h.foe=-1;
   }
@@ -1038,7 +1168,7 @@ function march(x: Army, men: Human[]){
   // how far the heads of its files are from their places: a column waits a little for its stragglers, never stops for them
   let lag=0, k=0; const head=x.rows[0] ?? []; for (let i=0;i<head.length;i++){ const h=byId.get(head[i]); if (h && ranksAt.length){ const [sx,sy]=slotOf(x,0,i); lag+=hypot(h.x-sx,h.y-sy); k++; } }
   lag/=Math.max(1,k);
-  const t=tileOf(x.x,x.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1.6, sp=ARMY_SP/Math.sqrt(tm)*(lag>16 ? 0.5 : lag>8 ? 0.75 : 1)*0.1*fastPace(men);
+  const t=tileOf(x.x,x.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1.6, sp=ARMY_SP/Math.sqrt(tm)*(lag>16 ? 0.5 : lag>8 ? 0.75 : 1)*0.1*fastPace(men,t);
   if (d<x.near-0.02){ x.near=d; x.stuck=0; } else if (++x.stuck>120){   // (no nearer for 12 s: the way is looked for again)
     const fx=x.path[x.path.length-2], fy=x.path[x.path.length-1];
     planWay(x,fx,fy); x.stuck=0; x.near=Infinity; return;
@@ -1312,6 +1442,7 @@ function fight(x: Army, y: Army){
   const t=W.tickN-x.since, ph=((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, beat=t%BATTLE_TICK;
   if (t%PHASE_TICKS===0 || !x.roll || !y.roll) for (const m of [x,y]){ m.roll=1+((W.prand()*6)|0); m.rollAt=W.tickN; m.phase=ph; on.battleRoll(m.o,m.id,m.roll); }
   x.phase=y.phase=ph;
+  x.pkFew=x.men<y.men; x.pkMany=x.men>y.men; y.pkFew=!x.pkFew && y.men<x.men; y.pkMany=x.pkFew; x.pkSiege=y.pkSiege=siege;   // (for the traits' conditions: sim/perks.ts)
   // the clash (since v131): the first melee phase in which the lines meet, whenever in the battle that is (a charge lasts through it)
   if (contact && ph===PH_MELEE) for (const m of [x,y]) if (m.clash===undefined || m.clash<0) m.clash=W.tickN-t%PHASE_TICKS;
   // the fighting rows: who each man goes for
@@ -1323,7 +1454,7 @@ function fight(x: Army, y: Army){
   };
   const A=rowOf(x,y), B=rowOf(y,x);
   // a tick is simultaneous: everyone alive as it begins acts in it, whoever is hit first (the blows and arrows are dealt, then they land)
-  const dealt: [Human, number, number, Army][]=[];   // [target, damage, by kingdom, his army]
+  const dealt: [Human, number, number, Army, Human][]=[];   // [target, damage, by kingdom, his army, who]
   if (contact){
     const near=(f: Fighter, E: Fighter[]): [Fighter | null, number] => { let b: Fighter | null=null, bd=Infinity; for (const e of E){ if (e.load>=FLANKERS) continue; const dd=Math.abs(e.s-f.s); if (dd<bd){ bd=dd; b=e; } } return [b,bd]; };
     // first the men with an enemy opposite: each holds his place and fights him
@@ -1349,23 +1480,23 @@ function fight(x: Army, y: Army){
     if (h.duel>=0) unbind(h);
     h.foe=e ? e.h.id : -1;
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);
-    if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own); if (k) dealt.push([e.h,k,h.o,f.foe]); }
-    else if (e && ph===PH_FIRE && hasTrait(h,T_SKIRMISH) && !h.arch && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){   // (a melee skirmisher fires up close in the fire phases: the man before him, for his blow, as a missile; since v131)
+    if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own,f.foe); if (k) dealt.push([e.h,k,h.o,f.foe,h]); }
+    else if (e && ph===PH_FIRE && h.elite && PERKS[h.elite].close && !h.arch && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){   // (a melee skirmisher fires up close in the fire phases: the man before him, for his blow, as a missile; since v131)
       on.arrowShot(h.x,h.y-3,e.h.x,e.h.y-2,false,e.h.id,h.id);
-      if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*arrowMul(h,e.h)*diceFactor(f.own.roll || 3)*dmgMul(h.o),h.o,f.foe]);
+      if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*perkMul(h,e.h,true,f.own,f.foe)*diceFactor(rollOf(h,f.own.roll || 3))*dmgMul(h.o),h.o,f.foe,h]);
     }
     else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
       const q=W.nations[sc].capPlot; on.swing(h.id,-1);
-      if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }
+      if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o)*wallsOf(h); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }
     }
   }
   // the pikes: in a melee phase the men of the second row who carry pikes strike over the front row's shoulders, at the enemy before it
   if (contact && ph===PH_MELEE && beat===STRIKE_BEAT) for (const [m,foeRow,foe] of [[x,B,y],[y,A,x]] as [Army, Fighter[], Army][]){
     if (m.spearRows<2 || !foeRow.length) continue;
-    for (const id of m.rows[1]){
-      const h=id ? byId.get(id) : undefined; if (!h || h.hp<=0 || !hasTrait(h,T_PIKE)) continue;
+    for (let r=1;r<Math.min(3,m.spearRows);r++) for (const id of m.rows[r]){   // (the third row: a sarissa's, since v181)
+      const h=id ? byId.get(id) : undefined; if (!h || h.hp<=0 || !isPike(h) || (r===2 && !PERKS[h.elite].pike3)) continue;
       const s2=(h.x-mx)*rx+(h.y-my)*ry; let e: Fighter | undefined, bd=Infinity; for (const f of foeRow){ const dd=Math.abs(f.s-s2); if (dd<bd){ bd=dd; e=f; } }
-      if (e && bd<=FILE_GAP*1.6){ const k=blow(h,e.h,m); if (k) dealt.push([e.h,k,h.o,foe]); }
+      if (e && bd<=FILE_GAP*1.6){ const k=blow(h,e.h,m,foe); if (k) dealt.push([e.h,k,h.o,foe,h]); }
     }
   }
   // the archers: one arrow a tick each in a fire phase, but for those in the melee (skirmishers shoot in the melee phases too; a volley of
@@ -1374,13 +1505,16 @@ function fight(x: Army, y: Army){
     let pool: Human[] | null=null, total=0; const weight: number[]=[];
     if (beat!==STRIKE_BEAT) continue;   // (a volley: every archer who can shoot looses at once)
     const volleyTurn=((W.tickN-m.since)/BATTLE_TICK|0)%2===0;
-    for (let r=m.spearRows;r<Math.min(m.rows.length,m.spearRows+ARCHER_ROWS+1);r++){   // (only the archer rows nearest the front see the enemy)
-      if (r===0 && contact) continue;   // (the enemy is upon this row: it fights hand to hand)
+    const last=m.pkDeep ? m.rows.length : Math.min(m.rows.length,m.spearRows+ARCHER_ROWS);   // (only the archer rows nearest the front see the enemy; a deep-shooting man sees over them all)
+    for (let r=m.spearRows;r<last;r++){
+      const upon=r===0 && contact;   // (the enemy is upon this row: it fights hand to hand, but for a point-blank shot's men)
       for (const id of m.rows[r]){
         const h=id ? byId.get(id) : undefined; if (!h || !h.arch || h.hp<=0) continue;
-        if (ph!==PH_FIRE && !hasTrait(h,T_SKIRMISH)) continue;
-        if (r>=m.spearRows+ARCHER_ROWS && !hasTrait(h,T_ACCURATE)) continue;
-        if (hasTrait(h,T_VOLLEY) && !volleyTurn) continue;
+        const P=h.elite ? PERKS[h.elite] : undefined;
+        if (upon && !(P && P.pointblank && ph===PH_FIRE)) continue;
+        if (ph!==PH_FIRE && !(P && P.loose)) continue;
+        if (r>=m.spearRows+ARCHER_ROWS && !(P && P.deep)) continue;
+        if (P && P.volley && !volleyTurn) continue;
         if (!pool){
           pool=[];
           for (let k=0;k<foe.rows.length;k++) for (const eid of foe.rows[k]){ const e=eid ? byId.get(eid) : undefined; if (!e || e.hp<=0) continue; const w=k===0 ? 3 : k===1 ? 2 : 1; pool.push(e); weight.push(w); total+=w; }
@@ -1388,25 +1522,25 @@ function fight(x: Army, y: Army){
         if (!total) break;
         let p=W.prand()*total, i=0; while (i<pool.length-1 && p>=weight[i]){ p-=weight[i]; i++; }
         const e=pool[i];
-        if (W.prand()<hitOf(h)) dealt.push([e,arrowOf(h)*arrowMul(h,e)*diceFactor(m.roll || 3)*dmgMul(m.o),m.o,foe]);   // (an arrow may miss)
+        if (W.prand()<hitOf(h)) dealt.push([e,arrowOf(h)*perkMul(h,e,true,m,foe)*diceFactor(rollOf(h,m.roll || 3))*dmgMul(m.o)*(P && P.crit && W.prand()<0.25 ? 2 : 1),m.o,foe,h]);   // (an arrow may miss)
         on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id);
       }
     }
   }
-  for (const [e,k,o,foe] of dealt){
+  for (const [e,k,o,foe,h] of dealt){
     if (e.hp<=0) continue;
-    e.hp-=k; e.by=o;
-    if (e.hp<=0){ W.kills[o*W.M+e.o]++; foe.hitAt=W.tickN; on.hit(e.x,e.y-2,true,e.id,-1); }
+    e.hp-=k; e.by=o; stung(h,e);
+    if (e.hp<=0){ W.kills[o*W.M+e.o]++; foe.hitAt=W.tickN; on.hit(e.x,e.y-2,true,e.id,-1); looted(h); }
   }
 }
 /** A blow in a battle line: h strikes e (it lands 8 times in 10), for his damage by his kind, the swing of the blow, and his line's die. Returns the
     damage it does (0 if it misses); it lands at the end of the tick. */
-function blow(h: Human, e: Human, line: Army){
+function blow(h: Human, e: Human, line: Army, foe?: Army){
   if (e.hp<=0) return 0;
   on.swing(h.id,e.id);
-  if (W.prand()>=HIT_CHANCE) return 0;
+  if (W.prand()>=strikeOf(h)) return 0;
   on.hit(e.x,e.y-2,false,e.id,h.id);
-  return blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*diceFactor(line.roll || 3)*dmgMul(h.o)*meleeMul(h,e,line);
+  return blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*diceFactor(rollOf(h,line.roll || 3))*dmgMul(h.o)*perkMul(h,e,false,line,foe);
 }
 /** The fight pairs h with e, one on one: any duel either was in with somebody else is over (the pairing of the lines is what counts, so nobody
     stands idle held by a duel that has moved on). */
@@ -1428,6 +1562,8 @@ export function contested(r: number){ if (W.rOwner[r] || capitalIn(r)) return fa
 function enemyGround(r: number, a: number){ const M=W.M; for (let o=1;o<M;o++) if (o!==a && W.rCount[r*M+o]>0 && W.atWar[a*M+o]) return true; return false; }
 /** The kingdom at war with o holding the most land in region r, or 0. */
 export function enemyIn(r: number, o: number){ const M=W.M; let best=0, bk=0; for (let k=1;k<M;k++) if (k!==o && W.atWar[o*M+k] && W.rCount[r*M+k]>bk){ bk=W.rCount[r*M+k]; best=k; } return best; }
+/** How much faster the armies of `side` in L (-1: any) take a region's flag (back: win one of their own back), by their men's traits. */
+function takeK(L: Army[], side: number, back: boolean){ let k=1; for (const x of L) if (side<0 || x.o===side){ const v=back ? x.pkBack : x.pkTake; if (v && v>k) k=v; } return k; }
 /** Every 5 ticks: an army alone at a region's flag lowers it (an enemy's) or raises it (its own); a fight there stops it. */
 function flags(){
   const at=new Map<number, Army[]>(), fighting=new Set<number>(), taking=new Set<number>();
@@ -1448,14 +1584,14 @@ function flags(){
       const a=list[0].o, held=W.rOcc[r]; if (held===a) continue;
       if (held ? !W.atWar[a*W.M+held] : !enemyGround(r,a)) continue;   // (nothing of an enemy's to take)
       let men=0; for (const x of list) if (x.o===a) men+=x.men;
-      const k=5/CAPTURE_TICKS; taking.add(r); W.rTake[r]+=k; W.rFlagV[r]=-k/5;
+      const k=5/CAPTURE_TICKS*takeK(list,a,false); taking.add(r); W.rTake[r]+=k; W.rFlagV[r]=-k/5;
       if (W.rTake[r]>=1){ W.rTake[r]=0; occupy(r,a); on.regionTaken(r,a,held); }
       continue;
     }
     const held0=W.rOcc[r], own=list.filter(x => x.o===d || (held0 && allied(x.o,d) && W.atWar[x.o*W.M+held0])), foes=list.filter(x => x.o!==d && W.atWar[x.o*W.M+d]);   // (an ally at war with the occupier helps take it back)
     if (own.length && foes.length) continue;
     const tier=W.rOcc[r] ? 0 : fortTier(r);   // (since v121 the towers work only while the region is in its owner's hands: not for an occupier, nor against the owner taking it back)
-    const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==d ? 1+FORT_SLOW*tier : 1);
+    const rate=(_men: number, side=0) => 5/CAPTURE_TICKS/(side!==d ? 1+FORT_SLOW*tier : 1)*(side!==d ? takeK(list,side,false) : takeK(list,-1,true));   // (by the traits of the armies there: since v181)
     const held=W.rOcc[r];
     if (foes.length && held){
       // occupied already: nobody else takes it from its occupier unless at war with it (since v105: co-belligerents share the land, they
@@ -1546,7 +1682,7 @@ function fortsFire(){
       const live=t.filter(h => h.hp>0); if (!live.length) break;
       shot.add(q);
       const e=live[(W.prand()*live.length)|0], was=e.hp;
-      e.hp-=FORT_DMG[pTier[q] || 1] ?? 2; e.by=d;
+      e.hp-=(FORT_DMG[pTier[q] || 1] ?? 2)*(e.elite ? perkMul(null,e,true) : 1); e.by=d;
       if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
       on.towerShot((q%PW)*8+4,((q/PW)|0)*8+2,e.x,e.y-2,e.hp<=0,e.id);
     }
@@ -1567,7 +1703,7 @@ function fortsFire(){
       const live: Human[]=[]; for (const row of best.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h && h.hp>0) live.push(h); }
       if (!live.length) continue;
       const e=live[(W.prand()*live.length)|0], was=e.hp;
-      e.hp-=FORT_DMG[pTier[q] || 1] ?? 2; e.by=d;
+      e.hp-=(FORT_DMG[pTier[q] || 1] ?? 2)*(e.elite ? perkMul(null,e,true) : 1); e.by=d;
       if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
       on.towerShot(tx,ty-2,e.x,e.y-2,e.hp<=0,e.id);
     }
@@ -1674,9 +1810,9 @@ function siegePhase(c: number): [number, number] {
 function siegeBlow(h: Human, e: Human){
   if (h.hp<=0 || e.hp<=0) return;
   on.swing(h.id,e.id);
-  if (W.prand()>=HIT_CHANCE) return;
-  e.hp-=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o)*meleeMul(h,e,null); e.by=h.o;
-  if (e.hp<=0){ W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
+  if (W.prand()>=strikeOf(h)) return;
+  e.hp-=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o)*perkMul(h,e,false); e.by=h.o; stung(h,e);
+  if (e.hp<=0){ looted(h); W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
   on.hit(e.x,e.y-2,e.hp<=0,e.id,h.id);
 }
 /** One tick of army x storming the castle (priority line 5: its garrison has fallen, or there was none), by phases like a battle. The army
@@ -1705,11 +1841,11 @@ function siegeStep(x: Army){
       if (h.arch){
         if (ph!==PH_FIRE || beat!==STRIKE_BEAT) continue;
         const e=foes.length ? foes[(W.prand()*foes.length)|0] : undefined;
-        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id); continue; } e.hp-=arrowOf(h)*arrowMul(h,e)*dmgMul(x.o); e.by=x.o; if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id,h.id); }
-        else { pHp[q]+=arrowOf(h)*BLD_ARROW*dmgMul(x.o); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1,h.id); }
+        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id); continue; } e.hp-=arrowOf(h)*perkMul(h,e,true,x)*dmgMul(x.o); e.by=x.o; stung(h,e); if (e.hp<=0) looted(h); if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id,h.id); }
+        else { pHp[q]+=arrowOf(h)*BLD_ARROW*dmgMul(x.o)*wallsOf(h); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1,h.id); }
       } else if (r===0 && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(sx-h.x,sy-h.y)<2.5){
         on.swing(h.id,-1);
-        if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }
+        if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o)*wallsOf(h); on.hit(h.x+fx*2,h.y+fy*2-2,false,-1,h.id); }
       }
     }
   }
@@ -1733,7 +1869,7 @@ function castleFire(){
       if (!pool){ pool=[]; for (let o=1;o<M;o++) if (W.atWar[o*M+c]) for (const e of soldiersOf[o] ?? []) if (e.hp>0 && e.war>=0 && hypot(e.x-cx,e.y-cy)<SIEGE_R*1.5) pool.push(e); }
       if (!pool.length) return;
       const e=pool[(W.prand()*pool.length)|0]; if (e.hp<=0) return;
-      e.hp-=dmg; e.by=c;
+      e.hp-=dmg*(e.elite ? perkMul(null,e,true) : 1); e.by=c;
       if (e.hp<=0){ W.kills[c*M+e.o]++; const x=armyById.get(e.war); if (x) x.hitAt=W.tickN; }
       on.arrowShot(wx,wy,e.x,e.y-2,e.hp<=0,e.id);
     });
@@ -1822,13 +1958,13 @@ export function strike(h: Human, e: Human){
   h.duel=e.id; e.duel=h.id;
   h.cool=HIT_TICKS;
   on.swing(h.id,e.id);
-  if (W.prand()<HIT_CHANCE){
+  if (W.prand()<strikeOf(h)){
     const was=e.hp;
     const roll=1+((W.prand()*3|0)-1)*STRIKE_SWING;
     const line=h.war>=0 ? armyById.get(h.war) : undefined, fighting=line && line.mode===A_BATTLE;
-    const dice=fighting && line.roll ? diceFactor(line.roll) : 1;
-    e.hp-=blowOf(h)*roll*dice;
-    e.by=h.o; if (was>0 && e.hp<=0){ W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
+    const dice=fighting && line.roll ? diceFactor(rollOf(h,line.roll)) : 1;
+    e.hp-=blowOf(h)*roll*dice*perkMul(h,e,false,line); stung(h,e);   // (the traits: since v181)
+    e.by=h.o; if (was>0 && e.hp<=0){ looted(h); W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
     on.hit(e.x,e.y-2,e.hp<=0,e.id,h.id);
   }
 }

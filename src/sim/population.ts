@@ -42,7 +42,8 @@ import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_
 import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
-import { ELITES, ELITE_TRAIN_TICKS, T_FAST } from './elite';
+import { ELITES, ELITE_TRAIN_TICKS } from './elite';
+import { PERKS } from './perks';
 import { hypot } from '../core/dmath';
 import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
 import { unitCostScale, baseBirth } from './modes';
@@ -135,7 +136,7 @@ const ownFree = (o: number, x: number, y: number) => { const t=tileOf(x,y); retu
 /** Pixel position at the front of building plot q (barracks door, foot of a watchtower). */
 export const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
 /** How fast h walks, pixels a second: soldiers are quicker at home, so defenders can catch invaders. */
-export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite && ELITES[h.elite].trait===T_FAST ? 1.5 : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f*(h.kind===H_SOLDIER ? FIGHT_PACE : 1); };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
+export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite ? PERKS[h.elite].pace : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f*(h.kind===H_SOLDIER ? FIGHT_PACE : 1); };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
 const standing = (q: number, type: number, id: number) => pType[q]===type && pOwner[q]===id && pBurn[q]<=0;
 /** Does the barracks (or castle) h is training at still stand? */
 const siteStands = (h: Human) => { const n=W.nations[h.o]; return h.site>=0 && ((standing(h.site,B_BARRACKS,h.o) && !occ[pCenter[h.site]]) || (h.site===n.capPlot && n.capTile>=0)); };
@@ -1001,7 +1002,7 @@ function step(h: Human){
   if (d<0.6 && way){ h.x=gx; h.y=gy; h.path.splice(0,2); return; }
   if (d<0.6){
     h.x=gx; h.y=gy;
-    if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=h.to===T_SOLDIER && pElite[h.site] ? ELITE_TRAIN_TICKS : TRAIN_TICKS; return; }   // (an elite takes 30 s to train)
+    if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=h.to===T_SOLDIER && pElite[h.site] ? Math.round(ELITE_TRAIN_TICKS*(PERKS[pElite[h.site]]?.train ?? 1)) : TRAIN_TICKS; return; }   // (an elite takes 30 s to train)
     if (h.task===TASK_HOME_GO){ h.task=TASK_HOME_BUILD; h.wait=BUILD_TICKS; return; }
     if (h.task===TASK_FIX_GO){ h.task=TASK_FIX; h.wait=FIX_TICKS(pTier[h.fix]); return; }
     if (h.task===TASK_SMITH_FETCH){

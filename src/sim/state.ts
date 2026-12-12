@@ -102,6 +102,7 @@ export interface Human {
   arch: boolean;                     // soldiers: an archer (half the hit points and blows of a spearman, shoots from the ranks behind in a battle)
   lead: number;                      // soldiers leading an army: their rank (RANKS in war.ts), doubling their hit points each rank; 0 otherwise
   fk: number;                        // soldiers on a front (sim/front.ts): the offensive it belongs to (attacker*M+defender), or -1
+  venom?: number;                    // the tick until which he can't heal: poisoned by a professional's arrow (since v181)
   line: number;                      // ...their rank there: 0 the front rank, 1 the rank behind it, …
   fx: number; fy: number;            // ...and where they stand, in pixels (slot: how far along the line)
   boat: number;                      // soldiers of a naval invasion: the ship that carries them (they are out of sight while aboard), or -1
@@ -150,6 +151,11 @@ export interface Army {
   host: number;                      // the army of its kingdom's whose battle it has joined (its men fight in that one's ranks till the battle is over), -1 none
   guests: number[];                  // the armies that have joined its battle
   lent: number[];                    // its men lent to its host's ranks
+  // its men's traits, summed up every BOOK ticks (since v181, sim/perks.ts; absent: none), and its battle's numbers, every tick of one
+  aDeal?: number; aBlow?: number; aShot?: number; aTake?: number;   // its guard's army-wide damage dealt, blows, missiles, damage taken ×
+  pkTake?: number; pkBack?: number;  // enemy regions taken ×, its own won back ×
+  pkRegen?: boolean; pkForage?: boolean; pkDeep?: boolean;   // men who heal in battle, or in enemy land, or shoot from every row, are among them
+  pkFew?: boolean; pkMany?: boolean; pkSiege?: boolean;   // in its battle: fewer men than its foe, more, a battle before a castle's walls
 }
 /** A boat carrying settlers (and their gold) over the sea to an island region beside a province of its kingdom's: it lands on the region's
     shore at `seed` and the border spreads from there (sim/territory.ts). x, y: pixels; path: the way still to go, pixel pairs. */

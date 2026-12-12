@@ -12,11 +12,12 @@ import { RG, region, cedeRegion, occupyRegion, freeRegion } from '../src/sim/reg
 import { beginPick, claimRegion, endPick, picking } from '../src/sim/pick';
 import { census } from '../src/sim/census';
 import { build, placeProblem, structureOf, eliteStructure, costFor } from '../src/sim/buildings';
-import { ELITES, regionsOf, unlocked, unlockedOf, ELITE_TRAIN_TICKS, T_HEAVY, T_SHIELD, MAP_KEYS } from '../src/sim/elite';
+import { ELITES, regionsOf, unlocked, unlockedOf, ELITE_TRAIN_TICKS, MAP_KEYS } from '../src/sim/elite';
 import { artGaps, artKeys } from '../src/render/hires';
 import { maxHp, units } from '../src/sim/army';
-import { blowOf, arrowOf, meleeMul, arrowMul, fastPace, wageOf, lineOf, LINE_SPEAR, LINE_PIKE, LINE_ARCHER, HIT_CHANCE } from '../src/sim/war';
-import { T_FURY, T_SKIRMISH, T_VOLLEY, T_PIERCE, T_ALLROUND, T_LOYAL, T_FAST, T_PIKE, TRAIT_INFO } from '../src/sim/elite';
+import { blowOf, arrowOf, meleeMul, arrowMul, perkMul, fastPace, wageOf, lineOf, LINE_SPEAR, LINE_PIKE, LINE_ARCHER, HIT_CHANCE } from '../src/sim/war';
+import { TRAIT_INFO, TRAIT_NAMES } from '../src/sim/elite';
+import { PERKS } from '../src/sim/perks';
 import type { Human, Army } from '../src/sim/state';
 import { H_SOLDIER } from '../src/sim/population';
 
@@ -101,9 +102,8 @@ describe('elite units', () => {
     expect(t).toBeGreaterThan(ELITE_TRAIN_TICKS);   // (the walk there, then 30 s inside)
     const h=W.humans.find(h => h.o===1 && h.elite===1)!;
     expect(h.kind).toBe(H_SOLDIER); expect(h.tier).toBe(1);
-    expect(maxHp(h)).toBe(200); expect(blowOf(h)).toBe(20); expect(ELITES[1].trait).toBe(T_HEAVY);   // (Hoplites: since v131 each elite has its own)
+    expect(maxHp(h)).toBe(200); expect(blowOf(h)).toBe(20); expect(ELITES[1].trait).toBe(1);   // (Hoplites: since v181 each elite's trait is its own)
     expect(arrowOf(h)).toBe(0);
-    void T_SHIELD;
   });
 });
 
@@ -186,51 +186,70 @@ describe('v131', () => {
   const fake = (o: Partial<Human>) => ({ kind:1, militia:false, arch:false, elite:0, tier:1, pad:false, hp:100, ...o }) as Human;
   const el = (name: string, hp?: number) => { const e=by(name); return fake({ elite:e, arch:ELITES[e].ranged, hp: hp ?? ELITES[e].hp }); };
 
-  it('every elite has its own hit points, blow and missile damage, and the new traits', () => {
+  it('every elite has its own hit points, blow and missile damage', () => {
     expect([ELITES[by('Hoplites')].hp, ELITES[by('Hoplites')].blow]).toEqual([200,20]);
     expect([ELITES[by('Teutonic Knights')].hp, ELITES[by('Berserkers')].blow]).toEqual([220,27]);
     const lb=ELITES[by('English Longbowmen')]; expect([lb.hp,lb.blow,lb.arrow]).toEqual([120,11,25]);
-    expect(ELITES[by('Huscarls')].trait).toBe(T_FURY); expect(ELITES[by('Caroleans')].trait).toBe(T_SKIRMISH);
-    expect(ELITES[by('Balearic Slingers')].trait).toBe(T_VOLLEY); expect(ELITES[by('Hussite Handgunners')].trait).toBe(T_PIERCE);
-    expect(ELITES[by('Janissaries')].trait).toBe(T_ALLROUND); expect(ELITES[by('Jinetes')].trait).toBe(T_ALLROUND);
-    expect(ELITES[by('Moroccan Black Guard')].trait).toBe(T_LOYAL); expect(ELITES[by('Immortals')].trait).toBe(T_LOYAL);
-    for (const n of ['Magyar Horse Archers','Crimean Tatars','Numidian Riders']) expect(ELITES[by(n)].trait).toBe(T_FAST);
     expect(maxHp(el('Teutonic Knights'))).toBe(220); expect(blowOf(el('Berserkers'))).toBe(27);
-    expect(arrowOf(el('English Longbowmen'))).toBe(25); expect(arrowOf(el('Streltsy'))).toBe(17*3);   // (a volley: three shots, every other time)
-    expect(TRAIT_INFO[T_FAST]).toBe('marching speed scales with fast units');
+    expect(arrowOf(el('English Longbowmen'))).toBe(25); expect(arrowOf(el('Streltsy'))).toBe(17);
     expect(HIT_CHANCE).toBe(0.8);
   });
 
-  it('normal units: 100 hit points (120 padded, 160, 200), blows of 20, archers 8 and arrows of 15, everyone 0.2 gold a second; elites 0.5, Loyal 40% less', () => {
+  it('normal units: 100 hit points (120 padded, 160, 200), blows of 20, archers 8 and arrows of 15, everyone 0.2 gold a second; elites 0.5 by their trait', () => {
     expect(maxHp(fake({}))).toBe(100); expect(maxHp(fake({ pad:true }))).toBe(120); expect(maxHp(fake({ tier:2 }))).toBe(160); expect(maxHp(fake({ tier:3 }))).toBe(200);
     expect(maxHp(fake({ arch:true, tier:3 }))).toBe(200); expect(maxHp(fake({ arch:true, pad:true }))).toBe(120);
     expect(blowOf(fake({}))).toBe(20); expect(blowOf(fake({ arch:true }))).toBe(8); expect(arrowOf(fake({ arch:true }))).toBe(15);
     expect(wageOf(fake({}))).toBeCloseTo(0.2,9); expect(wageOf(fake({ arch:true }))).toBeCloseTo(0.2,9);
-    expect(wageOf(el('Hoplites'))).toBeCloseTo(0.5,9); expect(wageOf(el('Immortals'))).toBeCloseTo(0.3,9);
+    expect(wageOf(el('Hoplites'))).toBeCloseTo(0.5,9); expect(wageOf(el('Moroccan Black Guard'))).toBeCloseTo(0.3,9);
+  });
+});
+
+describe('v181', () => {
+  const by = (name: string) => ELITES.findIndex(E => E.name===name);
+  const fake = (o: Partial<Human>) => ({ kind:1, militia:false, arch:false, elite:0, tier:1, pad:false, hp:100, war:-1, x:0, y:0, lead:0, ...o }) as Human;
+  const el = (name: string, o: Partial<Human>={}) => { const e=by(name); return fake({ elite:e, arch:ELITES[e].ranged, hp:ELITES[e].hp, ...o }); };
+
+  it('every professional has a trait of its own: 112 names, 112 codes, each read without fault', () => {
+    expect(ELITES.length).toBe(113); expect(PERKS.length).toBe(ELITES.length);
+    for (let e=1;e<ELITES.length;e++){ expect(ELITES[e].trait).toBe(e); expect(ELITES[e].perk).toBe(PERKS[e]); expect(TRAIT_NAMES[e]).toBeTruthy(); expect(TRAIT_INFO[e]).toBeTruthy(); }
+    const names=new Set(TRAIT_NAMES.slice(1)), codes=new Set(PERKS.slice(1).map(p => p.code));
+    expect(names.size).toBe(112); expect(codes.size).toBe(112);
   });
 
-  it('traits: heavy takes 20% less of everything, a shield wall 65% less from missiles, armour-piercing 15% more on anyone; a charge doubles the blows of the clash', () => {
-    const plain=fake({}), armoured=fake({ tier:2 });
-    expect(meleeMul(plain,el('Hoplites'),null)).toBeCloseTo(0.8,9); expect(arrowMul(plain,el('Hoplites'))).toBeCloseTo(0.8,9);
-    expect(arrowMul(plain,el('Roman Legionaries'))).toBeCloseTo(0.35,9);
-    expect(meleeMul(el('Landsknechts'),armoured,null)).toBeCloseTo(1.15,9); expect(meleeMul(el('Landsknechts'),plain,null)).toBeCloseTo(1.15,9);   // (against anyone)
-    expect(arrowMul(el('Hussite Handgunners'),armoured)).toBeCloseTo(1.15,9); expect(arrowMul(el('Hussite Handgunners'),plain)).toBeCloseTo(1.15,9);
-    expect(ELITES[by('Caroleans')].ranged).toBe(false); expect(TRAIT_INFO[T_SKIRMISH]).toBe('fires up close in the ranged phase');
-    expect(meleeMul(el('Phalangites'),el('Winged Hussars'),null)).toBe(1);   // (no more bonus against cavalry)
+  it('damage rules: dealt by the striker, taken by the target, pierced by an arbalest; conditions on the target, the man and his army', () => {
+    const plain=fake({}), archer=fake({ arch:true });
+    expect(meleeMul(plain,el('Hoplites'),null)).toBeCloseTo(0.75,9); expect(arrowMul(archer,el('Hoplites'))).toBe(1);   // (a shield against blows)
+    expect(arrowMul(archer,el('Roman Legionaries'))).toBeCloseTo(0.4,9); expect(meleeMul(plain,el('Roman Legionaries'),null)).toBe(1);
+    expect(meleeMul(plain,el('Teutonic Knights'),null)).toBeCloseTo(0.8,9); expect(arrowMul(archer,el('Teutonic Knights'))).toBeCloseTo(0.8,9);
+    expect(arrowMul(el('Genoese Crossbowmen'),el('Roman Legionaries'))).toBe(1);   // (bolts through the testudo)
+    expect(meleeMul(el('Swiss Pikemen'),el('Winged Hussars'),null)).toBeCloseTo(1.8,9); expect(meleeMul(el('Swiss Pikemen'),plain,null)).toBe(1);
+    expect(meleeMul(el('Berserkers',{ hp:70 }),plain,null)).toBeCloseTo(1.6,9); expect(meleeMul(el('Berserkers'),plain,null)).toBe(1);
+    expect(meleeMul(el('Gallowglass'),el('Hoplites'),null)).toBeCloseTo(1.35*0.75,9);   // (both traits at once)
+    expect(meleeMul(el('Streltsy'),plain,null)).toBeCloseTo(1.6,9); expect(arrowMul(el('Streltsy'),plain)).toBe(1);   // (the berdysh: blows only)
+    expect(perkMul(null,el('Transbaikal Cossacks'),true)).toBeCloseTo(0.4,9); expect(arrowMul(archer,el('Transbaikal Cossacks'))).toBe(1);   // (towers only)
+    expect(meleeMul(el('Saika Gunners'),fake({ lead:1 }),null)).toBe(4); expect(arrowMul(el('Saika Gunners'),plain)).toBe(1);
     newWorld(5,'europe-s');
-    const line={ clash:-1 } as Army, hussar=el('Winged Hussars');
+    const line={ clash:-1, mode:3, since:W.tickN, stand:false, guests:[], host:-1, leader:-1 } as unknown as Army, hussar=el('Winged Hussars');
     expect(meleeMul(hussar,plain,line)).toBe(1);   // (the lines haven't met yet)
-    line.clash=W.tickN; expect(meleeMul(hussar,plain,line)).toBe(2);   // (the clash: through the whole melee phase)
+    line.clash=W.tickN; expect(meleeMul(hussar,plain,line)).toBe(2.5);   // (the clash: through the whole melee phase)
     line.clash=W.tickN-1000; expect(meleeMul(hussar,plain,line)).toBe(1);
+    expect(meleeMul(el('Caroleans'),plain,line)).toBeCloseTo(1.3,9); line.stand=true; expect(meleeMul(el('Caroleans'),plain,line)).toBe(1);
   });
 
-  it('fast men speed their army by their share: all 50%, over half 33%, 30% to half 20%, fewer 10%; pikes stand in their own line behind the spearmen', () => {
-    const f=() => el('Almogavars'), s=() => fake({});
+  it('quick men speed their army by their share as v131: all of it, over half two thirds, 30% to half two fifths, fewer a fifth; pikes stand behind by their weapon', () => {
+    const f=() => el('Magyar Horse Archers'), s=() => fake({});
     expect(fastPace([f(),f()])).toBe(1.5); expect(fastPace([f(),f(),s()])).toBe(1.33);
     expect(fastPace([f(),s()])).toBe(1.2); expect(fastPace([f(),f(),f(),s(),s(),s(),s(),s(),s(),s()])).toBe(1.2);
     expect(fastPace([f(),s(),s(),s(),s()])).toBe(1.1); expect(fastPace([s()])).toBe(1);
-    expect(ELITES[by('Phalangites')].trait).toBe(T_PIKE);
-    expect(lineOf(el('Phalangites'))).toBe(LINE_PIKE); expect(lineOf(fake({}))).toBe(LINE_SPEAR); expect(lineOf(fake({ arch:true }))).toBe(LINE_ARCHER);
+    for (const n of ['Phalangites','Swiss Pikemen','Tercios','Schiltron Spearmen','Sakha Warriors']) expect(lineOf(el(n))).toBe(LINE_PIKE);
+    expect(lineOf(el('Hoplites'))).toBe(LINE_SPEAR); expect(lineOf(fake({}))).toBe(LINE_SPEAR); expect(lineOf(fake({ arch:true }))).toBe(LINE_ARCHER);
+  });
+
+  it('upkeep, volleys and training by trait: a timar at home, the Black Guard, Oda\'s volley, one set of armour', () => {
+    expect(wageOf(el('Sipahi'))).toBeCloseTo(0.5*0.3,9); expect(wageOf(el('Sipahi',{ war:7 }))).toBeCloseTo(0.5,9);   // (home: not on campaign)
+    expect(arrowOf(el('Oda Arquebusiers'))).toBe(18*3);
+    expect(PERKS[by('Ichiryō Gusoku')].train).toBe(0.4);
+    expect(PERKS[by('English Longbowmen')].deep).toBe(true); expect(PERKS[by('Cretan Archers')].hit).toBe(0.8);
   });
 });
 

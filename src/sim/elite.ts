@@ -11,21 +11,10 @@ import { W, type Human } from './state';
 import { RG } from './regions';
 import { TUT_MAP, TUT_KEYS } from './tutmap';
 
-export const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10, T_ALLROUND = 11, T_LOYAL = 12;
-export const TRAIT_NAMES = ['', 'Shield wall', 'Pike', 'Charge', 'Heavy', 'Armour-piercing', 'Fast', 'Fury', 'Volley', 'Accurate', 'Skirmish', 'All-round', 'Loyal'];
-export const TRAIT_INFO = ['',
-  '-65% arrow damage',
-  'stands behind the infantry, strikes from the second row',
-  'double damage in the first clash',
-  '-20% damage taken',
-  '+15% damage',
-  'marching speed scales with fast units',
-  '+50% damage when wounded',
-  'triple shot, every other volley',
-  'hits 80%, shoots from any row',
-  'fires up close in the ranged phase',
-  'good in melee too',
-  '-40% upkeep'];
+import { PERKS, type Perk } from './perks';
+/** Each elite's trait (since v181 its own: sim/perks.ts), by elite id: its name, and what it does in a line. */
+export const TRAIT_NAMES = PERKS.map(p => p.name);
+export const TRAIT_INFO = PERKS.map(p => p.info);
 
 /** An elite's look: drawn by render/people.ts (eliteSprite). */
 export interface Skin {
@@ -38,8 +27,11 @@ export interface Skin {
 export interface Elite {
   id: number; name: string; regions: string[]; ranged: boolean; trait: number; skin: Skin;
   hp: number; blow: number; arrow: number;   // hit points, melee blow, missile damage (0: none); set from STATS below (since v131)
+  perk: Perk;                                 // its trait (sim/perks.ts; `trait` is its index there, its own id since v181)
 }
-/** Each elite's hit points, melee blow, missile damage and trait (since v131), by id. */
+/** Each elite's hit points, melee blow and missile damage (since v131), by id; the fourth column, its v131 trait, is history (since v181 each
+    has its own: sim/perks.ts). */
+const T_SHIELD = 1, T_PIKE = 2, T_CHARGE = 3, T_HEAVY = 4, T_PIERCE = 5, T_FAST = 6, T_FURY = 7, T_VOLLEY = 8, T_ACCURATE = 9, T_SKIRMISH = 10, T_ALLROUND = 11, T_LOYAL = 12;
 const STATS: [number, number, number, number][] = [
   [0,0,0,0],
   [200,20,0,T_HEAVY], [180,17,0,T_PIKE], [200,23,0,T_SHIELD], [200,25,0,T_CHARGE], [220,22,0,T_HEAVY],          // Hoplites, Phalangites, Legionaries, Hussars, Teutonic Knights
@@ -191,14 +183,16 @@ export const ELITES: Elite[] = ([
   { id:110, name:'Kalmyk Horsemen', regions:[], ranged:M, trait:0, skin:{ helm:'cap', weapon:'sabre', shield:'none', body:'#c8902a', trim:'#c4202a', helmCol:'#e0c040', horse:'#8a5a2a' } },
   { id:111, name:'Dagestani Riflemen', regions:[], ranged:R, trait:0, skin:{ helm:'fur', weapon:'musket', shield:'none', body:'#2e2e34', trim:'#c8ccd0', helmCol:'#6a6a6a' } },
   { id:112, name:'Circassian Horsemen', regions:[], ranged:M, trait:0, skin:{ helm:'spike', weapon:'sabre', shield:'none', body:'#8f979e', trim:'#3a3a3a', helmCol:'#c8ccd0', horse:'#e2dccc' } },
-] as Omit<Elite,'hp'|'blow'|'arrow'>[]).map((E,i) => ({ ...E, trait: STATS[i][3], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
+] as Omit<Elite,'hp'|'blow'|'arrow'|'perk'>[]).map((E,i) => ({ ...E, trait: i, perk: PERKS[i], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
 
 /* ---------- stats ---------- */
 export const ELITE_TRAIN_TICKS = 30*GAME_SPEED*10;                 // 30 s on the clock to train a villager into one
-export const ELITE_WAGE = 0.5;                                     // its wage, gold a second (since v131: a professional; a levy soldier 0.2), 40% less when Loyal
-export const LOYAL_WAGE = 0.6;
+export const ELITE_WAGE = 0.5;                                     // its wage, gold a second (since v131: a professional; a levy soldier 0.2), by its trait (Perk.wage...)
 export const eliteOf = (h: Human) => h.elite ? ELITES[h.elite] : undefined;
-export const hasTrait = (h: Human, t: number) => !!h.elite && ELITES[h.elite]?.trait===t;
+/** h's trait, if a professional. */
+export const perkOf = (h: Human): Perk | undefined => h.elite ? PERKS[h.elite] : undefined;
+/** Does h carry a pike (a professional's, since v181 the weapon's: he stands behind the front row and strikes over it)? */
+export const isPike = (h: Human) => !!h.elite && ELITES[h.elite]?.skin.weapon==='pike';
 export const isMounted = (e: number) => !!ELITES[e]?.skin.horse;
 
 /* ---------- the key provinces ---------- */
