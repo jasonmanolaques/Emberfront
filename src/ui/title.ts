@@ -1,17 +1,18 @@
 /* ---------- the title screen: ten scenes from the game, one every 10 seconds ----------
    Two layers cross-fade, the pictures standing still; a warm glow rises from below with embers drifting up through it (since v137).
-   It only runs while the title screen is up. */
+   It only runs while the title screen is up. Since v180 the scenes are files of their own (cached for good), not written into the game's
+   script: the first is fetched at once, each shown once it has loaded, and the next fetched while one is up. */
 import { client, reduceMotion } from '../client';
-import w01 from '../assets/wall/01.webp?inline';
-import w02 from '../assets/wall/02.webp?inline';
-import w03 from '../assets/wall/03.webp?inline';
-import w04 from '../assets/wall/04.webp?inline';
-import w05 from '../assets/wall/05.webp?inline';
-import w06 from '../assets/wall/06.webp?inline';
-import w07 from '../assets/wall/07.webp?inline';
-import w08 from '../assets/wall/08.webp?inline';
-import w09 from '../assets/wall/09.webp?inline';
-import w10 from '../assets/wall/10.webp?inline';
+import w01 from '../assets/wall/01.webp';
+import w02 from '../assets/wall/02.webp';
+import w03 from '../assets/wall/03.webp';
+import w04 from '../assets/wall/04.webp';
+import w05 from '../assets/wall/05.webp';
+import w06 from '../assets/wall/06.webp';
+import w07 from '../assets/wall/07.webp';
+import w08 from '../assets/wall/08.webp';
+import w09 from '../assets/wall/09.webp';
+import w10 from '../assets/wall/10.webp';
 import { $ } from './dom';
 
 /** The scenes, in the order shown. */
@@ -45,20 +46,34 @@ function embers(c: HTMLCanvasElement){
   requestAnimationFrame(frame);
 }
 
+/** Scene i fetched (once): resolves when it has loaded, or failed (then it is shown all the same, as before). */
+const loads=new Map<number, Promise<void>>();
+const fetchScene=(i: number) => {
+  let p=loads.get(i);
+  if (!p){ p=new Promise<void>(ok => { const im=new Image(); im.onload=im.onerror=() => ok(); im.src=WALLPAPERS[i]; }); loads.set(i,p); }
+  return p;
+};
 export function setupTitle(){
   const wall=$('wall'), layers=[...wall.querySelectorAll<HTMLElement>('.wp')];
-  let shown=-1, front=0, at=0;
+  let shown=-1, front=0, at=0, waiting=false;
+  void fetchScene(0);
   const show=(i: number) => {
-    const next=layers[1-front], old=layers[front];
-    next.style.backgroundImage=`url("${WALLPAPERS[i]}")`;
-    next.classList.add('on'); old.classList.remove('on');
-    front=1-front; shown=i; at=performance.now();
+    waiting=true;
+    void fetchScene(i).then(() => {
+      waiting=false;
+      const next=layers[1-front], old=layers[front];
+      next.style.backgroundImage=`url("${WALLPAPERS[i]}")`;
+      next.classList.add('on'); old.classList.remove('on');
+      front=1-front; shown=i; at=performance.now();
+      void fetchScene((i+1)%WALLPAPERS.length);   // (the next, ahead of its turn)
+    });
   };
   embers($('embers') as HTMLCanvasElement);
   setInterval(() => {
     const up=client.state==='intro';
     wall.hidden=!up;
     if (!up) return;
+    if (waiting) return;
     if (shown<0) show(0);
     else if (performance.now()-at>=WALL_EVERY-50) show((shown+1)%WALLPAPERS.length);
   },250);

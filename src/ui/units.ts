@@ -131,7 +131,7 @@ function choose(){
   MAPS.forEach((m,i) => {
     const b=document.createElement('button'); b.type='button'; b.className='ubMapCard';
     let thumb: HTMLElement;
-    if (m.thumb){ const im=document.createElement('img'); im.src=m.thumb; im.alt=''; thumb=im; }
+    if (m.thumb){ const im=document.createElement('img'); im.loading='lazy'; im.src=m.thumb; im.alt=''; thumb=im; }
     else { const c=document.createElement('canvas'); c.width=TW; c.height=TH; if (i===client.mapIndex) c.getContext('2d')!.drawImage(baseMap(),0,0); thumb=c; }
     const n=MAP_KEYS[m.map] ? Object.keys(MAP_KEYS[m.map]).length : ELITES.filter(E => E.regions.length).length;   // (each map its own since v174)
     const cap=document.createElement('span'); cap.innerHTML=`<b></b><small></small>`; cap.querySelector('b')!.textContent=m.name; cap.querySelector('small')!.textContent=`${n} professional units`;

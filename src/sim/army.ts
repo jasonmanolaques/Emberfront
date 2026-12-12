@@ -19,6 +19,7 @@ import { W, occ, pType, pOwner, pBurn, pCenter, pArmor, pArch, pElite, type Huma
 import { ELITES } from './elite';
 import { on } from './events';
 import { R_INFANTRY } from './research';
+import { bldsOfKind, K_BARRACKS } from './buildings';
 
 export const UNIT_SIZE = 5;                         // soldiers and armour racks per barracks module
 export const MAX_ARMY = 100;                        // men in one army at most: a barracks of more than 20 modules side by side is two armies
@@ -78,7 +79,7 @@ export function unitLabel(u: Unit){
 let sigs: number[]=[], sigWorld: unknown=null;
 function barracksSig(n: Nation){
   let h=n.id*2654435761>>>0, k=0;
-  for (const q of n.blds) if (standing(q,n.id)){ k++; h=(Math.imul(h^q,16777619)+pArch[q]*7+pElite[q]*131)>>>0; }
+  for (const q of bldsOfKind(n,K_BARRACKS)) if (standing(q,n.id)){ k++; h=(Math.imul(h^q,16777619)+pArch[q]*7+pElite[q]*131)>>>0; }   // (its barracks only: since v180, every building before)
   return (h+k*1000003)>>>0;
 }
 export function buildUnits(){
@@ -98,7 +99,7 @@ export function buildUnits(){
     if (n.alive) again.push(n);
   }
   for (const n of again){
-    const plots=n.blds.filter(q => standing(q,n.id)).sort((a,b) => a-b);
+    const plots=bldsOfKind(n,K_BARRACKS).filter(q => standing(q,n.id)).sort((a,b) => a-b);
     for (const q0 of plots){
       if (unitOf.has(q0)) continue;
       const u: Unit={ key:q0, o:n.id, plots:[], cap:0, x:0, y:0, members:[], home:0, tiers:[0,0,0,0], stored:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0 };

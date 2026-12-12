@@ -32,9 +32,9 @@
    to the barracks that needs it most nearly (sim/army.ts says which armour each one wants).
    Soldiers never gather. They wait at their barracks, or guard a watchtower that calls for
    them, until the kingdom sends them to war (sim/war.ts). */
-import { FIELD_FARMS, STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
+import { NP, FIELD_FARMS, STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
 import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pSleep, pSleepO, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation, pElite } from './state';
-import { homeScore, startSite, cancelSite, finishHouse, plotProblem } from './buildings';
+import { homeScore, startSite, cancelSite, finishHouse, plotProblem, bldsOfKind, K_WORKSHOP } from './buildings';
 import { on } from './events';
 import { StampSet } from '../core/util';
 import { Field } from './field';
@@ -498,7 +498,7 @@ function canSleep(h: Human){
 function fallAsleep(h: Human){   // (the caller takes him off W.humans)
   const q=h.rest; if (!pSleep[q]) W.sleepQ.push(q);
   pSleep[q]++; pSleepO[q]=h.o; W.nations[h.o].sleepers++;
-  if (sleepIdxTick===W.tickN && sleepIdxQ===W.sleepQ) (sleepIdx[h.o] ??= []).push(q);   // (this tick's index of them by kingdom kept up to date)
+  if (sleepIdxQ===W.sleepQ) (sleepIdx[h.o] ??= []).push(q);   // (the index of them by kingdom kept up to date)
 }
 function wakeAt(q: number){
   const n=W.nations[pSleepO[q]], [x,y]=frontOf(q), h=makeHuman(n,H_VILLAGER,x,y);
@@ -509,10 +509,12 @@ function wakeAt(q: number){
 /* The houses with sleepers by kingdom (since v152): W.sleepQ sorted out by kingdom once a tick, when first wanted, and kept up to date as people
    fall asleep in that tick. A kingdom's list may hold houses no longer its or emptied (the caller looks again); never misses one. Before, every
    call looked through the sleeping houses of every kingdom. */
-let sleepIdx: number[][]=[], sleepIdxTick=-1, sleepIdxQ: number[] | null=null;
+let sleepIdx: number[][]=[], sleepIdxQ: number[] | null=null;
+/* (since v180 kept until W.sleepQ is replaced, every BOOK ticks, rather than made again every tick: its one user, wakeNear, takes the nearest
+   house, ties by plot, so houses listed twice or no longer slept in change nothing) */
 function sleepHouses(o: number): number[] {
-  if (sleepIdxTick!==W.tickN || sleepIdxQ!==W.sleepQ){
-    sleepIdxTick=W.tickN; sleepIdxQ=W.sleepQ;
+  if (sleepIdxQ!==W.sleepQ){
+    sleepIdxQ=W.sleepQ;
     for (const a of sleepIdx) if (a) a.length=0;
     for (const q of W.sleepQ) (sleepIdx[pSleepO[q]] ??= []).push(q);
   }
@@ -790,11 +792,13 @@ function house(n: Nation, mine: Human[]){
 
 /** Houses beyond what the people need stand empty after a while, the outermost first; as the
     kingdom grows again, the innermost empty ones are lived in first. */
+let AWAY=new Float64Array(0);   // (a house's distance by plot, for the sort below: grown to the map's plots)
 function upkeepHouses(n: Nation, people: number){
   const houses=n.blds.filter(q => standing(q,B_HOUSE,n.id));
   const c = n.capTile>=0 ? n.capTile : n.lty*TW+n.ltx, cx=c%TW, cy=(c/TW)|0;
-  const away=(q: number)=>((pCenter[q]%TW)-cx)**2+(((pCenter[q]/TW)|0)-cy)**2;
-  houses.sort((a,b)=>away(a)-away(b) || a-b);   // innermost first
+  if (AWAY.length<NP) AWAY=new Float64Array(NP);
+  const K=AWAY; for (const q of houses) K[q]=((pCenter[q]%TW)-cx)**2+(((pCenter[q]/TW)|0)-cy)**2;   // (each house's distance worked out once: since v180, at every comparison before)
+  houses.sort((a,b)=>K[a]-K[b] || a-b);   // innermost first
   // the innermost houses, one for each person, are lived in; the rest are spare (since v108 by houses, not beds: a bigger house is more
   // room, and the people still keep a house each)
   const lived=Math.min(houses.length,people);
@@ -864,10 +868,11 @@ function staffGuilds(n: Nation, mine: Human[]){
     staffed.set(h.work,(staffed.get(h.work) ?? 0)+1);
   }
   let filled=0; for (const k of staffed.values()) filled+=k;
-  let wanted=0; for (const q of n.blds) if (workshop(q,n.id)) wanted+=slots(q);
+  const shops=bldsOfKind(n,K_WORKSHOP);   // (its workshops only: since v180, every building before)
+  let wanted=0; for (const q of shops) if (workshop(q,n.id)) wanted+=slots(q);
   if (filled===wanted) return;
   let free: Human[] | null=null;
-  for (const q of n.blds){
+  for (const q of shops){
     if (!workshop(q,n.id)) continue;
     let need=slots(q)-(staffed.get(q) ?? 0); if (need<=0) continue;
     if (pTimer[q]>1){ pTimer[q]=Math.max(1,pTimer[q]-BOOK); continue; }   // his replacement is on the way (counted down a bookkeeping at a time)

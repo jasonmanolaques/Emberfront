@@ -33,6 +33,7 @@ export function captureBuilding(q: number, o: number){
   pEmb[main]=0; pEmbT[main]=0;   // (an embassy taken is a new, empty one for its new owner: it serves nobody till they make a treaty)
   const i=P.blds.indexOf(main); if (i>=0) P.blds.splice(i,1);
   if (!N.blds.includes(main)) N.blds.push(main);
+  bldsChanged(prev); bldsChanged(o);
   if (lost) buildingHooks.embassyLost(prev,lost,kind);   // (the treaty it held lapses)
   for (const h of W.humans) if (h.o===prev){ if (h.rest===main) h.rest=-1; if (h.home===main) h.home=-1; if (h.work===main) h.work=-1; if (h.site===main) h.site=-1; if (h.post===main) h.post=-1; }
 }
@@ -86,7 +87,7 @@ function placeBuilding(q: number, id: number, type: number, isNew: boolean){
   on.plotChanged(q);
   const n=W.nations[id]; n.bCount++;
   if (type!==B_FARM) connectRoad(q,id,isNew);
-  n.blds.push(q); counted(q);
+  n.blds.push(q); bldsChanged(id); counted(q);
   on.buildingPlaced(q,id,isNew);
 }
 /* ---------- houses: each villager builds one when the kingdom is short of homes ---------- */
@@ -155,6 +156,31 @@ export const gatherTier = (q: number) => pSpan[q]+1;
 // production buildings: what they make every PRODUCE_TICKS, by type: [good, amount by tier]
 export const PRODUCE_TICKS = 300;   // 30 s
 export const PRODUCES: Record<number, [number, number[]]> = { [B_PLANTATION]: [0,[0,1,3,8]], [B_QUARRY]: [1,[0,1,3,8]], [B_COPPERMINE]: [2,[0,1,3,8]] };   // (one alone 1, two joined 3, four 8: since v108)
+
+/* ---------- a kingdom's buildings of a few kinds (since v180) ----------
+   n.blds narrowed to the producers, the barracks or the workshops, in n.blds' order (duplicates and all), so the loops that want only those
+   (production, the barracks' armies, the workshops' hands: every tick or every bookkeeping) don't look through every house. Kept until
+   n.blds changes: a new array (a census pass), another length, or a building placed, taken or pulled down (bldsChanged). A plot only becomes
+   one of these kinds by being placed, so a list never misses one; the callers still check each plot (its owner, whether it burns). */
+export const K_PRODUCER = 0, K_BARRACKS = 1, K_WORKSHOP = 2;
+const KIND_TEST: ((ty: number) => boolean)[] = [
+  ty => !!PRODUCES[ty],
+  ty => ty===B_BARRACKS,
+  ty => ty===B_GUILD || ty===B_SMITHY || ty===B_RESEARCH || ty===B_HOSPITAL,
+];
+const bver: number[] = [];
+/** Kingdom o's buildings changed (one placed, taken or pulled down). */
+export function bldsChanged(o: number){ bver[o]=(bver[o] ?? 0)+1; }
+interface KindList { src: number[] | null; len: number; ver: number; out: number[] }
+const kindLists: KindList[][] = [[],[],[]];
+export function bldsOfKind(n: Nation, kind: number): number[] {
+  const c=kindLists[kind][n.id] ??= { src:null, len:-1, ver:-1, out:[] }, ver=bver[n.id] ?? 0;
+  if (c.src!==n.blds || c.len!==n.blds.length || c.ver!==ver){
+    c.src=n.blds; c.len=n.blds.length; c.ver=ver; c.out.length=0;
+    const test=KIND_TEST[kind]; for (const q of n.blds) if (test(pType[q])) c.out.push(q);
+  }
+  return c.out;
+}
 export const STRUCTURES: Structure[] = [
   { type: B_FARM,     name: 'Farm',        cost: [5,1.5,0], info: '+3% growth.' },
   { type: B_BARRACKS, name: 'Barracks',    cost: [1.5,1,2.5], info: 'Cheap levy: 5 spearmen.' },   // (half price since v129: the levy is the bulk, the elites the core)
@@ -290,7 +316,7 @@ export function demolish(q: number){
   }
   if (!n) return;
   if (!isStructure(ty)) return;   // (a house frame isn't counted)
-  const i=n.blds.indexOf(m); if (i>=0) n.blds.splice(i,1);
+  const i=n.blds.indexOf(m); if (i>=0){ n.blds.splice(i,1); bldsChanged(n.id); }
   n.bCount=Math.max(0,n.bCount-1);
   countDown(n,ty);
 }
@@ -375,7 +401,7 @@ export function produce(){
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive) continue;
     if (isTraitor(n.id) && W.tickN&1) continue;   // (a faction traitor works at half speed)
-    for (const q of n.blds){
+    for (const q of bldsOfKind(n,K_PRODUCER)){
       const out=PRODUCES[pType[q]]; if (!out || pOwner[q]!==n.id || pBurn[q]>0) continue;
       if (++pTimer[q]>=PRODUCE_TICKS){ const k=out[1][gatherTier(q)], oc=occ[pCenter[q]], to=oc && N[oc]?.alive ? N[oc] : n; pTimer[q]=0; deliver(to,out[0],k); on.produced(q,to.id,out[0],k); }   // (on occupied ground it works for the occupier)
     }

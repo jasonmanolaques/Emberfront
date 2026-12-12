@@ -98,7 +98,7 @@ function solo(){
     maps.textContent='';
     MAPS.forEach((m,i) => {
       const b=document.createElement('button'); b.type='button'; b.className='mapc'; b.setAttribute('role','radio'); b.dataset.i=String(i);
-      if (m.thumb){ const img=document.createElement('img'); img.src=m.thumb; img.alt=''; b.append(img); }
+      if (m.thumb){ const img=document.createElement('img'); img.loading='lazy'; img.src=m.thumb; img.alt=''; b.append(img); }
       const cap=document.createElement('span'); const t=document.createElement('b'); t.textContent=m.name; const s=document.createElement('small');
       s.className='mk'; cap.append(t,s); b.append(cap);
       b.onclick=() => { if (client.mapIndex!==i){ client.mapIndex=i; newGame(); } solo(); };

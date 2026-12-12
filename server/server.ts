@@ -17,9 +17,11 @@
 
    Run: node server/server.ts (PORT, default 8080; LOBBY_MS to shorten the countdowns for tests: every mode's in step with Grand Ducat's). */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import { gzip, brotliCompress, constants as zc } from 'node:zlib';
 import { join, extname, normalize } from 'node:path';
-import { randomInt } from 'node:crypto';
+import { randomInt, createHash } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { accountRoute, setupAccounts, accountsOn, accountOf, awardMatch } from './accounts.ts';
 import { Queue, type QLobby, type QEvents } from './queue.ts';
@@ -157,6 +159,32 @@ setInterval(() => { apply(queue.tick()); broadcastLobbies(); },250);
 
 /* ---------- the site ---------- */
 const TYPES: Record<string, string> = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.json':'application/json', '.woff2':'font/woff2', '.ico':'image/x-icon', '.webp':'image/webp' };
+/* The site's files, read once and kept with their compressed forms (since v180: sent uncompressed before, 3.6 MB of script on a first visit).
+   Text files are compressed in the background as they are first read (brotli at its best, which takes a couple of seconds for the script,
+   and gzip, which is quick); until a form is ready the next best is sent. All are read at start-up, so the first visitors already get them.
+   A file is read again if it changes on disk. Every response carries an ETag: a page asked for again unchanged is answered 304. */
+const COMPRESS=new Set(['.html','.js','.css','.json','.svg']);
+interface Packed { mtime: number; raw: Buffer; etag: string; gz?: Buffer; br?: Buffer }
+const packed=new Map<string, Packed>();
+const gzipP=promisify(gzip), brotliP=promisify(brotliCompress);
+async function packedOf(path: string, mtime: number): Promise<Packed> {
+  let p=packed.get(path);
+  if (p && p.mtime===mtime) return p;
+  const raw=await readFile(path);
+  const q: Packed={ mtime, raw, etag:'"'+createHash('sha1').update(raw).digest('base64url').slice(0,22)+'"' };
+  packed.set(path,q);
+  if (COMPRESS.has(extname(path)) && raw.length>=1024){
+    gzipP(raw,{ level:9 }).then(b => { q.gz=b; },() => {});
+    brotliP(raw,{ params:{ [zc.BROTLI_PARAM_QUALITY]:11, [zc.BROTLI_PARAM_SIZE_HINT]:raw.length } }).then(b => { q.br=b; },() => {});
+  }
+  return q;
+}
+async function warm(dir: string){
+  for (const e of await readdir(dir,{ withFileTypes:true })){
+    const f=join(dir,e.name);
+    if (e.isDirectory()) await warm(f); else await packedOf(f,(await stat(f)).mtimeMs);
+  }
+}
 async function serveFile(req: IncomingMessage, res: ServerResponse){
   const url=new URL(req.url ?? '/','http://x');
   if (url.pathname==='/health'){ res.writeHead(200,{ 'content-type':'application/json' }); res.end(JSON.stringify({ ok:true, online:online(), matches:matches.size })); return; }
@@ -166,9 +194,17 @@ async function serveFile(req: IncomingMessage, res: ServerResponse){
   if (!path.startsWith(DIST)){ res.writeHead(403); res.end(); return; }
   try { if ((await stat(path)).isDirectory()) path=join(path,'index.html'); } catch { path=join(DIST,'index.html'); }
   try {
-    const body=await readFile(path);
-    res.writeHead(200,{ 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
-    res.end(body);
+    const f=await packedOf(path,(await stat(path)).mtimeMs);
+    const head: Record<string, string>={ 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'etag': f.etag };
+    if (COMPRESS.has(extname(path))) head['vary']='Accept-Encoding';
+    if (req.headers['if-none-match']===f.etag){ res.writeHead(304,head); res.end(); return; }
+    const accept=String(req.headers['accept-encoding'] ?? '');
+    let body=f.raw;
+    if (f.br && /\bbr\b/.test(accept)){ body=f.br; head['content-encoding']='br'; }
+    else if (f.gz && /\bgzip\b/.test(accept)){ body=f.gz; head['content-encoding']='gzip'; }
+    head['content-length']=String(body.length);
+    res.writeHead(200,head);
+    res.end(req.method==='HEAD' ? undefined : body);
   } catch { res.writeHead(404); res.end('not found'); }
 }
 const http=createServer((req,res) => { serveFile(req,res).catch(() => { res.writeHead(500); res.end(); }); });
@@ -182,4 +218,5 @@ wss.on('connection',(ws,req) => {
   ws.on('error',() => {});
 });
 http.listen(PORT,() => console.log(`ducat server on :${PORT} (Grand Ducat lobbies ${LOBBY_MS/1000} s)`));
+warm(DIST).catch(() => {});   // (the site's files read and compressed ahead of the first visitors)
 void setupAccounts();
