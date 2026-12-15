@@ -56,15 +56,17 @@ function frame(now: number){
   requestAnimationFrame(frame);   // (first: whatever fails below, the next frame comes)
   const dt=Math.min(0.25,(now-last)/1000); last=now;
   const running = client.state==='play';
+  let ran=0;   // (ticks this frame: the panels are brought up to date on a frame without one, when they can wait; since v182)
   if (client.online){
     // online: the game moves only by the server's turns (ui/online.ts), all of those that came in, faster when far behind
-    try { playTurns(behind()>20 ? 40 : 12); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
+    try { ran=playTurns(behind()>20 ? 40 : 12); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
   } else if (running){
     // the game's clock runs on as fast as the machine allows: ticks are run for at most STEP_BUDGET ms of the frame (always one, if one is due),
     // and a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture for a second
     acc+=dt*client.speed;
     const t0=performance.now(); let n=0;
     try { while (acc>=TICK && n<12 && (n===0 || performance.now()-t0<STEP_BUDGET)){ step(); acc-=TICK; n++; } } catch (e){ acc=0; fault('simulation',e); }
+    ran=n;
     if (acc>=TICK*2) acc=TICK*2;
   } else if (client.state==='pick'){
     // the regions are being chosen: the bots look again as the seconds run (the game's own clock has not started)
@@ -73,7 +75,8 @@ function frame(now: number){
   }
   try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
   if (client.tutorial) tutorialFrame();
-  if (now>hudAt && client.state==='play'){ try { updateHUD(now); refreshBuildPanel(); if (client.tutorial) updateTutorial(); } catch (e){ fault('panels',e); } hudAt=now+200; }
+  // (a frame that ran the simulation leaves the panels to the next, up to 150 ms late: since v182)
+  if (now>hudAt && client.state==='play' && (!ran || now>hudAt+150)){ try { updateHUD(now); refreshBuildPanel(); if (client.tutorial) updateTutorial(); } catch (e){ fault('panels',e); } hudAt=now+200; }
 }
 
 /* The browser may take the drawing surface away (a graphics process reset: the page goes on, but every canvas comes back blank, and a map drawn once would stay

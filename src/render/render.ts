@@ -505,13 +505,21 @@ function drawRelations(now: number, zoom: number, vx0: number, vy0: number, vx1:
     const st=standing0(o); if (!st) continue;
     const col=st==='ally' ? '#4fe06a' : '#ff3b2f', a=st==='crisis' ? flash : 0.9;
     const e=kingdomEdge(o);
-    ctx.globalAlpha=a*0.7; ctx.fillStyle='rgba(10,8,6,1)';
-    for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x-pad-1/zoom,y-pad-1/zoom,w+2/zoom,w+2/zoom); }
-    ctx.globalAlpha=a; ctx.fillStyle=col;
-    for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x-pad,y-pad,w,w); }
+    // (the border's squares as two paths, made again only when the border or the zoom changes, and each filled with one call: since v182,
+    // two calls for every square of it every frame, thousands for a big kingdom)
+    let P=relPaths.get(o);
+    if (!P || P.e!==e || P.zoom!==zoom){
+      const dark=new Path2D(), lit=new Path2D();
+      for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; dark.rect(x-pad-1/zoom,y-pad-1/zoom,w+2/zoom,w+2/zoom); lit.rect(x-pad,y-pad,w,w); }
+      P={ e, zoom, dark, lit }; relPaths.set(o,P);
+    }
+    void vx0; void vy0; void vx1; void vy1;   // (the canvas leaves out what is off screen itself)
+    ctx.globalAlpha=a*0.7; ctx.fillStyle='rgba(10,8,6,1)'; ctx.fill(P.dark);
+    ctx.globalAlpha=a; ctx.fillStyle=col; ctx.fill(P.lit);
   }
   ctx.globalAlpha=1;
 }
+const relPaths=new Map<number, { e: Int32Array; zoom: number; dark: Path2D; lit: Path2D }>();
 /** Every region's flag on its pole, in its kingdom's colours, as high as it stands (a region being taken has it half down; an occupied one, none). */
 /* ---------- regions in a flag: occupations ----------
    A region occupied is crossed with diagonal bands of its occupier's flag (as in Victoria 3), over the hatching in its colour. One that is
@@ -563,13 +571,16 @@ function drawSettlerBoats(now: number, vx0: number, vy0: number, vx1: number, vy
     const n=W.nations[b.o]; if (n){ ctx.fillStyle=INK; ctx.fillRect(x,y-14,1,9); ctx.imageSmoothingEnabled=false; ctx.drawImage(flagImage(n.code),x+1,y-14,8,5); }
   }
 }
+const embList: number[]=[]; let embAt=-1e9, embWorld: unknown=null;
 /** Over each embassy, on its pole, the flag of the country it serves (an embassy serving nobody yet: a bare pole). */
 function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/450)|0)&1;
-  // (the plots in view only, since v164: before, every building of every kingdom, every frame, fifteen thousand late in a game)
+  // (the embassies only, since v182: their plots found again every half second of the game, or as soon as the match changes; since v164 every
+  // plot in view was looked at every frame, the whole map's at the overview; before, every building of every kingdom)
+  if (W.tickN<embAt || W.tickN-embAt>=10 || embWorld!==W.nations){ embAt=W.tickN; embWorld=W.nations; embList.length=0; for (let q=0;q<pType.length;q++) if (pType[q]===B_EMBASSY) embList.push(q); }
   const qx0=Math.max(0,Math.floor((vx0-20-29*(PS/16))/PS)), qy0=Math.max(0,Math.floor((vy0-20)/PS)), qx1=Math.min(PW-1,Math.floor((vx1+20)/PS)), qy1=Math.min(PH-1,Math.floor((vy1+20)/PS));
-  for (let qy=qy0;qy<=qy1;qy++) for (let qx=qx0;qx<=qx1;qx++){
-    const q=qy*PW+qx;
+  for (const q of embList){
+    const qx=q%PW, qy=(q/PW)|0; if (qx<qx0 || qx>qx1 || qy<qy0 || qy>qy1) continue;
     {
       if (pType[q]!==B_EMBASSY || pBurn[q]>0 || !W.nations[pOwner[q]]?.alive) continue;
       const p=pEmb[q], P=p ? W.nations[p] : undefined; if (!P) continue;

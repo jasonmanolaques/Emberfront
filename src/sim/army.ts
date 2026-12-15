@@ -52,7 +52,16 @@ export interface Unit {
   stored: number[];      // armour on the racks by tier [_, padded, II, III]
 }
 export let units: Unit[][] = [];                    // per kingdom, rebuilt every tick
-const unitOf = new Map<number, Unit>();             // barracks plot -> its unit
+/** Barracks plot -> its unit: an array by plot (since v182, a Map), emptied only for a new match. */
+class PlotUnits {
+  private a: (Unit | undefined)[]=[];
+  get(q: number){ return q>=0 ? this.a[q] : undefined; }
+  has(q: number){ return q>=0 && this.a[q]!==undefined; }
+  set(q: number, u: Unit){ const a=this.a; if (q>=a.length) for (let k=a.length;k<=q;k++) a.push(undefined); a[q]=u; }   // (grown densely, as IdMap)
+  delete(q: number){ if (q>=0 && q<this.a.length) this.a[q]=undefined; }
+  clear(){ this.a.length=0; }
+}
+const unitOf = new PlotUnits();
 export const unitAt = (q: number) => unitOf.get(q);
 export const ARCHER_HIT = 8;                         // an archer's blow hand to hand (his arrows: ARROW_DMG in sim/war.ts); his hit points are a spearman's, by his armour (since v131)
 export const maxHp = (h: Human) => h.kind!==H_SOLDIER ? VILLAGER_HP : h.militia ? MILITIA_HP : h.elite ? (ELITES[h.elite]?.hp ?? SOLDIER_HP[3]) : SOLDIER_HP[h.tier]+(h.pad && h.tier===1 ? PAD_HP : 0);   // an army's leader: doubled for each rank; one spawned in a siege, a quarter more
@@ -162,10 +171,18 @@ function tidyGroups(){
     and free places (a soldier fell, or a new barracks) go to new recruits: the newest soldiers
     without one, never a watchtower's guards (militia train for them: sim/population.ts).
     Returns the soldiers who just joined an army, so they can walk over. */
-const ON_PLOT=new Map<number, number>();
+/** Counts by plot, emptied in no time (a new round): the elites at each elite barracks plot (since v182, a Map emptied for every kingdom every tick). */
+class PlotCount {
+  private n=new Uint16Array(0); private at=new Uint32Array(0); private round=1;
+  get(k: number){ return k>=0 && k<this.at.length && this.at[k]===this.round ? this.n[k] : 0; }
+  inc(k: number){ if (k>=this.at.length){ const s=Math.max(k+1,this.at.length*2,1024), n=new Uint16Array(s), a=new Uint32Array(s); n.set(this.n); a.set(this.at); this.n=n; this.at=a; }
+    if (this.at[k]!==this.round){ this.at[k]=this.round; this.n[k]=0; } this.n[k]++; }
+  clear(){ if (++this.round===0xffffffff){ this.at.fill(0); this.round=1; } }
+}
+const ON_PLOT=new PlotCount();
 export function station(n: Nation, mine: Human[], switching: (h: Human) => boolean){
   const U=units[n.id] ?? [], joined: Human[]=[];
-  const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one Map, reused: since v112)
+  const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one count, reused: since v112)
   let unplaced=0;   // (soldiers with no place: when none, the searches for places below are skipped; since v112)
   for (const h of mine){
     if (h.kind!==H_SOLDIER) continue;
@@ -173,8 +190,8 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
     const u=unitOf.get(h.base);
     if (!u || u.o!==n.id || u.members.length>=u.cap){ h.base=-1; unplaced++; continue; }   // his barracks is gone or has shrunk
     if (h.elite){   // an elite keeps a place at an elite barracks of his kind, 5 a module
-      if (pElite[h.base]!==h.elite || (onPlot.get(h.base) ?? 0)>=UNIT_SIZE){ h.base=-1; unplaced++; continue; }
-      onPlot.set(h.base,(onPlot.get(h.base) ?? 0)+1); u.members.push(h); u.elites++; continue;
+      if (pElite[h.base]!==h.elite || onPlot.get(h.base)>=UNIT_SIZE){ h.base=-1; unplaced++; continue; }
+      onPlot.inc(h.base); u.members.push(h); u.elites++; continue;
     }
     if (pElite[h.base]){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (an elite's place is no ordinary soldier's)
     const reg=u.members.length-u.elites;
@@ -184,7 +201,7 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
   // elites without a place: one at an elite barracks of their kind with room
   if (unplaced) for (const h of mine){
     if (h.kind!==H_SOLDIER || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
-    for (const u of U){ const q=u.plots.find(k => pElite[k]===h.elite && (onPlot.get(k) ?? 0)<UNIT_SIZE); if (q===undefined) continue; h.base=q; onPlot.set(q,(onPlot.get(q) ?? 0)+1); u.members.push(h); u.elites++; joined.push(h); break; }
+    for (const u of U){ const q=u.plots.find(k => pElite[k]===h.elite && onPlot.get(k)<UNIT_SIZE); if (q===undefined) continue; h.base=q; onPlot.inc(q); u.members.push(h); u.elites++; joined.push(h); break; }
   }
   // new recruits go to the army that has lost the most compared to its size (its free places over its room), one at a time,
   // so the armies are made up evenly and the one bled hardest first
@@ -203,7 +220,7 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
     best.members.push(h); if (h.arch) best.archers++; joined.push(h);
   }
   for (const u of U){
-    u.home=0; u.tiers=[0,0,0,0];
+    u.home=0; u.tiers[0]=u.tiers[1]=u.tiers[2]=u.tiers[3]=0;
     for (const h of u.members){ u.tiers[h.tier]++; if (h.war<0) u.home++; }
   }
   return joined;

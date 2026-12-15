@@ -78,9 +78,8 @@ export function medicStep(h: Human){
 }
 
 /** Once a tick: the wounded bleed, are healed in their beds, or die. `revive` puts a healed soldier back on the map. */
-export function updateMedics(revive: (h: Human, x: number, y: number) => void){
+export function updateMedics(revive: (h: Human, x: number, y: number) => void, docs: { get(id: number): Human | undefined }){   // (docs: the villagers with a workplace now about, by id)
   if (!W.wounded.length) return;
-  const docs=new Map<number, Human>(); for (const h of W.humans) if (h.work>=0 && h.kind===0) docs.set(h.id,h);
   for (let i=W.wounded.length-1;i>=0;i--){
     const w=W.wounded[i], n=W.nations[w.o];
     if (!n.alive){ W.wounded.splice(i,1); continue; }

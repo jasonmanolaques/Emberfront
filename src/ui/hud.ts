@@ -15,7 +15,7 @@ import { units } from '../sim/army';
 import { refreshNaval } from './naval';
 import { refreshCommand } from './command';
 import { flagCSS } from '../render/flags';
-import { $ } from './dom';
+import { $, txt, htm, hide, sty } from './dom';
 import { paid, incomeParts } from '../sim/sim';
 import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
@@ -32,53 +32,54 @@ let lastBoard=0;
 export function updateHUD(now: number){
   const me=W.nations[PLAYER]; if (!me) return;
   const landCount=W.landCount, pros=professionals(me);
-  ui.meGold.textContent=fmt(me.gold); const inc=me.alive?me.income:0;
-  ui.meRate.textContent=(inc<0?'':'+')+(inc*GAME_SPEED).toFixed(1)+'/s'; ui.meRate.classList.toggle('neg',inc<0); ui.meGold.classList.toggle('neg',me.gold<0);
+  txt(ui.meGold,fmt(me.gold)); const inc=me.alive?me.income:0;
+  txt(ui.meRate,(inc<0?'':'+')+(inc*GAME_SPEED).toFixed(1)+'/s'); ui.meRate.classList.toggle('neg',inc<0); ui.meGold.classList.toggle('neg',me.gold<0);
   // soldiers' wages, and what happens when they go unpaid
-  ui.meWages.hidden=!paid(me) || me.gold>=0;
-  ui.meWages.textContent = me.unpaid<UNPAID_TICKS ? `No ducats! Desertion in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : 'Soldiers are deserting!';
+  hide(ui.meWages,!paid(me) || me.gold>=0);
+  txt(ui.meWages, me.unpaid<UNPAID_TICKS ? `No ducats! Desertion in ${Math.ceil((UNPAID_TICKS-me.unpaid)*TICK/GAME_SPEED)}s` : 'Soldiers are deserting!');
   money(me);
-  ui.meLand.textContent=(me.tiles/landCount*100).toFixed(1)+'%';
-  ui.meHouses.textContent=String(me.houses);
+  txt(ui.meLand,(me.tiles/landCount*100).toFixed(1)+'%');
+  { const hs=String(me.houses);
   const sub=[me.beds>me.houses ? `room for ${me.beds}` : '', me.abandoned ? `${me.abandoned} empty` : ''].filter(Boolean).join(' · ');
-  if (sub){ const sp=document.createElement('small'); sp.textContent=sub; ui.meHouses.append(sp); } ui.meStrength.textContent=fmt(me.strength);
+  htm(ui.meHouses,hs+(sub ? `<small>${sub}</small>` : '')); }   // (the count, and under it the room and the empty houses)
+  txt(ui.meStrength,fmt(me.strength));
   topBar(me);
-  ui.meHomeless.hidden=!me.unhoused && !me.beggars;   // (only those who have been without a home for a while, and are not off to build one)
-  ui.meHomeless.textContent=`${me.unhoused} homeless${me.beggars?` · ${me.beggars} begging`:''} · homeless villagers pay no tax`;
-  { const open=$('meJobsCell').getAttribute('aria-expanded')==='true', box=$('meJobs'); box.hidden=!open;
+  hide(ui.meHomeless,!me.unhoused && !me.beggars);   // (only those who have been without a home for a while, and are not off to build one)
+  txt(ui.meHomeless,`${me.unhoused} homeless${me.beggars?` · ${me.beggars} begging`:''} · homeless villagers pay no tax`);
+  { const open=$('meJobsCell').getAttribute('aria-expanded')==='true', box=$('meJobs'); hide(box,!open);
     if (open){ const rows: [string, number][]=[['Builders',me.jobs[0]],['Blacksmiths',me.jobs[1]],['Doctors',me.jobs[2]],['Scholars',me.jobs[4]]].filter(r => (r[1] as number)>0) as [string, number][];
       const html=rows.length ? rows.map(r => `<span>${r[0]}<b>${r[1]}</b></span>`).join('') : '<span class="none">No villager has a trade yet: build a builders guild, blacksmith, hospital or research station</span>';
       if (box.dataset.h!==html){ box.dataset.h=html; box.innerHTML=html; } } }
-  ui.meVillagers.textContent=String(Math.max(0,me.villagers-pros)); $('meJobsN').textContent=String(pros); ui.meSoldiers.textContent=String(me.soldiers-me.militia);
-  ui.meMilitia.textContent=me.called ? `${me.militia} (${me.called} called up)` : String(me.militia); ui.meMilitiaRow.hidden=!me.militia; ui.meTraining.textContent=String(me.training);
+  txt(ui.meVillagers,String(Math.max(0,me.villagers-pros))); txt($('meJobsN'),String(pros)); txt(ui.meSoldiers,String(me.soldiers-me.militia));
+  txt(ui.meMilitia,me.called ? `${me.militia} (${me.called} called up)` : String(me.militia)); hide(ui.meMilitiaRow,!me.militia); txt(ui.meTraining,String(me.training));
   const people=me.villagers+me.soldiers+me.beggars, perTick=humanRate(me,people), bedsB=BED_BONUS*me.beds, empty=houseBonus(me,people)-bedsB;
   void perTick; void empty;
   // without a barracks nobody can be trained: the hint says so
-  ui.soldiers.disabled=!me.alive; ui.soldiersHint.hidden=!me.alive || me.barracks>0;
+  if (ui.soldiers.disabled!==!me.alive) ui.soldiers.disabled=!me.alive; hide(ui.soldiersHint,!me.alive || me.barracks>0);
   // the slider stops short of the professionals (the blue part)
   { const people=me.villagers+me.soldiers, cap=Math.floor(soldierMax(me)*100)/100;
     const blk=$('soldierBlock'), lock=$('soldierLock');
-    blk.style.width=people ? `calc((100% - 14px) * ${(pros/people).toFixed(4)} + 7px)` : '0'; blk.hidden=!pros;
+    sty(blk,'width',people ? `calc((100% - 14px) * ${(pros/people).toFixed(4)} + 7px)` : '0px'); hide(blk,!pros);
     // the mark: the share of the people that would fill every place in the barracks
     const fill=$('soldierFill'), room=(units[PLAYER] ?? []).reduce((k,u) => k+u.cap,0), pct=people ? Math.min(1,room/people) : 0;
-    fill.hidden=!me.alive || !room;
-    if (room){ fill.style.left=`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`; fill.dataset.pct=`${Math.round(pct*100)}%`; fill.title=`Barracks full at ${Math.round(pct*100)}%`; }
+    hide(fill,!me.alive || !room);
+    if (room){ sty(fill,'left',`calc((100% - 14px) * ${pct.toFixed(4)} + 7px)`); const t=`${Math.round(pct*100)}%`; if (fill.dataset.pct!==t){ fill.dataset.pct=t; fill.title=`Barracks full at ${t}`; } }
     // the purple mark (since v162): the share that would fill only the professionals' barracks (they are recruited and trained first)
     const pro=$('proFill'), proLock=$('proLock'), proRoom=(units[PLAYER] ?? []).reduce((k,u) => k+u.eliteCap,0), ppct=people ? Math.min(1,proRoom/people) : 0;
-    pro.hidden=!me.alive || !proRoom;
-    if (proRoom){ pro.style.left=`calc((100% - 14px) * ${ppct.toFixed(4)} + 7px)`; pro.dataset.pct=`${Math.round(ppct*100)}%`; pro.title=`Professionals full at ${Math.round(ppct*100)}%`; }
+    hide(pro,!me.alive || !proRoom);
+    if (proRoom){ sty(pro,'left',`calc((100% - 14px) * ${ppct.toFixed(4)} + 7px)`); const t=`${Math.round(ppct*100)}%`; if (pro.dataset.pct!==t){ pro.dataset.pct=t; pro.title=`Professionals full at ${t}`; } }
     // the locks (since v141; the professionals' since v162, one at a time): on, the slider sits on its mark (rounded up, so the last place is
     // filled too) and follows it as it moves
     const auto=client.autoDraft && me.alive, autoP=client.autoPro && me.alive;
-    lock.setAttribute('aria-pressed',String(auto)); lock.textContent=auto ? '🔒' : '🔓'; ui.soldiers.classList.toggle('auto',auto || autoP);
-    proLock.setAttribute('aria-pressed',String(autoP)); proLock.textContent=autoP ? '🔒' : '🔓';
+    if (lock.getAttribute('aria-pressed')!==String(auto)) lock.setAttribute('aria-pressed',String(auto)); txt(lock,auto ? '🔒' : '🔓'); ui.soldiers.classList.toggle('auto',auto || autoP);
+    if (proLock.getAttribute('aria-pressed')!==String(autoP)) proLock.setAttribute('aria-pressed',String(autoP)); txt(proLock,autoP ? '🔒' : '🔓');
     if (auto || autoP){ const want=Math.min(cap,Math.ceil((auto ? pct : ppct)*100-1e-6)/100); if (Math.round(want*100)!==+ui.soldiers.value) setSoldierShare(want); }
     else if (me.alive && +ui.soldiers.value/100>cap+0.004) setSoldierShare(cap); }
   // no research focus while topics are left (since v162 none is chosen for the player): the research button and the Society tab say so
   { const nf=me.alive && me.labs>0 && needsFocus(me);
-    $('rFocus').hidden=!nf; $('openResearch').classList.toggle('focus',nf);
+    hide($('rFocus'),!nf); $('openResearch').classList.toggle('focus',nf);
     document.querySelector('.qbuild .cat[data-cat=society]')?.classList.toggle('focus',nf); }
-  ui.clock.textContent=fmtTime(W.simTime/GAME_SPEED);
+  txt(ui.clock,fmtTime(W.simTime/GAME_SPEED));
   if (now-lastBoard>450){
     lastBoard=now;
     const list=W.nations.slice(1).sort((a,b)=>(+b.alive - +a.alive)||(b.tiles-a.tiles));
@@ -93,7 +94,7 @@ export function updateHUD(now: number){
       const rel=allied(PLAYER,n.id) ? ' ally' : atWar(PLAYER,n.id) ? ' war' : '';
       html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${you ? ' (you)' : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
     }
-    ui.boardList.innerHTML=html;
+    htm(ui.boardList,html);
     let ch='';
     if (wide){
       const C=coalitions();
@@ -105,17 +106,17 @@ export function updateHUD(now: number){
       }
       if (!ch) ch='<li class="none">No alliances yet</li>';
     }
-    ui.coalHead.hidden=!wide; ui.coalList.hidden=!wide;
+    hide(ui.coalHead,!wide); hide(ui.coalList,!wide);
     if (ui.coalList.dataset.h!==ch){ ui.coalList.dataset.h=ch; ui.coalList.innerHTML=ch; }
     // (the armies panel below the board moves down while the board is wide, on a wide screen; on a phone both sit elsewhere)
     const cmd=$('command'), deskTop=!matchMedia('(max-width:640px)').matches && !document.body.classList.contains('phone');
-    if (wide && deskTop && !ui.board.hidden){ const top=ui.board.offsetTop+ui.board.offsetHeight+10; cmd.style.top=`${top}px`; cmd.style.maxHeight=`calc(100% - ${top}px - 220px)`; }
+    if (wide && deskTop && !ui.board.hidden){ const top=ui.board.offsetTop+ui.board.offsetHeight+10; sty(cmd,'top',`${top}px`); sty(cmd,'maxHeight',`calc(100% - ${top}px - 220px)`); }
     else if (cmd.style.top){ cmd.style.top=''; cmd.style.maxHeight=''; }
     let ah='';
     for (const A of W.attacks){ if (A.done || A.att!==PLAYER) continue; const d=W.nations[A.def];
       ah+=`<span class="chip"><i ${A.def ? `class="flag" style="${flagCSS(d.code)}"` : 'style="background:#cfc6a8"'}></i>${A.def?d.name:A.reg ? `Settling ${RG.names[A.reg]}` : 'Unclaimed land'} · ${fmt(A.gold)} ducats</span>`; }
     for (const b of W.boats){ if (b.o!==PLAYER) continue; ah+=`<span class="chip"><i style="background:#cfc6a8"></i>⛵ Sailing to ${RG.names[b.r]} · ${fmt(b.gold)} ducats</span>`; }
-    ui.attacks.innerHTML=ah;
+    htm(ui.attacks,ah);
   }
   // each panel on its own: one that fails can't leave the others (the war chips, say) frozen as they were
   for (const f of [updateWarChips, refreshDiplomacy, refreshResearch, refreshArmy, refreshNaval, refreshCommand]){
@@ -168,13 +169,13 @@ export function showHUD(on: boolean){ for (const id of ['me','board','bar','topb
     three goods, each with what your buildings and works make of it in a minute on the clock. */
 function topBar(me: Nation){
   const people=me.villagers+me.soldiers+me.beggars, farms=FARM_BONUS*(me.farms+FIELD_FARMS*me.fields), beds=BED_BONUS*me.beds, empty=houseBonus(me,people)-beds, found=foundBonus(me), total=farms+beds+empty+found;
-  $('tbPopN').textContent=fmt(people); $('tbPopR').textContent=`+${Math.round(total*100)}%`; $('tbPopR').classList.toggle('zero',total<0.005);
+  txt($('tbPopN'),fmt(people)); txt($('tbPopR'),`+${Math.round(total*100)}%`); $('tbPopR').classList.toggle('zero',total<0.005);
   const made=[0,0,0];
   for (const q of me.blds){ const out=PRODUCES[pType[q]]; if (out && pOwner[q]===me.id && pBurn[q]<=0 && !occ[pCenter[q]]) made[out[0]]+=out[1][gatherTier(q)]; }
   for (let r=1;r<RG.n;r++) if (RG.site[r]>=0 && RG.res[r]<3 && (W.rOcc[r] || W.rOwner[r])===me.id) made[RG.res[r]]+=WORKS_YIELD;
   for (let g=0;g<3;g++) made[g]+=1;   // (the kingdom's own 1 of each every 30 s, since v111)
   const perMin=60/(PRODUCE_TICKS*TICK/GAME_SPEED);   // (cycles in a minute on the clock)
-  ['tbWood','tbStone','tbCopper'].forEach((id,g) => { $(id).textContent=fmt(me.stock[g]); const r=$(id+'R'); r.textContent=`+${fmt(made[g]*perMin)}/min`; r.classList.toggle('zero',!made[g]); });
+  ['tbWood','tbStone','tbCopper'].forEach((id,g) => { txt($(id),fmt(me.stock[g])); const r=$(id+'R'); txt(r,`+${fmt(made[g]*perMin)}/min`); r.classList.toggle('zero',!made[g]); });
   const menu=$('tbPopMenu'); if (menu.hidden) return;
   const pct=(v: number) => `+${+(v*100).toFixed(1)}%`, every=HUMAN_EVERY/baseBirth()*TICK/GAME_SPEED, next=me.capTile>=0 ? Math.max(0,(HUMAN_EVERY-me.humanProg)/humanRate(me,people)*TICK/GAME_SPEED) : -1;
   const html=`<div class="row"><span>People</span><b style="color:#e9eef3">${fmt(people)}</b></div>`

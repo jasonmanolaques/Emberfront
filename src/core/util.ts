@@ -13,6 +13,17 @@ export const fmtTime = (s: number) => { s = Math.floor(s); return Math.floor(s/6
 /** A set of small non-negative whole numbers (people's ids, plots) that is emptied in no time: each member is marked with the set's current
     round, and emptying it starts a new round (since v152, for the sets the simulation fills and empties every tick: no hashing, no garbage).
     Only add, has and clear: it cannot be listed. */
+/** Things by small whole-number id: an array indexed by id, which is filled and emptied again cheaply (only the ids it set), far cheaper than
+    a Map of thousands rebuilt every tick (moved here from sim/war.ts in v182). */
+export class IdMap<T> {
+  private a: (T | undefined)[]=[]; private ids: number[]=[];
+  get(id: number){ return id>=0 ? this.a[id] : undefined; }
+  has(id: number){ return id>=0 && this.a[id]!==undefined; }
+  set(id: number, h: T){ const a=this.a; if (id>=a.length) for (let k=a.length;k<=id;k++) a.push(undefined);   // (grown densely: a write far past its end would turn the array into a slow dictionary; since v164)
+    if (a[id]===undefined) this.ids.push(id); a[id]=h; return this; }
+  delete(id: number){ this.a[id]=undefined; }
+  clear(){ const a=this.a; for (const id of this.ids) a[id]=undefined; this.ids.length=0; }
+}
 export class StampSet {
   private m: Uint32Array; private round=1;
   constructor(size=1024){ this.m=new Uint32Array(size); }

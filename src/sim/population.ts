@@ -36,10 +36,10 @@ import { NP, FIELD_FARMS, STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH
 import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pSleep, pSleepO, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation, pElite } from './state';
 import { homeScore, startSite, cancelSite, finishHouse, plotProblem, bldsOfKind, K_WORKSHOP } from './buildings';
 import { on } from './events';
-import { StampSet } from '../core/util';
+import { StampSet, IdMap } from '../core/util';
 import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
-import { updateWar, wageOf, guardStep, alarmStep, mayStand, warringNow, inPhalanx, defendersNear } from './war';
+import { updateWar, wageOf, guardStep, alarmStep, mayStand, inField, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
 import { ELITES, ELITE_TRAIN_TICKS } from './elite';
@@ -472,7 +472,7 @@ function goRest(h: Human, at=-1){
   for (const H of cut ? [c.list, c.off] : [c.list]) for (let i=0;i<H.length;i+=3){
     const q=H[i]; if (room(q)<=0) continue;
     const d=(H[i+1]-h.x)**2+(H[i+2]-h.y)**2;
-    if (near.length<4 || d<near[3][0] || (d===near[3][0] && q<near[3][1])){ near.push([d,q]); near.sort((a,b) => a[0]-b[0] || a[1]-b[1]); if (near.length>4) near.pop(); }
+    if (near.length<4 || d<near[3][0] || (d===near[3][0] && q<near[3][1])){ let j=near.length; while (j>0 && (near[j-1][0]>d || (near[j-1][0]===d && near[j-1][1]>q))) j--; near.splice(j,0,[d,q]); if (near.length>4) near.pop(); }   // (put in its place: since v182, the four sorted afresh every time before)
   }
   for (const [d,q] of near){
     const [x,y]=frontOf(q);
@@ -561,7 +561,7 @@ export function makeHuman(n: Nation, kind: number, x: number, y: number): Human 
   return { id:++W.humanSeq, o:n.id, kind, militia:false, to:0, task:TASK_ROAM, x, y, tx:x, ty:y, path:[], wait:0, sp:(kind===H_SOLDIER?4:3)+W.prand()*2,
     hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, post:-1, site:-1, home:-1, rest:-1, duel:-1, housed:false, pad:false, homeless:0, beggar:false,
     by:0, war:-1, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, calm:0, work:-1, fix:-1, lead:0, fk:-1, line:-1, fx:x, fy:y,
-    tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false, elite:0 };
+    tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false, elite:0, venom:undefined };   // (every field from the start, venom too: one shape for everyone, since v182)
 }
 /** Where kingdom n's newcomer comes out: a new villager is the offspring of a village house, out of the door of one of its houses picked at random
     (a lived-in one: not run down, not burning, not on ground the enemy holds); with none, out of the castle's gate. A militiaman raised in a
@@ -1062,6 +1062,7 @@ function reviveWounded(h: Human, x: number, y: number){
   W.humans.push(h); backToRoam(h);
 }
 const groups: Human[][]=[];   // each kingdom's people, this tick
+const WORKERS=new IdMap<Human>();
 let countNow=true;   // (the next tick counts heads whatever: a new match, or a test that needs the counts)
 /** The next tick counts every kingdom's people, soldiers and the rest, rather than waiting its turn. */
 export const countHeads = () => { countNow=true; };
@@ -1069,22 +1070,24 @@ let builders=new Int32Array(0);
 export function updatePopulation(){
   const N=W.nations, H=W.humans;
   // people die when their kingdom falls, the ground under them is taken, or they fall in battle
+  const workers=WORKERS; workers.clear();   // (the villagers with a workplace, by id, gathered on the way for the medics: since v182, a pass of its own before)
   for (let i=H.length-1;i>=0;i--){
     const h=H[i];
-    if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && h.hp>0 && (W.tickN+h.id)%BOOK!==0 && N[h.o].alive) continue;   // (one resting at home is looked at every BOOK ticks)
+    if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && h.hp>0 && (W.tickN+h.id)%BOOK!==0 && N[h.o].alive){ if (h.work>=0 && h.kind===H_VILLAGER) workers.set(h.id,h); continue; }   // (one resting at home is looked at every BOOK ticks)
     if (canSleep(h)){ fallAsleep(h); H[i]=H[H.length-1]; H.pop(); continue; }   // (and then falls asleep: a number in his house)
+    if (h.hp>0 && inField(h) && N[h.o].alive){ if (h.work>=0 && h.kind===H_VILLAGER) workers.set(h.id,h); continue; }   // (a man of an army in the field may stand anywhere and is never sheltered: his ground not looked up; since v182)
     const doc=isDoctorTask(h.task);   // (a doctor out for a wounded man goes where the fighting is)
     const ot=owner[tileOf(h.x,h.y)];
-    if (!doc && ot!==h.o && h.hp>0 && N[h.o].alive && shelter(h)) continue;   // (only off his own ground: since v112, a look at everyone every tick before)   // (a man on ground that is another's, not at war: set back on his own, not lost)
-    if (!N[h.o].alive || (!doc && !mayStand(h,owner[tileOf(h.x,h.y)])) || h.hp<=0){
+    if (!doc && ot!==h.o && h.hp>0 && N[h.o].alive && shelter(h)){ if (h.work>=0 && h.kind===H_VILLAGER) workers.set(h.id,h); continue; }   // (only off his own ground: since v112, a look at everyone every tick before)   // (a man on ground that is another's, not at war: set back on his own, not lost)
+    if (!N[h.o].alive || (!doc && !mayStand(h,ot)) || h.hp<=0){
       const hurt=h.hp<=0 && N[h.o].alive && wound(h);   // (with field medics, some who fall are only wounded: no blood, and a cross)
       if (h.hp<=0 && N[h.o].alive && !hurt) on.died(h.x,h.y,h.o,h.id,h.kind===H_SOLDIER ? 1 : h.beggar ? 2 : 0,h.militia ? 0 : h.tier,h.beggar && h.homeless>=STARVE_TICKS,h);   // they drop where they fell
       if (h.work>=0 && (pType[h.work]===B_GUILD || pType[h.work]===B_SMITHY || pType[h.work]===B_RESEARCH || pType[h.work]===B_HOSPITAL)) pTimer[h.work]=REHIRE_TICKS+1;   // the workshop waits a while for a new hand
       release(h); H[i]=H[H.length-1]; H.pop();
-    }
+    } else if (h.work>=0 && h.kind===H_VILLAGER) workers.set(h.id,h);
   }
   if (W.tickN%BOOK===0) checkSleepers();
-  updateMedics(reviveWounded);   // the wounded bleed, or heal in their beds
+  updateMedics(reviveWounded, workers);   // the wounded bleed, or heal in their beds
   buildUnits();  // which barracks stand, and their armies
   while (groups.length<N.length) groups.push([]);
   for (let i=0;i<N.length;i++) groups[i].length=0;   // (the same arrays every tick: no garbage)

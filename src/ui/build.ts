@@ -19,7 +19,7 @@ import { client } from '../client';
 import { drawIcon } from '../render/sprites';
 import { styleOf } from '../render/style';
 import { ui, toast } from './hud';
-import { $ } from './dom';
+import { $, txt, hide, attr } from './dom';
 import { teamsOn } from '../sim/modes';
 
 const panel=$('buildPanel'), list=$('buildList'), tip=$('btip'), title=$('buildTitle');
@@ -104,29 +104,31 @@ function eliteHint(){
 /** Colours the rows the player can afford, greys out the rest, and shows how many of each they own. */
 export function refreshBuildPanel(){
   const me=W.nations[PLAYER]; if (!me) return;
+  const eliteK=new Map<number, number>(); for (const q of me.blds) if (pElite[q] && pOwner[q]===PLAYER) eliteK.set(pElite[q],(eliteK.get(pElite[q]) ?? 0)+1);   // (each elite barracks' count, in one look at the buildings: since v182, one for each)
   for (const [key,b] of rows){
     if (key>=ELITE_KEY){   // an elite barracks: shown while its provinces are held
       const e=key-ELITE_KEY, s=eliteStructure(e), price=costFor(me,s), ok=me.alive && price.every((c,g) => me.stock[g]>=c), open=unlocked(PLAYER,e);
-      b.hidden=panel.hidden || category!=='military' || !open;
-      b.setAttribute('aria-disabled', String(!ok || !open)); b.classList.toggle('on', client.placing===B_ELITE && client.elite===e);
-      let k=0; for (const q of me.blds) if (pElite[q]===e && pOwner[q]===PLAYER) k++;
-      (b.querySelector('.bn i') as HTMLElement).textContent = k ? '×'+k : '';
-      for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){ const g=+sp.dataset.good!; (sp.lastChild as Text).textContent=String(tenths(price[g])); sp.classList.toggle('short', me.stock[g]<price[g]); }
+      hide(b,!!panel.hidden || category!=='military' || !open);
+      if (b.hidden) continue;   // (one not shown is brought up to date when it is: since v182, every one five times a second)
+      attr(b,'aria-disabled', String(!ok || !open)); b.classList.toggle('on', client.placing===B_ELITE && client.elite===e);
+      const k=eliteK.get(e) ?? 0;
+      txt(b.querySelector('.bn i') as HTMLElement, k ? '×'+k : '');
+      for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){ const g=+sp.dataset.good!, c=String(tenths(price[g])), l=sp.lastChild as Text; if (l.textContent!==c) l.textContent=c; sp.classList.toggle('short', me.stock[g]<price[g]); }
       continue;
     }
     const four=key>=BLOCK, type=four ? key-BLOCK : key, s=structureOf(type)!;
     const price=four ? blockCost(me,type) : costFor(me,s), ok=me.alive && price.every((c,g) => me.stock[g]>=c);
     const locked=type===B_HOSPITAL && !hasMedics(me);   // (grayed out until field medics is learned)
-    b.setAttribute('aria-disabled', String(!ok || locked)); b.classList.toggle('locked',locked);
+    attr(b,'aria-disabled', String(!ok || locked)); b.classList.toggle('locked',locked);
     b.classList.toggle('on', client.placing===type && client.block===four);
     const k=owned(me,type);
-    (b.querySelector('.bn i') as HTMLElement).textContent = k ? '×'+k : '';
+    txt(b.querySelector('.bn i') as HTMLElement, k ? '×'+k : '');
     // what it costs this kingdom now: the first gatherer is free, each farm makes the next dearer
     const cost=price, free=cost.every(c => !c);
     let first=true;
     for (const sp of b.querySelectorAll<HTMLElement>('.costs span')){
       const g=+sp.dataset.good!;
-      sp.hidden=free && !first; (sp.lastChild as Text).textContent=free ? ' free' : String(tenths(cost[g])); first=false;
+      hide(sp,free && !first); const c=free ? ' free' : String(tenths(cost[g])), l=sp.lastChild as Text; if (l.textContent!==c) l.textContent=c; first=false;
       sp.classList.toggle('short', me.stock[g]<cost[g]);
     }
   }

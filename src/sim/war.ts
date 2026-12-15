@@ -17,7 +17,7 @@
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, isStructure } from '../core/constants';
-import { StampSet } from '../core/util';
+import { StampSet, IdMap } from '../core/util';
 import { R_CASTLE } from './research';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
@@ -210,18 +210,7 @@ export const atWar = (a: number, b: number) => W.atWar[a*W.M+b]===1;
 export function alliesOf(a: number){ let k=0; for (let o=1;o<W.M;o++) if (allied(a,o)) k++; return k; }
 
 /* ---------- per-tick lookups ---------- */
-/** People by id: an array indexed by id, which a tick fills from W.humans and empties again cheaply (only the ids it set), far cheaper than a
-    Map of thirty thousand rebuilt every tick. */
-class IdMap {
-  private a: (Human | undefined)[]=[]; private ids: number[]=[];
-  get(id: number){ return id>=0 ? this.a[id] : undefined; }
-  has(id: number){ return id>=0 && this.a[id]!==undefined; }
-  set(id: number, h: Human){ const a=this.a; if (id>=a.length) for (let k=a.length;k<=id;k++) a.push(undefined);   // (grown densely: a write far past its end would turn the array into a slow dictionary; since v164)
-    if (a[id]===undefined) this.ids.push(id); a[id]=h; return this; }
-  delete(id: number){ this.a[id]=undefined; }
-  clear(){ const a=this.a; for (const id of this.ids) a[id]=undefined; this.ids.length=0; }
-}
-const byId = new IdMap();
+const byId = new IdMap<Human>();   // (people by id: an array indexed by id, which a tick fills from W.humans and empties again cheaply; core/util)
 /** The person with this id, as of this tick's start of the war (render and interface look people up with it). */
 export const humanById = (id: number) => byId.get(id);
 const armyById = new Map<number, Army>();
@@ -253,6 +242,8 @@ export function resetWar(M: number){
   warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear(); settled.clear();
 }
 
+/** Is h with an army in the field (one that stands): such a man may stand anywhere (mayStand), and is never sheltered (shelter). */
+export const inField = (h: Human) => h.war>=0 && armyById.has(h.war);
 /** May h stand on ground owned by o? People keep to their own land and unclaimed ground; an army in the field goes anywhere. */
 export function mayStand(h: Human, o: number){
   if (o===0 || o===h.o) return true;
@@ -599,6 +590,14 @@ function strays(){
     h.war=-1; h.foe=-1; if (h.duel>=0) unbind(h); h.path=[]; h.task=TASK_ROAM;
   }
 }
+/** The units of army x's barracks, each once, in the order of its plots (a garrison has none: its crew are its men). */
+const UNITS_OF: Unit[]=[];
+function unitsOf(x: Army): Unit[] {
+  const out=UNITS_OF; out.length=0; if (x.garrison) return out;
+  for (const q of x.plots){ const u=unitAt(q); if (u && !out.includes(u)) out.push(u); }
+  return out;
+}
+const COMING=new StampSet();
 /** The soldiers of army x: everyone of its barracks. */
 function membersOf(x: Army): Human[] {
   if (x.garrison){ const out: Human[]=[]; for (const id of x.crew){ const h=byId.get(id); if (h) out.push(h); } return out; }
@@ -634,6 +633,7 @@ function elitesFirst(rows: number[][]){
 const ALIVE=new StampSet(), PLACED=new StampSet();   // (reused every call: no garbage; since v112; StampSets since v152)
 function tidyRows(x: Army, men: Human[]){
   const alive=ALIVE; alive.clear(); for (const h of men) alive.add(h.id);
+  if (x.mode!==A_BATTLE && tidyAlready(x,men)) return;
   // the fighting row holds its men through a melee phase (gaps stay gaps); between the melee phases every row closes up and the front row is
   // filled to the combat width from the rows behind (since v108: no melee of one or two men with whole rows idle behind them)
   const placed=PLACED, frozen=x.mode===A_BATTLE && x.phase===PH_MELEE, hadSpears=x.spearRows; placed.clear();
@@ -668,19 +668,41 @@ function tidyRows(x: Army, men: Human[]){
   if (frozen && hadSpears>0 && !x.spearRows && x.rows.length){ const back=(hadSpears+1)*RANK_GAP; x.x-=x.fx*back; x.y-=x.fy*back; }   // (the spearmen are gone: the archers hold their ground, and the front is theirs)
   x.men=men.length;
 }
+/** Out of a battle, are x's rows already as tidyRows leaves them: every man of them one of its men (ALIVE) and in them once, every one of its
+    men in them, no gaps, the rows by kind (spearmen's, pikes', archers'), and each full but the last of its kind? Then all tidying would do
+    is put its professionals first: that is done, and its counts set, and it is true (since v182: a settled formation was taken apart and put
+    together again every tick). */
+function tidyAlready(x: Army, men: Human[]){
+  const placed=PLACED; placed.clear();
+  const R=x.rows; let k=-1;
+  for (let r=0;r<R.length;r++){
+    const row=R[r]; if (!row.length) return false;
+    for (let i=0;i<row.length;i++){ const id=row[i]; if (!id || !ALIVE.has(id) || placed.has(id)) return false; placed.add(id); }
+    const rk=rowKind(row); if (rk<k) return false; k=rk;
+    if (row.length<WIDTH && r+1<R.length && rowKind(R[r+1])===rk) return false;   // (a row short of the width with another of its kind behind it)
+  }
+  for (const h of men) if (!placed.has(h.id)) return false;
+  let spear=0;
+  for (let r=0;r<R.length;){ const rk=rowKind(R[r]); let e=r+1; while (e<R.length && rowKind(R[e])===rk) e++; elitesFirst(r===0 && e===R.length ? R : R.slice(r,e)); if (rk<2) spear+=e-r; r=e; }
+  x.spearRows=spear; x.men=men.length;
+  return true;
+}
 /** How many rows behind the front row r of x stands: the archers' rows stand one empty row behind the spearmen's. */
 const depthOf = (x: Army, r: number) => r<x.spearRows || !x.spearRows ? r : r+1;
 /** How deep x's formation is, in rows (the empty one too). */
 const depthAll = (x: Army) => x.rows.length ? depthOf(x,x.rows.length-1)+1 : 0;
 /** The place of the man in row r, place i of army x, in pixels: a formation standing square, or a marching column whose rows follow the trail of its head. */
-function slotOf(x: Army, r: number, i: number): [number, number] {
+function slotOf(x: Army, r: number, i: number): [number, number] { slotAt(x,r,i); return [SX,SY]; }
+/** slotOf without the pair: the place left in SX, SY (for the walk of every man of every army, every tick: no garbage; since v182). */
+let SX=0, SY=0;
+function slotAt(x: Army, r: number, i: number){
   const L=x.rows[r]?.length ?? 1, j=depthOf(x,r);
   if (x.mode===A_MARCH && ranksAt.length>j){
-    const [px,py,dx,dy]=ranksAt[j], s=(i-(L-1)/2)*MARCH_GAP;
-    return [px-dy*s, py+dx*s];
+    const R=ranksAt[j], px=R[0], py=R[1], dx=R[2], dy=R[3], s=(i-(L-1)/2)*MARCH_GAP;
+    SX=px-dy*s; SY=py+dx*s; return;
   }
   const rx=-x.fy, ry=x.fx, s=(i-(L-1)/2)*FILE_GAP, b=j*RANK_GAP;
-  return [x.x+rx*s-x.fx*b, x.y+ry*s-x.fy*b];
+  SX=x.x+rx*s-x.fx*b; SY=x.y+ry*s-x.fy*b;
 }
 /** Where each rank of a marching column stands, and the way it faces: along the trail its head has left, a rank every RANK_GAP behind. (Worked out once a tick for the army being moved.) */
 let ranksAt: [number, number, number, number][]=[];
@@ -771,7 +793,7 @@ function walk(h: Human, gx: number, gy: number, quick=1){
     const s2=Math.min(d,st); nx=h.x+dx/d*s2; ny=h.y+dy/d*s2;
     if (onCastle(nx,ny)) return;
   }
-  if (!mayStand(h,owner[tileOf(nx,ny)])) return;
+  if (!inField(h) && !mayStand(h,owner[tileOf(nx,ny)])) return;   // (a man of an army in the field may stand anywhere: the ground not looked up)
   h.x=nx; h.y=ny;
 }
 
@@ -1060,10 +1082,14 @@ function stepArmy(x: Army){
   if (x.mode===A_HOME && !x.garrison && !x.coming.length && x.rows.length && (W.tickN+x.id)%BOOK!==0){ homeStep(x); return; }   // (an army at home is counted afresh every BOOK ticks: in between its men keep their places)
   if ((W.tickN+x.id)%BOOK!==0 && settled.has(x.id) && x.mode===A_HOLD && !x.garrison && !x.coming.length && !x.guests.length && !x.pend.length && !(x.order===O_ATTACK && capitalIn(x.goal))){ if (holdStep(x)) return; }   // (likewise one holding in the field, its men all in their places)
   settled.delete(x.id);
-  const all=membersOf(x);
+  const units=unitsOf(x);   // (its barracks' units, looked up before the reinforcements move: as its members were)
   if (x.coming.length) bringUp(x);
-  const coming=x.coming.length ? new Set(x.coming) : null;   // (no reinforcements on their way, no set: since v152)
-  const men=x.mode===A_HOME ? all.filter(h => fit(h) && h.war<0) : all.filter(h => h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id)));
+  const coming=x.coming.length ? COMING : null;   // (no reinforcements on their way, no set: since v152)
+  if (coming){ coming.clear(); for (const id of x.coming) coming.add(id); }
+  const men: Human[]=[];   // (its men, straight from its members: since v182, the members gathered in a list of their own and then sifted before)
+  const take=(h: Human) => { if (x.mode===A_HOME ? fit(h) && h.war<0 : h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id))) men.push(h); };
+  if (x.garrison){ for (const id of x.crew){ const h=byId.get(id); if (h) take(h); } }
+  else for (const u of units) for (const h of u.members) take(h);
   for (const gid of x.guests){ const G=armyById.get(gid); if (G) for (const id of G.lent){ const h=byId.get(id); if (h && h.war===x.id && h.hp>0 && !indoors(h)) men.push(h); } }   // (the men of the armies that joined its battle)
   if (x.garrison){
     if (!men.length){ breakOff(x); x.mode=A_HOME; x.men=0; x.rows=[]; return; }   // (all fallen: the castle fights on alone)
@@ -1096,7 +1122,7 @@ function stepArmy(x: Army){
       if (h.duel>=0) unbind(h);
       if (h.foe>=0) h.foe=-1;
       if (x.mode===A_HOME) continue;   // (at home inside the barracks: he keeps where he is; since v112)
-      const [sx,sy]=slotOf(x,r,i);
+      slotAt(x,r,i); const sx=SX, sy=SY;
       walk(h,sx,sy,x.mode===A_MARCH ? MARCH_UP : 1);   // (on the march, as much quicker as the column: since v166)
       if (still && hypot(h.x-sx,h.y-sy)>=0.05) still=false;   // (one still on his way: no settled army yet)
     }
