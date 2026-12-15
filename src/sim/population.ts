@@ -834,10 +834,11 @@ export function improvements(n: Nation){
     goes for a tier 2 only when the nearest tier 1 is far enough away to cost more time, or none is left. */
 function goImprove(h: Human){
   const n=W.nations[h.o];
+  const f=walkOf(n).f, sp=pace(h)*TICK, imp=improvements(n);
+  if (!imp.length){ h.task=TASK_ROAM; return false; }   // (nothing to raise: the look at who is on what is skipped; since v182)
   const taken=new Set<number>(); for (const o of W.humans) if (o.o===h.o && o.fix>=0) taken.add(o.fix);
-  const f=walkOf(n).f, sp=pace(h)*TICK;
   const near=(q: number)=>{ const [x,y]=frontOf(q); return hypot(x-h.x,y-h.y)/sp+FIX_TICKS(pTier[q]); };
-  const list=improvements(n).filter(q => !taken.has(q)).map(q => [near(q),q] as [number,number]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  const list=imp.filter(q => !taken.has(q)).map(q => [near(q),q] as [number,number]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
   let looked=0;
   for (const [,q] of list){
     if (++looked>80) break;
@@ -931,11 +932,12 @@ function goForge(h: Human){
   if (n.capTile<0 || n.stock[2]<price) return false;
   // the barracks nearest the smithy that still wants armour (racks to fill, or outdated pieces to replace), within his reach, and that he can walk to
   // (one across the water or behind the enemy's lines is passed over): the nearest is made full and up to date before the next (since v133)
-  const made=forging(n), [sx,sy]=frontOf(h.work), f=walkOf(n).f;
+  let made: Map<Unit, number[]> | null=null;   // (looked at only when a barracks is in question: since v182)
+  const [sx,sy]=frontOf(h.work), f=walkOf(n).f;
   let best: Unit | undefined, tier=0, bd=Infinity;
   for (const u of units[h.o] ?? []){
     const d=(u.x-sx)**2+(u.y-sy)**2; if (d>=bd || !smithReaches(u,sx,sy)) continue;
-    const t=armorWanted(n,u,made.get(u) ?? [0,0,0,0]); if (!t) continue;
+    const t=armorWanted(n,u,(made ??= forging(n)).get(u) ?? [0,0,0,0]); if (!t) continue;
     const [bx,by]=frontOf(nearestPlot(u.plots,sx,sy));
     if (f.at(tileOf(bx,by))<0 && !safeWalk(h.o,sx,sy,bx,by)) continue;
     bd=d; best=u; tier=t;
