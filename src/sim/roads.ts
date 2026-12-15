@@ -84,7 +84,7 @@ function wayTiles(o: number, s: number, g: number, lane: Uint8Array | null, effo
    minutes, and the searches between them go straight to the coarse way meanwhile (since v164). */
 const FAIL_TICKS = 2400;
 const failed=new Map<number, number>();   // (the regions from and to, the effort and the stage → the tick it last failed)
-export const resetWays = () => { failed.clear(); blockFor=null; };
+export const resetWays = () => { failed.clear(); blockFor=null; roads.clear(); };
 /* Each block's cost (the coarse grid's), worked out once a match (since v182): it is the ground's alone, and the ground does not change in a
    match. Before, each search worked it out again, block by block (a way across the map looked at nearly every block of it, tens of ms). */
 let blockCost=new Float64Array(0), blockFor: unknown=null;
@@ -94,10 +94,18 @@ function blockCosts(BW: number, BH: number, mid: (b: number) => number){
   for (let b=0;b<BW*BH;b++){ const t=mid(b); blockCost[b]=waste[t] ? WASTE_COST : isLand[t] ? TMULT[terr[t]] || 1 : WATER_COST; }
   return blockCost;
 }
-/** A rider's way from pixel (sx,sy) to (gx,gy), as waypoints in pixels: over the blocks (coarse), land or water alike, as a man on horseback
-    rides (since v112: a reinforcement riding to its army; the tile by tile search took tens of milliseconds, a failed one more). */
+/** A rider's way from pixel (sx,sy) to (gx,gy), as waypoints in pixels: from flag to flag of the regions on the way (since v182), else over the
+    blocks (coarse), land or water alike, as a man on horseback rides (since v112: a reinforcement riding to its army; the tile by tile search
+    took tens of milliseconds, a failed one more). */
 export function rideWay(sx: number, sy: number, gx: number, gy: number): number[] {
-  const s=tileOf(sx,sy), g=tileOf(gx,gy), tiles=coarse(s,g), out: number[]=[];
+  const s=tileOf(sx,sy), g=tileOf(gx,gy), a=regionNear(s), b=regionNear(g), out: number[]=[];
+  // (since v182 by the regions' flags, a rider's road: the regions on the way, a search over the region map, not the blocks of the whole map; unless that goes far round)
+  const chain=a && b && a!==b ? regionsBetween(0,a,b) : [];
+  if (chain.length>=3 && chain.every(r => RG.flag[r]>=0) && flagLength(s,chain,g)<=ROAD_DETOUR*Math.max(8,tileDist(s,g))){
+    for (let i=1;i<chain.length-1;i++){ const f=RG.flag[chain[i]]; out.push((f%TW)*2+1, ((f/TW)|0)*2+1); }
+    out.push(gx,gy); return out;
+  }
+  const tiles=coarse(s,g);
   for (let i=1;i<tiles.length-1;i++) out.push((tiles[i]%TW)*2+1, ((tiles[i]/TW)|0)*2+1);
   out.push(gx,gy);
   return out;
@@ -178,19 +186,83 @@ function regionsBetween(o: number, a: number, b: number): number[] {
   const out: number[]=[]; for (let r=b; r>=0; r=from[r]){ out.push(r); if (r===a) break; }
   return out.reverse();
 }
+/* ---------- the roads (since v182) ----------
+   Between the flags of every two regions that border each other runs a road: the way over the ground (anyone's: a road is the land's, not a
+   kingdom's) from one flag to the other, worked out the first time an army needs it and kept for the match (it is the ground's alone, and the
+   ground does not change). An army sent further than its neighbouring regions marches to the flag of the next region on its route, along the
+   roads from flag to flag, and from the last flag to where it goes; which regions it goes through is still chosen as before (a third kingdom's
+   dearer). Before, each march was a search over all the tiles of the regions on the way (tens of thousands), tens of milliseconds at a time. */
+const roads=new Map<number, number[]>();   // (regions a,b → the road's tiles from a's flag to b's, pulled straight)
+const ROAD_MIN = 4, ROAD_DETOUR = 1.4;   // (routes through fewer regions are found as before, short and cheap; and so are those where flag to flag goes far round)
+function road(a: number, b: number): number[] {
+  const key=a*RG.n+b, had=roads.get(key); if (had) return had;
+  const back=roads.get(b*RG.n+a); if (back){ const t=back.slice().reverse(); roads.set(key,t); return t; }
+  const s=RG.flag[a], g=RG.flag[b], sx=s%TW, sy=(s/TW)|0, gx=g%TW, gy=(g/TW)|0, m=40;
+  const x0=Math.max(0,Math.min(sx,gx)-m), y0=Math.max(0,Math.min(sy,gy)-m), x1=Math.min(TW-1,Math.max(sx,gx)+m), y1=Math.min(TH-1,Math.max(sy,gy)+m);
+  const t=straighten(search(0,s,g,x0,y0,x1,y1,laneOf([a,b]),120000) ?? search(0,s,g,x0,y0,x1,y1,null,60000) ?? coarse(s,g));   // (the ground's way: nobody's land dearer)
+  roads.set(key,t); return t;
+}
+const tileDist=(a: number, b: number) => hypot(a%TW-b%TW,((a/TW)|0)-((b/TW)|0));
+/** How far it is from s through the flags of the chain's middle regions to g (in tiles, as the crow flies leg by leg). */
+function flagLength(s: number, chain: number[], g: number){
+  let L=0, p=s;
+  for (let i=1;i<chain.length-1;i++){ const f=RG.flag[chain[i]]; L+=tileDist(p,f); p=f; }
+  return L+tileDist(p,g);
+}
+let laneBuf=new Uint8Array(0);
+function laneOf(chain: number[]): Uint8Array {   // (the regions of the chain and their neighbours; water always)
+  if (laneBuf.length!==RG.n) laneBuf=new Uint8Array(RG.n); else laneBuf.fill(0);
+  for (const r of chain){ laneBuf[r]=1; for (const q of RG.adj[r]) laneBuf[q]=1; }
+  return laneBuf;
+}
 /** The way for kingdom o's army from pixel (sx,sy) to (gx,gy): to the flag of the next region on its route, along the roads from flag to flag, and on to (gx,gy).
     Waypoints in pixels, ending at (gx,gy). Water is crossed where it must be (by boat). */
 export function findWay(o: number, sx: number, sy: number, gx: number, gy: number, effort=1): number[] {
   const s=tileOf(sx,sy), g=tileOf(gx,gy), a=regionNear(s), b=regionNear(g);
-  // the regions on the way (a search over the region map), and one search over their tiles and their neighbours' from where it stands to where it goes
+  // the regions on the way (a search over the region map)
   const chain=a && b && a!==b ? regionsBetween(o,a,b) : a && a===b ? [a] : [];
-  let lane: Uint8Array | null=null;
-  if (chain.length){ lane=new Uint8Array(RG.n); for (const r of chain){ lane[r]=1; for (const q of RG.adj[r]) lane[q]=1; } }
-  const tiles=straighten(wayTiles(o,s,g,lane,effort));   // (effort: how far the tile search may look before the coarse way; a bot's looks a quarter as far, since v112)
+  let tiles: number[];
+  if (chain.length>=ROAD_MIN && chain.every(r => RG.flag[r]>=0) && flagLength(s,chain,g)<=ROAD_DETOUR*Math.max(8,tileDist(s,g))){
+    // far: to the next region's flag, the roads on from flag to flag, and from the last flag but one to the goal
+    const n=chain.length, f1=RG.flag[chain[1]], fz=RG.flag[chain[n-2]];
+    const head=straighten(wayTiles(o,s,f1,new Uint8Array(laneOf(chain.slice(0,2))),effort));
+    tiles=head.slice();
+    for (let i=1;i<n-2;i++){ const r=road(chain[i],chain[i+1]); for (let k=1;k<r.length;k++) tiles.push(r[k]); }
+    const tail=straighten(wayTiles(o,fz,g,new Uint8Array(laneOf(chain.slice(n-2))),effort));
+    for (let k=1;k<tail.length;k++) tiles.push(tail[k]);
+    tiles=straightenLegs(tiles);   // (and pulled straight once more across the flags, so it cuts the corners at them)
+  } else {
+    // near (or no way by land): one search over the tiles of the regions on the way and their neighbours', from where it stands to where it goes
+    const lane=chain.length ? new Uint8Array(laneOf(chain)) : null;
+    tiles=straighten(wayTiles(o,s,g,lane,effort));   // (effort: how far the tile search may look before the coarse way; a bot's looks a quarter as far, since v112)
+  }
   const out: number[]=[];
   for (let i=1;i<tiles.length;i++) out.push((tiles[i]%TW)*2+1, ((tiles[i]/TW)|0)*2+1);
   if (out.length) out.length-=2;   // (the last tile's middle: the goal itself instead)
   out.push(gx,gy);
+  return out;
+}
+/** A way of straight legs pulled straight once more (as `straighten` does a way over tiles, each leg standing for the ground it crosses):
+    from each point on to the furthest point after it that a straight line reaches over ground no worse than the legs between. */
+function straightenLegs(pts: number[]): number[] {
+  if (pts.length<3) return pts;
+  const legWet: boolean[]=[false], legRough=[1];
+  for (let i=1;i<pts.length;i++){
+    const a=pts[i-1], b=pts[i], ax=a%TW+0.5, ay=((a/TW)|0)+0.5, bx=b%TW+0.5, by=((b/TW)|0)+0.5, n=Math.ceil(hypot(bx-ax,by-ay)*2);
+    let wet=false, rough=1;
+    for (let k=1;k<=n;k++){ const t=k===n ? b : ((ay+(by-ay)*k/n)|0)*TW+((ax+(bx-ax)*k/n)|0); if (!isLand[t]) wet=true; else rough=Math.max(rough,waste[t] ? WASTE_COST : TMULT[terr[t]] || 1); }
+    legWet.push(wet); legRough.push(rough);
+  }
+  const out=[pts[0]];
+  let i=0;
+  while (i<pts.length-1){
+    let best=i+1, wet=false, rough=1;
+    for (let j=i+1;j<pts.length;j++){
+      if (legWet[j]) wet=true; rough=Math.max(rough,legRough[j]);
+      if (clear(pts[i],pts[j],wet,rough)) best=j;
+    }
+    out.push(pts[best]); i=best;
+  }
   return out;
 }
 /** A way over tiles pulled straight: from each point it goes on to the furthest point after it that a straight line reaches over ground no worse
