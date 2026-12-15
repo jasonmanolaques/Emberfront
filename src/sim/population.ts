@@ -45,7 +45,7 @@ import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './researc
 import { ELITES, ELITE_TRAIN_TICKS } from './elite';
 import { PERKS } from './perks';
 import { hypot } from '../core/dmath';
-import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
+import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, stationed, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
 import { unitCostScale, baseBirth } from './modes';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
 
@@ -558,10 +558,12 @@ function checkSleepers(){
   W.sleepQ=keep;
 }
 export function makeHuman(n: Nation, kind: number, x: number, y: number): Human {
-  return { id:++W.humanSeq, o:n.id, kind, militia:false, to:0, task:TASK_ROAM, x, y, tx:x, ty:y, path:[], wait:0, sp:(kind===H_SOLDIER?4:3)+W.prand()*2,
-    hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, post:-1, site:-1, home:-1, rest:-1, duel:-1, housed:false, pad:false, homeless:0, beggar:false,
-    by:0, war:-1, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, calm:0, work:-1, fix:-1, lead:0, fk:-1, line:-1, fx:x, fy:y,
-    tier:kind===H_SOLDIER?1:0, base:-1, load:0, make:0, dest:-1, arch:false, gar:false, elite:0, venom:undefined };   // (every field from the start, venom too: one shape for everyone, since v182)
+  // (the fields every pass over the people reads come first, together at the front of the object: since v182; the same values)
+  return { id:++W.humanSeq, o:n.id, kind, task:TASK_ROAM, hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, war:-1, work:-1, gar:false, home:-1, base:-1, elite:0,
+    militia:false, beggar:false, housed:false, rest:-1, tier:kind===H_SOLDIER?1:0, arch:false, x, y, wait:0, pad:false, homeless:0, fix:-1, post:-1,
+    to:0, tx:x, ty:y, path:[], sp:(kind===H_SOLDIER?4:3)+W.prand()*2, site:-1, duel:-1,
+    by:0, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, calm:0, lead:0, fk:-1, line:-1, fx:x, fy:y,
+    load:0, make:0, dest:-1, venom:undefined };   // (every field from the start, venom too: one shape for everyone, since v182)
 }
 /** Where kingdom n's newcomer comes out: a new villager is the offspring of a village house, out of the door of one of its houses picked at random
     (a lived-in one: not run down, not burning, not on ground the enemy holds); with none, out of the castle's gate. A militiaman raised in a
@@ -1118,7 +1120,7 @@ export function updatePopulation(){
     payroll(n, mine);
     if (turn) balance(n, mine, barracksOf(n));   // (its barracks looked up only on its turn: since v164, every tick before)
     for (const h of station(n, mine, switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
-    demote(mine);
+    if (stationed.unplaced) demote(mine);   // (every soldier with a barracks: nobody to demote; since v182, a look at everyone every tick before)
     armUp(n, switching);
     if (turn) staffGuilds(n, mine);
   }

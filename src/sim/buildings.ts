@@ -430,6 +430,7 @@ export function joinGatherers(n: Nation){
     const q=plots[i], ty=pType[q]; if (!joinsUp(ty) || topFor(ty)<3 || pOwner[q]!==id || pSpan[q]===2 || mainOf(q)!==q) continue;
     const [w,h]=spansOf(ty)[2];
     if (q%PW+w>PW || ((q/PW)|0)+h>PH) continue;
+    const hw=w>>1, hh=h>>1; if (kind(q+hw)!==ty || kind(q+hh*PW)!==ty || kind(q+hh*PW+hw)!==ty) continue;   // (the other three quarters of a kind first, as the square needs: since v182, the square's every plot looked at before)
     const sq=rect(q,[w,h]);
     if (!sq.every(k => kind(k)===ty && cover(mainOf(k)).every(c => sq.includes(c)))) continue;
     join(q,2,ty);

@@ -180,6 +180,9 @@ class PlotCount {
   clear(){ if (++this.round===0xffffffff){ this.at.fill(0); this.round=1; } }
 }
 const ON_PLOT=new PlotCount();
+/** How many of the kingdom's soldiers had no place at the start of the last station() (since v182: none, and no soldier is left without a
+    barracks, so the look for men to demote is skipped). */
+export const stationed = { unplaced: 0 };
 export function station(n: Nation, mine: Human[], switching: (h: Human) => boolean){
   const U=units[n.id] ?? [], joined: Human[]=[];
   const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one count, reused: since v112)
@@ -198,6 +201,7 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
     if (h.arch ? u.archers>=u.archCap : reg-u.archers>=u.cap-u.archCap-u.eliteCap){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
     u.members.push(h); if (h.arch) u.archers++;
   }
+  stationed.unplaced=unplaced;
   // elites without a place: one at an elite barracks of their kind with room
   if (unplaced) for (const h of mine){
     if (h.kind!==H_SOLDIER || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
