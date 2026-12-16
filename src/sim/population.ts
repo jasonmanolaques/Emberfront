@@ -459,7 +459,7 @@ function homesCache(n: Nation){
   const f=walkOf(n).f;
   for (const q of n.blds){
     if (!restsIn(q,n.id)) continue;
-    const [x,y]=frontOf(q);
+    const x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5;   // (its door: frontOf, without the pair)
     if (f.at(tileOf(x,y))<0) off.push(q,x,y); else list.push(q,x,y);   // (a door the walking field doesn't reach: only for those cut off from the capital with it)
   }
   return c;
@@ -478,6 +478,7 @@ function goKeep(h: Human){
 }
 /** Villager h goes home to rest: into house `at` if he stands at its door and there is room,
     else the nearest house with room. False if there is none (or no way there). */
+const NEAR_D=new Float64Array(4), NEAR_Q=new Int32Array(4);
 function goRest(h: Human, at=-1){
   const n=W.nations[h.o];
   if (restsIn(at,h.o) && room(at)>0){ const [x,y]=frontOf(at); if ((x-h.x)**2+(y-h.y)**2<1){ h.rest=at; pIn[at]++; h.x=x; h.y=y; h.tx=x; h.ty=y; h.task=TASK_REST; h.wait=lookAgain(); return true; } }   // already at its door
@@ -485,13 +486,16 @@ function goRest(h: Human, at=-1){
   // reach (ground of his kingdom cut off from its capital) looks at the houses there too, and only goes by a straight way: the field's way
   // can't start from where he stands (since v164: before, he tried and failed at every house every few seconds, for good)
   const c=homesCache(n), cut=walkOf(n).f.at(tileOf(h.x,h.y))<0;
-  const near: [number, number][]=[];
-  for (const H of cut ? [c.list, c.off] : [c.list]) for (let i=0;i<H.length;i+=3){
+  const nd=NEAR_D, nq=NEAR_Q; let k=0;   // (the four nearest, distance and house, nearest first; since v183 in two arrays of four, no pairs made)
+  for (let pass=0;pass<(cut ? 2 : 1);pass++){ const H=pass ? c.off : c.list; for (let i=0;i<H.length;i+=3){
     const q=H[i]; if (room(q)<=0) continue;
     const d=(H[i+1]-h.x)**2+(H[i+2]-h.y)**2;
-    if (near.length<4 || d<near[3][0] || (d===near[3][0] && q<near[3][1])){ let j=near.length; while (j>0 && (near[j-1][0]>d || (near[j-1][0]===d && near[j-1][1]>q))) j--; near.splice(j,0,[d,q]); if (near.length>4) near.pop(); }   // (put in its place: since v182, the four sorted afresh every time before)
-  }
-  for (const [d,q] of near){
+    if (k<4 || d<nd[3] || (d===nd[3] && q<nq[3])){   // (put in its place: since v182, the four sorted afresh every time before)
+      let j=k<4 ? k : 3; while (j>0 && (nd[j-1]>d || (nd[j-1]===d && nq[j-1]>q))){ nd[j]=nd[j-1]; nq[j]=nq[j-1]; j--; }
+      nd[j]=d; nq[j]=q; if (k<4) k++;
+    }
+  } }
+  for (let i=0;i<k;i++){ const d=nd[i], q=nq[i];   // (planning a walk never looks for a home: the four stay as they are)
     const [x,y]=frontOf(q);
     h.rest=q; pIn[q]++; h.tx=x; h.ty=y; h.wait=0;
     if (d<1){ h.x=x; h.y=y; h.task=TASK_REST; h.wait=lookAgain(); return true; }   // already there
