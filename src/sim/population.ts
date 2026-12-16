@@ -252,7 +252,24 @@ function roamTarget(h: Human){
 export function release(h: Human){
   unrest(h);
   if (h.home>=0){ cancelSite(h.home); h.home=-1; }   // an unfinished house is given up
-  h.fix=-1;
+  setFix(h,-1);
+}
+/* Who is mending what (since v183): each kingdom's builders by the house they mend, counted from everyone once a tick when first asked, and
+   kept up to date as builders take a house or drop one (setFix), for goImprove (which looked at everyone each time a builder looked for work). */
+const fixers=new Map<number, number>(); let fixTick=-1, fixWorld: unknown=null;
+function fixersNow(){
+  if (fixTick===W.tickN && fixWorld===W.nations) return fixers;
+  fixers.clear(); fixTick=W.tickN; fixWorld=W.nations;
+  for (const o of W.humans) if (o.fix>=0){ const k=o.o*NP+o.fix; fixers.set(k,(fixers.get(k) ?? 0)+1); }
+  return fixers;
+}
+function setFix(h: Human, q: number){
+  if (h.fix===q) return;
+  if (fixTick===W.tickN && fixWorld===W.nations){
+    if (h.fix>=0){ const k=h.o*NP+h.fix, c=(fixers.get(k) ?? 0)-1; if (c>0) fixers.set(k,c); else fixers.delete(k); }
+    if (q>=0){ const k=h.o*NP+q; fixers.set(k,(fixers.get(k) ?? 0)+1); }
+  }
+  h.fix=q;
 }
 const housing: { people: number; builders: number }[]=[];   // per nation, updated each tick
 
@@ -308,7 +325,7 @@ function resupply(h: Human){
   if (w>=0 && h.kind===H_VILLAGER && pType[w]===B_GUILD && workshop(w,h.o)){
     const [x,y]=frontOf(w);
     if (hypot(x-h.x,y-h.y)>2){
-      release(h); h.fix=-1; h.home=-1; h.tx=x; h.ty=y; h.task=TASK_SUPPLY; h.wait=0;
+      release(h); h.home=-1; h.tx=x; h.ty=y; h.task=TASK_SUPPLY; h.wait=0;
       if (route(h,true) || routeField(h,x,y)) return;
     }
   }
@@ -740,7 +757,7 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
         if (diff<=0 || spare<=0) break;
         let plot=-1, bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } }
         if (plot<0) break;
-        h.work=-1; h.load=0; h.make=0; h.dest=-1; h.fix=-1;
+        h.work=-1; h.load=0; h.make=0; h.dest=-1; setFix(h,-1);
         if (sendToTrain(h,plot,T_SOLDIER)){ const u=unitAt(plot)!; room.set(u,room.get(u)!-1); spare--; diff--; }
       }
     }
@@ -838,7 +855,7 @@ function goImprove(h: Human){
   const n=W.nations[h.o];
   const f=walkOf(n).f, sp=pace(h)*TICK, imp=improvements(n);
   if (!imp.length){ h.task=TASK_ROAM; return false; }   // (nothing to raise: the look at who is on what is skipped; since v182)
-  const taken=new Set<number>(); for (const o of W.humans) if (o.o===h.o && o.fix>=0) taken.add(o.fix);
+  const fx=fixersNow(), base=h.o*NP, taken={ has: (q: number) => (fx.get(base+q) ?? 0)>0 };   // (who mends what: since v183 counted once a tick, a look at everyone each time before)
   const near=(q: number)=>{ const [x,y]=frontOf(q); return hypot(x-h.x,y-h.y)/sp+FIX_TICKS(pTier[q]); };
   const list=imp.filter(q => !taken.has(q)).map(q => [near(q),q] as [number,number]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
   let looked=0;
@@ -846,7 +863,7 @@ function goImprove(h: Human){
     if (++looked>80) break;
     const [x,y]=frontOf(q); h.tx=x; h.ty=y; h.task=TASK_FIX_GO;
     // a building he cannot walk to (across the water, behind the enemy's lines) is passed over for the next, not given up on for good
-    if (route(h,true) || (f.at(tileOf(x,y))>=0 && routeField(h,x,y))){ h.fix=q; h.wait=0; return true; }   // (round by the field where the straight way is shut: a coast, a cove)
+    if (route(h,true) || (f.at(tileOf(x,y))>=0 && routeField(h,x,y))){ setFix(h,q); h.wait=0; return true; }   // (round by the field where the straight way is shut: a coast, a cove)
   }
   h.task=TASK_ROAM;
   return false;

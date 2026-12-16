@@ -1151,11 +1151,12 @@ function stepArmy(x: Army){
     such an army's men keep their places as an army at home does (holdStep): nobody walks, the ranks are not looked at again. An order, a
     battle, a reinforcement or a guest makes it count afresh at once. */
 const settled=new Set<number>();
+const HOLDING: Human[]=[];
 function holdStep(x: Army){
-  for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; }   // (one fallen, gone in, or now another army's: looked at in full this tick)
+  const men=HOLDING; men.length=0;   // (each man looked up once: since v183, twice)
+  for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; men.push(h); }   // (one fallen, gone in, or now another army's: looked at in full this tick)
   const heal=!occupying(x), forage=!!x.pkForage;
-  for (const row of x.rows) for (const id of row){
-    const h=byId.get(id)!;
+  for (const h of men){
     led.add(h.id);
     if (h.cool>0) h.cool--;
     if ((heal || (forage && h.elite && PERKS[h.elite].forage)) && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false));
