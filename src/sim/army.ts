@@ -183,12 +183,12 @@ const ON_PLOT=new PlotCount();
 /** How many of the kingdom's soldiers had no place at the start of the last station() (since v182: none, and no soldier is left without a
     barracks, so the look for men to demote is skipped). */
 export const stationed = { unplaced: 0 };
-export function station(n: Nation, mine: Human[], switching: (h: Human) => boolean){
+export function station(n: Nation, soldiers: Human[], switching: (h: Human) => boolean){   // (since v183 its soldiers only, a castle's garrison skipped; everyone before)
   const U=units[n.id] ?? [], joined: Human[]=[];
   const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one count, reused: since v112)
   let unplaced=0;   // (soldiers with no place: when none, the searches for places below are skipped; since v112)
-  for (const h of mine){
-    if (h.kind!==H_SOLDIER) continue;
+  for (const h of soldiers){
+    if (h.kind!==H_SOLDIER || h.gar) continue;
     if (h.base<0){ unplaced++; continue; }
     const u=unitOf.get(h.base);
     if (!u || u.o!==n.id || u.members.length>=u.cap){ h.base=-1; unplaced++; continue; }   // his barracks is gone or has shrunk
@@ -203,13 +203,13 @@ export function station(n: Nation, mine: Human[], switching: (h: Human) => boole
   }
   stationed.unplaced=unplaced;
   // elites without a place: one at an elite barracks of their kind with room
-  if (unplaced) for (const h of mine){
-    if (h.kind!==H_SOLDIER || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
+  if (unplaced) for (const h of soldiers){
+    if (h.kind!==H_SOLDIER || h.gar || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
     for (const u of U){ const q=u.plots.find(k => pElite[k]===h.elite && onPlot.get(k)<UNIT_SIZE); if (q===undefined) continue; h.base=q; onPlot.inc(q); u.members.push(h); u.elites++; joined.push(h); break; }
   }
   // new recruits go to the army that has lost the most compared to its size (its free places over its room), one at a time,
   // so the armies are made up evenly and the one bled hardest first
-  const free=unplaced ? mine.filter(h => h.kind===H_SOLDIER && !h.militia && !h.elite && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h)) : [];
+  const free=unplaced ? soldiers.filter(h => h.kind===H_SOLDIER && !h.gar && !h.militia && !h.elite && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h)) : [];
   free.sort((a,b) => b.id-a.id);   // the newest recruits first
   for (const h of free){
     let best: Unit | undefined, bs=0;

@@ -39,7 +39,7 @@ import { on } from './events';
 import { StampSet, IdMap } from '../core/util';
 import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
-import { updateWar, wageOf, guardStep, alarmStep, mayStand, inField, warringNow, inPhalanx, defendersNear } from './war';
+import { updateWar, peopleById, byIdFresh, wageOf, guardStep, alarmStep, mayStand, inField, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
 import { ELITES, ELITE_TRAIN_TICKS } from './elite';
@@ -752,9 +752,9 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
   for (const h of cands){ if (!diff) return; if (h.militia || !barracks.length ? n.capTile>=0 && sendToTrain(h,n.capPlot,T_VILLAGER) : sendToTrain(h,nearestPlot(barracks,h.x,h.y),T_VILLAGER)) diff--; }
 }
 /** Trained soldiers at home with no place in a barracks (theirs fell, or shrank) serve on as militia. */
-function demote(mine: Human[]){
-  for (const h of mine){
-    if (h.kind!==H_SOLDIER || h.militia || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
+function demote(soldiers: Human[]){
+  for (const h of soldiers){
+    if (h.kind!==H_SOLDIER || h.gar || h.militia || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
     h.militia=true; h.tier=1; h.pad=false; h.elite=0; h.arch=false; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; h.hp=Math.min(h.hp,maxHp(h));   // (his armour is lost with his barracks; an elite with no elite barracks left is a militiaman)
   }
 }
@@ -895,11 +895,11 @@ function staffGuilds(n: Nation, mine: Human[]){
 /** With the treasury below zero for 10 seconds, unpaid soldiers start laying down their arms where
     they stand, one every 3 seconds: the least armoured first, those at home before those away.
     A deserter's armour is scrapped, and the kingdom gets 30 gold for each tier of it. */
-function payroll(n: Nation, mine: Human[]){
+function payroll(n: Nation, soldiers: Human[]){   // (its soldiers, a castle's garrison among them, skipped)
   if (n.gold>=0){ n.unpaid=0; return; }
   if (++n.unpaid<UNPAID_TICKS || (n.unpaid-UNPAID_TICKS)%DESERT_TICKS) return;
   const home=(h: Human) => owner[tileOf(h.x,h.y)]===h.o ? 0 : 1;
-  const h=mine.filter(h => h.kind===H_SOLDIER && (!h.militia || h.war>=0) && h.hp>0 && !indoors(h)).sort((a,b) => a.tier-b.tier || home(a)-home(b) || a.id-b.id)[0];
+  const h=soldiers.filter(h => h.kind===H_SOLDIER && !h.gar && (!h.militia || h.war>=0) && h.hp>0 && !indoors(h)).sort((a,b) => a.tier-b.tier || home(a)-home(b) || a.id-b.id)[0];
   if (!h) return;
   const tier=h.tier, gold=tier>=2 ? SCRAP_GOLD*tier : 0, f=h.hp/maxHp(h);
   n.gold+=gold;
@@ -1066,6 +1066,7 @@ function reviveWounded(h: Human, x: number, y: number){
   W.humans.push(h); backToRoam(h);
 }
 const groups: Human[][]=[];   // each kingdom's people, this tick
+const SOLD: Human[][]=[];   // (per kingdom, its soldiers this tick, in the order of the people)
 const WORKERS=new IdMap<Human>();
 let countNow=true;   // (the next tick counts heads whatever: a new match, or a test that needs the counts)
 /** The next tick counts every kingdom's people, soldiers and the rest, rather than waiting its turn. */
@@ -1096,7 +1097,16 @@ export function updatePopulation(){
   while (groups.length<N.length) groups.push([]);
   for (let i=0;i<N.length;i++) groups[i].length=0;   // (the same arrays every tick: no garbage)
   if (builders.length<N.length) builders=new Int32Array(N.length+8); else builders.fill(0);
-  for (const h of H) if (!h.gar){ groups[h.o].push(h); if (h.home>=0) builders[h.o]++; }   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)   // (and those building a home of their own, counted on the way: since v152)
+  while (SOLD.length<N.length) SOLD.push([]);
+  for (let i=0;i<N.length;i++) SOLD[i].length=0;
+  byIdFresh();   // (the people by id for the armies, filled on the way: since v183, a pass of its own in updateWar)
+  for (const h of H){
+    peopleById.set(h.id,h);
+    if (h.kind===H_SOLDIER) SOLD[h.o].push(h);   // (each kingdom's soldiers, its garrisons' too, in the order of the people: since v183, station, demote,
+                                                // payroll and the armies' roll each looked at everyone)
+    if (!h.gar){ groups[h.o].push(h); if (h.home>=0) builders[h.o]++; }   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)   // (and those building a home of their own, counted on the way: since v152)
+  }
+  const seen=H.length;
   for (let i=1;i<N.length;i++){
     const n=N[i], mine=groups[i];
     if (!n.alive) continue;
@@ -1117,14 +1127,14 @@ export function updatePopulation(){
       spawnHuman(n, H_VILLAGER, false, mine);
       mine.push(H[H.length-1]);
     }
-    payroll(n, mine);
+    payroll(n, SOLD[i]);
     if (turn) balance(n, mine, barracksOf(n));   // (its barracks looked up only on its turn: since v164, every tick before)
-    for (const h of station(n, mine, switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
-    if (stationed.unplaced) demote(mine);   // (every soldier with a barracks: nobody to demote; since v182, a look at everyone every tick before)
+    for (const h of station(n, SOLD[i], switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
+    if (stationed.unplaced) demote(SOLD[i]);   // (every soldier with a barracks: nobody to demote; since v182, a look at everyone every tick before)
     armUp(n, switching);
     if (turn) staffGuilds(n, mine);
   }
-  updateWar();   // the armies: crises, orders, marches, battles, flags (after the soldiers are stationed in their barracks' armies)
+  updateWar(SOLD, seen);   // the armies: crises, orders, marches, battles, flags (after the soldiers are stationed in their barracks' armies)
   for (const h of H){ if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && (W.tickN+h.id)%BOOK!==0) continue; if (!inPhalanx(h)) step(h); }   // (resting at home: looked at every BOOK ticks)   // (the soldiers of an army stand in its phalanx: sim/war.ts moves them)
   // headcount after everyone has moved, so it matches what is on the map (every BOOK ticks: the counts move slowly; and at once after a full count of the map)
   if (W.tickN%BOOK!==0 && !countNow) return;

@@ -213,6 +213,9 @@ export function alliesOf(a: number){ let k=0; for (let o=1;o<W.M;o++) if (allied
 const byId = new IdMap<Human>();   // (people by id: an array indexed by id, which a tick fills from W.humans and empties again cheaply; core/util)
 /** The person with this id, as of this tick's start of the war (render and interface look people up with it). */
 export const humanById = (id: number) => byId.get(id);
+/** The people by id, filled by the population's pass over everyone each tick (sim/population.ts: since v183, a pass of its own here). */
+export const peopleById = byId;
+export const byIdFresh = () => byId.clear();
 const armyById = new Map<number, Army>();
 let warring = new Uint8Array(1);                // per nation: at war with anyone
 const led = new StampSet();                     // soldiers moved by their army this tick (by id: since v152 a StampSet, emptied in no time)
@@ -1000,12 +1003,15 @@ function breakOff(x: Army, beaten=false){
 }
 
 /* ---------- each tick ---------- */
-export function updateWar(){
-  const N=W.nations, M=W.M;
-  byId.clear();
+/** A tick of the armies. `sold`: each kingdom's soldiers in the order of the people, as the population's pass found them, and `seen` how many
+    people there were then (byId has them all; those come since are added here, the soldiers among them too). */
+export function updateWar(sold: Human[][], seen: number){
+  const N=W.nations, M=W.M, H=W.humans;
+  for (let i=seen;i<H.length;i++) byId.set(H[i].id,H[i]);
   while (soldiersOf.length<N.length) soldiersOf.push([]);
-  soldiersOf.length=N.length; for (const s of soldiersOf) s.length=0;   // (the same arrays every tick, and one pass over the people for both: since v152)
-  for (const h of W.humans){ byId.set(h.id,h); if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o].push(h); }
+  soldiersOf.length=N.length; for (const s of soldiersOf) s.length=0;   // (the same arrays every tick: since v152)
+  for (let o=0;o<N.length;o++){ const S=sold[o], out=soldiersOf[o]; if (S) for (const h of S) if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) out.push(h); }   // (since v183 from the soldiers alone, not everyone)
+  for (let i=seen;i<H.length;i++){ const h=H[i]; if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o].push(h); }
   warring.fill(0); for (let a=1;a<M;a++) for (let b=1;b<M;b++) if (W.wars[a*M+b]){ warring[a]=1; break; }
   // crises: when the time is up, it is war
   for (let a=1;a<M;a++) for (let d=1;d<M;d++){ const k=a*M+d; if (W.aggr[k] && !W.wars[k] && W.tickN-W.crisisAt[k]>=CRISIS_TICKS){ if (N[a].alive && N[d].alive) startWar(a,d); else W.aggr[k]=0; } }
