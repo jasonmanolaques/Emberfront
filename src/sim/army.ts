@@ -91,8 +91,10 @@ function barracksSig(n: Nation){
   for (const q of bldsOfKind(n,K_BARRACKS)) if (standing(q,n.id)){ k++; h=(Math.imul(h^q,16777619)+pArch[q]*7+pElite[q]*131)>>>0; }   // (its barracks only: since v180, every building before)
   return (h+k*1000003)>>>0;
 }
+/** Bumped whenever any kingdom's barracks are joined into armies anew (since v183: the armies' sync is skipped while it stands). */
+export let unitsGen=0;
 export function buildUnits(){
-  if (sigWorld!==W.nations){ sigWorld=W.nations; sigs=[]; units=[]; unitOf.clear(); }   // (a new match)
+  if (sigWorld!==W.nations){ sigWorld=W.nations; sigs=[]; units=[]; unitOf.clear(); unitsGen++; }   // (a new match)
   while (units.length<W.nations.length) units.push([]);
   units.length=W.nations.length;
   const again: Nation[]=[];
@@ -102,7 +104,7 @@ export function buildUnits(){
       for (const u of units[n.id]){ u.members.length=0; u.archers=0; u.elites=0; u.stored[1]=0; u.stored[2]=0; u.stored[3]=0; for (const k of u.plots){ u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; } }
       continue;
     }
-    sigs[n.id]=sig;
+    sigs[n.id]=sig; unitsGen++;
     for (const u of units[n.id] ?? []) for (const k of u.plots) if (unitOf.get(k)===u) unitOf.delete(k);
     units[n.id]=[];
     if (n.alive) again.push(n);

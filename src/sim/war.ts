@@ -23,7 +23,7 @@ import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, 
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
-import { units, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
+import { units, unitsGen, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
 import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
 import { findWay, rideWay, resetWays } from './roads';
@@ -546,7 +546,18 @@ function homeSpot(x: Army): [number, number, number, number] {
 }
 /** The armies follow the barracks: one for each order group (or barracks on its own), found again by any of its plots. */
 const plotArmy: (Army | undefined)[]=[], plotArmyK: number[]=[];   // (army by plot, filled and emptied every tick: since v152, a new Map every tick before)
+let syncKey: { armies: Army[] | null, n: number, gen: number, groups: number }={ armies:null, n:-1, gen:-1, groups:-1 };
+/** A fingerprint of the order groups (kingdom and plots of each member). */
+function groupsSig(){
+  let h=W.groups.length;
+  for (const g of W.groups){ h=(Math.imul(h^g.o,16777619)+g.members.length)>>>0; for (const m of g.members) for (const q of m) h=(Math.imul(h^q,16777619))>>>0; }
+  return h;
+}
 function syncArmies(){
+  // (since v183 skipped while nothing it reads has changed: the same armies, the same barracks armies, the same order groups; it was done in
+  // full every tick, and its result is the same)
+  const gs=groupsSig();
+  if (syncKey.armies===W.armies && syncKey.n===W.armies.length && syncKey.gen===unitsGen && syncKey.groups===gs) return;
   for (const q of plotArmyK) plotArmy[q]=undefined; plotArmyK.length=0;
   for (const x of W.armies) for (const q of x.plots){ if (plotArmy[q]===undefined) plotArmyK.push(q); plotArmy[q]=x; }
   const byPlot={ get: (q: number) => plotArmy[q] };
@@ -568,6 +579,7 @@ function syncArmies(){
   for (const x of W.armies) if (!seen.has(x)){ for (const h of W.humans) if (h.war===x.id && h.o===x.o) h.war=-1; }   // (its barracks are gone: its men are on their own)
   W.armies=keep.sort((a,b) => a.o-b.o || a.id-b.id);
   armyById.clear(); for (const x of W.armies) armyById.set(x.id,x);
+  syncKey={ armies:W.armies, n:W.armies.length, gen:unitsGen, groups:gs };
 }
 /** Soldiers out with an army that is no longer theirs (since v153): an army's barracks change while it is out (a module built or lost moves
     the barracks' name, a group of barracks is split up), and the men of a barracks that left it went on bearing its name. No army led
