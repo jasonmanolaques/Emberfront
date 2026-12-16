@@ -1089,6 +1089,22 @@ function armyPerks(x: Army, men: Human[]){
   x.pkBack=nb ? 1+(back-1)*share(nb/men.length) : undefined;
   x.pkRegen=regen || undefined; x.pkForage=forage || undefined; x.pkDeep=deep || undefined;
 }
+/** How near a barracks module a man of an army going home must come to go in (pixels beyond the module's edge; since v183). */
+const ENTER_R = 10;
+/** Is h by a module of his own barracks: within ENTER_R of its square (a module is a plot, 8 pixels a side)? A box test per module, nothing more. */
+function byBarracks(h: Human){
+  const u=h.base>=0 ? unitAt(h.base) : undefined; if (!u || u.o!==h.o) return false;
+  for (const q of u.plots){ const x0=(q%PW)*8, y0=((q/PW)|0)*8; if (h.x>x0-ENTER_R && h.x<x0+8+ENTER_R && h.y>y0-ENTER_R && h.y<y0+8+ENTER_R) return true; }
+  return false;
+}
+/** h goes in to his barracks: he is no longer out with the army, and out of sight (inBarracks) till it is sent out again. */
+function goIn(h: Human){ h.war=-1; h.foe=-1; if (h.duel>=0) unbind(h); h.duel=-1; h.path=[]; }
+/** Army x is home: every man of it in his barracks, and it stands at home again (any riding up to it ride on to the barracks: bringUp). */
+function homeNow(x: Army){
+  x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0; x.path=[]; x.pend.length=0; x.stuck=0;
+  const coming=new Set(x.coming);
+  for (const h of membersOf(x)) if (h.war===x.id && !coming.has(h.id)) goIn(h);
+}
 /** One tick of army x: the men of its phalanx to their places, and the phalanx on its way. */
 function stepArmy(x: Army){
   if (x.pend.length && x.mode===A_HOLD) x.mode=A_MARCH;   // (a way waiting its turn: it is on the march, waiting where it stands)
@@ -1105,7 +1121,14 @@ function stepArmy(x: Army){
   const coming=x.coming.length ? COMING : null;   // (no reinforcements on their way, no set: since v152)
   if (coming){ coming.clear(); for (const id of x.coming) coming.add(id); }
   const men: Human[]=[];   // (its men, straight from its members: since v182, the members gathered in a list of their own and then sifted before)
-  const take=(h: Human) => { if (x.mode===A_HOME ? fit(h) && h.war<0 : h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id))) men.push(h); };
+  const going=x.order===O_RETURN && !x.garrison && x.mode!==A_HOME && x.mode!==A_BATTLE;   // (on its way home: each man goes in as he comes by his barracks; since v183)
+  let wentIn=0;
+  const take=(h: Human) => {
+    if (x.mode===A_HOME ? fit(h) && h.war<0 : h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id))){
+      if (going && byBarracks(h)){ goIn(h); wentIn++; return; }
+      men.push(h);
+    }
+  };
   if (x.garrison){ for (const id of x.crew){ const h=byId.get(id); if (h) take(h); } }
   else for (const u of units) for (const h of u.members) take(h);
   for (const gid of x.guests){ const G=armyById.get(gid); if (G) for (const id of G.lent){ const h=byId.get(id); if (h && h.war===x.id && h.hp>0 && !indoors(h)) men.push(h); } }   // (the men of the armies that joined its battle)
@@ -1115,6 +1138,7 @@ function stepArmy(x: Army){
   }
   tidyRows(x,men);
   if ((W.tickN+x.id)%BOOK===0) armyPerks(x,men);
+  if (going && !men.length && (wentIn || membersOf(x).some(h => h.hp>0))){ homeNow(x); return; }   // (all in: it is home)
   if (x.mode!==A_HOME && !men.length){ lost(x); return; }   // (nobody left in the ranks: it has lost, and any on their way to it ride back to its barracks; since v126 it no longer waits for them where it fell)
   if (x.mode===A_HOME){
     const [hx,hy,fx,fy]=homeSpot(x); x.x=hx; x.y=hy; x.fx=fx; x.fy=fy; x.trail.length=0;
@@ -1140,6 +1164,7 @@ function stepArmy(x: Army){
       if (h.duel>=0) unbind(h);
       if (h.foe>=0) h.foe=-1;
       if (x.mode===A_HOME) continue;   // (at home inside the barracks: he keeps where he is; since v112)
+      if (going && x.mode===A_MARCH && !x.path.length && !x.pend.length){ const u=unitAt(h.base); if (u){ walk(h,u.x,u.y); still=false; continue; } }   // (the way home done: the rest straight to their barracks' door, in through it)
       slotAt(x,r,i); const sx=SX, sy=SY;
       walk(h,sx,sy,x.mode===A_MARCH ? MARCH_UP : 1);   // (on the march, as much quicker as the column: since v166)
       if (still && hypot(h.x-sx,h.y-sy)>=0.05) still=false;   // (one still on his way: no settled army yet)
@@ -1175,7 +1200,7 @@ function bringUp(x: Army){
   for (const id of x.coming){
     const h=byId.get(id); if (!h || h.hp<=0 || h.war!==x.id || indoors(h)) continue;
     led.add(h.id); if (h.cool>0) h.cool--;
-    if (home && hypot(h.x-gx,h.y-gy)<12){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; continue; }   // (back at the barracks: in he goes)
+    if (home && (hypot(h.x-gx,h.y-gy)<12 || byBarracks(h))){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; continue; }   // (back at the barracks: in he goes, by any module of it)
     if (!home && hypot(h.x-gx,h.y-gy)<18){ h.path=[]; if (x.host>=0){ h.war=x.host; x.lent.push(h.id); } continue; }   // (there: into the ranks; into its host's, if its army fights in another's battle)
     if (h.path.length && hypot(h.path[h.path.length-2]-gx,h.path[h.path.length-1]-gy)>40) h.path=[];   // (bound elsewhere: the army fell, or set out again)
     if (!h.path.length){
@@ -1236,14 +1261,12 @@ function trail(x: Army){
 /** x has reached the end of its way. */
 function arrive(x: Army){
   if (x.order===O_RETURN){
-    // home only once its men are in: a long column's tail may still be over the water or on foreign ground, where a man without an army
-    // can't walk (since v106: they were left stranded there). It waits for them, a minute at most; any still out then are brought in.
-    const out=membersOf(x).filter(h => h.war===x.id && h.hp>0 && hypot(h.x-x.x,h.y-x.y)>12);
-    if (out.length && ++x.stuck<600) return;
-    for (const h of out){ h.x=x.x; h.y=x.y; h.path=[]; }
-    x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0;
-    const coming=new Set(x.coming);   // (any riding up to it ride on to the barracks: bringUp)
-    for (const h of membersOf(x)) if (h.war===x.id && !coming.has(h.id)){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; }
+    // home once its men are in: each goes in as he comes by a module of his barracks (stepArmy, since v183; before, the whole army had to
+    // stand within 12 pixels of its middle, which a column of more than a few men never did, and it stood outside for a minute). Those still out
+    // walk straight in; any held up (over the water, on foreign ground) are brought in after 30 seconds.
+    if (++x.stuck<300) return;
+    for (const h of membersOf(x)) if (h.war===x.id && h.hp>0){ const u=unitAt(h.base); if (u){ h.x=u.x; h.y=u.y; } }
+    homeNow(x);
     return;
   }
   x.mode=A_HOLD;

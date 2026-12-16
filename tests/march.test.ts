@@ -7,7 +7,7 @@ import { newWorld, startMatch, tick } from '../src/sim/sim';
 import { census } from '../src/sim/census';
 import { build, placeProblem } from '../src/sim/buildings';
 import { labelWorld, allocIsles } from '../src/sim/naval';
-import { H_SOLDIER, makeHuman } from '../src/sim/population';
+import { H_SOLDIER, makeHuman, inBarracks } from '../src/sim/population';
 import { units, MAX_ARMY } from '../src/sim/army';
 import { RG, region, setRegions, cedeRegion, flagXY } from '../src/sim/regions';
 import { moveArmy, armyOrder, ARMY_SP, MARCH_FILES, A_HOME, A_MARCH, A_HOLD } from '../src/sim/war';
@@ -99,6 +99,20 @@ describe('marching', () => {
     expect(r.far).toBe(0);
     expect(armyOrder(1,a.id,'return')).toBe(true);
     until(() => a.mode===A_HOME, 6000);
+  });
+
+  for (const k of [10, 60, 100]) it(`an army of ${k} sent home goes in by its barracks as it comes, man by man, with no wait outside`, () => {
+    world(); const a=army(k);
+    const r=march(a,a.x+240,a.y);
+    expect(r.far).toBe(0);
+    const d=Math.hypot(a.x-(a.plots[0]%PW)*8,a.y-((a.plots[0]/PW)|0)*8);
+    expect(armyOrder(1,a.id,'return')).toBe(true);
+    // (the march back, and the column's length to file in: well under the 30 s it may stand outside before it is brought in)
+    const t=until(() => a.mode===A_HOME, Math.ceil(d/(ARMY_SP*0.1)*1.6)+250);
+    expect(t).toBeLessThan(Math.ceil(d/(ARMY_SP*0.1)*1.6)+250);
+    const men=W.humans.filter(h => h.o===1 && h.kind===H_SOLDIER && h.hp>0);
+    expect(men.length).toBe(k);
+    expect(men.every(h => h.war<0 && inBarracks(h))).toBe(true);   // (all in, out of sight)
   });
 
   it('takes a smooth way across the regions: no zigzag between their flags, never back the way it came', () => {
