@@ -570,7 +570,7 @@ function syncArmies(){
       let x: Army | undefined;
       for (const q of u.plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
       if (!x) for (const q of plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
-      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], pend:[] }; }
+      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined }; }
       if (seenIds.has(x.id)) x.id=u.key;   // (two with one name: the new one takes its lead's; the ids of those kept so far, since v152: a search of every army before)
       x.plots=plots; seen.add(x); seenIds.add(x.id); keep.push(x);
     }
@@ -1433,7 +1433,7 @@ function deployGarrison(c: number){
   for (const x of W.armies){ if (x.o!==a || x.mode===A_HOME || !x.men) continue; const d=(x.x-cx)**2+(x.y-cy)**2; if (d<bd){ bd=d; foe=x; } }
   void foe; const [fx,fy]=siegeSide(c), [px,py]=defencePos(c);   // (at the defensive position, facing out: since v123)
   void cx; void cy;
-  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], pend:[] };
+  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined };
   for (const hp of W.garHp[c]){
     const h=makeHuman(C,H_SOLDIER,gx+(W.prand()-0.5)*3,gy+0.5); h.gar=true; h.hp=hp; h.tier=1; h.war=G.id; h.task=TASK_ROAM;
     W.humans.push(h); byId.set(h.id,h); (soldiersOf[c] ??= []).push(h); G.crew.push(h.id);

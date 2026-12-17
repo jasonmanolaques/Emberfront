@@ -4,7 +4,7 @@ import { W, owner, occ, isLand, pType, pOwner, pBuild, pCenter, pBurn, pTimer, p
 import { HOUSE_BEDS } from './research';
 import { on } from './events';
 import { countHeads } from './population';
-import { isBld, joinGatherers } from './buildings';
+import { isBld, joinGatherers, bldsChanged } from './buildings';
 
 /** Counts shared border edges between every pair of nations into W.contact[a*M+b], each kingdom's
     tile sums and what is left to gather on its land, from scratch (at the start of a match: from
@@ -25,6 +25,21 @@ export function scanContacts(withSums: boolean){
 interface Tally { plots: number[]; blds: number[]; embassies: number; houses: number; farms: number; towers: number; mines: number; barracks: number; archeries: number; elites: number; minters: number; plantations: number; quarries: number; copperMines: number; labs: number; guilds: number; smithies: number; hospitals: number; navals: number; beds: number; bCount: number; }
 const newTally = (): Tally => ({ plots:[], blds:[], embassies:0, houses:0, farms:0, towers:0, mines:0, barracks:0, archeries:0, elites:0, minters:0, plantations:0, quarries:0, copperMines:0, labs:0, guilds:0, smithies:0, hospitals:0, navals:0, beds:0, bCount:0 });
 let tallies: Tally[] = [];
+/** The tallies of the pass before last, holding the arrays the kingdoms gave up at its end: emptied and filled again by the next pass
+    (since v185: a pass makes no new arrays to grow, and no garbage). */
+let spare: Tally[] = [], spareFor: unknown = null;
+function freshTallies(): Tally[] {
+  const N=W.nations; if (spareFor!==N){ spare=[]; spareFor=N; }
+  const out: Tally[]=new Array(N.length);
+  for (let i=0;i<N.length;i++){
+    const T=spare[i];
+    if (!T){ out[i]=newTally(); continue; }
+    T.plots.length=0; T.blds.length=0; T.embassies=0; T.houses=0; T.farms=0; T.towers=0; T.mines=0; T.barracks=0; T.archeries=0; T.elites=0; T.minters=0; T.plantations=0; T.quarries=0; T.copperMines=0; T.labs=0; T.guilds=0; T.smithies=0; T.hospitals=0; T.navals=0; T.beds=0; T.bCount=0;
+    out[i]=T;
+  }
+  spare=[];
+  return out;
+}
 /** The plots from q0 up to (not including) q1: each owner's plots to build on, and its buildings, into the tallies. */
 function tally(q0: number, q1: number){
   const N=W.nations;
@@ -50,7 +65,7 @@ function tallyBld(q: number){
 export function census(){
   tallies=W.nations.map(() => newTally());
   tally(0,NP);
-  commit();
+  commit(); spare=tallies; spareFor=W.nations;
   countHeads();   // (and the people counted at the next tick)
   tallies=[]; scanned=0;   // (a pass spread over the ticks that was under way starts again at its next beginning, rather than adding its slices to these counts)
 }
@@ -58,10 +73,10 @@ export function census(){
     all of it. The kingdoms' counts are those of the last whole pass. */
 export function censusStep(k: number){
   const N=W.nations;
-  if (k===0) tallies=N.map(() => newTally());
+  if (k===0) tallies=freshTallies();
   else if (tallies.length!==N.length) return;   // (a new match began part way through: wait for the next pass)
   tally(Math.floor(NP*k/10), scanned=Math.floor(NP*(k+1)/10));
-  if (k===9){ commit(); scanned=0; }
+  if (k===9){ commit(); spare=tallies; spareFor=N; scanned=0; }
 }
 let scanned=0;   // (how far the pass under way has counted)
 /** A building just put up on plot q, where the pass under way has already counted (since v166): counted in too, or the pass would leave
@@ -74,7 +89,7 @@ function commit(){
   const N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i], T=tallies[i];
-    [n.plots,T.plots]=[T.plots,n.plots]; [n.blds,T.blds]=[T.blds,n.blds];
+    const P=n.plots, B=n.blds; n.plots=T.plots; T.plots=P; n.blds=T.blds; T.blds=B; bldsChanged(i);   // (a new list: what was cached of the old one is stale)
     n.embassies=T.embassies; n.houses=T.houses; n.farms=T.farms; n.towers=T.towers; n.mines=T.mines; n.barracks=T.barracks; n.archeries=T.archeries; n.elites=T.elites; n.minters=T.minters; n.plantations=T.plantations; n.quarries=T.quarries; n.copperMines=T.copperMines; n.labs=T.labs; n.guilds=T.guilds; n.smithies=T.smithies; n.hospitals=T.hospitals; n.navals=T.navals; n.beds=T.beds; n.bCount=T.bCount;
   }
   for (let i=1;i<N.length;i++) if (N[i].alive) joinGatherers(N[i]);   // what research now lets join up

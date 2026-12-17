@@ -8,6 +8,8 @@ import { chimneyOf } from './sprites';
 export const FL=4096;
 export const flT=new Int32Array(FL), flO=new Uint8Array(FL), flTime=new Float64Array(FL); let flHead=0;
 export function addFlash(t: number, o: number){ flT[flHead]=t; flO[flHead]=o; flTime[flHead]=performance.now(); flHead=(flHead+1)&(FL-1); }
+/** When the newest flash was made (none yet: never). */
+export const flashLast = () => flTime[(flHead-1)&(FL-1)] || -1e9;
 
 const MAXP=5000;
 export const ppx=new Float32Array(MAXP), ppy=new Float32Array(MAXP), plife=new Float32Array(MAXP), pmax=new Float32Array(MAXP), pkind=new Uint8Array(MAXP), psize=new Uint8Array(MAXP);

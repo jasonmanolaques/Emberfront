@@ -297,8 +297,9 @@ function goBuildHome(h: Human){
   cands.sort((a,b)=>b[0]-a[0] || a[1]-b[1]);
   // the best he can walk to round the castle; failing that, a roof matters more than looks: a builder
   // may cut across the castle, but never leaves the kingdom's land
-  for (const picky of [true,false]) for (const [,q] of cands.slice(0,8)){
-    const [x,y]=frontOf(q);
+  for (const picky of [true,false]) for (const [,q0] of cands.slice(0,8)){
+    const q=q0|0, [x,y]=frontOf(q);   // (|0: a plot read back from a list of [score, plot] pairs, a list of doubles, comes back as a boxed double; stored
+                                    // in a person it would turn his field into a double for everyone, slower to read: since v185)
     h.tx=x; h.ty=y; h.task=TASK_HOME_GO;
     if (route(h,picky) || routeField(h,x,y)){ startSite(q,h.o); h.home=q; h.wait=0; housing[h.o].builders++; return true; }
   }
@@ -631,11 +632,11 @@ function recruitNow(n: Nation, h: Human, mine: Human[]){
 /** Sends h to plot b (a barracks, or the castle for militia) to come out as `to` (T_*). A soldier who
     can't get there without leaving the kingdom or climbing the castle stays where he is (returns false). */
 function sendToTrain(h: Human, b: number, to: number){
-  const n=W.nations[h.o], [x,y]=pType[b]===B_CASTLE ? doorOf(n) : frontOf(b), was=[h.task,h.tx,h.ty,h.wait] as const, path=h.path;
+  const n=W.nations[h.o], [x,y]=pType[b]===B_CASTLE ? doorOf(n) : frontOf(b), wasTask=h.task, wasTx=h.tx, wasTy=h.ty, wasWait=h.wait, path=h.path;   // (one by one: a list of them, of doubles, gave the task back boxed)
   h.task=TASK_TO_TRAIN; h.tx=x; h.ty=y;
   const picky=h.kind===H_SOLDIER && !h.militia;   // (militia go the way villagers do)
   if (!(route(h,true) || routeField(h,x,y))){   // (round the walls by the way that is clear, else by the walking field; only then, for a villager, across them)
-    if (picky){ [h.task,h.tx,h.ty,h.wait]=was; h.path=path; return false; }   // a soldier out on patrol can wait for a better moment
+    if (picky){ h.task=wasTask; h.tx=wasTx; h.ty=wasTy; h.wait=wasWait; h.path=path; return false; }   // a soldier out on patrol can wait for a better moment
     route(h);
   }
   release(h); h.post=-1; h.site=b; h.to=to; h.wait=0;
@@ -863,7 +864,8 @@ function goImprove(h: Human){
   const near=(q: number)=>{ const [x,y]=frontOf(q); return hypot(x-h.x,y-h.y)/sp+FIX_TICKS(pTier[q]); };
   const list=imp.filter(q => !taken.has(q)).map(q => [near(q),q] as [number,number]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
   let looked=0;
-  for (const [,q] of list){
+  for (const [,q0] of list){
+    const q=q0|0;   // (a whole number again, not a boxed double: see goBuildHome)
     if (++looked>80) break;
     const [x,y]=frontOf(q); h.tx=x; h.ty=y; h.task=TASK_FIX_GO;
     // a building he cannot walk to (across the water, behind the enemy's lines) is passed over for the next, not given up on for good

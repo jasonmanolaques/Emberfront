@@ -28,12 +28,27 @@ const ovctx = ovC.getContext('2d') as CanvasRenderingContext2D;
 let ovImg = ovctx.createImageData(TW, TH);
 export let ovBuf = new Uint32Array(ovImg.data.buffer);
 let ovBase = new Uint32Array(NT);      // its ground, before the territory
-let ox0=TW, oy0=TH, ox1=-1, oy1=-1;    // the part of it still to upload
+// the part of it still to upload: by blocks of OB×OB map tiles, the box changed in each (since v185; one box round every change before,
+// which late in a game, with land changing hands all over the map, took in most of the map, uploaded again frame after frame)
+const OB=32;
+let obW=0, obN=0, obFor=-1, obX0=new Int32Array(0), obY0=new Int32Array(0), obX1=new Int32Array(0), obY1=new Int32Array(0), ovAll=false;
+const obDirty: number[]=[];
+function ovBlocks(){
+  obW=Math.ceil(TW/OB); obN=obW*Math.ceil(TH/OB); obFor=NT;
+  obX0=new Int32Array(obN); obY0=new Int32Array(obN); obX1=new Int32Array(obN).fill(-1); obY1=new Int32Array(obN); obDirty.length=0;
+}
+/** Overview pixel (x,y) changed: its block is to be uploaded, as far as the box of what changed in it. */
+function ovDirty(x: number, y: number){
+  if (obFor!==NT) ovBlocks();
+  const b=((y/OB)|0)*obW+((x/OB)|0);
+  if (obX1[b]<0){ obX0[b]=x; obX1[b]=x; obY0[b]=y; obY1[b]=y; obDirty.push(b); return; }
+  if (x<obX0[b]) obX0[b]=x; if (x>obX1[b]) obX1[b]=x; if (y<obY0[b]) obY0[b]=y; if (y>obY1[b]) obY1[b]=y;
+}
 const dirtyTiles = new Set<Tile>();    // tiles of the picture whose ground is still to upload
 /** The browser lost the drawing surface (a graphics reset: the canvases came back blank): the tiles are let go, to be painted again from the map, and the whole overview is uploaded again. */
 export function recoverTerrain(){
   resetTiles(); dirtyTiles.clear();
-  ox0=0; oy0=0; ox1=TW-1; oy1=TH-1;
+  ovAll=true;
 }
 /** A new map: lets the picture's tiles go, and fits the overview to the map's size. */
 export function sizeTerrain(){
@@ -205,7 +220,7 @@ function ovPaint(t: number){
   const rg=client.photo ? 0 : region[t]; if (rg && ((x>0 && isLand[t-1] && region[t-1]!==rg) || (y>0 && isLand[t-TW] && region[t-TW]!==rg))) c=mixP(c,REGION_LINE,0.28);   // (the regions' lines, faint)
   const sz=RG.sea.length && !client.photo ? RG.sea[t] : 0; if (sz && ((x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz) || (y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz))) c=mixP(c,SEA_LINE,0.18);   // (and where one sea ends and the next begins, fainter)
   ovBuf[t]=c;
-  if (x<ox0) ox0=x; if (x>ox1) ox1=x; if (y<oy0) oy0=y; if (y>oy1) oy1=y;
+  ovDirty(x,y);
 }
 /** Repaints the overview pixels of building plot q (a building went up or came down). */
 export function ovPlot(q: number){
@@ -257,7 +272,15 @@ export function repaint(t: number){
 export function paintAll(){ for (let t=0;t<NT;t++) ovPaint(t); }
 /** Uploads what changed: the overview's changed part, and the ground of each tile that changed. */
 export function flushWorld(){
-  if (ox1>=0){ ovctx.putImageData(ovImg,0,0,ox0,oy0,ox1-ox0+1,oy1-oy0+1); ox0=TW; oy0=TH; ox1=-1; oy1=-1; }
+  if (ovAll || obDirty.length*OB*OB*2>NT){   // (the whole map, or most of it: one upload)
+    let x0=TW, y0=TH, x1=-1, y1=-1;
+    if (ovAll){ x0=0; y0=0; x1=TW-1; y1=TH-1; }
+    else for (const b of obDirty){ if (obX0[b]<x0) x0=obX0[b]; if (obY0[b]<y0) y0=obY0[b]; if (obX1[b]>x1) x1=obX1[b]; if (obY1[b]>y1) y1=obY1[b]; }
+    ovctx.putImageData(ovImg,0,0,x0,y0,x1-x0+1,y1-y0+1);
+  }
+  else for (const b of obDirty) ovctx.putImageData(ovImg,0,0,obX0[b],obY0[b],obX1[b]-obX0[b]+1,obY1[b]-obY0[b]+1);
+  for (const b of obDirty) obX1[b]=-1;
+  obDirty.length=0; ovAll=false;
   for (const c of dirtyTiles){
     if (c.dx1>=c.dx0) c.gctx.putImageData(c.img,0,0,c.dx0,c.dy0,c.dx1-c.dx0+1,c.dy1-c.dy0+1);
     c.dx0=CH; c.dy0=CH; c.dx1=-1; c.dy1=-1;

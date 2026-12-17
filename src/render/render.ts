@@ -19,7 +19,7 @@ import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, fr
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
 import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW, hiX } from './hires';
-import { FL, flT, flO, flTime, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT, gunSmoke, muzzle, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
+import { FL, flT, flO, flTime, flashLast, fx, ppx, ppy, plife, pmax, pkind, psize, floats, glints, shots, hits, PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT, gunSmoke, muzzle, corpses, drips, addDrip, CORPSE_MS, DRIP_MS, updateEffects } from './effects';
 import { shipSprite, drawBoat, resetShips, SHIP_W, SHIP_H } from './ships';
 import { landingZone, offshore, dockTile, settlePlan, type Zone, type SettlePlan } from '../sim/naval';
 import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_FORGE, indoors, inBarracks, maxHp } from '../sim/population';
@@ -37,6 +37,8 @@ import { tr, trName } from '../core/i18n';
 import { unitAt } from '../sim/army';
 import { Glide, glideFrame } from './glide';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
+/** Milliseconds within which two flashes side by side, of one kingdom, are drawn as one (a region's tiles change in one step of the game). */
+const FLASH_JOIN = 5;
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
 
 const PLANK='#d09a58';
@@ -605,9 +607,10 @@ function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy
 }
 /** A region's flag pole, 10×20 pixels from a corner one left of the pole and 19 above the ground: with the flag `code` (none: bare, the
     region occupied) flying `dy` pixels above the ground, `wave` its flutter. Kept once made. */
-const poles=new Map<string, HTMLCanvasElement>();
+const poles=new Map<number, HTMLCanvasElement>(), codeNo=new Map<string, number>();
 function flagPole(code: string, dy: number, wave: number){
-  const key=`${code}|${dy}|${wave}`; let c=poles.get(key);
+  let ci=codeNo.get(code); if (ci===undefined){ ci=codeNo.size; codeNo.set(code,ci); }
+  const key=(ci*64+dy+32)*2+wave; let c=poles.get(key);   // (a number, since v185: a string made for every pole every frame before)
   if (!c){
     c=document.createElement('canvas'); c.width=10; c.height=20; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false;
     g.fillStyle=INK; g.fillRect(0,0,3,20);
@@ -625,9 +628,12 @@ function flagPole(code: string, dy: number, wave: number){
   return c;
 }
 let capR=new Uint8Array(0);
+// each region's pole as last drawn, and what it showed (its kingdom, the flag's height, its flutter): looked up again only when that changes
+let poleAt: (HTMLCanvasElement | undefined)[]=[], poleLook=new Float64Array(0), poleNations: unknown=null;
 function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
   ctx.imageSmoothingEnabled=false;
+  if (poleLook.length!==RG.n || poleNations!==W.nations){ poleAt=new Array(RG.n); poleLook=new Float64Array(RG.n).fill(-1); poleNations=W.nations; }   // (a new match)
   if (capR.length!==RG.n) capR=new Uint8Array(RG.n); else capR.fill(0);   // (the capitals' regions, once a frame: since v164, a look at every kingdom for each region)
   for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && n.capTile>=0) capR[region[n.capTile]]=1; }
   for (let r=1;r<RG.n;r++){
@@ -637,8 +643,9 @@ function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     if (x<vx0-12||gy<vy0||x>vx1+12||gy-20>vy1) continue;
     // the pole and its flag as one picture, made once for each flag, height and flutter (since v152: the same pixels, from six drawing calls
     // a flag every frame before, over every region on screen)
-    const up=!W.rOcc[r], top=up ? Math.round(gy-17+(1-W.rFlag[r])*12) : 0;
-    ctx.drawImage(flagPole(up ? W.nations[o].code : '',top-gy,wave),x-1,gy-19);
+    const up=!W.rOcc[r], dy=up ? Math.round(gy-17+(1-W.rFlag[r])*12)-gy : 0, look=up ? ((o*64+dy+32)*2+wave)*2+1 : wave*2;
+    let pc=poleAt[r]; if (poleLook[r]!==look || !pc){ pc=flagPole(up ? W.nations[o].code : '',dy,wave); poleAt[r]=pc; poleLook[r]=look; }
+    ctx.drawImage(pc,x-1,gy-19);
     const v=W.rFlagV[r];
     if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
       const f=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
@@ -870,7 +877,7 @@ function drawSmithLinks(zoom: number, dpr: number){
   ctx.stroke();
 }
 export function render(now: number, dt: number){
-  frameN++; glideFrame();
+  frameN++; glideFrame(); const flashSeen=flashLast();
   stepCamAnim(now);
   pruneNotes(now);
   flushWorld();
@@ -889,7 +896,19 @@ export function render(now: number, dt: number){
   if (detail && client.coalView) client.coalView=0;   // (zoomed in to the map close up: the coalition view is let go; since v125)
 
   ctx.setTransform(1,0,0,1,0,0);
-  ctx.fillStyle=SEA; ctx.fillRect(0,0,w,h);
+  { // the sea round the map: only where the map's picture (opaque, drawn over it next) leaves the screen uncovered (since v185 not under it
+    // as well: a whole screen of fill every frame, under a map that covers it all once zoomed in). A pixel short of the map's edge, which
+    // is drawn smoothed
+    const ix0=Math.max(0,Math.ceil(-camX*zoom)+1), iy0=Math.max(0,Math.ceil(-camY*zoom)+1), ix1=Math.min(w,Math.floor((RW-camX)*zoom)-1), iy1=Math.min(h,Math.floor((RH-camY)*zoom)-1);
+    ctx.fillStyle=SEA;
+    if (ix0>=ix1 || iy0>=iy1) ctx.fillRect(0,0,w,h);
+    else {
+      if (iy0>0) ctx.fillRect(0,0,w,iy0);
+      if (iy1<h) ctx.fillRect(0,iy1,w,h-iy1);
+      if (ix0>0) ctx.fillRect(0,iy0,ix0,iy1-iy0);
+      if (ix1<w) ctx.fillRect(ix1,iy0,w-ix1,iy1-iy0);
+    }
+  }
   ctx.imageSmoothingEnabled=false;
   ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
   { const zd=DETAIL_CSS*dpr/RS; setTileCap((Math.ceil(w/zd/CH)+3)*(Math.ceil(h/zd/CH)+3)*1.4); }   // (what the screen shows at the switch, and a ring round it)
@@ -910,12 +929,17 @@ export function render(now: number, dt: number){
     ctx.fillStyle='rgba(225,245,240,.8)'; const tt=now*0.0017, spX=glints.x, spY=glints.y, spPh=glints.ph;
     for (let i=0;i<spX.length;i++){ const x=spX[i], y=spY[i]; if (x<vx0||y<vy0||x>vx1||y>vy1) continue; const s=Math.sin(tt*(0.7+(i%5)*0.15)+spPh[i]); if (s>0.93) ctx.fillRect(x,y,s>0.975?3:2,1); }
   }
-  // conquest flashes
-  for (let i=0;i<FL;i++){
-    const age=Math.max(0,now-flTime[i]); if (age>420 || !flTime[i]) continue;
-    const t=flT[i], x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue;
-    if (!W.nations[flO[i]]) continue;
-    ctx.globalAlpha=0.8*(1-age/420); ctx.fillStyle=flO[i]?styleOf(flO[i]).light:'#ffffff'; ctx.fillRect(x,y,RS,RS);
+  // conquest flashes: since v185 a row of tiles that went to one kingdom together (within FLASH_JOIN ms) as one rectangle; a region taken
+  // whole flashed as hundreds of squares before, each its own drawing call. The flashes are looked at only while one may still be lit
+  if (now-flashSeen<=420) for (let i=0;i<FL;i++){
+    const t0=flTime[i]; if (!t0) continue;
+    const age=Math.max(0,now-t0); if (age>420) continue;
+    const o=flO[i], t=flT[i];
+    let n=1; while (i+n<FL && flO[i+n]===o && flT[i+n]===t+n && (t+n)%TW!==0 && Math.abs(flTime[i+n]-t0)<FLASH_JOIN) n++;
+    i+=n-1;
+    const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x+(n-1)*RS<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue;
+    if (!W.nations[o]) continue;
+    ctx.globalAlpha=0.8*(1-age/420); ctx.fillStyle=o?styleOf(o).light:'#ffffff'; ctx.fillRect(x,y,RS*n,RS);
   }
   ctx.globalAlpha=1;
   for (const { t } of shown) if (t?.nature) ctx.drawImage(t.nature,t.x0,t.y0);
@@ -951,8 +975,9 @@ export function render(now: number, dt: number){
   if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
 
-  // particles
+  // particles (those off screen, since v185, not drawn: smoke drifts on for seconds after its fire has scrolled away)
   for (let i=0;i<fx.pcount;i++){
+    const X=ppx[i], Y=ppy[i]; if (X<vx0-4 || Y<vy0-4 || X>vx1+1 || Y>vy1+1) continue;
     const f=plife[i]/pmax[i], k=pkind[i], s=psize[i];
     if (k===0) ctx.fillStyle = f>0.7?'#fff4c0':f>0.45?'#ffc845':f>0.22?'#ff6e2e':'#a8341c';
     else if (k===1) ctx.fillStyle = f>0.6?'rgba(58,52,50,.72)':f>0.3?'rgba(84,78,76,.5)':'rgba(112,106,104,.26)';
@@ -960,7 +985,7 @@ export function render(now: number, dt: number){
     else if (k===4) ctx.fillStyle = f>0.6?'rgba(242,240,234,.8)':f>0.3?'rgba(236,234,228,.5)':'rgba(230,228,222,.25)';   // gun smoke
     else ctx.fillStyle = f>0.5?'rgba(235,232,224,.55)':'rgba(235,232,224,.25)';
     const sz = k===0 && f<0.4 ? 1 : s;
-    ctx.fillRect(Math.floor(ppx[i]),Math.floor(ppy[i]),sz,sz);
+    ctx.fillRect(Math.floor(X),Math.floor(Y),sz,sz);
   }
   // arrows from watchtowers and castles: a flash on the battlements, a bright bolt arcing over
   // with a fading streak behind it, and a burst where it hits
