@@ -10,7 +10,7 @@ import { client } from './client';
 import { view, resize, cam } from './render/camera';
 import { ovBuf, recoverTerrain } from './render/terrain';
 import { drawPlotAndNeighbours } from './render/sprites';
-import { render, resetGhosts, noteSplat } from './render/render';
+import { render, resetGhosts, noteSplat, drawnPerson } from './render/render';
 import { on as simOn } from './sim/events';
 import { resetPeople } from './render/people';
 import { shots, fx } from './render/effects';
@@ -22,13 +22,13 @@ import { bindInput } from './ui/input';
 import { refreshBuildPanel } from './ui/build';
 import { $ } from './ui/dom';
 import { openArmy } from './ui/army';
-import { newGame, step, trySpawn, playerAttack, setSoldierShare, pickBanner, finishPick } from './game';
+import { newGame, step, stepSlices, sliceBudget, tickUnderWay, trySpawn, playerAttack, setSoldierShare, pickBanner, finishPick } from './game';
 import { openDiplomacy } from './ui/diplomacy';
 import { ELITES } from './sim/elite';
 import { elitePortrait } from './render/hires';
 import { setupPhone } from './ui/phone';
 import { setupUnits } from './ui/units';
-import { advance } from './sim/match';
+import { advance, stateHash } from './sim/match';
 import { setupOnline, playTurns, behind, net } from './ui/online';
 import { setupLang } from './ui/lang';
 import { setupMenu } from './ui/menu';
@@ -58,15 +58,23 @@ function frame(now: number){
   const running = client.state==='play';
   let ran=0;   // (ticks this frame: the panels are brought up to date on a frame without one, when they can wait; since v182)
   if (client.online){
-    // online: the game moves only by the server's turns (ui/online.ts), all of those that came in, faster when far behind
-    try { ran=playTurns(behind()>20 ? 40 : 12); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
+    // online: the game moves only by the server's turns (ui/online.ts), a tick at a time in slices like the game alone (below): each frame
+    // the share of the turns' ticks its own time calls for (20 a second), more when turns pile up, much more when far behind
+    try { const q=behind(); ran=playTurns(q>20 ? 40 : sliceBudget(dt*20+Math.max(0,q-1)*net.ticksPerTurn*0.5)); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
   } else if (running){
-    // the game's clock runs on as fast as the machine allows: ticks are run for at most STEP_BUDGET ms of the frame (always one, if one is due),
-    // and a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture for a second
     acc+=dt*client.speed;
-    const t0=performance.now(); let n=0;
-    try { while (acc>=TICK && n<12 && (n===0 || performance.now()-t0<STEP_BUDGET)){ step(); acc-=TICK; n++; } } catch (e){ acc=0; fault('simulation',e); }
-    ran=n;
+    if (client.tutorial){
+      // the tutorial (its guide changes the world as it goes, between ticks): whole ticks, at most STEP_BUDGET ms of them in a frame
+      const t0=performance.now(); let n=0;
+      try { while (acc>=TICK && n<12 && (n===0 || performance.now()-t0<STEP_BUDGET)){ step(); acc-=TICK; n++; } } catch (e){ acc=0; fault('simulation',e); }
+      ran=n;
+    } else {
+      // the game's clock runs on as fast as the machine allows, each tick worked through in slices over the frames until the next is due
+      // (game.ts stepSlices, since v184): a frame gets the share of a tick its own time calls for, a little more to catch up when behind (12 ms
+      // at most); a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture
+      const due=dt*client.speed/TICK+Math.max(0,acc/TICK-1)*0.5;
+      try { ran=stepSlices(performance.now()+sliceBudget(due),() => { if (acc>=TICK){ acc-=TICK; return true; } return false; }); } catch (e){ acc=0; fault('simulation',e); }
+    }
     if (acc>=TICK*2) acc=TICK*2;
   } else if (client.state==='pick'){
     // the regions are being chosen: the bots look again as the seconds run (the game's own clock has not started)
@@ -103,6 +111,7 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=Math.ceil((ELITES.length-1)/cols)*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
     for (let e=1;e<ELITES.length;e++){ const i=e-1; g.drawImage(elitePortrait(W.nations[1] ? 1 : 0,e,ELITES[e].skin.horse,s,e%3===0 ? 2 : 0),(i%cols)*32*s,((i/cols)|0)*40*s); }
     return c.toDataURL(); },
+  hash:()=>stateHash(), get tickBusy(){ return tickUnderWay(); }, drawnPerson,
   get net(){return net;}, newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
   navalSites:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (navalSite(n,q).orient>=0) out.push(q); return out; },
   freePlots:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (!plotProblem(n,q)) out.push(q); return out; },

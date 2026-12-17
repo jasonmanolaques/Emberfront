@@ -1017,7 +1017,19 @@ function breakOff(x: Army, beaten=false){
 /* ---------- each tick ---------- */
 /** A tick of the armies. `sold`: each kingdom's soldiers in the order of the people, as the population's pass found them, and `seen` how many
     people there were then (byId has them all; those come since are added here, the soldiers among them too). */
-export function updateWar(sold: Human[][], seen: number){
+export function* warSteps(sold: Human[][], seen: number): Generator<void, void, void> {   // (in parts since v184: sim.ts tickSteps; the work in plain functions)
+  warStart(sold, seen);
+  yield;
+  led.clear();
+  const A=W.armies; for (let k=0;k<A.length;){ k=armiesOn(A,k,4); if (k<A.length) yield; }   // (a few armies at a time)
+  yield;
+  if (W.tickN%5===0){ homeDefence(); seekFoes(); engage(); joinBattles(); }
+  for (const x of W.armies) if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y){ fight(x,y); yield; } }   // (a battle at a time)
+  warEnd();
+}
+/** The armies' turn begins: the people by id and the soldiers out of doors brought up to date, crises that run out, castles mending, the
+    armies synced with their barracks, sieges and garrisons. */
+function warStart(sold: Human[][], seen: number){
   const N=W.nations, M=W.M, H=W.humans;
   for (let i=seen;i<H.length;i++) byId.set(H[i].id,H[i]);
   while (soldiersOf.length<N.length) soldiersOf.push([]);
@@ -1034,10 +1046,14 @@ export function updateWar(sold: Human[][], seen: number){
   if (W.tickN%BOOK===2) strays();
   findSieges();
   garrisons();
-  led.clear();
-  for (const x of W.armies) stepArmy(x);
-  if (W.tickN%5===0){ homeDefence(); seekFoes(); engage(); joinBattles(); }
-  for (const x of W.armies) if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y) fight(x,y); }
+}
+/** A tick of the armies A[k...], `n` of them at most (the list as it stands as they go: one made on the way is stepped too). Where it stopped. */
+function armiesOn(A: Army[], k: number, n: number){
+  for (let c=0;c<n && k<A.length;c++, k++) stepArmy(A[k]);
+  return k;
+}
+/** The armies' turn ends: castles stormed, battles over, guests sent back, flags and the forts' fire. */
+function warEnd(){
   if (fallen.length){ const f=fallen; fallen=[]; for (const [c,a] of f) if (W.nations[c].alive && W.nations[c].capTile>=0) castleFalls(c,a); }   // (stormed through the breach)
   for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))) afterBattle(x);
   releaseGuests();

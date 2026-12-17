@@ -265,6 +265,11 @@ export function resizeGrid(w: number, h: number){
   placeCentres();
 }
 
+/** A tick worked through in parts (since v184: game.ts runs a tick a slice at a time, the screen drawn between slices): `open` while one is
+    left half done. Whatever looks at the world from outside the simulation at that moment (the map drawn, a tooltip, a panel) must leave the
+    tick's own tables alone (territory.ts castleOf): the tick goes on exactly as it would have in one go. */
+export const tickState = { open: false };
+
 export const W = {
   map: 'gen',   // 'gen' for a generated map, else a real-world one (sim/realmap.ts)
   mapSeed: 1, srand: Math.random as Rng, seaLevel: 0, heightRange: 1, landCount: 1, landTiles: new Int32Array(0),

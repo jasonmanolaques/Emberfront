@@ -15,7 +15,7 @@ import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildTower, produce, resetHomes, PRODUCE_TICKS } from './buildings';
 import { scanContacts, census, censusStep } from './census';
 import { botThink } from './bots';
-import { updatePopulation, resetWalks, resetRooms, soldierMax, foundBonus } from './population';
+import { populationSteps, resetWalks, resetRooms, soldierMax, foundBonus } from './population';
 import { fortUpkeep } from './war';
 import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region, landHooks } from './regions';
@@ -338,7 +338,27 @@ export function incomeParts(n: Nation){
   return { tax, land, found, boost, draft, soldiers:n.wageS, militia:n.wageM, towers:fortUpkeep(n.id) };
 }
 export const grossIncome = (n: Nation) => { const p=incomeParts(n); return p.tax+p.land+p.found+p.boost-p.draft; };
-export function tick(){
+/** One tick, all at once (the tests, the tools, the tutorial). */
+export function tick(){ const g=tickSteps(); while (!g.next().done){ /* each part in turn */ } }
+/** One tick in parts (since v184): the same work in the same order, stopping at the places marked `yield` (between the bots' turns, the
+    kingdoms' bookkeeping, every few armies and a few hundred people), so a long late-game tick can be spread over the frames drawn while it
+    is due (game.ts) instead of stalling one of them. Nothing the simulation does depends on where it stops: the screen only looks between parts
+    (and tickState.open tells the few tables that care). */
+export function* tickSteps(): Generator<void, void, void> {
+  tickStart();
+  yield;
+  const N=W.nations;
+  for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive && !n.isPlayer && W.simTime>=n.nextThink){ botThink(n); yield; } }   // (a bot's turn to think can be long: one at a time)
+  produce();
+  updatePacts();
+  updateResearch();
+  updateNaval();
+  yield;
+  yield* populationSteps();
+  tickEnd();
+}
+/** A tick begins: the commands, the clock, taxes and wages, goods, boats, outbids, settling, fires and the census. */
+function tickStart(){
   if (W.commands.length){ for (const c of W.commands) applyCommand(c); W.commands.length=0; }
   W.simTime+=TICK; W.tickN++;
   const N=W.nations;
@@ -359,12 +379,10 @@ export function tick(){
   const burning=W.burning;
   for (let i=burning.length-1;i>=0;i--){ const q=burning[i]; pBurn[q]-=TICK; if (pBurn[q]<=0){ burning[i]=burning[burning.length-1]; burning.pop(); toRuins(q); } }
   censusStep(W.tickN%10);
-  for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive && !n.isPlayer && W.simTime>=n.nextThink) botThink(n); }
-  produce();
-  updatePacts();
-  updateResearch();
-  updateNaval();
-  updatePopulation();
+}
+/** A tick ends: regions, stories, and each kingdom's strength. */
+function tickEnd(){
+  const N=W.nations;
   updateRegions();
   updateStories();
   for (let i=1;i<N.length;i++){

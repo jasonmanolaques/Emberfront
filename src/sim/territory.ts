@@ -1,6 +1,6 @@
 /* ---------- territory & combat ---------- */
 import { GAME_SPEED, TW, TH, NT, PW, PH, TMULT, B_TOWER, B_CASTLE, B_CPART, B_BARRACKS, GOLD_PER_TILE, isStructure } from '../core/constants';
-import { W, owner, occ, terr, isLand, waste, isle, frontMark, pType, pOwner, pBurn, landChanged, type Attack } from './state';
+import { W, owner, occ, terr, isLand, waste, isle, frontMark, pType, pOwner, pBurn, landChanged, tickState, type Attack } from './state';
 import { on } from './events';
 import { ignite, captureBuilding } from './buildings';
 import { hypot } from '../core/dmath';
@@ -73,6 +73,10 @@ export function openTo(a: number, r: number, t: number){
     a look at every kingdom for every tile a settling push weighed.) */
 let castleAt=new Int32Array(0), castleTick=-1;
 function castleOf(r: number, a: number){
+  if (tickState.open){   // (looked at from the screen with a tick half done: worked out on the spot, the tick's table left as the tick made it)
+    for (let o=1;o<W.nations.length;o++){ const n=W.nations[o]; if (n?.alive && n.capTile>=0){ const cr=region[n.capTile]; if (cr && cr===r) return o!==a ? o : 0; } }
+    return 0;
+  }
   if (castleTick!==W.tickN || castleAt.length!==RG.n){
     if (castleAt.length!==RG.n) castleAt=new Int32Array(RG.n); else castleAt.fill(0);
     for (let o=1;o<W.nations.length;o++){ const n=W.nations[o]; if (n?.alive && n.capTile>=0){ const cr=region[n.capTile]; if (cr && !castleAt[cr]) castleAt[cr]=o; } }

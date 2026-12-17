@@ -10,7 +10,7 @@ import { W } from '../sim/state';
 import { commandSink } from '../sim/sim';
 import { advance, stateHash } from '../sim/match';
 import { PROTOCOL, HASH_EVERY, FANTASY_FLAGS, FANTASY_STYLES, QUEUE, QUEUE_MODES, type ToClient, type ToServer, type LobbyInfo, type QueueMode } from '../net/protocol';
-import { startOnline, finishPick, step as afterStep, MAPS } from '../game';
+import { startOnline, finishPick, stepSlices, tickUnderWay, MAPS } from '../game';
 import { countryByCode } from '../core/countries';
 import { flagCSS } from '../render/flags';
 import { openFlags, chooseFlag, shutNations } from './nations';
@@ -98,7 +98,7 @@ function onMessage(m: ToClient){
   if (m.type==='lobbies'){ net.lobbies=m.lobbies; net.joined=m.joined; net.team=m.team ?? 0; net.at=performance.now(); autoTeam(); panel(); }
   else if (m.type==='error'){ if (!staleReload(m.text)) toast(m.text); }
   else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
-    net.turns=[]; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
+    net.turns=[]; turn=null; turnLeft=0; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
     closeTitleWindows();
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? [],{ mode:m.mode ?? 'grand', teams:m.teams });
@@ -118,19 +118,27 @@ function keepUp(){ try { playTurns(1e9); } catch (e){ console.error(e); } }
     were played. */
 export function playTurns(budget: number): number {
   if (!client.online) return 0;
-  const t0=performance.now(); let k=0;
-  while (net.turns.length && (k===0 || performance.now()-t0<budget)){
-    const turn=net.turns.shift()!;
-    W.commands.push(...(turn.c as never[]));
-    for (let i=0;i<net.ticksPerTurn;i++){
-      if (client.state==='pick'){ if (advance()) finishPick(); }
-      else afterStep();
+  const until=performance.now()+budget; let k=0;
+  // a turn's ticks are worked through in slices (game.ts stepSlices, since v184), as many in a frame as the budget allows: a turn can be left
+  // half played till the next frame; its commands go in before its first tick, the fingerprint is taken once its last tick is done
+  for (;;){
+    if (!turn){
+      if (!net.turns.length) break;
+      turn=net.turns.shift()!; turnLeft=net.ticksPerTurn;
+      W.commands.push(...(turn.c as never[]));
     }
+    while (turnLeft>0 && client.state==='pick'){ turnLeft--; if (advance()) finishPick(); }   // (the choosing: as it was)
+    if (client.state!=='pick') stepSlices(until,() => { if (turnLeft>0){ turnLeft--; return true; } return false; });
+    if (turnLeft>0 || tickUnderWay()) break;   // (out of time: the rest of the turn next frame)
     net.played=turn.n; k++;
     if (turn.n%HASH_EVERY===0){ const h=stateHash(); send({ type:'hash', turn:turn.n, h }); net.prints.set(turn.n,h); if (net.prints.size>20) net.prints.delete(net.prints.keys().next().value!); }
+    turn=null;
+    if (performance.now()>=until) break;
   }
   return k;
 }
+/** The turn being played (its ticks spread over frames), and how many of its ticks are still to begin. */
+let turn: Turn | null=null, turnLeft=0;
 /** How many turns wait to be played (the HUD shows it when the browser falls behind). */
 export const behind = () => net.turns.length;
 

@@ -39,7 +39,7 @@ import { on } from './events';
 import { StampSet, IdMap } from '../core/util';
 import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
-import { updateWar, peopleById, byIdFresh, wageOf, guardStep, alarmStep, mayStand, inField, warringNow, inPhalanx, defendersNear } from './war';
+import { warSteps, peopleById, byIdFresh, wageOf, guardStep, alarmStep, mayStand, inField, warringNow, inPhalanx, defendersNear } from './war';
 import { FERRY_PACE, laneBox } from './naval';
 import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './research';
 import { ELITES, ELITE_TRAIN_TICKS } from './elite';
@@ -1093,11 +1093,33 @@ let countNow=true;   // (the next tick counts heads whatever: a new match, or a 
 /** The next tick counts every kingdom's people, soldiers and the rest, rather than waiting its turn. */
 export const countHeads = () => { countNow=true; };
 let builders=new Int32Array(0);
-export function updatePopulation(){
+/** The people's part of a tick (sim.ts tickSteps), in parts: it stops (yield) every so many people, after each kingdom's bookkeeping and
+    in the armies' turn (war.ts warSteps), never inside a pass that builds a table the screen reads (the people by id). The work itself is
+    done by plain functions over a stretch of the people at a time (a long loop in a generator runs a good deal slower). */
+export function* populationSteps(): Generator<void, void, void> {
   const N=W.nations, H=W.humans;
   // people die when their kingdom falls, the ground under them is taken, or they fall in battle
-  const workers=WORKERS; workers.clear();   // (the villagers with a workplace, by id, gathered on the way for the medics: since v182, a pass of its own before)
-  for (let i=H.length-1;i>=0;i--){
+  WORKERS.clear();   // (the villagers with a workplace, by id, gathered on the way for the medics: since v182, a pass of its own before)
+  for (let i=H.length-1;i>=0;){ i=sortOut(H,i,1024); if (i>=0) yield; }
+  if (W.tickN%BOOK===0) checkSleepers();
+  updateMedics(reviveWounded, WORKERS);   // the wounded bleed, or heal in their beds
+  buildUnits();  // which barracks stand, and their armies
+  const seen=regroup(H);
+  yield;
+  for (let i=1;i<N.length;i++){ if (!N[i].alive) continue; if (i>1) yield; books(i,H); }   // (a kingdom's bookkeeping at a time)
+  yield* warSteps(SOLD, seen);   // the armies: crises, orders, marches, battles, flags (after the soldiers are stationed in their barracks' armies)
+  yield;
+  for (let i=0;i<H.length;){ i=walkOn(H,i,256); if (i<H.length) yield; }
+  // headcount after everyone has moved, so it matches what is on the map (every BOOK ticks: the counts move slowly; and at once after a full count of the map)
+  if (W.tickN%BOOK!==0 && !countNow) return;
+  countNow=false;
+  headcount(H);
+}
+/** The first look at the people, from H[i] down, `n` of them at most: who dies, falls asleep or is set back on his own ground; the villagers
+    with a workplace gathered for the medics (WORKERS). Where it stopped (-1: all done). */
+function sortOut(H: Human[], i: number, n: number){
+  const N=W.nations, workers=WORKERS;
+  for (let c=0;c<n && i>=0;c++, i--){
     const h=H[i];
     if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && h.hp>0 && (W.tickN+h.id)%BOOK!==0 && N[h.o].alive){ if (h.work>=0 && h.kind===H_VILLAGER) workers.set(h.id,h); continue; }   // (one resting at home is looked at every BOOK ticks)
     if (canSleep(h)){ fallAsleep(h); H[i]=H[H.length-1]; H.pop(); continue; }   // (and then falls asleep: a number in his house)
@@ -1112,9 +1134,11 @@ export function updatePopulation(){
       release(h); H[i]=H[H.length-1]; H.pop();
     } else if (h.work>=0 && h.kind===H_VILLAGER) workers.set(h.id,h);
   }
-  if (W.tickN%BOOK===0) checkSleepers();
-  updateMedics(reviveWounded, workers);   // the wounded bleed, or heal in their beds
-  buildUnits();  // which barracks stand, and their armies
+  return i;
+}
+/** Each kingdom's people, soldiers and home builders this tick, and the people by id (for the armies): one pass. How many people there were. */
+function regroup(H: Human[]){
+  const N=W.nations;
   while (groups.length<N.length) groups.push([]);
   for (let i=0;i<N.length;i++) groups[i].length=0;   // (the same arrays every tick: no garbage)
   if (builders.length<N.length) builders=new Int32Array(N.length+8); else builders.fill(0);
@@ -1127,39 +1151,44 @@ export function updatePopulation(){
                                                 // payroll and the armies' roll each looked at everyone)
     if (!h.gar){ groups[h.o].push(h); if (h.home>=0) builders[h.o]++; }   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)   // (and those building a home of their own, counted on the way: since v152)
   }
-  const seen=H.length;
-  for (let i=1;i<N.length;i++){
-    const n=N[i], mine=groups[i];
-    if (!n.alive) continue;
-    const k=housing[i] ??= { people:0, builders:0 };
-    const people=mine.length+n.sleepers;   // (the sleepers are people too: numbers in their houses)
-    k.people=people; k.builders=builders[i];
-    if ((W.tickN+i)%30===3) upkeepHouses(n, people);   // (every 3 s, the kingdoms taking turns: since v112, every second)
-    const turn=(W.tickN+i)%BOOK===0;   // (the kingdom's bookkeeping, every BOOK ticks, the kingdoms taking turns)
-    if (turn) house(n, mine);
-    if (turn && n.sleepers>0 && needsHome(n) && roomForHome(n)){   // (houses to build: sleepers wake to build them, as resting villagers did)
-      const [cx,cy]=n.capTile>=0 ? doorOf(n) : [n.ltx*2,n.lty*2];
-      for (const h of wakeNear(n,Math.min(2,people-n.houses-k.builders),cx,cy)){ mine.push(h); think(h); h.wait=0; }
-    }
-    if (n.capTile>=0 && (n.humanProg+=humanRate(n,mine.length+n.sleepers))>=HUMAN_EVERY){
-      n.humanProg-=HUMAN_EVERY;
-      // every newcomer is a villager, out of a house's door, who trains at a barracks to be a soldier (balance); a siege changes nothing: the
-      // castle's garrison fights it (sim/war.ts)
-      spawnHuman(n, H_VILLAGER, false, mine);
-      mine.push(H[H.length-1]);
-    }
-    payroll(n, SOLD[i]);
-    if (turn) balance(n, mine, barracksOf(n));   // (its barracks looked up only on its turn: since v164, every tick before)
-    for (const h of station(n, SOLD[i], switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
-    if (stationed.unplaced) demote(SOLD[i]);   // (every soldier with a barracks: nobody to demote; since v182, a look at everyone every tick before)
-    armUp(n, switching);
-    if (turn) staffGuilds(n, mine);
+  return H.length;
+}
+/** Kingdom i's bookkeeping for the tick: its houses, newcomers, wages, recruits, barracks and workshops. */
+function books(i: number, H: Human[]){
+  const N=W.nations, n=N[i], mine=groups[i];
+  const k=housing[i] ??= { people:0, builders:0 };
+  const people=mine.length+n.sleepers;   // (the sleepers are people too: numbers in their houses)
+  k.people=people; k.builders=builders[i];
+  if ((W.tickN+i)%30===3) upkeepHouses(n, people);   // (every 3 s, the kingdoms taking turns: since v112, every second)
+  const turn=(W.tickN+i)%BOOK===0;   // (the kingdom's bookkeeping, every BOOK ticks, the kingdoms taking turns)
+  if (turn) house(n, mine);
+  if (turn && n.sleepers>0 && needsHome(n) && roomForHome(n)){   // (houses to build: sleepers wake to build them, as resting villagers did)
+    const [cx,cy]=n.capTile>=0 ? doorOf(n) : [n.ltx*2,n.lty*2];
+    for (const h of wakeNear(n,Math.min(2,people-n.houses-k.builders),cx,cy)){ mine.push(h); think(h); h.wait=0; }
   }
-  updateWar(SOLD, seen);   // the armies: crises, orders, marches, battles, flags (after the soldiers are stationed in their barracks' armies)
-  for (const h of H){ if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && (W.tickN+h.id)%BOOK!==0) continue; if (!inPhalanx(h)) step(h); }   // (resting at home: looked at every BOOK ticks)   // (the soldiers of an army stand in its phalanx: sim/war.ts moves them)
-  // headcount after everyone has moved, so it matches what is on the map (every BOOK ticks: the counts move slowly; and at once after a full count of the map)
-  if (W.tickN%BOOK!==0 && !countNow) return;
-  countNow=false;
+  if (n.capTile>=0 && (n.humanProg+=humanRate(n,mine.length+n.sleepers))>=HUMAN_EVERY){
+    n.humanProg-=HUMAN_EVERY;
+    // every newcomer is a villager, out of a house's door, who trains at a barracks to be a soldier (balance); a siege changes nothing: the
+    // castle's garrison fights it (sim/war.ts)
+    spawnHuman(n, H_VILLAGER, false, mine);
+    mine.push(H[H.length-1]);
+  }
+  payroll(n, SOLD[i]);
+  if (turn) balance(n, mine, barracksOf(n));   // (its barracks looked up only on its turn: since v164, every tick before)
+  for (const h of station(n, SOLD[i], switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
+  if (stationed.unplaced) demote(SOLD[i]);   // (every soldier with a barracks: nobody to demote; since v182, a look at everyone every tick before)
+  armUp(n, switching);
+  if (turn) staffGuilds(n, mine);
+}
+/** Everyone not in an army's phalanx takes his step, from H[i] on, `n` of them at most (those resting at home only every BOOK ticks). Where it
+    stopped. */
+function walkOn(H: Human[], i: number, n: number){
+  for (let c=0;c<n && i<H.length;c++, i++){ const h=H[i]; if (((h.task===TASK_REST && h.kind===H_VILLAGER) || h.task===TASK_KEEP) && (W.tickN+h.id)%BOOK!==0) continue; if (!inPhalanx(h)) step(h); }   // (resting at home: looked at every BOOK ticks)   // (the soldiers of an army stand in its phalanx: sim/war.ts moves them)
+  return i;
+}
+/** Each kingdom's headcount, wages and strength, from everyone (and the sleepers). */
+function headcount(H: Human[]){
+  const N=W.nations;
   for (const n of N){ n.villagers=0; n.soldiers=0; n.militia=0; n.called=0; n.wageS=0; n.wageM=0; n.training=0; n.beggars=0; n.homeless=0; n.unhoused=0; n.taxpayers=0; n.might=0; n.jobs[0]=n.jobs[1]=n.jobs[2]=n.jobs[3]=n.jobs[4]=0; n.studying=0; }
   for (const n of N){ n.villagers+=n.sleepers; n.taxpayers+=n.sleepers; }   // (asleep at home: housed villagers, who pay their tax)
   // (since v131 a kingdom's strength is its soldiers' hit points, whole: summed here with the headcount, every BOOK ticks, at no extra cost)

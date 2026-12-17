@@ -34,4 +34,7 @@ export const client = {
   soloTeam: 1,              // the player's team colour in a Solo 2v2 (1..10)
   choices: {} as Record<number, { me: string; rivals: string[]; hand?: boolean }>,   // what was chosen on each map (by MAPS index)          // the army (campaign id) the player has taken in hand with a right-click, or -1
 };
+/** The simulation's beat as this browser sees it (since v184): when the last tick was finished (performance.now()) and the real time between
+    ticks lately (milliseconds; 50 at the game's speed when the machine keeps up). The screen glides the people over that time (render.ts). */
+export const tickClock = { at: 0, gap: 50 };
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -3,10 +3,10 @@ import { TW, PLAYER, setPlayer, B_SMITHY, B_TOWER } from './core/constants';
 import { flagCSS } from './render/flags';
 import { fitChoice, available, randomRivals, handPicked } from './ui/nations';
 import { clamp, fmt } from './core/util';
-import { W, owner, isLand, pType } from './sim/state';
+import { W, owner, isLand, pType, tickState } from './sim/state';
 import { listen } from './sim/events';
-import { newWorld, startMatch, bordersOn, queueCommand, tick } from './sim/sim';
-import { client } from './client';
+import { newWorld, startMatch, bordersOn, queueCommand, tick, tickSteps } from './sim/sim';
+import { client, tickClock } from './client';
 import { settlePlan } from './sim/naval';
 import { cam, fitCam, focusOn } from './render/camera';
 import { buildBase, paintAll, paintRoad, paintTile, repaint, sizeTerrain } from './render/terrain';
@@ -252,7 +252,7 @@ export const MAPS: { name: string; map: string; seed?: number; thumb?: string }[
 /** Starts afresh on the current map (MAPS), or with `seed`, on a map generated from it (or on `map`, from that seed: online). */
 export function newGame(seed?: number, map?: string){
   const m=MAPS[client.mapIndex];
-  cancelPick(); client.fonts=[];
+  cancelPick(); client.fonts=[]; dropTick();
   if (seed!==undefined) newWorld(seed,map);
   else newWorld(m.seed ?? (Math.random()*2147483647)|0, m.map);
   fitChoice();
@@ -269,11 +269,56 @@ export function newGame(seed?: number, map?: string){
 /** On to the next map of MAPS. */
 export function nextMap(){ client.mapIndex=(client.mapIndex+1)%MAPS.length; newGame(); }
 
-/** One simulation step plus the checks this client makes after it. */
+/** One simulation step plus the checks this client makes after it (a tick left half done by stepSlices is finished first). */
 export function step(){
+  finishTick();
   tick();
-  if (W.tickN%10===5 && !client.tutorial) checkEnd();   // (the tutorial ends with its own card)
+  afterTick();
 }
+/** The checks this client makes after each tick. */
+function afterTick(){
+  if (W.tickN%10===5 && !client.tutorial) checkEnd();   // (the tutorial ends with its own card)
+  const now=performance.now(), g=now-tickClock.at; tickClock.at=now;
+  if (g<400) tickClock.gap+=(Math.min(200,Math.max(16,g))-tickClock.gap)*0.15;   // (a pause, a hidden tab, a game started: not counted)
+}
+
+/* ---------- the simulation a slice at a time (since v184) ----------
+   Late in a game a tick can take longer than a frame: run whole in the frame it fell due, it stalled every third frame (a hitch the eye sees
+   as choppy movement), and online two ticks came at once with every turn. Now a tick is worked through in parts (sim.ts tickSteps), as much
+   of it in each frame as the time until the next tick is due calls for, the picture drawn in between. The parts are the same work in the same
+   order, so the game comes out exactly as it did; tickState.open tells the screen's looks at the world that a tick is half done. */
+let job: Generator<void, void, void> | null=null, jobWorld: unknown=null, jobMs=0;
+/** What a tick has taken lately, in milliseconds (an average, for how much of each frame the simulation is given). */
+export let tickMs=4;
+/** A new game: the tick under way (if any) is let go. */
+export function dropTick(){ job=null; jobWorld=null; tickState.open=false; }
+/** Is a tick half done? */
+export const tickUnderWay = () => job!==null;
+/** Works on the simulation until `until` (a performance.now() time): the tick under way first, then a new one each time `more()` says one
+    is due; returns how many ticks it finished. */
+export function stepSlices(until: number, more: () => boolean): number {
+  let done=0;
+  tickState.open=false;
+  if (job && jobWorld!==W.nations) job=null;   // (a new world since it began: let go)
+  try {
+    let t=performance.now();
+    for (;;){
+      if (!job){ if (!more()) break; job=tickSteps(); jobWorld=W.nations; jobMs=0; }
+      const end=job.next().done, now=performance.now();
+      jobMs+=now-t; t=now;
+      if (end){ job=null; tickMs+=(jobMs-tickMs)*0.1; done++; afterTick(); }
+      if (now>=until) break;
+    }
+  } catch (e){ job=null; throw e; }
+  finally { tickState.open=job!==null; }
+  return done;
+}
+/** The tick under way, finished now (before a whole tick is run some other way). */
+export function finishTick(){ if (job) stepSlices(Infinity,() => false); }
+/** The share of a frame the simulation is given: what `due` ticks take (by tickMs), a little over, at least 1 ms. At most 12 ms, or a whole
+    tick's time where a tick takes longer (a slow machine late in a game: as before v184, when a frame ran at least a whole tick, the game's
+    clock keeps up as well as the machine allows, the frames as even as they can be), and never more than 50 ms. */
+export const sliceBudget = (due: number) => Math.min(Math.max(12,Math.min(tickMs,50)),Math.max(1,tickMs*due*1.2));
 
 /** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
     (kingdoms 1, 2, ...), the bots after them; the 15 seconds of choosing, moved by the server's turns like the rest of the match. */

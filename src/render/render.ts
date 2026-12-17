@@ -6,7 +6,7 @@
 import { TW, TH, RW, RH, PW, PH, PS, RS, K, PLAYER, PLAYER_COL, B_TOWER, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH, B_NAVAL, B_WORKS, B_EMBASSY, B_ELITE, B_ARCHERY, B_BARRACKS, GAME_SPEED } from '../core/constants';
 import { clamp, fmt, hexRGB } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
-import { W, owner, landVer, isLand, sea, pType, pOwner, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human } from '../sim/state';
+import { W, owner, landVer, isLand, sea, pType, pOwner, pTimer, pBurn, pHp, pMain, pCenter, pEmb, type Human, type Army } from '../sim/state';
 import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
@@ -35,6 +35,7 @@ import { updateNames, nameLay, coalitionMap } from './overview';
 import { fontById, fontCss, fontReady } from '../core/fonts';
 import { tr, trName } from '../core/i18n';
 import { unitAt } from '../sim/army';
+import { Glide, glideFrame } from './glide';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 const rankFor = (size: number) => size<=5 ? 0 : size<=15 ? 1 : size<=30 ? 2 : size<=50 ? 3 : size<=80 ? 4 : 5;
 
@@ -55,10 +56,18 @@ export function resetGhosts(){ ghosts.clear(); resetShips(); }
 
 // smoothed label positions per nation (they glide toward the census anchor)
 const labX = new Float64Array(256).fill(-1), labY = new Float64Array(256);
-export function resetLabels(){ labX.fill(-1); lastX.clear(); lastY.clear(); facing.clear(); bleeding.clear(); spT0.fill(0); spLive=0; aimed.clear(); }
+/** Where person `id` is drawn now (map units), for tests: see glide.ts. */
+export const drawnPerson = (id: number) => walkers.peek(id,performance.now());
+export function resetLabels(){ labX.fill(-1); walkers.clear(); sailing.clear(); facing.clear(); bleeding.clear(); spT0.fill(0); spLive=0; aimed.clear(); }
 
-// where each person stood last frame, to tell walking from standing and which way they face
-let lastX = new Map<number, number>(), lastY = new Map<number, number>();
+// where each person and ship is drawn, gliding between the simulation's steps (glide.ts; since v184): walking or standing, which way they face
+const walkers = new Glide(), sailing = new Glide();
+/** A map position (render pixels) on the screen's own pixel grid: close up, a figure moves by the screen's pixels, not the map's (whole map
+    pixels, several screen pixels each, made the glide hop again). */
+const onGrid = (v: number, c: number) => Math.round((v-c)*cam.zoom)/cam.zoom+c;
+const onGridX = (v: number) => onGrid(v,cam.x), onGridY = (v: number) => Math.floor((v-cam.y)*cam.zoom)/cam.zoom+cam.y;
+const RIDING = new Set<number>();   // (the reinforcements riding up to their army, this frame)
+let frameN = 0;   // (frames drawn: for what is worked out once a frame)
 const facing = new Map<number, boolean>();   // true = facing left
 // the badly wounded leave a short trail of blood: when it started, and when the last drop fell
 const bleeding = new Map<number, [number, number]>();
@@ -112,11 +121,14 @@ function box(x: number, y: number, w: number, h: number, c: string){ ctx.fillSty
 
 /** Each army's leader (person id) and his rank. */
 /** Each army in the field's standard bearer (the man at the back of its middle file) and the rank its size gives him. */
+const lead=new Map<number, Army>(); let leadFrame=-1;
 function leaders(){
-  const m=new Map<number, number>();
-  for (const x of W.armies){ if (x.mode===A_HOME || x.men<3 || !x.rows.length) continue; const f=x.rows[x.rows.length-1].filter(id => id); if (f.length) m.set(f[f.length>>1],Math.max(1,rankFor(x.men))); }   // (the middle man of its last row)
-  return m;
+  if (leadFrame===frameN) return lead;   // (once a frame: the standards and the labels under them)
+  leadFrame=frameN; lead.clear();
+  for (const x of W.armies){ if (x.mode===A_HOME || x.men<3 || !x.rows.length) continue; const f=x.rows[x.rows.length-1].filter(id => id); if (f.length) lead.set(f[f.length>>1],x); }   // (the middle man of its last row)
+  return lead;
 }
+const rankOf = (x: Army) => Math.max(1,rankFor(x.men));
 /** The leader's standard on his back, his country's flag, and his rank in gold pips above it. */
 function drawStandard(o: number, rank: number, bx: number, fy: number, left: boolean, now: number){
   const x=left ? bx+4 : bx-1, wave=reduceMotion ? 0 : ((now/300)|0)&1;
@@ -145,7 +157,8 @@ function drawSelection(now: number){
   for (const row of x.rows) for (const id of row){   // (its men by id: not a look at everyone; since v112)
     const p=id ? humanById(id) : undefined;
     if (!p || indoors(p) || inBarracks(p)) continue;
-    const px=Math.round(p.x*K), py=Math.floor(p.y*K)+1, w=4;
+    walkers.at(p.id,p.x,p.y,now);
+    const px=onGridX(walkers.x*K), py=onGridY(walkers.y*K)+1, w=4;
     ctx.fillStyle=INK; ctx.fillRect(px-w-1,py-1,w*2+3,3); ctx.fillRect(px-w,py-2,w*2+1,5);
     ctx.fillStyle=pulse ? '#ffe27a' : '#ffd23f'; ctx.fillRect(px-w,py-1,w*2+1,1); ctx.fillRect(px-w,py+1,w*2+1,1); ctx.fillRect(px-w,py,1,1); ctx.fillRect(px+w,py,1,1);
   }
@@ -179,7 +192,8 @@ function drawInvasions(){
 function drawShips(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const list=W.ships.filter(s => s.x*K>=vx0-SHIP_W && s.y*K>=vy0-SHIP_H && s.x*K<=vx1+SHIP_W && s.y*K<=vy1+SHIP_H).sort((a,b) => a.y-b.y || a.id-b.id);
   for (const s of list){
-    const bob=reduceMotion ? 0 : ((now/600+s.id)|0)&1, x=Math.round(s.x*K), y=Math.round(s.y*K);
+    sailing.at(s.id,s.x,s.y,now);
+    const bob=reduceMotion ? 0 : ((now/600+s.id)|0)&1, x=onGridX(sailing.x*K), y=onGrid(sailing.y*K,cam.y);
     const spr=shipSprite(s.o,s.face,s.crew,s.colony>=0,bob);
     if (s.mode!==1 && !reduceMotion){ ctx.fillStyle='rgba(235,245,250,.45)'; for (let i=1;i<=4;i++) ctx.fillRect(x-s.face*(SHIP_W/2+i*3),y+2+(i&1),2,1); }
     ctx.drawImage(spr,x-SHIP_W/2,y-SHIP_H+3);
@@ -195,20 +209,18 @@ let hiNow = false;
 function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const byId = { get: humanById };   // (the war's index of people: no Map of everyone rebuilt every frame)
   const lead = leaders();
-  const nextX = new Map<number, number>(), nextY = new Map<number, number>();
   const step = reduceMotion ? 0 : ((now/170)|0)&1;
   // draw from the back row forward, so people nearer the bottom of the screen stand in front
-  const riding = new Set<number>(); for (const x of W.armies) for (const id of x.coming) riding.add(id);   // (reinforcements ride up to their army)
-  const list = W.humans.filter(p => !indoors(p) && !inBarracks(p) && p.x*K>=vx0-8 && p.y*K>=vy0-4 && p.x*K<=vx1+8 && p.y*K<=vy1+16).sort((a,b) => a.y-b.y || a.id-b.id);
+  const riding = RIDING; riding.clear(); for (const x of W.armies) for (const id of x.coming) riding.add(id);   // (reinforcements ride up to their army)
+  const list = W.humans.filter(p => p.x*K>=vx0-8 && p.y*K>=vy0-4 && p.x*K<=vx1+8 && p.y*K<=vy1+16 && !indoors(p) && !inBarracks(p)).sort((a,b) => a.y-b.y || a.id-b.id);   // (on screen first: the cheaper look)
   for (const p of list){
-    const rx=p.x*K, ry=p.y*K, ox=lastX.get(p.id), oy=lastY.get(p.id);
-    nextX.set(p.id,rx); nextY.set(p.id,ry);
-    const dx = ox===undefined ? 0 : rx-ox, moving = ox!==undefined && Math.abs(dx)+Math.abs(ry-(oy ?? ry))>0.01;
+    walkers.at(p.id,p.x,p.y,now);   // (drawn gliding to where the simulation has him: walking, not hopping a step each tick)
+    const rx=walkers.x*K, ry=walkers.y*K, dx=walkers.dx*K, moving=walkers.moving;
     let left = facing.get(p.id) ?? (p.id&1)===1;
     let foe = p.foe>=0 ? byId.get(p.foe) : undefined;
     if (!foe && p.kind===H_SOLDIER){ const a=aimed.get(p.id); if (a){ const f=now-a.t<=AIM_MS ? byId.get(a.foe) : undefined; if (f && f.hp>0) foe=f; else aimed.delete(p.id); } }   // (a second-row pike: the man he thrusts at)
     if (foe) left = foe.x<p.x;               // fighters face their enemy
-    else if (Math.abs(dx)>0.02) left = dx<0;
+    else if (moving && Math.abs(dx)>0.02) left = dx<0;
     facing.set(p.id,left);
     const kind = p.beggar ? 2 : p.kind===H_SOLDIER ? 1 : 0;
     // a blow landing knocks him back a little and flashes him white; swinging, he lunges at his enemy
@@ -239,8 +251,8 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     const f4 = frame===3 ? 0 : frame;   // (the 4×8 figures have no wind-up)
     const spr = kind===1 && p.elite ? eliteSprite(p.o,p.elite,look,f4,left,wound) : personSprite(p.o,kind,look,f4,left,wound,spriteTier(p));
     const coat = kind===1 && p.elite ? ELITES[p.elite].skin.horse : undefined;   // (a mounted elite rides always, on a horse of its own coat)
-    const bx = Math.round(rx+px)-2;
-    let fy = Math.floor(ry+py)+1;   // body's left column, and its feet row
+    const bx = onGridX(rx+px)-2;
+    let fy = onGridY(ry+py)+1;   // body's left column, and its feet row (on the screen's pixels: see onGridX)
     const mounted = (riding.has(p.id) || !!coat) && !!isLand[((p.y/2)|0)*TW+((p.x/2)|0)];
     // close up, in finer detail: twice the pixels at half the size, standing exactly where the 4×8 figure would (hires.ts)
     const hi = hiNow ? hiresSprite(p.o,hiresKey(kind,p.elite,spriteTier(p)),look,frame,left,wound,mounted) : undefined;
@@ -265,7 +277,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       }
     }
     if (flash>0){ ctx.globalAlpha=flash*0.9; ctx.drawImage(flashOf(img), ix, top, dw, dh); ctx.globalAlpha=1; }
-    if (kind!==0) { const r=lead.get(p.id); if (r) drawStandard(p.o,r,bx,fy,left,now); continue; }
+    if (kind!==0) { const x=lead.get(p.id); if (x) drawStandard(p.o,rankOf(x),bx,fy,left,now); continue; }
     if (p.brave>=1){   // up in arms: a pitchfork
       const tx=left ? bx-1 : bx+4; ctx.fillStyle=INK; ctx.fillRect(tx-1,fy-9,3,9);
       ctx.fillStyle='#8a6a40'; ctx.fillRect(tx,fy-7,1,7); ctx.fillStyle='#c9cdd1'; ctx.fillRect(tx,fy-8,1,1); ctx.fillRect(tx-1,fy-9,1,1); ctx.fillRect(tx+1,fy-9,1,1);
@@ -328,7 +340,6 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     // builders on their way to a house carry a plank
     if (p.task===TASK_HOME_GO){ box(bx-1,fy-10,6,1,PLANK); }
   }
-  lastX=nextX; lastY=nextY;
 }
 /** Pools of blood under the fallen and the drops the wounded left, then the bodies themselves. */
 /** Wounded soldiers: lying where they fell, no blood, and a cross over them: grey while nobody is coming, green once a doctor is on his way (the clock stops).
@@ -859,6 +870,7 @@ function drawSmithLinks(zoom: number, dpr: number){
   ctx.stroke();
 }
 export function render(now: number, dt: number){
+  frameN++; glideFrame();
   stepCamAnim(now);
   pruneNotes(now);
   flushWorld();
@@ -1137,8 +1149,10 @@ export function render(now: number, dt: number){
     const fs=Math.round(Math.min(15,Math.max(11,zs*2.8))*dpr);
     ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)';
     for (let i=1;i<N.length;i++) for (const u of units[i] ?? []){
-      const top=Math.min(...u.plots.map(q => ((q/PW)|0)))*PS, sx=(u.x*K-camX)*zoom, sy=(top-camY)*zoom-fs*0.7;
-      if (sx<-80||sy<-20||sx>w+80||sy>h+20) continue;
+      const sx=(u.x*K-camX)*zoom; if (sx<-80||sx>w+80) continue;   // (off screen across: nothing more looked at)
+      let row=Infinity; for (const q of u.plots){ const r=(q/PW)|0; if (r<row) row=r; }
+      const top=row*PS, sy=(top-camY)*zoom-fs*0.7;
+      if (sy<-20||sy>h+20) continue;
       const text=tr(unitLabel(u)), tw=ctx.measureText(text).width, sq=Math.round(fs*0.55);
       ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-tw/2-sq-5*dpr,sy-sq/2-1*dpr,sq+2*dpr,sq+2*dpr);
       drawFlag(ctx,N[i].code,sx-tw/2-sq*1.5-4*dpr,sy-sq/2,sq*1.5,sq);   // the kingdom's flag
@@ -1149,10 +1163,10 @@ export function render(now: number, dt: number){
   // each army in the field, its men under its standard, once close enough
   if (zs>=2.5){
     const fs=Math.round(11*dpr); ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
-    for (const [id,rank] of leaders()){
+    for (const [id,x] of leaders()){
       const p=humanById(id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
-      const x=W.armies.find(a => a.rows.some(f => f.includes(id))); if (!x) continue;
-      const sx=(p.x*K-camX)*zoom, sy=(p.y*K-camY)*zoom+3*zoom+fs*0.6;
+      const rank=rankOf(x); walkers.at(p.id,p.x,p.y,now);   // (its army known: since v184 every army's ranks were searched for him, every frame)
+      const sx=(walkers.x*K-camX)*zoom, sy=(walkers.y*K-camY)*zoom+3*zoom+fs*0.6;
       if (sx<-60||sy<-20||sx>w+60||sy>h+20) continue;
       ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=x.o===PLAYER ? '#ffe27a' : '#f2f5f8';
       const t=tr(`${RANKS[rank]} · ${x.men}`); ctx.strokeText(t,sx,sy); ctx.fillText(t,sx,sy);
