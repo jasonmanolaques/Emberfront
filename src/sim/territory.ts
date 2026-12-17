@@ -86,17 +86,17 @@ function castleOf(r: number, a: number){
 }
 const takes = (A: Attack, t: number) => A.reg ? openTo(A.att,A.reg,t) : owner[t]===A.def && isLand[t];
 function startAttack(a: number, d: number, gold: number, onIsle=0, seed=-1, reg=0){
-  for (const A of W.attacks) if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed && (A.reg ?? 0)===reg){ A.gold+=gold; return A; }
+  for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (!A.done && A.att===a && A.def===d && (A.isle ?? 0)===onIsle && (A.seed ?? -1)===seed && (A.reg ?? 0)===reg){ A.gold+=gold; return A; } }
   const id=++W.attackSeq, F: number[]=[], A0=W.nations[a];
   if (reg){   // (settling one region: its free land touching a's, or round the tile a boat landed on, and from there through that region only)
-    if (seed>=0){ const x=seed%TW; for (const t of [x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]) if (t>=0 && openTo(a,reg,t)){ F.push(t); frontMark[t]=id; } }
+    if (seed>=0){ const x=seed%TW; for (let $i=0, $L=[x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]; $i<$L.length; $i++) { const t=$L[$i]; if (t>=0 && openTo(a,reg,t)){ F.push(t); frontMark[t]=id; } } }
     else for (let i=RG.start[reg];i<RG.start[reg+1];i++){ const t=RG.tiles[i]; if (openTo(a,reg,t) && touches(t,a)){ F.push(t); frontMark[t]=id; } }
     const A: Attack={ id, att:a, def:d, gold, front:F, done:false, reg };
     W.attacks.push(A); return A;
   }
   // the front: d's land touching a's, looked for only round a's land
   const x0=Math.max(0,A0.x0-1), x1=Math.min(TW-1,A0.x1+1), y0=Math.max(0,A0.y0-1), y1=Math.min(TH-1,A0.y1+1);
-  if (seed>=0){ const x=seed%TW; for (const t of [x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]) if (t>=0 && owner[t]===d && isLand[t]){ F.push(t); frontMark[t]=id; } }   // (a landing: it spreads from that tile only)
+  if (seed>=0){ const x=seed%TW; for (let $i=0, $L=[x>0 ? seed-1 : -1, x<TW-1 ? seed+1 : -1, seed>=TW ? seed-TW : -1, seed<NT-TW ? seed+TW : -1]; $i<$L.length; $i++) { const t=$L[$i]; if (t>=0 && owner[t]===d && isLand[t]){ F.push(t); frontMark[t]=id; } } }   // (a landing: it spreads from that tile only)
   else for (let y=y0;y<=y1;y++) for (let t=y*TW+x0, e=y*TW+x1;t<=e;t++){ if (owner[t]!==d || !isLand[t] || (onIsle && isle[t]!==onIsle)) continue; if (touches(t,a)){ F.push(t); frontMark[t]=id; } }
   const A: Attack={ id, att:a, def:d, gold, front:F, done:false }; if (onIsle) A.isle=onIsle; if (seed>=0) A.seed=seed;
   W.attacks.push(A); return A;
@@ -139,7 +139,7 @@ export function stepAttack(A: Attack){
 function stepOutbid(A: Attack){
   const F=A.front, srand=W.srand, a=A.att, nx=A.next ?? (A.next=[]);
   for (let i=F.length-1;i>=0;i--){ const t=F[i]; if (!takes(A,t) || !touches(t,a)){ F[i]=F[F.length-1]; F.pop(); frontMark[t]=0; } }
-  if (!F.length && nx.length){ for (const t of nx) if (takes(A,t) && touches(t,a)) F.push(t); else frontMark[t]=0; nx.length=0; }   // (the next layer)
+  if (!F.length && nx.length){ for (let $i=0, $L=nx; $i<$L.length; $i++) { const t=$L[$i]; if (takes(A,t) && touches(t,a)) F.push(t); else frontMark[t]=0; } nx.length=0; }   // (the next layer)
   if (!F.length){ finishAttack(A); return; }
   const free=F.some(t => !owner[t]);
   A.eat=free ? 0 : 1;
@@ -155,14 +155,14 @@ function stepOutbid(A: Attack){
     if (!grab(A,t,bi,!free)) return;
     // an enemy tile it cut off (none of its own kind beside it) goes with it: no pockets
     const x=t%TW;
-    for (const u of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]){
+    for (let $i=0, $L=[x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; $i<$L.length; $i++){ const u=$L[$i];
       if (u<0 || !owner[u] || owner[u]===a || !openTo(a,A.reg!,u)) continue;
       const o=owner[u], ux=u%TW;
       const kin=+(ux>0 && owner[u-1]===o)+ +(ux<TW-1 && owner[u+1]===o)+ +(u>=TW && owner[u-TW]===o)+ +(u<NT-TW && owner[u+TW]===o);
       if (!kin){ const j=F.indexOf(u); if (j<0){ const k=nx.indexOf(u); if (k>=0){ nx[k]=nx[nx.length-1]; nx.pop(); } } if (!grab(A,u,j,!free)) return; }
     }
   }
-  if (!free && !F.length && nx.length){ for (const t of nx) F.push(t); nx.length=0; }
+  if (!free && !F.length && nx.length){ for (let $i=0, $L=nx; $i<$L.length; $i++) { const t=$L[$i]; F.push(t); } nx.length=0; }
 }
 /** The push takes tile t (at F[i], or -1 if it is not on the front) for what it costs; false once the gold has run out. The ground it opens
     joins the front, or with `layer` another kingdom's joins the next layer (A.next). */
@@ -174,7 +174,7 @@ function grab(A: Attack, t: number, i: number, layer=false){
   setOwner(t,A.att);
   if (A.done) return false;
   const x=t%TW;
-  for (const u of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]) if (u>=0 && takes(A,u) && frontMark[u]!==A.id && region[u]===A.reg){ frontMark[u]=A.id; (layer && owner[u] ? A.next! : F).push(u); }   // (free land it opens is taken first, whatever the layer)
+  for (let $i=0, $L=[x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; $i<$L.length; $i++) { const u=$L[$i]; if (u>=0 && takes(A,u) && frontMark[u]!==A.id && region[u]===A.reg){ frontMark[u]=A.id; (layer && owner[u] ? A.next! : F).push(u); } }   // (free land it opens is taken first, whatever the layer)
   return true;
 }
 /** Does settling A push into kingdom b's ground now? */
@@ -185,7 +185,7 @@ const pushesOn = (A: Attack, b: number) => !!A.eat && A.front.some(t => owner[t]
     400 goes on with 100; met with 600, it stops, and the answer pushes back with 100. Every tick, before the pushes move. */
 export function stepBids(){
   let by: Map<number, Attack[]> | null=null;
-  for (const A of W.attacks){ if (A.done || !A.reg || W.rOwner[A.reg]) continue; by??=new Map(); const l=by.get(A.reg); if (l) l.push(A); else by.set(A.reg,[A]); }
+  for (let $i=0, $L=W.attacks; $i<$L.length; $i++){ const A=$L[$i]; if (A.done || !A.reg || W.rOwner[A.reg]) continue; by??=new Map(); const l=by.get(A.reg); if (l) l.push(A); else by.set(A.reg,[A]); }
   if (!by) return;
   for (const l of by.values()){
     if (l.length<2) continue;
@@ -193,7 +193,7 @@ export function stepBids(){
       const X=l[i], Y=l[j]; if (X.done || Y.done || X.att===Y.att) continue;
       if (!pushesOn(X,Y.att) && !pushesOn(Y,X.att)) continue;
       const m=Math.min(X.gold,Y.gold); X.gold-=m; Y.gold-=m;
-      for (const Z of [X,Y]) if (Z.gold<=1e-9){ Z.gold=0; Z.done=true; }
+      for (let $i=0, $L=[X,Y]; $i<$L.length; $i++) { const Z=$L[$i]; if (Z.gold<=1e-9){ Z.gold=0; Z.done=true; } }
       on.bidsMet(X.att,Y.att,X.reg!,m);
     }
   }
@@ -202,9 +202,9 @@ export function stepBids(){
     for the counter the map shows over each. */
 export function bids(){
   const out: { o: number; gold: number; x: number; y: number; r: number }[]=[];
-  for (const A of W.attacks){
+  for (let $i=0, $L=W.attacks; $i<$L.length; $i++){ const A=$L[$i];
     if (A.done || !A.reg || !A.eat || !A.front.length || W.rOwner[A.reg]) continue;
-    let sx=0, sy=0; for (const t of A.front){ sx+=t%TW; sy+=(t/TW)|0; }
+    let sx=0, sy=0; for (let $i=0, $L=A.front; $i<$L.length; $i++){ const t=$L[$i]; sx+=t%TW; sy+=(t/TW)|0; }
     out.push({ o:A.att, gold:A.gold, x:sx/A.front.length, y:sy/A.front.length, r:A.reg });
   }
   return out;
@@ -272,7 +272,7 @@ function launchBoat(a: number, r: number, gold: number){
   const seed=freeShore(r,n.ltx*2,n.lty*2); if (seed<0){ n.gold+=gold; return; }
   const sx=(seed%TW), sy=(seed/TW)|0;
   let start=-1, bd=Infinity;
-  for (const q of RG.near[r]){
+  for (let $i=0, $L=RG.near[r]; $i<$L.length; $i++){ const q=$L[$i];
     if (W.rOwner[q]!==a) continue;
     for (let i=RG.start[q];i<RG.start[q+1];i++){
       const t=RG.tiles[i]; if (owner[t]!==a) continue;
@@ -289,27 +289,40 @@ function launchBoat(a: number, r: number, gold: number){
 function seaPath(from: number, to: number): number[] {
   const fx=from%TW, fy=(from/TW)|0, tx=to%TW, ty=(to/TW)|0, m=60;
   const x0=Math.max(0,Math.min(fx,tx)-m), x1=Math.min(TW-1,Math.max(fx,tx)+m), y0=Math.max(0,Math.min(fy,ty)-m), y1=Math.min(TH-1,Math.max(fy,ty)+m);
-  const w=x1-x0+1, h=y1-y0+1, prev=new Int32Array(w*h).fill(-2), q: number[]=[];
+  // (since v187 the search in arrays kept for it, with each tile's 4 neighbours looked at in place: a new list of them for every tile reached
+  // before, and a set for the goal; the same tiles in the same order)
+  const w=x1-x0+1, h=y1-y0+1, N=w*h;
+  if (SEA_PREV.length<N){ SEA_PREV=new Int32Array(N); SEA_Q=new Int32Array(N); }
+  const prev=SEA_PREV, q=SEA_Q; prev.fill(-2,0,N); let qn=0;
   const idx=(t: number) => ((t/TW|0)-y0)*w+(t%TW-x0);
-  const nb=(t: number) => { const x=t%TW, y=(t/TW)|0, out: number[]=[]; if (x>x0) out.push(t-1); if (x<x1) out.push(t+1); if (y>y0) out.push(t-TW); if (y<y1) out.push(t+TW); return out; };
-  for (const t of nb(from)) if (!isLand[t]){ prev[idx(t)]=-1; q.push(t); }
-  const goal=new Set(nb(to).filter(t => !isLand[t]));
+  if (fx>x0 && !isLand[from-1]){ prev[idx(from-1)]=-1; q[qn++]=from-1; }
+  if (fx<x1 && !isLand[from+1]){ prev[idx(from+1)]=-1; q[qn++]=from+1; }
+  if (fy>y0 && !isLand[from-TW]){ prev[idx(from-TW)]=-1; q[qn++]=from-TW; }
+  if (fy<y1 && !isLand[from+TW]){ prev[idx(from+TW)]=-1; q[qn++]=from+TW; }
+  // the goal: the water tiles next to `to` (-1: none; no tile is -1)
+  const G0=tx>x0 && !isLand[to-1] ? to-1 : -1, G1=tx<x1 && !isLand[to+1] ? to+1 : -1, G2=ty>y0 && !isLand[to-TW] ? to-TW : -1, G3=ty<y1 && !isLand[to+TW] ? to+TW : -1;
   let end=-1;
-  for (let i=0;i<q.length && end<0;i++){ const t=q[i]; if (goal.has(t)){ end=t; break; } for (const k of nb(t)) if (!isLand[k] && prev[idx(k)]===-2){ prev[idx(k)]=t; q.push(k); } }
-  const px=(t: number) => [(t%TW)*2+1, ((t/TW)|0)*2+1];
-  if (end<0) return [...px(to)];
+  for (let i=0;i<qn;i++){ const t=q[i]; if (t===G0 || t===G1 || t===G2 || t===G3){ end=t; break; }
+    const x=t%TW, y=(t/TW)|0;
+    if (x>x0){ const k=t-1; if (!isLand[k] && prev[idx(k)]===-2){ prev[idx(k)]=t; q[qn++]=k; } }
+    if (x<x1){ const k=t+1; if (!isLand[k] && prev[idx(k)]===-2){ prev[idx(k)]=t; q[qn++]=k; } }
+    if (y>y0){ const k=t-TW; if (!isLand[k] && prev[idx(k)]===-2){ prev[idx(k)]=t; q[qn++]=k; } }
+    if (y<y1){ const k=t+TW; if (!isLand[k] && prev[idx(k)]===-2){ prev[idx(k)]=t; q[qn++]=k; } }
+  }
+  if (end<0) return [(to%TW)*2+1, ((to/TW)|0)*2+1];
   const way: number[]=[]; for (let t=end;t>=0;t=prev[idx(t)]) way.push(t);
   way.reverse();
-  const out: number[]=[]; for (let i=0;i<way.length;i+=3) out.push(...px(way[i]));
-  out.push(...px(way[way.length-1]), ...px(to));
+  const out: number[]=[]; for (let i=0;i<way.length;i+=3){ const t=way[i]; out.push((t%TW)*2+1, ((t/TW)|0)*2+1); }
+  { const t=way[way.length-1]; out.push((t%TW)*2+1, ((t/TW)|0)*2+1, (to%TW)*2+1, ((to/TW)|0)*2+1); }
   return out;
 }
+let SEA_PREV=new Int32Array(0), SEA_Q=new Int32Array(0);   // (seaPath's search: each tile's way back, and the tiles to look at next)
 /** Every tick: the boats sail on; one that has come to its landing puts its settlers ashore (the landing tile is the kingdom's, and the border
     spreads from it over the region with the gold it carries), or, the shore taken meanwhile, lands at the next free shore, or turns back
     (its gold returns) if the region is full. */
 export function stepBoats(){
   const keep: typeof W.boats=[];
-  for (const b of W.boats){
+  for (let $i=0, $L=W.boats; $i<$L.length; $i++){ const b=$L[$i];
     const n=W.nations[b.o]; if (!n?.alive) continue;
     let left=BOAT_SP;
     while (left>0 && b.path.length){
@@ -332,12 +345,12 @@ export function launch(a: number, d: number, gold: number){ const n=W.nations[a]
 
 function eliminate(id: number, by: number){
   const n=W.nations[id]; n.alive=false; n.gold=0;
-  for (const A of W.attacks) if (A.att===id) A.done=true;
+  for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (A.att===id) A.done=true; }
   on.eliminated(id,by);
 }
 function capitalFalls(id: number, by: number){
   const n=W.nations[id]; n.capTile=-1; n.gold*=0.75; const q=n.capPlot;   // the treasury is plundered
-  for (const k of [q,q+1,q+PW,q+PW+1]) if (pType[k]===B_CASTLE||pType[k]===B_CPART) ignite(k);
+  for (let $i=0, $L=[q,q+1,q+PW,q+PW+1]; $i<$L.length; $i++) { const k=$L[$i]; if (pType[k]===B_CASTLE||pType[k]===B_CPART) ignite(k); }
   on.capitalFell(id,by);
 }
 

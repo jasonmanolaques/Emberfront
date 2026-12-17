@@ -81,7 +81,7 @@ export function baseCover(q: number){
 /** The base's water tiles: where its piers reach out. */
 export function baseWater(q: number){
   const out: number[]=[];
-  for (const k of baseCover(q)){ const px=(k%PW)*4, py=((k/PW)|0)*4; for (let y=py;y<py+4;y++) for (let x=px;x<px+4;x++) if (!isLand[y*TW+x]) out.push(y*TW+x); }
+  for (let $i=0, $L=baseCover(q); $i<$L.length; $i++){ const k=$L[$i]; const px=(k%PW)*4, py=((k/PW)|0)*4; for (let y=py;y<py+4;y++) for (let x=px;x<px+4;x++) if (!isLand[y*TW+x]) out.push(y*TW+x); }
   return out;
 }
 /** Where ships leave and come home: the base's water tile nearest its middle. */
@@ -89,7 +89,7 @@ export function dockTile(q: number): number {
   const w=baseWater(q); if (!w.length) return -1;
   const [bw,bh]=dims(q), cx=(q%PW)*4+bw*2, cy=((q/PW)|0)*4+bh*2;
   let best=w[0], bd=Infinity;
-  for (const t of w){ const d=((t%TW)+0.5-cx)**2+(((t/TW)|0)+0.5-cy)**2; if (d<bd || (d===bd && t<best)){ bd=d; best=t; } }
+  for (let $i=0, $L=w; $i<$L.length; $i++){ const t=$L[$i]; const d=((t%TW)+0.5-cx)**2+(((t/TW)|0)+0.5-cy)**2; if (d<bd || (d===bd && t<best)){ bd=d; best=t; } }
   return best;
 }
 /** The yard of the naval base q (made when first asked for). */
@@ -108,7 +108,7 @@ export function queueShip(n: Nation, q: number){
   return true;
 }
 /** Ships under construction at n's naval bases. */
-export const building = (n: Nation) => { let k=0; for (const q of basesOf(n)) k+=W.docks.get(q)?.queued ?? 0; return k; };
+export const building = (n: Nation) => { let k=0; for (let $i=0, $L=basesOf(n); $i<$L.length; $i++) { const q=$L[$i]; k+=W.docks.get(q)?.queued ?? 0; } return k; };
 
 /* ---------- routes over the water ---------- */
 let came = new Int32Array(0), mark = new Int32Array(0), markSeq = 0;
@@ -152,7 +152,7 @@ export function seaPaths(start: number, goals: number[]): Map<number, number[]> 
     n=t-TW;     if (t>=TW && mark[n]!==stamp && isWater(n)){ mark[n]=stamp; came[n]=t; queue[tail++]=n; }
     n=t+TW;     if (t<NT-TW && mark[n]!==stamp && isWater(n)){ mark[n]=stamp; came[n]=t; queue[tail++]=n; }
   }
-  for (const g of found) out.set(g,wayBack(g));
+  for (let $i=0, $L=found; $i<$L.length; $i++) { const g=$L[$i]; out.set(g,wayBack(g)); }
   return out;
 }
 /** Is the straight line a→b (tile coordinates) all water, with a margin (a ship has a hull, and a line must not clip a corner of the land)? */
@@ -160,7 +160,7 @@ function clearSea(ax: number, ay: number, bx: number, by: number){
   const d=hypot(bx-ax,by-ay), n=Math.max(1,Math.ceil(d*4)), M=0.45;
   for (let i=0;i<=n;i++){
     const x=ax+(bx-ax)*i/n, y=ay+(by-ay)*i/n;
-    for (const [ox,oy] of [[0,0],[M,0],[-M,0],[0,M],[0,-M]]){
+    for (let $i=0, $L=[[0,0],[M,0],[-M,0],[0,M],[0,-M]]; $i<$L.length; $i++){ const $e=$L[$i], ox=$e[0], oy=$e[1];
       const tx=Math.floor(x+ox), ty=Math.floor(y+oy);
       if (tx<0 || ty<0 || tx>=TW || ty>=TH || isLand[ty*TW+tx]) return false;
     }
@@ -213,9 +213,9 @@ export { shipById };
 /** Ships sail along their waypoints; a ship home is docked (and counts as ready again), a colony's ship that has arrived
     founds its colony. Docks build ships. */
 export function updateNaval(){
-  if (W.tickN%100===0) for (const n of W.nations) if (n && n.alive) linkBases(n);
+  if (W.tickN%100===0) for (let $i=0, $L=W.nations; $i<$L.length; $i++) { const n=$L[$i]; if (n && n.alive) linkBases(n); }
   // yards
-  for (const [q,d] of [...W.docks]){
+  for (let $i=0, $L=[...W.docks]; $i<$L.length; $i++){ const $e=$L[$i], q=$e[0], d=$e[1];
     const o=pOwner[q];
     if (pType[q]!==B_NAVAL || pBurn[q]>0 || !W.nations[o]?.alive){ W.docks.delete(q); continue; }
     if (d.queued>0){
@@ -258,7 +258,7 @@ export function settlePlan(n: Nation, t: number): SettlePlan | string {
   const bases=basesOf(n);
   if (!bases.length) return 'Needs a naval base';
   if (n.fleet<1) return 'Needs a ship';
-  const seas=new Set<number>(); for (const q of bases){ const d=dockTile(q); if (d>=0) seas.add(sea[d]); }
+  const seas=new Set<number>(); for (let $i=0, $L=bases; $i<$L.length; $i++){ const q=$L[$i]; const d=dockTile(q); if (d>=0) seas.add(sea[d]); }
   if (!seas.size) return 'Your naval base has no water';
   const present=hasLandOn(n.id,t), I=isle[t];
   // the nearest coast to the click, over the free land of that landmass
@@ -267,17 +267,17 @@ export function settlePlan(n: Nation, t: number): SettlePlan | string {
   mark[t]=stamp; queue[tail++]=t; depth.set(t,0);
   while (head<tail && lands<0){
     const c=queue[head++], x=c%TW, d=depth.get(c)!;
-    for (const w of [x>0 ? c-1 : -1, x<TW-1 ? c+1 : -1, c>=TW ? c-TW : -1, c<NT-TW ? c+TW : -1]) if (w>=0 && !isLand[w] && seas.has(sea[w])){ lands=c; water=w; break; }
+    for (let $i=0, $L=[x>0 ? c-1 : -1, x<TW-1 ? c+1 : -1, c>=TW ? c-TW : -1, c<NT-TW ? c+TW : -1]; $i<$L.length; $i++) { const w=$L[$i]; if (w>=0 && !isLand[w] && seas.has(sea[w])){ lands=c; water=w; break; } }
     if (lands>=0) break;
     if (present && d>=COAST_REACH) continue;
-    for (const k of [x>0 ? c-1 : -1, x<TW-1 ? c+1 : -1, c>=TW ? c-TW : -1, c<NT-TW ? c+TW : -1]){
+    for (let $i=0, $L=[x>0 ? c-1 : -1, x<TW-1 ? c+1 : -1, c>=TW ? c-TW : -1, c<NT-TW ? c+TW : -1]; $i<$L.length; $i++){ const k=$L[$i];
       if (k<0 || mark[k]===stamp || !isLand[k] || isle[k]!==I || owner[k]) continue;
       mark[k]=stamp; depth.set(k,d+1); queue[tail++]=k;
     }
   }
   if (lands<0) return present ? 'Too far from the coast' : 'No sea route to that land';
   let best: SettlePlan | null=null;
-  for (const q of bases){
+  for (let $i=0, $L=bases; $i<$L.length; $i++){ const q=$L[$i];
     const dock=dockTile(q); if (dock<0 || sea[dock]!==sea[water]) continue;
     const path=seaPaths(dock,[water]).get(water);
     if (path && (!best || path.length<best.path.length)) best={ base:q, water, lands, path };
@@ -309,15 +309,15 @@ const markLane = (o: number, t: number) => { if (ferry[t]!==o){ landChanged(o); 
 function openLane(s: Ship){
   const q=s.base, o=s.o;
   const mark=(t: number) => markLane(o,t);
-  for (const t of baseWater(q)) mark(t);
+  for (let $i=0, $L=baseWater(q); $i<$L.length; $i++) { const t=$L[$i]; mark(t); }
   const dock=dockTile(q); if (dock<0) return;
   // the way the ship came, as tiles: from the dock to the water beside the landing
   const near=(w: number) => { const x=w%TW; return w+1===s.lands && x<TW-1 || w-1===s.lands && x>0 || w+TW===s.lands || w-TW===s.lands; };
   const way=seaNearest(dock,near);
-  if (way) for (const t of way.path) mark(t);
+  if (way) for (let $i=0, $L=way.path; $i<$L.length; $i++) { const t=$L[$i]; mark(t); }
 }
 /** The landmass a naval base stands on (the one its land plots are on), or 0. */
-function baseIsle(q: number){ for (const k of baseCover(q)){ const px=(k%PW)*4, py=((k/PW)|0)*4; for (let y=py;y<py+4;y++) for (let x=px;x<px+4;x++) if (isLand[y*TW+x]) return isle[y*TW+x]; } return 0; }
+function baseIsle(q: number){ for (let $i=0, $L=baseCover(q); $i<$L.length; $i++){ const k=$L[$i]; const px=(k%PW)*4, py=((k/PW)|0)*4; for (let y=py;y<py+4;y++) for (let x=px;x<px+4;x++) if (isLand[y*TW+x]) return isle[y*TW+x]; } return 0; }
 const LINK_MAX = 400;                           // tiles of sea between two bases beyond which no lane is opened
 const linked = new Set<number>();               // pairs of bases (smaller plot * 65536 + larger) joined by a lane, or found to have none
 /** Sea lanes between a kingdom's naval bases on different landmasses, so that its villagers (builders, blacksmiths, anyone sent over) can cross
@@ -332,9 +332,9 @@ export function linkBases(n: Nation){
     if (dq<0 || dr<0 || sea[dq]!==sea[dr] || baseIsle(q)===baseIsle(r)) continue;
     const path=seaPaths(dq,[dr]).get(dr);
     if (!path || path.length>LINK_MAX) continue;
-    for (const t of baseWater(q)) markLane(n.id,t);
-    for (const t of baseWater(r)) markLane(n.id,t);
-    for (const t of path) markLane(n.id,t);
+    for (let $i=0, $L=baseWater(q); $i<$L.length; $i++) { const t=$L[$i]; markLane(n.id,t); }
+    for (let $i=0, $L=baseWater(r); $i<$L.length; $i++) { const t=$L[$i]; markLane(n.id,t); }
+    for (let $i=0, $L=path; $i<$L.length; $i++) { const t=$L[$i]; markLane(n.id,t); }
   }
 }
 /** The box (tiles x0,y0,x1,y1) round each kingdom's sea lanes. */
@@ -377,25 +377,25 @@ export function landingZone(a: number, d: number, t0: number, men: number, seaId
   const want=Math.max(SHIP_FRONT,men*2), seen=new Set<number>([start]), coast: number[]=[start];
   for (let i=0;i<coast.length && coast.length<want;i++){
     const t=coast[i], x=t%TW, y=(t/TW)|0;
-    for (const [ox,oy] of NB8){
+    for (let $i=0, $L=NB8; $i<$L.length; $i++){ const $e=$L[$i], ox=$e[0], oy=$e[1];
       const nx=x+ox, ny=y+oy; if (nx<0||ny<0||nx>=TW||ny>=TH) continue;
       const k=ny*TW+nx; if (seen.has(k) || !isCoast(d,k,seaId)) continue;
       seen.add(k); coast.push(k); if (coast.length>=want) break;
     }
   }
   // along the coast: by position on the stretch's longer way
-  let sx=0, sy=0; for (const t of coast){ sx+=t%TW; sy+=(t/TW)|0; }
+  let sx=0, sy=0; for (let $i=0, $L=coast; $i<$L.length; $i++){ const t=$L[$i]; sx+=t%TW; sy+=(t/TW)|0; }
   const mx=sx/coast.length, my=sy/coast.length; let cxx=0, cyy=0, cxy=0;
-  for (const t of coast){ const dx=(t%TW)-mx, dy=((t/TW)|0)-my; cxx+=dx*dx; cyy+=dy*dy; cxy+=dx*dy; }
+  for (let $i=0, $L=coast; $i<$L.length; $i++){ const t=$L[$i]; const dx=(t%TW)-mx, dy=((t/TW)|0)-my; cxx+=dx*dx; cyy+=dy*dy; cxy+=dx*dy; }
   const ang=0.5*datan2(2*cxy,cxx-cyy), ux=dcos(ang), uy=dsin(ang);
   coast.sort((p,q) => ((p%TW)*ux+((p/TW)|0)*uy)-((q%TW)*ux+((q/TW)|0)*uy) || p-q);
   // inland: the ground within LAND_DEPTH steps of the coast
   const zone=coast.slice(), inZone=new Set<number>(coast); let frontier=coast.slice();
   for (let depth=0;depth<LAND_DEPTH;depth++){
     const next: number[]=[];
-    for (const t of frontier){
+    for (let $i=0, $L=frontier; $i<$L.length; $i++){ const t=$L[$i];
       const x=t%TW;
-      for (const k of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]){
+      for (let $i=0, $L=[x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; $i<$L.length; $i++){ const k=$L[$i];
         if (k<0 || inZone.has(k) || !isLand[k] || owner[k]!==d || underCastleOf(d,k)) continue;
         inZone.add(k); zone.push(k); next.push(k);
       }

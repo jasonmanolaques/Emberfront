@@ -37,7 +37,7 @@ export function botSea(n: Nation){
   }
   // a few ships: enough to carry its biggest army and a colony or two
   const army=armiesOfNation(n.id).reduce((k,a) => Math.max(k,a.home),0), want=Math.max(2,Math.min(8,Math.ceil(army/5)+1));
-  if (n.fleet+building(n)<want){ for (const q of bases) if (!shipProblem(n,q)){ queueShip(n,q); break; } }
+  if (n.fleet+building(n)<want){ for (let $i=0, $L=bases; $i<$L.length; $i++) { const q=$L[$i]; if (!shipProblem(n,q)){ queueShip(n,q); break; } } }
   // a colony: the nearest land across the water that nobody holds, when its own border has run out of room
   if (n.fleet<1 || W.contact[n.id*W.M]!==0 || W.ships.some(s => s.o===n.id && s.colony>=0)) return;
   const spend=n.gold*Math.max(0.3,n.ratio);

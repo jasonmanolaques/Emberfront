@@ -69,7 +69,7 @@ export function setMode(mode: GameMode, team: number[] = []){
       const n=W.nations[o]; if (n) n.hex=i===0 ? col.hex : shade(col.hex,i===1 ? 0.7 : 1.25);
       if (members.length<2) return;
       W.coalLead[o]=lead;
-      for (const p of members) if (p!==o){ W.ally[o*M+p]=1; W.allyAt[o*M+p]=0; }
+      for (let $i=0, $L=members; $i<$L.length; $i++) { const p=$L[$i]; if (p!==o){ W.ally[o*M+p]=1; W.allyAt[o*M+p]=0; } }
     });
     if (members.length>1) W.allyName[Math.min(lead,members[1])*M+Math.max(lead,members[1])]=`${col.name} team`;
   }

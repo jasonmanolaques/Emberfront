@@ -49,7 +49,7 @@ export function startTutorial(me: Country | undefined, nick: string, style: stri
   W.nations.push(P,R,F); tellApart(W.nations);
   W.M=W.nations.length; W.contact=new Int32Array(W.M*W.M);
   resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
-  for (const [n,name] of [[P,TUT_HOME],[R,TUT_ENEMY]] as const){
+  for (let $i=0, $L=[[P,TUT_HOME],[R,TUT_ENEMY]] as const; $i<$L.length; $i++){ const $e=$L[$i], n=$e[0], name=$e[1];
     const s=TUT_SPOTS.find(p => p.name===name)!, r=tutRegion(name);
     const b=findBlock(s.x,s.y,8); if (!b || !r) return false;
     placeCastle(n,b[0],b[1]);
@@ -94,7 +94,7 @@ export function rivalAttack(r: number){
   return armyOrder(TUT_RIVAL,x.id,orderFor(TUT_RIVAL,x.id,r),r);
 }
 /** How many soldiers kingdom o has in its barracks' armies, at home or away. */
-export function menOf(o: number){ let k=0; for (const u of units[o] ?? []) k+=u.members.length; return k; }
+export function menOf(o: number){ let k=0; for (let $i=0, $L=units[o] ?? []; $i<$L.length; $i++) { const u=$L[$i]; k+=u.members.length; } return k; }
 export const rivalHome = () => { const x=rivalArmy(); return !x || x.mode===A_HOME; };
 
 /** Varn's castle garrison thinned to k men (some of them marched with its army): it grows back one man in 30 s. */
@@ -127,24 +127,24 @@ export function autoBuild(n: Nation, type: number, beside: number[]=[], elite=0)
   const put=(q: number) => !placeProblem(n,q,type,'houses') && build(n,q,type,'houses',elite);   // (over its own houses, as the player may; never over another building)
   if (beside.length){
     const w=type===B_PLANTATION || type===B_QUARRY || type===B_COPPERMINE ? 2 : 1;   // (a gatherer is 2×2 plots: the one beside it starts two plots along)
-    for (const b of beside) for (const q of w===2 ? [b+2, b-2] : [b+1, b-1, b-PW, b+PW]){
+    for (let $i=0, $L=beside; $i<$L.length; $i++) { const b=$L[$i]; for (let $i=0, $L=w===2 ? [b+2, b-2] : [b+1, b-1, b-PW, b+PW]; $i<$L.length; $i++){ const q=$L[$i];
       if (q<0 || q>=NP || Math.abs((q%PW)-(b%PW))>w) continue;
       if (put(q)) return true;
-    }
+    } }
   }
   return ring(n.capPlot,14,q => !placeProblem(n,q,type) && build(n,q,type,'none',elite));
 }
 /** The player's main army: the barracks with the most modules, if any. */
 export function mainUnit(o=TUT_PLAYER){
   let best: (typeof units)[number][number] | undefined;
-  for (const u of units[o] ?? []) if (!best || u.plots.length>best.plots.length) best=u;
+  for (let $i=0, $L=units[o] ?? []; $i<$L.length; $i++) { const u=$L[$i]; if (!best || u.plots.length>best.plots.length) best=u; }
   return best;
 }
 /** Region of the plot q. */
 export const plotRegion = (q: number) => region[pCenter[q]];
 /** Is there a building of `type` (its main plot) of kingdom o standing in region r? */
 export function standsIn(o: number, type: number, r: number){
-  for (const q of W.nations[o]?.blds ?? []) if (pType[q]===type && pOwner[q]===o && plotRegion(q)===r) return true;
+  for (let $i=0, $L=W.nations[o]?.blds ?? []; $i<$L.length; $i++) { const q=$L[$i]; if (pType[q]===type && pOwner[q]===o && plotRegion(q)===r) return true; }
   return false;
 }
 /** The plots of o's barracks that are elite (or archer) barracks. */
@@ -199,7 +199,7 @@ export function foundFriend(){
   placeCastle(F,b[0],b[1]);
   cedeRegion(r,TUT_FRIEND);
   census();
-  for (const type of [B_EMBASSY, B_PLANTATION, B_QUARRY]) autoBuild(F,type);
+  for (let $i=0, $L=[B_EMBASSY, B_PLANTATION, B_QUARRY]; $i<$L.length; $i++) { const type=$L[$i]; autoBuild(F,type); }
   scanContacts(true); census();
   return true;
 }
@@ -221,7 +221,7 @@ export function gatherBlock(o: number, skip: number[]=[]){
     const q=y*PW+x;
     let ok=true;
     for (let dy=0;dy<4 && ok;dy++) for (let dx=0;dx<4 && ok;dx++){ const k=q+dy*PW+dx; if (!pBuild[k] || owner[pCenter[k]]!==o || skip.includes(k)) ok=false; }
-    for (const [dx,dy] of [[0,0],[2,0],[0,2],[2,2]]) if (ok && placeProblem(n,q+dy*PW+dx,B_PLANTATION,'houses')) ok=false;
+    for (let $i=0, $L=[[0,0],[2,0],[0,2],[2,2]]; $i<$L.length; $i++) { const $e=$L[$i], dx=$e[0], dy=$e[1]; if (ok && placeProblem(n,q+dy*PW+dx,B_PLANTATION,'houses')) ok=false; }
     if (ok){ bd=d; best=q; }
   }
   return best;
@@ -232,10 +232,10 @@ export const blockPlots = (q: number) => q<0 ? [] : [0,1,2,3].flatMap(dy => [0,1
 export function besideBarracks(o: number, plots: number[]){
   const n=W.nations[o], out: number[]=[];
   if (!n) return out;
-  for (const b of plots) for (const q of [b-1, b+1, b-PW, b+PW]){
+  for (let $i=0, $L=plots; $i<$L.length; $i++) { const b=$L[$i]; for (let $i=0, $L=[b-1, b+1, b-PW, b+PW]; $i<$L.length; $i++){ const q=$L[$i];
     if (q<0 || q>=NP || Math.abs((q%PW)-(b%PW))>1 || plots.includes(q) || out.includes(q)) continue;
     if (!placeProblem(n,q,B_BARRACKS,'any')) out.push(q);
-  }
+  } }
   return out;
 }
 /** Puts up a `type` for kingdom n on plot q (over its houses if need be), paying for it from the guide's gift. Returns true if it stands. */

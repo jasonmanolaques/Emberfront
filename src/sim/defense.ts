@@ -59,11 +59,11 @@ function mark(o: number, t: number, q: number){ if (!wallOf[t]) walled.push(t); 
 /** Works out the walls: a band of tiles from each tower to the next one east or south of it, where
     the wall is drawn (render/sprites.ts drawTower), while both towers stand. */
 export function buildWalls(){
-  for (const t of walled) wallOf[t]=0;
+  for (let $i=0, $L=walled; $i<$L.length; $i++) { const t=$L[$i]; wallOf[t]=0; }
   walled=[];
-  for (const n of W.nations){
+  for (let $i=0, $L=W.nations; $i<$L.length; $i++){ const n=$L[$i];
     if (!n.alive) continue;
-    for (const q of n.blds){
+    for (let $i=0, $L=n.blds; $i<$L.length; $i++){ const q=$L[$i];
       if (!standingTower(q,n.id)) continue;
       const x=q%PW, y=(q/PW)|0, t0=y*4*TW+x*4;   // the plot's top-left tile
       if (x<PW-1 && standingTower(q+1,n.id))

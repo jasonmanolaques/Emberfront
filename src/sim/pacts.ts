@@ -30,7 +30,7 @@ import { W, pType, pOwner, pBurn, pEmb, pEmbT, type Nation, type Call } from './
 import { B_EMBASSY } from '../core/constants';
 import { buildingHooks } from './buildings';
 import { on } from './events';
-import { declareIndependence, bordering, allied, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, warHooks, warringNow, coalLeadOf, coalMembers, COALITION_MAX } from './war';
+import { declareIndependence, bordering, allied, allyProblem, allyAnswer, atWar, inCrisis, declareWar, linkWar, makePeace, makePeaceSteps, warHooks, warringNow, coalLeadOf, coalMembers, COALITION_MAX } from './war';
 export { coalLeadOf, coalMembers, COALITION_MAX };
 import { isTraitor } from './goods';
 import { RG } from './regions';
@@ -50,7 +50,7 @@ export const TREATY_NAMES = ['', 'trade agreement', '', 'alliance', 'federation'
 
 /* ---------- what stands between kingdoms ---------- */
 /** How many trade agreements o has. */
-export const tradesOf = (o: number) => { let k=0; for (const t of W.trades) if (t.a===o || t.b===o) k++; return k; };
+export const tradesOf = (o: number) => { let k=0; for (let $i=0, $L=W.trades; $i<$L.length; $i++) { const t=$L[$i]; if (t.a===o || t.b===o) k++; } return k; };
 export const tradeOf = (a: number, b: number) => W.trades.find(t => (t.a===a && t.b===b) || (t.a===b && t.b===a));
 /** The federation leader o is a protectorate of (0: none). */
 export const leaderOf = (o: number) => { const l=W.leader[o] ?? 0; return l && W.nations[l]?.alive ? l : 0; };
@@ -76,11 +76,16 @@ export function tradeFor(o: number, p: number){
 /* ---------- embassies: one a country ---------- */
 export const CUT_TICKS = 60*SEC;             // a hostile act within a minute of cutting ties: a faction traitor
 /** Kingdom o's standing embassies (their main plots). */
-export function embassiesOf(o: number){ const n=W.nations[o], out: number[]=[]; if (n) for (const q of n.blds) if (pType[q]===B_EMBASSY && pOwner[q]===o && pBurn[q]<=0) out.push(q); return out; }
+export function embassiesOf(o: number){ const n=W.nations[o], out: number[]=[]; if (n) for (let $i=0, $L=n.blds; $i<$L.length; $i++) { const q=$L[$i]; if (pType[q]===B_EMBASSY && pOwner[q]===o && pBurn[q]<=0) out.push(q); } return out; }
 /** o's embassy serving country p, or -1. */
 export const embassyFor = (o: number, p: number) => embassiesOf(o).find(q => pEmb[q]===p) ?? -1;
 /** An embassy of o's holding no treaty (or one with a kingdom fallen), or -1. */
-export const freeEmbassy = (o: number) => embassiesOf(o).find(q => !pEmb[q] || !pEmbT[q] || !W.nations[pEmb[q]]?.alive) ?? -1;
+export const freeEmbassy = (o: number) => {   // (its embassies looked through in place: since v185 a list of them and a closure at every look)
+  const n=W.nations[o]; if (!n) return -1;
+  const B=n.blds;
+  for (let i=0;i<B.length;i++){ const q=B[i]; if (pType[q]===B_EMBASSY && pOwner[q]===o && pBurn[q]<=0 && (!pEmb[q] || !pEmbT[q] || !W.nations[pEmb[q]]?.alive)) return q; }
+  return -1;
+};
 /** Has o an embassy free to hold a treaty with p? */
 export const canHost = (o: number, _p: number) => freeEmbassy(o)>=0;
 /** o's embassy that holds its treaty of this kind with p, or -1. */
@@ -123,7 +128,7 @@ export function cutTies(a: number, b: number){
   else if (allied(a,b) && !leaderOf(a)) split(a,b);           // (a protectorate's alliances are its overlord's to end)
   W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
   W.proposals=W.proposals.filter(p => !((p.from===a && p.to===b) || (p.from===b && p.to===a)));
-  for (const [o,p] of [[a,b],[b,a]]) for (const q of embassiesOf(o)) if (pEmb[q]===p) untie(q);
+  for (let $i=0, $L=[[a,b],[b,a]]; $i<$L.length; $i++) { const $e=$L[$i], o=$e[0], p=$e[1]; for (let $i=0, $L=embassiesOf(o); $i<$L.length; $i++) { const q=$L[$i]; if (pEmb[q]===p) untie(q); } }
   W.cutAt[a*M+b]=W.tickN;
   on.tiesCut(a,b);
   return true;
@@ -279,7 +284,7 @@ export function cancelTreaty(a: number, b: number, kind: number){
 function callAllies(a: number, d: number){
   const M=W.M;
   hostile(a,d);
-  for (const [side,enemy,defend] of [[a,d,false],[d,a,true]] as [number, number, boolean][]){
+  for (let $i=0, $L=[[a,d,false],[d,a,true]] as [number, number, boolean][]; $i<$L.length; $i++){ const $e=$L[$i], side=$e[0], enemy=$e[1], defend=$e[2];
     for (let o=1;o<M;o++){
       if (o===side || o===enemy || !allied(side,o) || !W.nations[o].alive) continue;
       if (allied(o,enemy) || W.wars[o*M+enemy] || W.joins.some(j => j.who===o && j.a===a && j.d===d)) continue;   // (bound to the other side too, or in that war already)
@@ -318,10 +323,10 @@ export const joinEnemy = (j: { side: number; a: number; d: number }) => j.side==
 /** The quarrels o joined. */
 export const joinsOf = (o: number) => W.joins.filter(j => j.who===o);
 /** A peace between a and b: the wars joined beside theirs end too, the same way. */
-function peaceJoined(a: number, b: number, goals: boolean){
+function* peaceJoined(a: number, b: number, goals: boolean): Generator<void, void, void> {   // (in parts: since v186)
   const M=W.M, ends: [number, number][]=[];
   W.joins=W.joins.filter(j => { if (!((j.a===a && j.d===b) || (j.a===b && j.d===a))) return true; if (j.started) ends.push([j.who,joinEnemy(j)]); return false; });
-  for (const [x,y] of ends) if (W.wars[x*M+y]) makePeace(x,y,goals);
+  for (let $i=0, $L=ends; $i<$L.length; $i++) { const $e=$L[$i], x=$e[0], y=$e[1]; if (W.wars[x*M+y]) yield* makePeaceSteps(x,y,goals); }
 }
 
 /* ---------- a protectorate's wars ---------- */
@@ -382,11 +387,11 @@ function botDiplomacy(n: Nation){
 export function updatePacts(){
   const N=W.nations, M=W.M, now=W.tickN;
   // an embassy whose treaty is over (run out, broken by war, a kingdom fallen) is free again (once a second)
-  if (now%SEC===0) for (let i=1;i<M;i++){ const n=N[i]; if (n?.alive) for (const q of n.blds) if (pType[q]===B_EMBASSY && pOwner[q]===i && pEmb[q] && !holds(q)) untie(q); }
+  if (now%SEC===0) for (let i=1;i<M;i++){ const n=N[i]; if (n?.alive) for (let $i=0, $L=n.blds; $i<$L.length; $i++) { const q=$L[$i]; if (pType[q]===B_EMBASSY && pOwner[q]===i && pEmb[q] && !holds(q)) untie(q); } }
   // trade agreements: the exchange every TRADE_TICKS
   if (W.trades.length){
     W.trades=W.trades.filter(t => N[t.a]?.alive && N[t.b]?.alive && !atWar(t.a,t.b));
-    for (const t of W.trades){
+    for (let $i=0, $L=W.trades; $i<$L.length; $i++){ const t=$L[$i];
       if (now-t.at<TRADE_TICKS) continue;
       const { toA, toB }=tradeExpect(t), A=N[t.a], B=N[t.b];
       for (let g=0;g<3;g++){ A.stock[g]+=toA[g]; B.stock[g]+=toB[g]; }
@@ -403,7 +408,7 @@ export function updatePacts(){
   // calls to arms: bots answer, silence is declining; a quarrel over, its calls are dropped
   if (W.calls.length){
     const keep: Call[]=[], due: [Call, boolean][]=[];
-    for (const c of W.calls){
+    for (let $i=0, $L=W.calls; $i<$L.length; $i++){ const c=$L[$i];
       const on2=inCrisis(c.a,c.d) || !!W.wars[c.a*M+c.d];
       if (!on2 || !N[c.to]?.alive || !N[c.from]?.alive || !allied(c.to,c.from)) continue;
       if (teammates(c.to,c.from)){ due.push([c,true]); keep.push(c); continue; }   // (a 2v2 team: a war on one is a war on both, answered at once: since v172)
@@ -412,12 +417,12 @@ export function updatePacts(){
       keep.push(c);
     }
     W.calls=keep;
-    for (const [c,yes] of due) answerCall(c.to,c.a,c.d,yes);
+    for (let $i=0, $L=due; $i<$L.length; $i++) { const $e=$L[$i], c=$e[0], yes=$e[1]; answerCall(c.to,c.a,c.d,yes); }
   }
   // the joined: their own wars begin with the main one and end with it
   if (W.joins.length){
     const keep=[] as typeof W.joins, ended: [number, number][]=[];
-    for (const j of W.joins){
+    for (let $i=0, $L=W.joins; $i<$L.length; $i++){ const j=$L[$i];
       const e=joinEnemy(j), main=!!W.wars[j.a*M+j.d], crisis=inCrisis(j.a,j.d);
       if (!N[j.who]?.alive || !N[e]?.alive){ continue; }
       if (!main && !crisis){ if (j.started && W.wars[j.who*M+e]) ended.push([j.who,e]); continue; }   // (it is over, its own way (a kingdom fallen): white peace for them)
@@ -431,11 +436,11 @@ export function updatePacts(){
       keep.push(j);
     }
     W.joins=keep;
-    for (const [x,y] of ended) if (W.wars[x*M+y]) makePeace(x,y,false);
+    for (let $i=0, $L=ended; $i<$L.length; $i++) { const $e=$L[$i], x=$e[0], y=$e[1]; if (W.wars[x*M+y]) makePeace(x,y,false); }
   }
   // a protectorate's declaration of war: a bot leader answers, silence is a refusal
   if (W.approvals.length){
-    for (const q of W.approvals.slice()){
+    for (let $i=0, $L=W.approvals.slice(); $i<$L.length; $i++){ const q=$L[$i];
       const l=leaderOf(q.p);
       if (!l || !N[q.p]?.alive){ W.approvals=W.approvals.filter(x => x!==q); continue; }
       if (!N[l].isPlayer && now-q.at>=BOT_WAIT) approveWar(l,q.p,botApproves(l,q.p,q.d));
@@ -470,7 +475,7 @@ function unAlly(x: number, y: number){
 /** b (in no coalition) joins the coalition l leads (founding it, if l leads none): the ally of every member. */
 function joinCoalition(l: number, b: number){
   if (!W.coalLead[l] || W.coalLead[l]!==l) W.coalLead[l]=l;
-  for (const m of coalMembers(l)) if (m!==b) setAlly(m,b);
+  for (let $i=0, $L=coalMembers(l); $i<$L.length; $i++) { const m=$L[$i]; if (m!==b) setAlly(m,b); }
   W.coalLead[b]=l;
 }
 /** The coalition `from` leads is led by `to` (a member) from now on. */
@@ -481,16 +486,16 @@ function leaveCoalition(b: number){
   const l=W.coalLead[b]; if (!l) return;
   if (l===b){ dissolve(l); return; }
   const fam=[b, ...protectoratesOf(b)], rest=coalMembers(l).filter(m => !fam.includes(m));
-  for (const x of fam) for (const m of rest) unAlly(x,m);
-  for (const x of fam) W.coalLead[x]=0;
-  if (fam.length>1) for (const x of fam) W.coalLead[x]=b;
-  if (rest.length<2) for (const m of rest) W.coalLead[m]=0;
+  for (let $i=0, $L=fam; $i<$L.length; $i++) { const x=$L[$i]; for (let $i=0, $L=rest; $i<$L.length; $i++) { const m=$L[$i]; unAlly(x,m); } }
+  for (let $i=0, $L=fam; $i<$L.length; $i++) { const x=$L[$i]; W.coalLead[x]=0; }
+  if (fam.length>1) for (let $i=0, $L=fam; $i<$L.length; $i++) { const x=$L[$i]; W.coalLead[x]=b; }
+  if (rest.length<2) for (let $i=0, $L=rest; $i<$L.length; $i++) { const m=$L[$i]; W.coalLead[m]=0; }
 }
 /** The coalition l led is no more (its leader fallen): every member is on its own again, but a federation stands (its leader leads it). */
 function dissolve(l: number){
   const ms: number[]=[]; for (let o=1;o<W.M;o++) if (W.coalLead[o]===l){ W.coalLead[o]=0; if (o!==l && W.nations[o]?.alive) ms.push(o); }
-  for (const x of ms) for (const y of ms) if (x<y && leaderOf(x)!==y && leaderOf(y)!==x) unAlly(x,y);
-  for (const m of ms) if (!leaderOf(m)) for (const p of protectoratesOf(m)) joinCoalition(m,p);
+  for (let $i=0, $L=ms; $i<$L.length; $i++) { const x=$L[$i]; for (let $i=0, $L=ms; $i<$L.length; $i++) { const y=$L[$i]; if (x<y && leaderOf(x)!==y && leaderOf(y)!==x) unAlly(x,y); } }
+  for (let $i=0, $L=ms; $i<$L.length; $i++) { const m=$L[$i]; if (!leaderOf(m)) for (let $i=0, $L=protectoratesOf(m); $i<$L.length; $i++) { const p=$L[$i]; joinCoalition(m,p); } }
 }
 /** The tie between a and b (one coalition) is broken: the side away from the leader goes, a protectorate with its overlord; the same family
     (an overlord and its protectorate) is not split. */
@@ -522,7 +527,7 @@ export function coalitions(): Coalition[] {
     if (coalLeadOf(l)!==l) continue;
     const g=coalMembers(l); if (g.length<2) continue;
     let named='', namedAt=Infinity;
-    for (const m of g){ if (m===l) continue; const k=Math.min(l,m)*M+Math.max(l,m), nm=W.allyName[k]; if (nm && W.allyAt[k]<namedAt){ namedAt=W.allyAt[k]; named=nm; } }
+    for (let $i=0, $L=g; $i<$L.length; $i++){ const m=$L[$i]; if (m===l) continue; const k=Math.min(l,m)*M+Math.max(l,m), nm=W.allyName[k]; if (nm && W.allyAt[k]<namedAt){ namedAt=W.allyAt[k]; named=nm; } }
     g.sort((p,q) => +(q===l)-+(p===l) || W.nations[q].strength-W.nations[p].strength || p-q);
     const strength=g.reduce((k,o) => k+W.nations[o].strength,0);
     out.push({ key:l, name:named || `${W.nations[l].name} Coalition`, leader:l, members:g, strength });

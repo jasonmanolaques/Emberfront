@@ -63,6 +63,7 @@ export interface Nation {
 /** A person walking the map. Positions are in detail pixels (2 per tile). */
 export interface Human {
   id: number; o: number;             // owning nation
+  idg: number;                       // the round in which he was last listed among the people by id (sim/war.ts PeopleById; since v187)
   kind: number;                      // H_VILLAGER | H_SOLDIER
   militia: boolean;                  // soldiers: militia, trained at the capital beyond the barracks' room: unpaid at home, they patrol and guard watchtowers
   to: number;                        // switching role: what they come out as (T_* in population.ts)
@@ -151,6 +152,7 @@ export interface Army {
   host: number;                      // the army of its kingdom's whose battle it has joined (its men fight in that one's ranks till the battle is over), -1 none
   guests: number[];                  // the armies that have joined its battle
   lent: number[];                    // its men lent to its host's ranks
+  mn: Human[];                       // its men this tick (sim/war.ts armyFirst): a list of its own, written over in place each tick, that keeps its room (since v187)
   // its men's traits, summed up every BOOK ticks (since v181, sim/perks.ts; absent: none), and its battle's numbers, every tick of one
   aDeal?: number; aBlow?: number; aShot?: number; aTake?: number;   // its guard's army-wide damage dealt, blows, missiles, damage taken ×
   pkTake?: number; pkBack?: number;  // enemy regions taken ×, its own won back ×

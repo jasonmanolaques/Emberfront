@@ -272,7 +272,7 @@ export function regionsOf(e: number){
 /** Does kingdom o control every key province of elite e (owns it, nobody occupying it)? */
 export function unlocked(o: number, e: number){
   const regs=regionsOf(e); if (!regs.length) return false;
-  for (const r of regs) if (W.rOwner[r]!==o || W.rOcc[r]) return false;
+  for (let $i=0, $L=regs; $i<$L.length; $i++) { const r=$L[$i]; if (W.rOwner[r]!==o || W.rOcc[r]) return false; }
   return true;
 }
 /** The elites kingdom o may train now. */

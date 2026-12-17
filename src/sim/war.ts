@@ -17,7 +17,7 @@
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, isStructure } from '../core/constants';
-import { StampSet, IdMap } from '../core/util';
+import { StampSet } from '../core/util';
 import { R_CASTLE } from './research';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
@@ -26,7 +26,8 @@ import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, rele
 import { units, unitsGen, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
 import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
-import { findWay, rideWay, resetWays } from './roads';
+import { findWay, findWaySteps, rideWaySteps, resetWays } from './roads';
+import { atOnce } from './steps';
 export { findWay };
 import { census } from './census';
 import { deliver, isTraitor } from './goods';
@@ -106,7 +107,7 @@ export function perkMul(h: Human | null, e: Human, shot: boolean, hA?: Army, eA?
   const P=h && h.elite ? PERKS[h.elite] : undefined, Q=e.elite ? PERKS[e.elite] : undefined;
   if (h && !hA) hA=armyIn(h);
   if (hA && hA.aDeal!==undefined){ k*=hA.aDeal*(shot ? hA.aShot! : hA.aBlow!); }
-  if (P) for (const r of P.dealt){
+  if (P) for (let $i=0, $L=P.dealt; $i<$L.length; $i++){ const r=$L[$i];
     if (r.kind && (r.kind===2)!==shot) continue;
     if (r.cond===C_FLEE && !eA) eA=armyIn(e);
     if (holds(r,h!,e,hA,eA)) k*=r.k;
@@ -114,7 +115,7 @@ export function perkMul(h: Human | null, e: Human, shot: boolean, hA?: Army, eA?
   const pierce=!!P && P.pierce;
   if (!eA && (e.war>=0)) eA=armyIn(e);
   if (eA && eA.aTake!==undefined && !(pierce && eA.aTake<1)) k*=eA.aTake;
-  if (Q) for (const r of Q.taken){
+  if (Q) for (let $i=0, $L=Q.taken; $i<$L.length; $i++){ const r=$L[$i];
     if (r.kind && (r.kind===2)!==shot) continue;
     if (pierce && r.k<1) continue;
     if (holds(r,e,h,eA,hA)) k*=r.k;
@@ -204,13 +205,34 @@ export const warHooks = {
   askLeader: (_p: number, _d: number) => {},
   leave: (_o: number) => {},                  // (o leaves its coalition: a protectorate rising)
   rejoin: (_l: number, _p: number) => {},     // (p is l's protectorate again, back in its coalition)
-  peace: (_a: number, _b: number, _goals: boolean) => {},
+  peace: function* (_a: number, _b: number, _goals: boolean): Generator<void, void, void> {},   // (in parts: since v186)
 };
 export const atWar = (a: number, b: number) => W.atWar[a*W.M+b]===1;
 export function alliesOf(a: number){ let k=0; for (let o=1;o<W.M;o++) if (allied(a,o)) k++; return k; }
 
 /* ---------- per-tick lookups ---------- */
-const byId = new IdMap<Human>();   // (people by id: an array indexed by id, which a tick fills from W.humans and empties again cheaply; core/util)
+/* The people by id (since v187): a list by id, each man in it marked (Human.idg) with the round he was last put in. The pass over everyone each tick
+   (sim/population.ts regroup) marks each man again, in a field of his own that the pass has at hand, rather than writing him into tables by id
+   (two places in tables hundreds of thousands long, a write far from the last each time: since v183); his place in the list is written only when
+   he is new to it, or after it is wiped (every 256 rounds, so that nobody gone is held on to). An entry is live while his mark is this round's,
+   as in an IdMap (core/util), which this was. */
+class PeopleById {
+  private a: (Human | undefined)[]=[]; private gen=1; private base=2;
+  get(id: number){ if (id<0 || id>=this.a.length) return undefined; const h=this.a[id]; return h!==undefined && h.idg===this.gen*2+1 ? h : undefined; }
+  has(id: number){ return this.get(id)!==undefined; }
+  set(id: number, h: Human){   // (id is h's own)
+    if (!(h.idg>=this.base)){ const a=this.a; if (id>=a.length) for (let k=a.length;k<=id;k++) a.push(undefined); a[id]=h; }   // (new to it since it was wiped: listed)
+    h.idg=this.gen*2+1; return this;
+  }
+  delete(id: number){ const h=this.get(id); if (h) h.idg=this.gen*2; }   // (still in his place: only not live)
+  clear(){ this.gen++; if ((this.gen&255)===0){ this.a.fill(undefined); this.gen++; this.base=this.gen*2; } }
+  reset(){   // (a new match: its rounds counted from the start, the same in every run of it; anyone about already is unlisted, to be listed anew)
+    this.a.length=0; this.gen=1; this.base=2;
+    for (let i=0;i<W.humans.length;i++) W.humans[i].idg=0;
+    for (let i=0;i<W.wounded.length;i++) W.wounded[i].h.idg=0;
+  }
+}
+const byId = new PeopleById();   // (people by id: filled from W.humans each tick, emptied again in no time)
 /** The person with this id, as of this tick's start of the war (render and interface look people up with it). */
 export const humanById = (id: number) => byId.get(id);
 /** The people by id, filled by the population's pass over everyone each tick (sim/population.ts: since v183, a pass of its own here). */
@@ -220,13 +242,14 @@ const armyById = new Map<number, Army>();
 let warring = new Uint8Array(1);                // per nation: at war with anyone
 const led = new StampSet();                     // soldiers moved by their army this tick (by id: since v152 a StampSet, emptied in no time)
 let soldiersOf: Human[][] = [];                 // per nation: soldiers out of doors and alive
+let soCount=new Int32Array(0);
 export const armyOf = (id: number) => armyById.get(id);
 let upkeep=new Float64Array(1);                 // per nation: what its forts cost a second (worked out every 10 ticks)
 /** What kingdom o's watchtowers cost it a second: FORT_UPKEEP a tier, each. */
 export const fortUpkeep = (o: number) => upkeep[o] ?? 0;
 function countForts(){
   if (upkeep.length!==W.M) upkeep=new Float64Array(W.M); else upkeep.fill(0);
-  for (let r=1;r<RG.n;r++) for (const q of towersOf(r)) upkeep[pOwner[q]]+=FORT_UPKEEP*(pTier[q] || 1);   // (a capital's defence costs nothing)
+  for (let r=1;r<RG.n;r++) for (let $i=0, $L=towersOf(r); $i<$L.length; $i++) { const q=$L[$i]; upkeep[pOwner[q]]+=FORT_UPKEEP*(pTier[q] || 1); }   // (a capital's defence costs nothing)
 }
 /** Is h moved by his army (in its phalanx), not on his own? */
 export const inPhalanx = (h: Human) => led.has(h.id);
@@ -242,7 +265,7 @@ export function resetWar(M: number){
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
   W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.mode='grand'; W.team=new Uint8Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
-  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.clear(); armyById.clear(); led.clear(); settled.clear();
+  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.reset(); armyById.clear(); led.clear(); settled.clear();
 }
 
 /** Is h with an army in the field (one that stands): such a man may stand anywhere (mayStand), and is never sheltered (shelter). */
@@ -278,7 +301,7 @@ export const besideHeld = (o: number, r: number) => RG.near[r]?.some(q => holdsR
 /** The kingdoms a borders: a region of theirs beside one a controls, on land or across the sea. */
 export function neighboursOf(a: number){
   const out=new Set<number>();
-  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==a) continue; for (const q of RG.near[r]){ const o=W.rOwner[q]; if (o && o!==a) out.add(o); } }
+  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==a) continue; for (let $i=0, $L=RG.near[r]; $i<$L.length; $i++){ const q=$L[$i]; const o=W.rOwner[q]; if (o && o!==a) out.add(o); } }
   return [...out];
 }
 /** Do a and d border each other (on land or across the sea)? */
@@ -354,7 +377,7 @@ export function linkWar(x: number, y: number){
 }
 function startWar(a: number, d: number){
   const M=W.M;
-  for (const k of [a*M+d, d*M+a]){ W.wars[k]=1; W.atWar[k]=1; W.warSince[k]=W.tickN; W.kills[k]=0; W.offers[k]=0; }
+  for (let $i=0, $L=[a*M+d, d*M+a]; $i<$L.length; $i++){ const k=$L[$i]; W.wars[k]=1; W.atWar[k]=1; W.warSince[k]=W.tickN; W.kills[k]=0; W.offers[k]=0; }
   W.aggr[a*M+d]=0; W.began[a*M+d]=1;
   warring[a]=warring[d]=1;
   on.escalated(a,d);
@@ -380,7 +403,7 @@ export function updateLegal(){
     const a=W.rOcc[r]; if (!a) continue;
     if (RG.coast[r] || RG.adj[r].some(k => W.rOwner[k]===a && !W.rOcc[k])){ W.rLegal[r]=1; q.push(r); }
   }
-  while (q.length){ const r=q.pop()!, a=W.rOcc[r]; for (const k of RG.adj[r]) if (W.rOcc[k]===a && !W.rLegal[k]){ W.rLegal[k]=1; q.push(k); } }
+  while (q.length){ const r=q.pop()!, a=W.rOcc[r]; for (let $i=0, $L=RG.adj[r]; $i<$L.length; $i++) { const k=$L[$i]; if (W.rOcc[k]===a && !W.rLegal[k]){ W.rLegal[k]=1; q.push(k); } } }
 }
 /** Can region r (occupied) change hands in a peace? */
 export const transferable = (r: number) => !!W.rOcc[r] && W.rLegal[r]===1;
@@ -400,15 +423,22 @@ export function refusePeace(from: number, to: number){ W.offers[from*W.M+to]=0; 
 /** `to` accepts the peace `from` offered (white peace, or the war goals). */
 export function acceptPeace(to: number, from: number){
   const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to]) return false;
-  const k=W.offerKind[from*M+to];
-  if (k===P_SUBJ) makePeace(from,to,true,from);   // (the overlord keeps what it occupies; the protectorate's gains go back)
-  else makePeace(from,to,k===P_GOALS || k===P_INDEP);
+  atOnce(acceptPeaceSteps(to,from));
   return true;
+}
+/** ...in parts (since v186: the armies sent home one at a time, each one's way a slice of the search at a time). */
+export function* acceptPeaceSteps(to: number, from: number): Generator<void, void, void> {
+  const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to]) return;
+  const k=W.offerKind[from*M+to];
+  if (k===P_SUBJ) yield* makePeaceSteps(from,to,true,from);   // (the overlord keeps what it occupies; the protectorate's gains go back)
+  else yield* makePeaceSteps(from,to,k===P_GOALS || k===P_INDEP);
 }
 /** Peace between a and b. With `goals`, each side gets the regions of the other's it occupies that can change hands (not cut off from it:
     `transferable`); otherwise (white peace) nothing changes hands. Every other occupied region between them is free again. Their armies
     go home, and the wars their allies joined beside this one end the same way. */
-export function makePeace(a: number, b: number, goals=false, only=0){
+export function makePeace(a: number, b: number, goals=false, only=0){ atOnce(makePeaceSteps(a,b,goals,only)); }
+/** ...in parts (since v186). */
+export function* makePeaceSteps(a: number, b: number, goals=false, only=0): Generator<void, void, void> {
   updateLegal();
   const gains: [number, number][]=[];
   const p=risingOf(a,b), l=p ? W.indep[p] : 0;
@@ -417,26 +447,26 @@ export function makePeace(a: number, b: number, goals=false, only=0){
     if (only && o!==only) continue;   // (a subjugation: the overlord's occupations alone change hands)
     if (((o===a && w===b) || (o===b && w===a)) && W.rLegal[r] && !capitalIn(r)) gains.push([r,o]);   // (a castle's region is never handed over: only stormed)
   }
-  for (const [r] of gains) freeRegion(r);
-  for (const [r,o] of gains) cedeRegion(r,o);
+  for (let $i=0, $L=gains; $i<$L.length; $i++) { const $e=$L[$i], r=$e[0]; freeRegion(r); }
+  for (let $i=0, $L=gains; $i<$L.length; $i++) { const $e=$L[$i], r=$e[0], o=$e[1]; cedeRegion(r,o); }
   // a contested region one of them occupies goes whole to it, whatever the peace (since v107)
   for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (!W.rOwner[r] && (o===a || o===b) && W.rCount[r*W.M+(o===a ? b : a)]>0){ freeRegion(r); cedeRegion(r,o); } }
   for (let r=1;r<RG.n;r++) if ((W.rOcc[r]===a && W.rOwner[r]===b) || (W.rOcc[r]===b && W.rOwner[r]===a)) freeRegion(r);
-  endWarState(a,b);
+  yield* endWarStateSteps(a,b);
   if (p){ const free=goals && !only; if (free) W.indep[p]=0; else restoreFederation(p,l); on.independenceEnded(p,l,free); }   // (a rising: free, or a protectorate again)
   on.peaceMade(a,b);
-  warHooks.peace(a,b,goals);
+  yield* warHooks.peace(a,b,goals);
 }
-function endWarState(a: number, b: number){
+function* endWarStateSteps(a: number, b: number): Generator<void, void, void> {
   const M=W.M;
-  for (const i of [a*M+b, b*M+a]){ W.offers[i]=0; W.offerKind[i]=0; W.atWar[i]=0; W.wars[i]=0; W.aggr[i]=0; W.began[i]=0; W.stall[i]=0; W.lost[i]=0; W.ready[i]=0; }
-  for (const x of W.armies) if ((x.o===a && x.enemy===b) || (x.o===b && x.enemy===a)) standDown(x);
-  for (const o of [a,b]){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
+  for (let $i=0, $L=[a*M+b, b*M+a]; $i<$L.length; $i++){ const i=$L[$i]; W.offers[i]=0; W.offerKind[i]=0; W.atWar[i]=0; W.wars[i]=0; W.aggr[i]=0; W.began[i]=0; W.stall[i]=0; W.lost[i]=0; W.ready[i]=0; }
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if ((x.o===a && x.enemy===b) || (x.o===b && x.enemy===a)) yield* standDownSteps(x); }
+  for (let $i=0, $L=[a,b]; $i<$L.length; $i++){ const o=$L[$i]; let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
 }
 /** n wants the fighting with t to end: a war gets a peace offer. */
 export function endWar(n: number, t: number, kind=P_WHITE){ if (W.wars[n*W.M+t]) offerPeace(n,t,kind); }
 /** Men of o's armies out against `vs` (or all of them in the field). */
-export function menAgainst(o: number, vs?: number){ let k=0; for (const a of W.armies) if (a.o===o && a.mode!==A_HOME && (vs===undefined || a.enemy===vs)) k+=a.men; return k; }
+export function menAgainst(o: number, vs?: number){ let k=0; for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const a=$L[$i]; if (a.o===o && a.mode!==A_HOME && (vs===undefined || a.enemy===vs)) k+=a.men; } return k; }
 /** How the fighting with o is going for n: above 0 winning, below 0 losing. */
 export function outlook(n: Nation, o: number){
   const M=W.M, mine=occupiedBy(n.id,o).length, theirs=occupiedBy(o,n.id).length;
@@ -461,7 +491,7 @@ export function allyProblem(a: number, b: number): string | null {
   if (coalLeadOf(b)) return `${B.name} is in another coalition`;
   const ms=coalMembers(L);
   if (ms.length>=COALITION_MAX) return `Coalition full (${COALITION_MAX} kingdoms)`;
-  for (const m of ms) if (m!==a && (atWar(m,b) || inCrisis(m,b) || inCrisis(b,m))) return `${B.name} quarrels with ${W.nations[m].name}`;
+  for (let $i=0, $L=ms; $i<$L.length; $i++) { const m=$L[$i]; if (m!==a && (atWar(m,b) || inCrisis(m,b) || inCrisis(b,m))) return `${B.name} quarrels with ${W.nations[m].name}`; }
   return null;
 }
 /** What b says to joining a's coalition: null if it agrees, otherwise why not. */
@@ -486,9 +516,9 @@ export function annex(loser: number, winner: number){
   W.humans=W.humans.filter(h => !(h.o===loser && h.gar)); W.garHp[loser]=[];   // (its castle's garrison is no more)
   wakeAll(loser);   // (its sleepers wake: they change hands as people, with the rest)
   for (let q=0;q<NP;q++) if (pOwner[q]===loser && pType[q]===B_BARRACKS) ignite(q);   // (its barracks burn: a kingdom's army is only what its own barracks raise)
-  if (cap>=0) for (const k of [cap,cap+1,cap+PW,cap+PW+1]) ignite(k);
+  if (cap>=0) for (let $i=0, $L=[cap,cap+1,cap+PW,cap+PW+1]; $i<$L.length; $i++) { const k=$L[$i]; ignite(k); }
   W.armies=W.armies.filter(x => x.o!==loser);
-  for (const x of W.armies) if (x.enemy===loser) standDown(x);
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.enemy===loser) standDown(x); }
   W.ships=W.ships.filter(s => s.o!==loser); W.invasions=W.invasions.filter(i => i.a!==loser);
   L.gold=0; L.stock=[0,0,0];
   for (let r=1;r<RG.n;r++) if (W.rOcc[r]===loser) freeRegion(r);
@@ -509,40 +539,53 @@ export function annex(loser: number, winner: number){
     h.task=TASK_ROAM; h.path=[]; h.wait=0; h.tx=h.x; h.ty=h.y;
     return true;
   });
-  if (L.alive){ L.alive=false; for (const A of W.attacks) if (A.att===loser) A.done=true; on.eliminated(loser,winner); }
+  if (L.alive){ L.alive=false; for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (A.att===loser) A.done=true; } on.eliminated(loser,winner); }
   const freed=new Set<number>();
   for (let t=0;t<NT;t++) if (owner[t]===loser){ if (region[t]) freed.add(region[t]); setOwner(t,0); }
   const until=W.tickN+CLAIM_TICKS;
-  for (const r of freed) if (!held.has(r)) for (const w of winners) W.rRight[r*M+w]=until;
+  for (const r of freed) if (!held.has(r)) for (let $i=0, $L=winners; $i<$L.length; $i++) { const w=$L[$i]; W.rRight[r*M+w]=until; }
   for (let o=1;o<M;o++){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
   census();
   on.annexed(loser,winner);
-  for (const w of winners) if (w!==winner) on.annexed(loser,w);
+  for (let $i=0, $L=winners; $i<$L.length; $i++) { const w=$L[$i]; if (w!==winner) on.annexed(loser,w); }
 }
 /** Has kingdom a a rightful claim to region r (it broke the castle of the kingdom that held it, under a minute ago)? */
 export const rightful=(r: number, a: number) => W.rRight.length>1 && W.rRight[r*W.M+a]>W.tickN;
 
 /* ---------- the armies ---------- */
 /** Where army x stands at home, and the way it faces: beside its lead barracks, on the first side (south, north, east, west) where the
-    whole phalanx stands on open ground of its own (not on the castle or another building); in front of it if none is clear. */
-function homeSpot(x: Army): [number, number, number, number] {
-  const u=unitAt(x.id) ?? x.plots.map(q => unitAt(q)).find(v => !!v);
-  if (!u) return [x.x, x.y, 0, 1];
-  const F=Math.max(1,...x.rows.map(r => r.length)), half=(F-1)/2*FILE_GAP+1.5, deep=Math.max(0,depthAll(x)-1)*RANK_GAP;
-  const xs=u.plots.map(q => (q%PW)*8), ys=u.plots.map(q => ((q/PW)|0)*8);
-  const left=Math.min(...xs), right=Math.max(...xs)+8, top=Math.min(...ys), bottom=Math.max(...ys)+8, mx=(left+right)/2, my=(top+bottom)/2;
-  // [front-rank middle x, y, facing x, y]: the ranks stand behind the front, toward the barracks
-  const sides: [number, number, number, number][]=[[mx,bottom+3+deep,0,1],[mx,top-3-deep,0,-1],[right+3+deep,my,1,0],[left-3-deep,my,-1,0]];
-  const clear=(c: [number, number, number, number]) => {
-    const [fx,fy,dx,dy]=c, rx=-dy, ry=dx;
-    for (const a of [-half,0,half]) for (const b of [0,deep]){
-      const px=fx+rx*a-dx*b, py=fy+ry*a-dy*b, t=tileOf(px,py);
-      if (px<0 || py<0 || px>=TW*2 || py>=TH*2 || !isLand[t] || owner[t]!==x.o) return false;
-      const q=((py/8)|0)*PW+((px/8)|0), ty=pType[q]; if (ty===B_CASTLE || ty===B_CPART || (isStructure(ty) && !u.plots.includes(q))) return false;
+    whole phalanx stands on open ground of its own (not on the castle or another building); in front of it if none is clear.
+    [front-rank middle x, y, facing x, y]. */
+function homeSpot(x: Army): [number, number, number, number] { homeSpotAt(x); return [HS[0],HS[1],HS[2],HS[3]]; }
+/** homeSpot left in HS (since v185 worked out with no lists made: the modules' corners, the four sides and the points looked at on each were
+    lists, made for every army at home every BOOK ticks). */
+const HS=new Float64Array(4);
+function homeSpotAt(x: Army){
+  let u=unitAt(x.id); if (!u) for (let $i=0, $L=x.plots; $i<$L.length; $i++){ const q=$L[$i]; const v=unitAt(q); if (v){ u=v; break; } }
+  if (!u){ HS[0]=x.x; HS[1]=x.y; HS[2]=0; HS[3]=1; return; }
+  let F=1; for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const r=$L[$i]; if (r.length>F) F=r.length; }
+  const half=(F-1)/2*FILE_GAP+1.5, deep=Math.max(0,depthAll(x)-1)*RANK_GAP;
+  let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity;
+  for (let $i=0, $L=u.plots; $i<$L.length; $i++){ const q=$L[$i]; const px=(q%PW)*8, py=((q/PW)|0)*8; if (px<left) left=px; if (px>right) right=px; if (py<top) top=py; if (py>bottom) bottom=py; }
+  right+=8; bottom+=8;
+  const mx=(left+right)/2, my=(top+bottom)/2;
+  // the sides in turn: [mx, bottom+3+deep, 0, 1], [mx, top-3-deep, 0, -1], [right+3+deep, my, 1, 0], [left-3-deep, my, -1, 0]; the ranks stand
+  // behind the front, toward the barracks; a side is clear if each of its six points is open ground of x's own
+  let pick=0;
+  sides: for (let s=0;s<4;s++){
+    const fx=s<2 ? mx : s===2 ? right+3+deep : left-3-deep, fy=s===0 ? bottom+3+deep : s===1 ? top-3-deep : my, dx=s<2 ? 0 : s===2 ? 1 : -1, dy=s===0 ? 1 : s===1 ? -1 : 0, rx=-dy, ry=dx;
+    for (let ai=0;ai<3;ai++){
+      const a=ai===0 ? -half : ai===1 ? 0 : half;
+      for (let bi=0;bi<2;bi++){
+        const b=bi===0 ? 0 : deep, px=fx+rx*a-dx*b, py=fy+ry*a-dy*b, t=tileOf(px,py);
+        if (px<0 || py<0 || px>=TW*2 || py>=TH*2 || !isLand[t] || owner[t]!==x.o) continue sides;
+        const q=((py/8)|0)*PW+((px/8)|0), ty=pType[q]; if (ty===B_CASTLE || ty===B_CPART || (isStructure(ty) && !u.plots.includes(q))) continue sides;
+      }
     }
-    return true;
-  };
-  return sides.find(clear) ?? sides[0];
+    pick=s; break;
+  }
+  HS[0]=pick<2 ? mx : pick===2 ? right+3+deep : left-3-deep; HS[1]=pick===0 ? bottom+3+deep : pick===1 ? top-3-deep : my;
+  HS[2]=pick<2 ? 0 : pick===2 ? 1 : -1; HS[3]=pick===0 ? 1 : pick===1 ? -1 : 0;
 }
 /** The armies follow the barracks: one for each order group (or barracks on its own), found again by any of its plots. */
 const plotArmy: (Army | undefined)[]=[], plotArmyK: number[]=[];   // (army by plot, filled and emptied every tick: since v152, a new Map every tick before)
@@ -550,7 +593,7 @@ let syncKey: { armies: Army[] | null, n: number, gen: number, groups: number }={
 /** A fingerprint of the order groups (kingdom and plots of each member). */
 function groupsSig(){
   let h=W.groups.length;
-  for (const g of W.groups){ h=(Math.imul(h^g.o,16777619)+g.members.length)>>>0; for (const m of g.members) for (const q of m) h=(Math.imul(h^q,16777619))>>>0; }
+  for (let $i=0, $L=W.groups; $i<$L.length; $i++){ const g=$L[$i]; h=(Math.imul(h^g.o,16777619)+g.members.length)>>>0; for (let $i=0, $L=g.members; $i<$L.length; $i++) { const m=$L[$i]; for (let $i=0, $L=m; $i<$L.length; $i++) { const q=$L[$i]; h=(Math.imul(h^q,16777619))>>>0; } } }
   return h;
 }
 function syncArmies(){
@@ -558,27 +601,27 @@ function syncArmies(){
   // full every tick, and its result is the same)
   const gs=groupsSig();
   if (syncKey.armies===W.armies && syncKey.n===W.armies.length && syncKey.gen===unitsGen && syncKey.groups===gs) return;
-  for (const q of plotArmyK) plotArmy[q]=undefined; plotArmyK.length=0;
-  for (const x of W.armies) for (const q of x.plots){ if (plotArmy[q]===undefined) plotArmyK.push(q); plotArmy[q]=x; }
+  for (let $i=0, $L=plotArmyK; $i<$L.length; $i++) { const q=$L[$i]; plotArmy[q]=undefined; } plotArmyK.length=0;
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; for (let $i=0, $L=x.plots; $i<$L.length; $i++){ const q=$L[$i]; if (plotArmy[q]===undefined) plotArmyK.push(q); plotArmy[q]=x; } }
   const byPlot={ get: (q: number) => plotArmy[q] };
   const seen=new Set<Army>(), seenIds=new Set<number>(), keep: Army[]=[];
-  for (const n of W.nations){
+  for (let $i=0, $L=W.nations; $i<$L.length; $i++){ const n=$L[$i];
     if (!n.alive) continue;
-    for (const u of units[n.id] ?? []){
+    for (let $i=0, $L=units[n.id] ?? []; $i<$L.length; $i++){ const u=$L[$i];
       if (groupLead(n.id,u.key)!==u.key) continue;
-      const plots: number[]=[]; for (const k of groupKeys(n.id,u.key)){ const v=unitAt(k); if (v) for (const p of v.plots) plots.push(p); }
+      const plots: number[]=[]; for (let $i=0, $L=groupKeys(n.id,u.key); $i<$L.length; $i++){ const k=$L[$i]; const v=unitAt(k); if (v) for (let $i=0, $L=v.plots; $i<$L.length; $i++) { const p=$L[$i]; plots.push(p); } }
       let x: Army | undefined;
-      for (const q of u.plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
-      if (!x) for (const q of plots){ const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
-      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined }; }
+      for (let $i=0, $L=u.plots; $i<$L.length; $i++){ const q=$L[$i]; const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
+      if (!x) for (let $i=0, $L=plots; $i<$L.length; $i++){ const q=$L[$i]; const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
+      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], mn:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined }; }
       if (seenIds.has(x.id)) x.id=u.key;   // (two with one name: the new one takes its lead's; the ids of those kept so far, since v152: a search of every army before)
       x.plots=plots; seen.add(x); seenIds.add(x.id); keep.push(x);
     }
   }
-  for (const x of W.armies) if (x.garrison && W.nations[x.o]?.alive){ seen.add(x); keep.push(x); }   // (a castle's garrison has no barracks: it is kept while it is out)
-  for (const x of W.armies) if (!seen.has(x)){ for (const h of W.humans) if (h.war===x.id && h.o===x.o) h.war=-1; }   // (its barracks are gone: its men are on their own)
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.garrison && W.nations[x.o]?.alive){ seen.add(x); keep.push(x); } }   // (a castle's garrison has no barracks: it is kept while it is out)
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (!seen.has(x)){ for (let $i=0, $L=W.humans; $i<$L.length; $i++) { const h=$L[$i]; if (h.war===x.id && h.o===x.o) h.war=-1; } } }   // (its barracks are gone: its men are on their own)
   W.armies=keep.sort((a,b) => a.o-b.o || a.id-b.id);
-  armyById.clear(); for (const x of W.armies) armyById.set(x.id,x);
+  armyById.clear(); for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; armyById.set(x.id,x); }
   syncKey={ armies:W.armies, n:W.armies.length, gen:unitsGen, groups:gs };
 }
 /** Soldiers out with an army that is no longer theirs (since v153): an army's barracks change while it is out (a module built or lost moves
@@ -588,13 +631,13 @@ function syncArmies(){
     was out (the barracks burnt or shrank) is on his own, as when an army's barracks are all gone, and is given a place again like any
     soldier without one (brought in to the castle first if he stands on an enemy's ground, where a man without an army can't stand). */
 function strays(){
-  for (const S of soldiersOf) for (const h of S){
+  for (let o=0;o<soldiersOf.length;o++){ const S=soldiersOf[o]; for (let i=0;i<S.length;i++){ const h=S[i];   // (by index: the lists within the list made garbage at every man; since v185)
     if (h.war<0 || h.militia || h.gar) continue;
     const x=armyById.get(h.war);
     if (x && (x.garrison || (h.base>=0 && x.plots.includes(h.base)))) continue;   // (his own army's: all is well)
     if (x && x.guests.some(g => armyById.get(g)?.lent.includes(h.id))) continue;   // (lent to the battle of the army x, with his own army)
     if (h.base>=0){
-      let y: Army | undefined; for (const a of W.armies) if (a.o===h.o && !a.garrison && a.plots.includes(h.base)){ y=a; break; }
+      let y: Army | undefined; for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const a=$L[$i]; if (a.o===h.o && !a.garrison && a.plots.includes(h.base)){ y=a; break; } }
       if (!y) continue;   // (his barracks gone this tick: he loses his place there, and is seen to then)
       h.war=y.id; h.foe=-1; if (h.duel>=0) unbind(h); h.path=[];
       if (!y.coming.includes(h.id)) y.coming.push(h.id);
@@ -603,23 +646,28 @@ function strays(){
     const t=tileOf(h.x,h.y), o=owner[t], n=W.nations[h.o];
     if (o && o!==h.o && W.atWar[o*W.M+h.o] && n.capTile>=0){ const [dx,dy]=doorOf(n); h.x=dx; h.y=dy; h.tx=dx; h.ty=dy; }
     h.war=-1; h.foe=-1; if (h.duel>=0) unbind(h); h.path=[]; h.task=TASK_ROAM;
-  }
+  } }
 }
 /** The units of army x's barracks, each once, in the order of its plots (a garrison has none: its crew are its men). */
 const UNITS_OF: Unit[]=[];
 function unitsOf(x: Army): Unit[] {
-  const out=UNITS_OF; out.length=0; if (x.garrison) return out;
-  for (const q of x.plots){ const u=unitAt(q); if (u && !out.includes(u)) out.push(u); }
+  const out=UNITS_OF; let n=0;   // (written over in place, its length set at the end: since v185; emptied first, it let go of its room every army, every tick)
+  if (!x.garrison) for (let j=0;j<x.plots.length;j++){ const u=unitAt(x.plots[j]); if (u && !seenIn(out,n,u)) out[n++]=u; }
+  if (out.length!==n) out.length=n;
   return out;
 }
 const COMING=new StampSet();
 /** The soldiers of army x: everyone of its barracks. */
 function membersOf(x: Army): Human[] {
-  if (x.garrison){ const out: Human[]=[]; for (const id of x.crew){ const h=byId.get(id); if (h) out.push(h); } return out; }
-  const out: Human[]=[], done=new Set<Unit>();
-  for (const q of x.plots){ const u=unitAt(q); if (!u || done.has(u)) continue; done.add(u); for (const h of u.members) out.push(h); }
+  if (x.garrison){ const out: Human[]=[]; for (let $i=0, $L=x.crew; $i<$L.length; $i++){ const id=$L[$i]; const h=byId.get(id); if (h) out.push(h); } return out; }
+  // (each barracks once, in the order of the plots; by index, with no set made for it: since v185)
+  const out: Human[]=[], done=MEMBERS_SEEN; let nd=0;
+  for (let j=0;j<x.plots.length;j++){ const u=unitAt(x.plots[j]); if (!u || seenIn(done,nd,u)) continue; done[nd++]=u; const M=u.members; for (let i=0;i<M.length;i++) out.push(M[i]); }
   return out;
 }
+const MEMBERS_SEEN: Unit[]=[];
+/** Is u among the first n of list L (a list kept for the purpose, written over in place: its length means nothing)? */
+function seenIn(L: Unit[], n: number, u: Unit){ for (let k=0;k<n;k++) if (L[k]===u) return true; return false; }
 const fit = (h: Human) => h.hp>0 && !indoors(h) && !switching(h) && h.boat<0;
 /** How many files a phalanx of n men has: wide and shallow. */
 /** The priority line of a man: spearmen fight in front, pikes behind them (since v131), archers stand at the back. */
@@ -627,7 +675,7 @@ export const lineOf = (h: Human) => h.arch ? LINE_ARCHER : isPike(h) ? LINE_PIKE
 /** The kind of rows a man stands in: 0 the spearmen's, 1 the pikes', 2 the archers'. */
 const kindOf = (h: Human) => h.arch ? 2 : isPike(h) ? 1 : 0;
 /** The kind of a row (by its first man). */
-function rowKind(row: number[]){ for (const id of row) if (id){ const h=byId.get(id); return h ? kindOf(h) : 0; } return 0; }
+function rowKind(row: number[]){ for (let $i=0, $L=row; $i<$L.length; $i++) { const id=$L[$i]; if (id){ const h=byId.get(id); return h ? kindOf(h) : 0; } } return 0; }
 /** Is this row an archers' row (by its first man)? */
 const archerRow = (row: number[]) => rowKind(row)===2;
 /** Keeps x's rows to its men. A formation is rows of at most WIDTH men: the spearmen's rows first (line 1), then one empty row (kept for line 3),
@@ -637,26 +685,33 @@ const archerRow = (row: number[]) => rowKind(row)===2;
     spearmen's row falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
 /** Moves the professionals (elites) of a line's rows to its front, the levy behind them, keeping each row's length and every man's order
     otherwise (since v162: the professionals are the first to fight). Does nothing when no elite stands behind a levy man. */
-function elitesFirst(rows: number[][]){
+function elitesFirst(rows: number[][], from: number, to: number){   // (rows from..to-1 of rows; since v186 no lists made: a list kept, and no copy of the rows)
   let levy=false, due=false;
-  for (const row of rows) for (const id of row){ if (!id) continue; const e=(byId.get(id)?.elite ?? 0)>0; if (!e) levy=true; else if (levy){ due=true; break; } }
+  for (let r=from;r<to && !due;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; const e=(byId.get(id)?.elite ?? 0)>0; if (!e) levy=true; else if (levy){ due=true; break; } } }
   if (!due) return;
-  const ids: number[]=[]; for (const row of rows) for (const id of row) if (id) ids.push(id);
-  const pro=ids.filter(id => (byId.get(id)?.elite ?? 0)>0), rest=ids.filter(id => !((byId.get(id)?.elite ?? 0)>0)), all=[...pro, ...rest];
-  let j=0; for (const row of rows) for (let i=0;i<row.length;i++) if (row[i]) row[i]=all[j++];
+  const all=EIDS; let n=0;   // (the professionals in their order, then the rest in theirs)
+  for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && (byId.get(id)?.elite ?? 0)>0) all[n++]=id; } }
+  for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && !((byId.get(id)?.elite ?? 0)>0)) all[n++]=id; } }
+  let j=0; for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++) if (row[i]) row[i]=all[j++]; }
 }
+const EIDS: number[]=[];
+/** Is any man in row (a place not 0)? */
+function anyMan(row: number[]){ for (let i=0;i<row.length;i++) if (row[i]) return true; return false; }
+/** Row closed up in place: its men in their order, the empty places gone (as row.filter(id => id), but no new list). */
+function closeUp(row: number[]){ let j=0; for (let i=0;i<row.length;i++){ const id=row[i]; if (id) row[j++]=id; } if (j<row.length) row.length=j; }
+const KINDS: number[][][]=[[],[],[]], LOOSE: number[][]=[[],[],[]];   // (tidyRows's lists, reused every call)
 const ALIVE=new StampSet(), PLACED=new StampSet();   // (reused every call: no garbage; since v112; StampSets since v152)
 function tidyRows(x: Army, men: Human[]){
-  const alive=ALIVE; alive.clear(); for (const h of men) alive.add(h.id);
+  const alive=ALIVE; alive.clear(); for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; alive.add(h.id); }
   if (x.mode!==A_BATTLE && tidyAlready(x,men)) return;
   // the fighting row holds its men through a melee phase (gaps stay gaps); between the melee phases every row closes up and the front row is
   // filled to the combat width from the rows behind (since v108: no melee of one or two men with whole rows idle behind them)
   const placed=PLACED, frozen=x.mode===A_BATTLE && x.phase===PH_MELEE, hadSpears=x.spearRows; placed.clear();
-  for (const row of x.rows) for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; if (!alive.has(id) || placed.has(id)) row[i]=0; else placed.add(id); }
-  const front=frozen && x.rows.length && x.rows[0].some(id => id) ? x.rows[0] : null;   // the fighting row, while a man of it stands
-  const kinds: number[][][]=[[],[],[]];   // the rows behind it: spearmen's, pikes', archers'
-  for (const row of x.rows){ if (row===front) continue; if (row.some(id => id)) kinds[rowKind(row)].push(row); }
-  const loose: number[][]=[[],[],[]]; for (const h of men) if (!placed.has(h.id)) loose[kindOf(h)].push(h.id);
+  for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; if (!alive.has(id) || placed.has(id)) row[i]=0; else placed.add(id); } }
+  const front=frozen && x.rows.length && anyMan(x.rows[0]) ? x.rows[0] : null;   // the fighting row, while a man of it stands
+  const kinds=KINDS; kinds[0].length=0; kinds[1].length=0; kinds[2].length=0;   // the rows behind it: spearmen's, pikes', archers'
+  for (let $i=0, $L=x.rows; $i<$L.length; $i++){ const row=$L[$i]; if (row===front) continue; if (anyMan(row)) kinds[rowKind(row)].push(row); }
+  const loose=LOOSE; loose[0].length=0; loose[1].length=0; loose[2].length=0; for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (!placed.has(h.id)) loose[kindOf(h)].push(h.id); }
   for (let k=0;k<3;k++){
     const rows=kinds[k];
     // gaps are filled from the last row, by its man nearest across; the last row closes up
@@ -664,21 +719,26 @@ function tidyRows(x: Army, men: Human[]){
       const row=rows[r];
       for (let i=0;i<row.length;i++){
         if (row[i]) continue;
-        while (rows.length-1>r && !rows[rows.length-1].some(id => id)) rows.pop();
+        while (rows.length-1>r && !anyMan(rows[rows.length-1])) rows.pop();
         if (rows.length-1<=r) break;
         const last=rows[rows.length-1], at=i-(row.length-1)/2; let bj=-1, bd=Infinity;
         for (let j=0;j<last.length;j++){ if (!last[j]) continue; const d=Math.abs(j-(last.length-1)/2-at); if (d<bd){ bd=d; bj=j; } }
         row[i]=last[bj]; last[bj]=0;
       }
     }
-    while (rows.length && !rows[rows.length-1].some(id => id)) rows.pop();
-    if (rows.length) rows[rows.length-1]=rows[rows.length-1].filter(id => id);
-    for (let r=0;r<rows.length-1;r++) if (rows[r].length<WIDTH){ rows[r]=rows[r].filter(id => id); while (rows[r].length<WIDTH && rows[rows.length-1].length && rows.length-1>r){ rows[r].push(rows[rows.length-1].pop()!); if (!rows[rows.length-1].length) rows.pop(); } }
-    for (const id of loose[k]){ if (!rows.length || rows[rows.length-1].length>=WIDTH) rows.push([]); rows[rows.length-1].push(id); }
+    while (rows.length && !anyMan(rows[rows.length-1])) rows.pop();
+    if (rows.length) closeUp(rows[rows.length-1]);
+    for (let r=0;r<rows.length-1;r++) if (rows[r].length<WIDTH){ closeUp(rows[r]); while (rows[r].length<WIDTH && rows[rows.length-1].length && rows.length-1>r){ rows[r].push(rows[rows.length-1].pop()!); if (!rows[rows.length-1].length) rows.pop(); } }
+    for (let $i=0, $L=loose[k]; $i<$L.length; $i++){ const id=$L[$i]; if (!rows.length || rows[rows.length-1].length>=WIDTH) rows.push([]); rows[rows.length-1].push(id); }
   }
-  if (x.mode!==A_BATTLE) for (let k=0;k<3;k++) elitesFirst(kinds[k]);   // (since v162: outside a battle the professionals take the front of their line)
+  if (x.mode!==A_BATTLE) for (let k=0;k<3;k++) elitesFirst(kinds[k],0,kinds[k].length);   // (since v162: outside a battle the professionals take the front of their line)
   const frontArch=front ? archerRow(front) : false;
-  x.rows=[...(front && !frontArch ? [front] : []), ...kinds[0], ...kinds[1], ...(front && frontArch ? [front] : []), ...kinds[2]];
+  const R=x.rows; let n=0;   // (x.rows set afresh in place: all its rows are in kinds or front by now)
+  if (front && !frontArch) R[n++]=front;
+  for (let k=0;k<2;k++){ const K=kinds[k]; for (let r=0;r<K.length;r++) R[n++]=K[r]; }
+  if (front && frontArch) R[n++]=front;
+  { const K=kinds[2]; for (let r=0;r<K.length;r++) R[n++]=K[r]; }
+  if (n<R.length) R.length=n;
   x.spearRows=(front && !frontArch ? 1 : 0)+kinds[0].length+kinds[1].length;   // (the melee rows: spearmen's and pikes')
   if (frozen && hadSpears>0 && !x.spearRows && x.rows.length){ const back=(hadSpears+1)*RANK_GAP; x.x-=x.fx*back; x.y-=x.fy*back; }   // (the spearmen are gone: the archers hold their ground, and the front is theirs)
   x.men=men.length;
@@ -696,9 +756,9 @@ function tidyAlready(x: Army, men: Human[]){
     const rk=rowKind(row); if (rk<k) return false; k=rk;
     if (row.length<WIDTH && r+1<R.length && rowKind(R[r+1])===rk) return false;   // (a row short of the width with another of its kind behind it)
   }
-  for (const h of men) if (!placed.has(h.id)) return false;
+  for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (!placed.has(h.id)) return false; }
   let spear=0;
-  for (let r=0;r<R.length;){ const rk=rowKind(R[r]); let e=r+1; while (e<R.length && rowKind(R[e])===rk) e++; elitesFirst(r===0 && e===R.length ? R : R.slice(r,e)); if (rk<2) spear+=e-r; r=e; }
+  for (let r=0;r<R.length;){ const rk=rowKind(R[r]); let e=r+1; while (e<R.length && rowKind(R[e])===rk) e++; elitesFirst(R,r,e); if (rk<2) spear+=e-r; r=e; }
   x.spearRows=spear; x.men=men.length;
   return true;
 }
@@ -707,22 +767,24 @@ const depthOf = (x: Army, r: number) => r<x.spearRows || !x.spearRows ? r : r+1;
 /** How deep x's formation is, in rows (the empty one too). */
 const depthAll = (x: Army) => x.rows.length ? depthOf(x,x.rows.length-1)+1 : 0;
 /** The place of the man in row r, place i of army x, in pixels: a formation standing square, or a marching column whose rows follow the trail of its head. */
-function slotOf(x: Army, r: number, i: number): [number, number] { slotAt(x,r,i); return [SX,SY]; }
-/** slotOf without the pair: the place left in SX, SY (for the walk of every man of every army, every tick: no garbage; since v182). */
-let SX=0, SY=0;
+function slotOf(x: Army, r: number, i: number): [number, number] { slotAt(x,r,i); return [SXY[0],SXY[1]]; }
+/** slotOf without the pair: the place left in SXY (for the walk of every man of every army, every tick: no garbage; since v182; since v185
+    in an array of doubles, as a pair of numbers kept outside a function each made a new number every time). */
+const SXY=new Float64Array(2);
 function slotAt(x: Army, r: number, i: number){
   const L=x.rows[r]?.length ?? 1, j=depthOf(x,r);
-  if (x.mode===A_MARCH && ranksAt.length>j){
-    const R=ranksAt[j], px=R[0], py=R[1], dx=R[2], dy=R[3], s=(i-(L-1)/2)*MARCH_GAP;
-    SX=px-dy*s; SY=py+dx*s; return;
+  if (x.mode===A_MARCH && nRanks>j){
+    const b=j*4, px=RANKS[b], py=RANKS[b+1], dx=RANKS[b+2], dy=RANKS[b+3], s=(i-(L-1)/2)*MARCH_GAP;
+    SXY[0]=px-dy*s; SXY[1]=py+dx*s; return;
   }
   const rx=-x.fy, ry=x.fx, s=(i-(L-1)/2)*FILE_GAP, b=j*RANK_GAP;
-  SX=x.x+rx*s-x.fx*b; SY=x.y+ry*s-x.fy*b;
+  SXY[0]=x.x+rx*s-x.fx*b; SXY[1]=x.y+ry*s-x.fy*b;
 }
-/** Where each rank of a marching column stands, and the way it faces: along the trail its head has left, a rank every RANK_GAP behind. (Worked out once a tick for the army being moved.) */
-let ranksAt: [number, number, number, number][]=[];
+/** Where each rank of a marching column stands, and the way it faces: along the trail its head has left, a rank every RANK_GAP behind. (Worked out once a tick for the army being moved.)
+    Rank j at RANKS[4j..4j+3]: x, y and the way it faces (since v185 in one array of doubles kept, a new list of new quadruples each time before). */
+let RANKS=new Float64Array(256), nRanks=0;
 function columnRanks(x: Army, ranks: number){
-  ranksAt=[];
+  nRanks=0; if (RANKS.length<ranks*4) RANKS=new Float64Array(Math.max(ranks*4,RANKS.length*2));
   const T=x.trail; let px=x.x, py=x.y, dx=x.fx, dy=x.fy, i=0, left=0;
   for (let j=0;j<ranks;j++){
     let need=j===0 ? 0 : RANK_GAP;
@@ -736,7 +798,7 @@ function columnRanks(x: Army, ranks: number){
       }
       const st=Math.min(left,need); px-=dx*st; py-=dy*st; left-=st; need-=st;
     }
-    ranksAt.push([px,py,dx,dy]);
+    const k=nRanks*4; RANKS[k]=px; RANKS[k+1]=py; RANKS[k+2]=dx; RANKS[k+3]=dy; nRanks++;
   }
 }
 /** Is pixel (x,y) on a castle (its walls: nobody walks across them)? */
@@ -749,7 +811,8 @@ function onCastle(x: number, y: number){
 /** Does the segment a→b pass into the rectangle (x0,y0)-(x1,y1)? (Liang–Barsky; touching an edge is not passing in.) */
 function segBox(ax: number, ay: number, bx: number, by: number, x0: number, y0: number, x1: number, y1: number){
   let t0=0, t1=1; const dx=bx-ax, dy=by-ay;
-  for (const [p,q] of [[-dx,ax-x0],[dx,x1-ax],[-dy,ay-y0],[dy,y1-ay]]){
+  for (let e=0;e<4;e++){   // (the four edges in turn, written out: since v185, no arrays made for them at every call)
+    const p=e===0 ? -dx : e===1 ? dx : e===2 ? -dy : dy, q=e===0 ? ax-x0 : e===1 ? x1-ax : e===2 ? ay-y0 : y1-ay;
     if (p===0){ if (q<=0) return false; continue; }
     const r=q/p; if (p<0){ if (r>t1) return false; if (r>t0) t0=r; } else { if (r<t0) return false; if (r<t1) t1=r; }
   }
@@ -772,7 +835,7 @@ export function fastPace(men: Human[], t=-1){
   if (!men.length) return 1;
   const g=t<0 ? 0 : isLand[t] ? 1<<terr[t] : G_WATER, tm=t<0 ? 1 : isLand[t] ? TMULT[terr[t]] || 1 : 1.6;
   let n=0, best=1, r=0, rk=0;
-  for (const h of men){
+  for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i];
     if (!h.elite) continue;
     const P=PERKS[h.elite];
     if (P.pace>1){ n++; if (P.pace>best) best=P.pace; }
@@ -788,7 +851,12 @@ function ride(h: Human, gx: number, gy: number){
   const dx=gx-h.x, dy=gy-h.y, d=hypot(dx,dy); if (d<0.05) return;
   const st=Math.min(d,riderPace(h)*0.1); h.x+=dx/d*st; h.y+=dy/d*st;
 }
-function walk(h: Human, gx: number, gy: number, quick=1){
+/** A man walks a step toward (gx,gy), `quick` times his pace (the work in walkG: the goal handed over in an array of doubles, WG, since v185;
+    as arguments of a call the compiler does not take in, they were made into new numbers each time, for every man of every army, every tick). */
+const WG=new Float64Array(3);
+function walk(h: Human, gx: number, gy: number, quick=1){ WG[0]=gx; WG[1]=gy; WG[2]=quick; walkG(h); }
+function walkG(h: Human){
+  const gx=WG[0], gy=WG[1], quick=WG[2];
   let dx=gx-h.x, dy=gy-h.y, d=hypot(dx,dy); if (d<0.05) return;
   const sp=pace(h)*(d>6 ? 1.6 : 1.1)*quick, st=Math.min(d,sp*0.1);
   let nx=h.x+dx/d*st, ny=h.y+dy/d*st;
@@ -797,11 +865,19 @@ function walk(h: Human, gx: number, gy: number, quick=1){
     // castle, on round by the next corner)
     const q=((ny/8)|0)*PW+((nx/8)|0), main=pType[q]===B_CASTLE ? q : pMain[q], e=1.2;
     const bx0=(main%PW)*8, by0=((main/PW)|0)*8, bx1=bx0+16, by1=by0+16;
-    const clear=(ax: number, ay: number, bx: number, by: number) => !segBox(ax,ay,bx,by,bx0,by0,bx1,by1);
-    const C4: [number, number][]=[[bx0-e,by0-e],[bx1+e,by0-e],[bx1+e,by1+e],[bx0-e,by1+e]];
-    const on=(k: number) => { const [x,y]=C4[k]; if (clear(x,y,gx,gy)) return hypot(gx-x,gy-y); let b=Infinity; for (const j of [(k+1)%4,(k+3)%4]){ const [x2,y2]=C4[j]; b=Math.min(b,hypot(x2-x,y2-y)+hypot(gx-x2,gy-y2)); } return b; };
+    // (the corners worked out where wanted, no arrays or closures made at every step: since v185)
     let cx=NaN, cy=NaN, best=Infinity;
-    for (let k=0;k<4;k++){ const [x,y]=C4[k], to=hypot(x-h.x,y-h.y); if (to<0.3 || !clear(h.x,h.y,x,y)) continue; const c=to+on(k); if (c<best){ best=c; cx=x; cy=y; } }
+    for (let k=0;k<4;k++){
+      const x=k===0 || k===3 ? bx0-e : bx1+e, y=k<2 ? by0-e : by1+e, to=hypot(x-h.x,y-h.y);
+      if (to<0.3 || segBox(h.x,h.y,x,y,bx0,by0,bx1,by1)) continue;
+      let on: number;
+      if (!segBox(x,y,gx,gy,bx0,by0,bx1,by1)) on=hypot(gx-x,gy-y);
+      else {
+        on=Infinity;
+        for (let i=0;i<2;i++){ const j=i===0 ? (k+1)%4 : (k+3)%4, x2=j===0 || j===3 ? bx0-e : bx1+e, y2=j<2 ? by0-e : by1+e; on=Math.min(on,hypot(x2-x,y2-y)+hypot(gx-x2,gy-y2)); }
+      }
+      const c=to+on; if (c<best){ best=c; cx=x; cy=y; }
+    }
     if (!(best<Infinity)) return;
     dx=cx-h.x; dy=cy-h.y; d=hypot(dx,dy);
     if (d<0.05) return;
@@ -866,17 +942,19 @@ export function orderFor(o: number, id: number, r: number): 'attack' | 'station'
   const foe=k ? k!==o && !!W.atWar[o*M+k] && d!==o : d ? d!==o && !!W.wars[o*M+d] : contested(r) && !!enemyIn(r,o);
   return foe && !armyProblem(o,id,'attack',r) ? 'attack' : 'station';
 }
-/** Gives army `id` of kingdom o an order (see the top of this file). */
-export function armyOrder(o: number, id: number, order: string, r=0, tile=-1){
+/** Gives army `id` of kingdom o an order (see the top of this file), at once. */
+export function armyOrder(o: number, id: number, order: string, r=0, tile=-1){ return atOnce(armyOrderSteps(o,id,order,r,tile)); }
+/** ...the order given in parts (since v185: its way, if it is worked out now, a slice of the search at a time; roads.ts). */
+export function* armyOrderSteps(o: number, id: number, order: string, r=0, tile=-1): Generator<void, boolean, void> {
   if (armyProblem(o,id,order,r,tile)) return false;
   const x=armyById.get(id)!;
   if (x.host>=0 && order!=='reinforce') releaseGuest(x,armyById.get(x.host));   // (merged into another: it takes its men back first, and goes its own way)
-  if (order==='return'){ sendHome(x); return true; }
+  if (order==='return'){ yield* sendHomeSteps(x); return true; }
   if (order==='reinforce'){ reinforce(x); return true; }
   if (order==='sail'){   // (to that spot on the sea, and holds there: since v113 to a sea region's middle, since v173 where it was sent)
-    if (x.mode===A_HOME){ let k=0; for (const h of membersOf(x)) if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; } x.men=k; }
+    if (x.mode===A_HOME){ let k=0; for (let $i=0, $L=membersOf(x); $i<$L.length; $i++) { const h=$L[$i]; if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; } } x.men=k; }
     x.next=null; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0;
-    planWay(x,(tile%TW)*2+1,((tile/TW)|0)*2+1); startMarch(x); on.armyOrdered(o,x.id,'sail',RG.sea[tile]);
+    yield* planWaySteps(x,(tile%TW)*2+1,((tile/TW)|0)*2+1); startMarch(x); on.armyOrdered(o,x.id,'sail',RG.sea[tile]);
     return true;
   }
   x.next=null;
@@ -888,7 +966,7 @@ export function armyOrder(o: number, id: number, order: string, r=0, tile=-1){
   else if (order==='attack' || W.rOcc[r]===o) enemy=d;   // (stationed in a region it occupies: it keeps it from its owner)
   else if (W.rOcc[r] && W.wars[W.rOcc[r]*M+o]) enemy=W.rOcc[r];   // (its own region, occupied: it is won back)
   else for (let a=1;a<M;a++) if (W.wars[a*M+d] && W.armies.some(y => y.o===a && y.goal===r && y.men>0)){ enemy=a; break; }
-  sendOut(x,r,order==='attack' ? O_ATTACK : O_DEFEND,enemy);
+  yield* sendOutSteps(x,r,order==='attack' ? O_ATTACK : O_DEFEND,enemy);
   if (fighting){ x.safe=W.tickN+SAFE_TICKS; on.armyOrdered(o,x.id,'retreat',r); }   // (left alone a while: it gets away)
   else on.armyOrdered(o,x.id,order==='attack' ? 'attack' : 'defend',r);
   return true;
@@ -917,11 +995,11 @@ const placeAt = (x: number, y: number) => { const t=tileOf(x,y); return region[t
     At sea only one close by (since v173): a sea is big, and only crossed; the blockade of a sea region (v113) is gone. */
 function seekFoes(){
   const M=W.M;
-  for (const x of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode!==A_HOLD || x.garrison || x.host>=0 || !x.men || x.order===O_RETURN) continue;
     const r=placeAt(x.x,x.y); if (!r) continue;
     let best: Army | undefined, bd=r<0 ? SEA_SEEK*SEA_SEEK : Infinity;
-    for (const y of W.armies){
+    for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const y=$L[$i];
       if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || y.host>=0 || !W.atWar[x.o*M+y.o] || keptIn(y) || placeAt(y.x,y.y)!==r || !mayFight(x,y)) continue;
       if ((x.safe>W.tickN && x.lastFoe===y.id) || (y.safe>W.tickN && y.lastFoe===x.id)) continue;
       const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
@@ -942,28 +1020,32 @@ function wayNow(x: Army){
 }
 const effortOf = (x: Army) => W.nations[x.o]?.isPlayer ? 1 : 0.25;
 /** x's way to pixel (gx,gy): worked out now, or kept to be worked out when its turn comes (x.pend). */
-function planWay(x: Army, gx: number, gy: number){
-  if (wayNow(x)){ x.path=findWay(x.o,x.x,x.y,gx,gy,effortOf(x)); x.pend.length=0; }
+function planWay(x: Army, gx: number, gy: number){ atOnce(planWaySteps(x,gx,gy)); }
+/** ...in parts (since v185: the search a slice at a time). */
+function* planWaySteps(x: Army, gx: number, gy: number): Generator<void, void, void> {
+  if (wayNow(x)){ x.path=yield* findWaySteps(x.o,x.x,x.y,gx,gy,effortOf(x)); x.pend.length=0; }
   else { x.path=[]; x.pend=[gx,gy]; }
 }
 /** x marches for region r's flag. */
-function sendOut(x: Army, r: number, order: number, enemy: number){
+function sendOut(x: Army, r: number, order: number, enemy: number){ atOnce(sendOutSteps(x,r,order,enemy)); }
+/** ...in parts (since v185). */
+function* sendOutSteps(x: Army, r: number, order: number, enemy: number): Generator<void, void, void> {
   if (x.mode===A_HOME){
     let k=0;
-    for (const h of membersOf(x)) if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; }
+    for (let $i=0, $L=membersOf(x); $i<$L.length; $i++) { const h=$L[$i]; if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; } }
     x.men=k;
   }
   x.order=order; x.goal=r; x.enemy=enemy; x.foe=-1; x.safe=0;
   const c=capitalIn(r);
   const [fx,fy]=siegeOf(x.o,order,r) ? attackPos(c) : c && order===O_DEFEND && (c===x.o || allied(x.o,c)) ? defencePos(c) : siteOf(r);   // (a siege: its attacking position; a capital's defence: its defensive position; since v123)
-  planWay(x,fx,fy); startMarch(x);
+  yield* planWaySteps(x,fx,fy); startMarch(x);
 }
 /** x sets off along its new way: a column, its trail begun where it stands. */
 function startMarch(x: Army){ x.mode=A_MARCH; x.stuck=0; x.near=Infinity; if (!x.trail.length) x.trail=[x.x,x.y]; }
 /** Army `id` of kingdom o marches to pixel (x,y) and holds there, at peace or at war (tests, and the debug hook: no order of the game's does this). */
 export function moveArmy(o: number, id: number, px: number, py: number){
   const x=armyById.get(id); if (!x || x.o!==o) return false;
-  if (x.mode===A_HOME){ let k=0; for (const h of membersOf(x)) if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; } x.men=k; }
+  if (x.mode===A_HOME){ let k=0; for (let $i=0, $L=membersOf(x); $i<$L.length; $i++) { const h=$L[$i]; if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; k++; } } x.men=k; }
   breakOff(x);
   x.order=O_RETREAT; x.goal=0; x.enemy=0; planWay(x,px,py); startMarch(x);
   return true;
@@ -971,37 +1053,61 @@ export function moveArmy(o: number, id: number, px: number, py: number){
 /** x goes home to its barracks. */
 /** The war army x was out in is over (since v124): it stays where it stands, waiting for orders (only the Home order takes it home), unless
     it stands on another kingdom's ground (not an ally's) or at sea: then it falls back to the nearest ground of its own or an ally's. */
-function standDown(x: Army){
+function standDown(x: Army){ atOnce(standDownSteps(x)); }
+/** ...in parts (since v186: the search for its way a slice at a time). */
+function* standDownSteps(x: Army): Generator<void, void, void> {
   if (x.mode===A_HOME || x.garrison || x.order===O_RETURN) return;
   breakOff(x);
   x.enemy=0; x.safe=W.tickN+SAFE_TICKS;
-  const t=tileOf(x.x,x.y), o=owner[t], mine=(u: number) => !!isLand[u] && (owner[u]===x.o || (!!owner[u] && allied(x.o,owner[u])));
-  if (isLand[t] && (!o || mine(t))){ x.path=[]; x.pend.length=0; x.mode=A_HOLD; x.order=O_NONE; x.goal=0; return; }
-  const to=nearestOwn(t,mine); if (to<0){ sendHome(x); return; }
+  const t=tileOf(x.x,x.y), o=owner[t], ok=friendsOf(x.o);   // (its own land or an ally's: a table of the kingdoms, since v186)
+  if (isLand[t] && (!o || ok[o])){ x.path=[]; x.pend.length=0; x.mode=A_HOLD; x.order=O_NONE; x.goal=0; return; }
+  const to=nearestOwn(t,ok); if (to<0){ yield* sendHomeSteps(x); return; }
   x.order=O_RETREAT; x.goal=region[to];
-  planWay(x,(to%TW)*2+1,((to/TW)|0)*2+1); startMarch(x);
+  yield* planWaySteps(x,(to%TW)*2+1,((to/TW)|0)*2+1); startMarch(x);
 }
-/** The nearest tile to t (in steps over the map, land or sea) that `ok` takes, or -1. */
-let noSeen=new Int32Array(0), noQ=new Int32Array(0), noStamp=0;   // (kept from one look to the next, a stamp a look: since v164, two arrays the size of the map each time)
-function nearestOwn(t: number, ok: (u: number) => boolean){
-  if (noSeen.length!==NT){ noSeen=new Int32Array(NT); noQ=new Int32Array(NT); noStamp=0; }
-  const seen=noSeen, q=noQ, st=++noStamp; let h=0, n=0; q[n++]=t; seen[t]=st;
-  while (h<n){
-    const u=q[h++]; if (ok(u)) return u;
-    const x=u%TW;
-    if (x>0 && seen[u-1]!==st){ seen[u-1]=st; q[n++]=u-1; }
-    if (x<TW-1 && seen[u+1]!==st){ seen[u+1]=st; q[n++]=u+1; }
-    if (u>=TW && seen[u-TW]!==st){ seen[u-TW]=st; q[n++]=u-TW; }
-    if (u+TW<NT && seen[u+TW]!==st){ seen[u+TW]=st; q[n++]=u+TW; }
+/** Which kingdoms' land is o's to stand on (o's own and its allies'), by kingdom: OKO, written over (since v186). */
+let OKO=new Uint8Array(256);
+function friendsOf(o: number){
+  const ok=OKO; for (let k=0;k<ok.length;k++) ok[k]=k===o || (k!==0 && allied(o,k)) ? 1 : 0;
+  return ok;
+}
+/** The nearest tile to t (in steps over the map, land or sea) that is land of a kingdom `ok` marks, or -1: the first a search outward from t
+    would come to, a step at a time (from each tile in turn: left, right, up, down). Since v186 without the search, which looked at every tile
+    nearer (up to the whole map) with a list and marks of its own: the tiles d steps away, d=1, 2, ..., in the order the search comes to
+    them, which is fixed: those to the left (farthest left first, above before below), then those to the right (farthest right first), then
+    those straight above and below; the map's edges only leave some out. */
+function nearestOwn(t: number, ok: Uint8Array){
+  const sx=t%TW, sy=(t/TW)|0;
+  if (isLand[t] && ok[owner[t]]) return t;
+  const up=sy, down=TH-1-sy, KY=up>down ? up : down, left=sx, right=TW-1-sx;
+  const maxD=(left>right ? left : right)+KY;
+  for (let d=1;d<=maxD;d++){
+    const lo=d-KY>1 ? d-KY : 1;   // (nearer the middle column than that, both rows are off the map)
+    for (let m=d<left ? d : left;m>=lo;m--){
+      const k=d-m, x=sx-m;
+      if (k===0){ const u=sy*TW+x; if (isLand[u] && ok[owner[u]]) return u; continue; }
+      if (k<=up){ const u=(sy-k)*TW+x; if (isLand[u] && ok[owner[u]]) return u; }
+      if (k<=down){ const u=(sy+k)*TW+x; if (isLand[u] && ok[owner[u]]) return u; }
+    }
+    for (let m=d<right ? d : right;m>=lo;m--){
+      const k=d-m, x=sx+m;
+      if (k===0){ const u=sy*TW+x; if (isLand[u] && ok[owner[u]]) return u; continue; }
+      if (k<=up){ const u=(sy-k)*TW+x; if (isLand[u] && ok[owner[u]]) return u; }
+      if (k<=down){ const u=(sy+k)*TW+x; if (isLand[u] && ok[owner[u]]) return u; }
+    }
+    if (d<=up){ const u=(sy-d)*TW+sx; if (isLand[u] && ok[owner[u]]) return u; }
+    if (d<=down){ const u=(sy+d)*TW+sx; if (isLand[u] && ok[owner[u]]) return u; }
   }
   return -1;
 }
-function sendHome(x: Army){
+function sendHome(x: Army){ atOnce(sendHomeSteps(x)); }
+/** ...in parts (since v185). */
+function* sendHomeSteps(x: Army): Generator<void, void, void> {
   if (x.mode===A_HOME) return;
   breakOff(x);
   const [hx,hy]=homeSpot(x);
   x.order=O_RETURN; x.goal=0; x.enemy=0; x.safe=W.tickN+SAFE_TICKS;
-  planWay(x,hx,hy); startMarch(x);
+  yield* planWaySteps(x,hx,hy); startMarch(x);
 }
 /** x's fight is over for it: its foe goes back to what it was doing. */
 function breakOff(x: Army, beaten=false){
@@ -1011,7 +1117,7 @@ function breakOff(x: Army, beaten=false){
   x.foe=-1;
   if (x.mode===A_BATTLE) x.mode=x.path.length ? A_MARCH : A_HOLD;
   x.phase=0; x.roll=0;
-  for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h){ h.duel=-1; h.foe=-1; } }
+  for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const h=id ? byId.get(id) : undefined; if (h){ h.duel=-1; h.foe=-1; } } }
 }
 
 /* ---------- each tick ---------- */
@@ -1021,10 +1127,11 @@ export function* warSteps(sold: Human[][], seen: number): Generator<void, void, 
   warStart(sold, seen);
   yield;
   led.clear();
-  const A=W.armies; for (let k=0;k<A.length;){ k=armiesOn(A,k,4); if (k<A.length) yield; }   // (a few armies at a time)
+  // a few armies at a time (the list as it stands as they go: one made on the way is stepped too); an army that may look for a way, in parts
+  const A=W.armies; for (let k=0, c=0; k<A.length; k++){ const x=A[k]; if (!stepQuick(x)){ if (mayLook(x)) yield* stepArmySteps(x); else stepArmy(x); } if (++c===4 && k+1<A.length){ c=0; yield; } }
   yield;
   if (W.tickN%5===0){ homeDefence(); seekFoes(); engage(); joinBattles(); }
-  for (const x of W.armies) if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y){ fight(x,y); yield; } }   // (a battle at a time)
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.mode===A_BATTLE && x.foe>=0 && x.id<x.foe){ const y=armyById.get(x.foe); if (y){ fight(x,y); yield; } } }   // (a battle at a time)
   warEnd();
 }
 /** The armies' turn begins: the people by id and the soldiers out of doors brought up to date, crises that run out, castles mending, the
@@ -1033,9 +1140,12 @@ function warStart(sold: Human[][], seen: number){
   const N=W.nations, M=W.M, H=W.humans;
   for (let i=seen;i<H.length;i++) byId.set(H[i].id,H[i]);
   while (soldiersOf.length<N.length) soldiersOf.push([]);
-  soldiersOf.length=N.length; for (const s of soldiersOf) s.length=0;   // (the same arrays every tick: since v152)
-  for (let o=0;o<N.length;o++){ const S=sold[o], out=soldiersOf[o]; if (S) for (const h of S) if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) out.push(h); }   // (since v183 from the soldiers alone, not everyone)
-  for (let i=seen;i<H.length;i++){ const h=H[i]; if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o].push(h); }
+  soldiersOf.length=N.length;   // (the same arrays every tick: since v152; written over in place, their lengths set at the end, since v185: emptied first, they let go of their room)
+  if (soCount.length<N.length) soCount=new Int32Array(N.length+8); else soCount.fill(0);
+  const sc=soCount;
+  for (let o=0;o<N.length;o++){ const S=sold[o], out=soldiersOf[o]; if (S) for (let $i=0, $L=S; $i<$L.length; $i++) { const h=$L[$i]; if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) out[sc[o]++]=h; } }   // (since v183 from the soldiers alone, not everyone)
+  for (let i=seen;i<H.length;i++){ const h=H[i]; if (h.kind===H_SOLDIER && h.hp>0 && !indoors(h)) soldiersOf[h.o][sc[h.o]++]=h; }
+  for (let o=0;o<N.length;o++){ const s=soldiersOf[o]; if (s.length!==sc[o]) s.length=sc[o]; }
   warring.fill(0); for (let a=1;a<M;a++) for (let b=1;b<M;b++) if (W.wars[a*M+b]){ warring[a]=1; break; }
   // crises: when the time is up, it is war
   for (let a=1;a<M;a++) for (let d=1;d<M;d++){ const k=a*M+d; if (W.aggr[k] && !W.wars[k] && W.tickN-W.crisisAt[k]>=CRISIS_TICKS){ if (N[a].alive && N[d].alive) startWar(a,d); else W.aggr[k]=0; } }
@@ -1047,15 +1157,10 @@ function warStart(sold: Human[][], seen: number){
   findSieges();
   garrisons();
 }
-/** A tick of the armies A[k...], `n` of them at most (the list as it stands as they go: one made on the way is stepped too). Where it stopped. */
-function armiesOn(A: Army[], k: number, n: number){
-  for (let c=0;c<n && k<A.length;c++, k++) stepArmy(A[k]);
-  return k;
-}
 /** The armies' turn ends: castles stormed, battles over, guests sent back, flags and the forts' fire. */
 function warEnd(){
-  if (fallen.length){ const f=fallen; fallen=[]; for (const [c,a] of f) if (W.nations[c].alive && W.nations[c].capTile>=0) castleFalls(c,a); }   // (stormed through the breach)
-  for (const x of W.armies) if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))) afterBattle(x);
+  if (fallen.length){ const f=fallen; fallen=[]; for (let $i=0, $L=f; $i<$L.length; $i++) { const $e=$L[$i], c=$e[0], a=$e[1]; if (W.nations[c].alive && W.nations[c].capTile>=0) castleFalls(c,a); } }   // (stormed through the breach)
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.mode===A_BATTLE && (x.foe<0 || !armyById.has(x.foe))) afterBattle(x); }
   releaseGuests();
   if (W.tickN%5===0){ flags(); updateLegal(); }
   if (W.tickN%5===1) fortsFire();
@@ -1088,7 +1193,7 @@ function homeStep(x: Army){
     whether healers, foragers or deep-shooting men are among them. */
 function armyPerks(x: Army, men: Human[]){
   let aura: Map<number, number> | null=null, take=1, nt=0, back=1, nb=0, regen=false, forage=false, deep=false;
-  for (const h of men){
+  for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i];
     if (!h.elite) continue;
     const P=PERKS[h.elite];
     if (hasAura(P)){ aura ??= new Map(); aura.set(h.elite,(aura.get(h.elite) ?? 0)+1); }
@@ -1110,7 +1215,7 @@ const ENTER_R = 10;
 /** Is h by a module of his own barracks: within ENTER_R of its square (a module is a plot, 8 pixels a side)? A box test per module, nothing more. */
 function byBarracks(h: Human){
   const u=h.base>=0 ? unitAt(h.base) : undefined; if (!u || u.o!==h.o) return false;
-  for (const q of u.plots){ const x0=(q%PW)*8, y0=((q/PW)|0)*8; if (h.x>x0-ENTER_R && h.x<x0+8+ENTER_R && h.y>y0-ENTER_R && h.y<y0+8+ENTER_R) return true; }
+  for (let $i=0, $L=u.plots; $i<$L.length; $i++){ const q=$L[$i]; const x0=(q%PW)*8, y0=((q/PW)|0)*8; if (h.x>x0-ENTER_R && h.x<x0+8+ENTER_R && h.y>y0-ENTER_R && h.y<y0+8+ENTER_R) return true; }
   return false;
 }
 /** h goes in to his barracks: he is no longer out with the army, and out of sight (inBarracks) till it is sent out again. */
@@ -1119,55 +1224,76 @@ function goIn(h: Human){ h.war=-1; h.foe=-1; if (h.duel>=0) unbind(h); h.duel=-1
 function homeNow(x: Army){
   x.mode=A_HOME; x.order=O_NONE; x.goal=0; x.enemy=0; x.foe=-1; x.safe=0; x.path=[]; x.pend.length=0; x.stuck=0;
   const coming=new Set(x.coming);
-  for (const h of membersOf(x)) if (h.war===x.id && !coming.has(h.id)) goIn(h);
+  for (let $i=0, $L=membersOf(x); $i<$L.length; $i++) { const h=$L[$i]; if (h.war===x.id && !coming.has(h.id)) goIn(h); }
 }
-/** One tick of army x: the men of its phalanx to their places, and the phalanx on its way. */
-function stepArmy(x: Army){
+/** The tick of army x, if it is one of the quick ones: in another's ranks with nobody riding up to it, at home between its countings, holding
+    with its men in their places. Whether that was all (else stepArmySteps, since v185: the rest of the tick, which may look for a way). */
+function stepQuick(x: Army){
   if (x.pend.length && x.mode===A_HOLD) x.mode=A_MARCH;   // (a way waiting its turn: it is on the march, waiting where it stands)
   if (x.host>=0){   // (its men fight in another army's ranks: it goes where that one goes, and its reinforcements join them there)
+    if (x.coming.length) return false;
     const H=armyById.get(x.host); if (H){ x.x=H.x; x.y=H.y; x.fx=H.fx; x.fy=H.fy; }
-    if (x.coming.length) bringUp(x);
-    x.men=0; return;
+    x.men=0; return true;
   }
-  if (x.mode===A_HOME && !x.garrison && !x.coming.length && x.rows.length && (W.tickN+x.id)%BOOK!==0){ homeStep(x); return; }   // (an army at home is counted afresh every BOOK ticks: in between its men keep their places)
-  if ((W.tickN+x.id)%BOOK!==0 && settled.has(x.id) && x.mode===A_HOLD && !x.garrison && !x.coming.length && !x.guests.length && !x.pend.length && !(x.order===O_ATTACK && capitalIn(x.goal))){ if (holdStep(x)) return; }   // (likewise one holding in the field, its men all in their places)
-  settled.delete(x.id);
-  const units=unitsOf(x);   // (its barracks' units, looked up before the reinforcements move: as its members were)
-  if (x.coming.length) bringUp(x);
+  if (x.mode===A_HOME && !x.garrison && !x.coming.length && x.rows.length && (W.tickN+x.id)%BOOK!==0){ homeStep(x); return true; }   // (an army at home is counted afresh every BOOK ticks: in between its men keep their places)
+  if ((W.tickN+x.id)%BOOK!==0 && settled.has(x.id) && x.mode===A_HOLD && !x.garrison && !x.coming.length && !x.guests.length && !x.pend.length && !(x.order===O_ATTACK && capitalIn(x.goal))){ if (holdStep(x)) return true; }   // (likewise one holding in the field, its men all in their places)
+  return false;
+}
+/** One tick of army x: the men of its phalanx to their places, and the phalanx on its way (after stepQuick; in parts since v185). An army that
+    may look for a way this tick goes in parts (stepArmySteps, a generator); the rest, most armies most ticks, in one go with no generator
+    made for them (stepArmy, since v185: a generator was made for every army stepped, every tick). The two do the same work in the same order:
+    the parts below, the way looked for in between. */
+/** Is h one of army x's men this tick (stepArmySteps; `coming`, the reinforcements on their way, or null)? */
+const takes = (x: Army, h: Human, coming: StampSet | null) =>
+  x.mode===A_HOME ? fit(h) && h.war<0 : h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id));
+/** Might army x look for a way this tick: reinforcements riding up (their way), a way waiting its turn, or stuck long enough to look again
+    (march)? Such an army is stepped in parts (stepArmySteps); one that might not, in one go (stepArmy, which would look all the same). */
+const mayLook = (x: Army) => x.host>=0 || x.coming.length>0 || x.pend.length>0 || x.stuck>=119;
+/** Is army x on its way home (each man goes in as he comes by his barracks; since v183)? */
+const goingHome = (x: Army) => x.order===O_RETURN && !x.garrison && x.mode!==A_HOME && x.mode!==A_BATTLE;
+/** The first part of army x's tick, after its reinforcements have moved: its men gathered (x.mn), its rows kept to them, an army at home set in
+    its place. True if that was all for this tick (a garrison fallen or going back in, an army all home, or lost). */
+function armyFirst(x: Army, units: Unit[], going: boolean): boolean {
   const coming=x.coming.length ? COMING : null;   // (no reinforcements on their way, no set: since v152)
-  if (coming){ coming.clear(); for (const id of x.coming) coming.add(id); }
-  const men: Human[]=[];   // (its men, straight from its members: since v182, the members gathered in a list of their own and then sifted before)
-  const going=x.order===O_RETURN && !x.garrison && x.mode!==A_HOME && x.mode!==A_BATTLE;   // (on its way home: each man goes in as he comes by his barracks; since v183)
-  let wentIn=0;
-  const take=(h: Human) => {
-    if (x.mode===A_HOME ? fit(h) && h.war<0 : h.war===x.id && h.hp>0 && !indoors(h) && !(coming && coming.has(h.id))){
-      if (going && byBarracks(h)){ goIn(h); wentIn++; return; }
-      men.push(h);
-    }
-  };
-  if (x.garrison){ for (const id of x.crew){ const h=byId.get(id); if (h) take(h); } }
-  else for (const u of units) for (const h of u.members) take(h);
-  for (const gid of x.guests){ const G=armyById.get(gid); if (G) for (const id of G.lent){ const h=byId.get(id); if (h && h.war===x.id && h.hp>0 && !indoors(h)) men.push(h); } }   // (the men of the armies that joined its battle)
+  if (coming){ coming.clear(); for (let $i=0, $L=x.coming; $i<$L.length; $i++) { const id=$L[$i]; coming.add(id); } }
+  // (its men, straight from its members: since v182, the members gathered in a list of their own and then sifted before; since v185 into one
+  // list kept for the purpose, written over in place, with no function made for the sifting: a new list and a new function every army, every tick)
+  const men=x.mn; let nm=0, wentIn=0;   // (each army's own list, since v187: one list for all of them was cut down to each army's size and grown again for the next, anew every army, every tick)
+  // (by index: a loop over each barracks' men within the loop over the barracks made garbage at every man; since v185)
+  if (x.garrison){ const C=x.crew; for (let i=0;i<C.length;i++){ const h=byId.get(C[i]); if (h && takes(x,h,coming)){ if (going && byBarracks(h)){ goIn(h); wentIn++; } else men[nm++]=h; } } }
+  else for (let j=0;j<units.length;j++){ const M=units[j].members; for (let i=0;i<M.length;i++){ const h=M[i]; if (takes(x,h,coming)){ if (going && byBarracks(h)){ goIn(h); wentIn++; } else men[nm++]=h; } } }
+  for (let g=0;g<x.guests.length;g++){ const G=armyById.get(x.guests[g]); if (G){ const L=G.lent; for (let i=0;i<L.length;i++){ const h=byId.get(L[i]); if (h && h.war===x.id && h.hp>0 && !indoors(h)) men[nm++]=h; } } }   // (the men of the armies that joined its battle)
+  if (men.length!==nm) men.length=nm;
   if (x.garrison){
-    if (!men.length){ breakOff(x); x.mode=A_HOME; x.men=0; x.rows=[]; return; }   // (all fallen: the castle fights on alone)
-    if (x.order===O_RETURN){ const [gx,gy]=doorOf(W.nations[x.o]); for (const h of men){ led.add(h.id); if (h.cool>0) h.cool--; walk(h,gx,gy); } x.men=men.length; return; }   // (back in through the gate)
+    if (!men.length){ breakOff(x); x.mode=A_HOME; x.men=0; x.rows=[]; return true; }   // (all fallen: the castle fights on alone)
+    if (x.order===O_RETURN){ const [gx,gy]=doorOf(W.nations[x.o]); for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; led.add(h.id); if (h.cool>0) h.cool--; walk(h,gx,gy); } x.men=men.length; return true; }   // (back in through the gate)
   }
   tidyRows(x,men);
   if ((W.tickN+x.id)%BOOK===0) armyPerks(x,men);
-  if (going && !men.length && (wentIn || membersOf(x).some(h => h.hp>0))){ homeNow(x); return; }   // (all in: it is home)
-  if (x.mode!==A_HOME && !men.length){ lost(x); return; }   // (nobody left in the ranks: it has lost, and any on their way to it ride back to its barracks; since v126 it no longer waits for them where it fell)
+  if (going && !men.length && (wentIn || anyAlive(x))){ homeNow(x); return true; }   // (all in: it is home)
+  if (x.mode!==A_HOME && !men.length){ lost(x); return true; }   // (nobody left in the ranks: it has lost, and any on their way to it ride back to its barracks; since v126 it no longer waits for them where it fell)
   if (x.mode===A_HOME){
-    const [hx,hy,fx,fy]=homeSpot(x); x.x=hx; x.y=hy; x.fx=fx; x.fy=fy; x.trail.length=0;
-    for (const h of men){ if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,true)); }
-  } else if (x.mode===A_MARCH){
-    columnRanks(x,depthAll(x));
-    if (x.pend.length && wayNow(x)){ x.path=findWay(x.o,x.x,x.y,x.pend[0],x.pend[1],effortOf(x)); x.pend.length=0; }
-    if (!x.pend.length) march(x,men);   // (its way not worked out yet: it waits where it stands)
+    homeSpotAt(x); x.x=HS[0]; x.y=HS[1]; x.fx=HS[2]; x.fy=HS[3]; x.trail.length=0;
+    for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,true)); }
   }
-  if ((x.mode===A_MARCH || x.mode===A_HOLD) && (x.pkForage || !occupying(x))){ const occ=!!x.pkForage && occupying(x); for (const h of men){ if (h.hp<maxHp(h) && (!occ || (h.elite && PERKS[h.elite].forage))) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false)); } }
-  if (x.mode===A_BATTLE && x.pkRegen) for (const h of men) if (h.elite && PERKS[h.elite].regen && h.hp>0 && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false));   // (a healer's men heal in battle too: since v181)   // (out of battle in the field, as at home; in a battle, or occupying, not at all)
+  return false;
+}
+/** Is any man of army x's barracks alive (membersOf(x).some(h => h.hp>0), without the list)? */
+function anyAlive(x: Army){
+  if (x.garrison){ for (let $i=0, $L=x.crew; $i<$L.length; $i++){ const id=$L[$i]; const h=byId.get(id); if (h && h.hp>0) return true; } return false; }
+  const done=UNITS_SEEN; let nd=0;
+  for (let j=0;j<x.plots.length;j++){ const u=unitAt(x.plots[j]); if (!u || seenIn(done,nd,u)) continue; done[nd++]=u; const M=u.members; for (let i=0;i<M.length;i++) if (M[i].hp>0) return true; }
+  return false;
+}
+const UNITS_SEEN: Unit[]=[];
+/** The last part of army x's tick, once it has marched: the men healed, and each to his place (in a battle, the fighting row's are moved by
+    the fight); a siege's step. */
+function armyLast(x: Army, going: boolean){
+  const men=x.mn;
+  if ((x.mode===A_MARCH || x.mode===A_HOLD) && (x.pkForage || !occupying(x))){ const occ=!!x.pkForage && occupying(x); for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; if (h.hp<maxHp(h) && (!occ || (h.elite && PERKS[h.elite].forage))) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false)); } }
+  if (x.mode===A_BATTLE && x.pkRegen) for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (h.elite && PERKS[h.elite].regen && h.hp>0 && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false)); }   // (a healer's men heal in battle too: since v181)   // (out of battle in the field, as at home; in a battle, or occupying, not at all)
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
-  if (besieging(x)){ for (const row of x.rows) for (const id of row){ const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } siegeStep(x); return; }
+  if (besieging(x)){ for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
   const busy=x.mode===A_BATTLE; let still=x.mode===A_HOLD;
   for (let r=0;r<x.rows.length;r++){
@@ -1181,12 +1307,45 @@ function stepArmy(x: Army){
       if (h.foe>=0) h.foe=-1;
       if (x.mode===A_HOME) continue;   // (at home inside the barracks: he keeps where he is; since v112)
       if (going && x.mode===A_MARCH && !x.path.length && !x.pend.length){ const u=unitAt(h.base); if (u){ walk(h,u.x,u.y); still=false; continue; } }   // (the way home done: the rest straight to their barracks' door, in through it)
-      slotAt(x,r,i); const sx=SX, sy=SY;
+      slotAt(x,r,i); const sx=SXY[0], sy=SXY[1];
       walk(h,sx,sy,x.mode===A_MARCH ? MARCH_UP : 1);   // (on the march, as much quicker as the column: since v166)
       if (still && hypot(h.x-sx,h.y-sy)>=0.05) still=false;   // (one still on his way: no settled army yet)
     }
   }
   if (still && x.mode===A_HOLD) settled.add(x.id);
+}
+function* stepArmySteps(x: Army): Generator<void, void, void> {
+  if (x.host>=0){   // (in another army's ranks, reinforcements riding up: stepQuick)
+    const H=armyById.get(x.host); if (H){ x.x=H.x; x.y=H.y; x.fx=H.fx; x.fy=H.fy; }
+    if (x.coming.length) yield* bringUpSteps(x);
+    x.men=0; return;
+  }
+  settled.delete(x.id);
+  const units=unitsOf(x);   // (its barracks' units, looked up before the reinforcements move: as its members were)
+  if (x.coming.length) yield* bringUpSteps(x);
+  const going=goingHome(x);
+  if (armyFirst(x,units,going)) return;
+  if (x.mode===A_MARCH){
+    columnRanks(x,depthAll(x));
+    if (x.pend.length && wayNow(x)){ x.path=yield* findWaySteps(x.o,x.x,x.y,x.pend[0],x.pend[1],effortOf(x)); x.pend.length=0; }
+    if (!x.pend.length && march(x,x.mn)){ const fx=x.path[x.path.length-2], fy=x.path[x.path.length-1]; yield* planWaySteps(x,fx,fy); x.stuck=0; x.near=Infinity; }   // (its way not worked out yet: it waits where it stands; stuck: its way looked for again)
+  }
+  armyLast(x,going);
+}
+/** stepArmySteps in one go, for an army that will look for no way this tick (mayLook: none of it in parts, and no generator made for it). It
+    would look all the same, at once, if it came to that. */
+function stepArmy(x: Army){
+  if (x.host>=0 || x.coming.length){ atOnce(stepArmySteps(x)); return; }   // (not taken here: mayLook)
+  settled.delete(x.id);
+  const units=unitsOf(x);
+  const going=goingHome(x);
+  if (armyFirst(x,units,going)) return;
+  if (x.mode===A_MARCH){
+    columnRanks(x,depthAll(x));
+    if (x.pend.length && wayNow(x)){ x.path=atOnce(findWaySteps(x.o,x.x,x.y,x.pend[0],x.pend[1],effortOf(x))); x.pend.length=0; }
+    if (!x.pend.length && march(x,x.mn)){ const fx=x.path[x.path.length-2], fy=x.path[x.path.length-1]; atOnce(planWaySteps(x,fx,fy)); x.stuck=0; x.near=Infinity; }
+  }
+  armyLast(x,going);
 }
 /** Armies holding in the field whose men all stood in their places at the last counting (since v164). Between countings, every BOOK ticks,
     such an army's men keep their places as an army at home does (holdStep): nobody walks, the ranks are not looked at again. An order, a
@@ -1194,10 +1353,11 @@ function stepArmy(x: Army){
 const settled=new Set<number>();
 const HOLDING: Human[]=[];
 function holdStep(x: Army){
-  const men=HOLDING; men.length=0;   // (each man looked up once: since v183, twice)
-  for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; men.push(h); }   // (one fallen, gone in, or now another army's: looked at in full this tick)
+  const men=HOLDING; let nm=0;   // (each man looked up once: since v183, twice; the list written over in place, since v185: emptied, it let go of its room)
+  for (let r=0;r<x.rows.length;r++){ const row=x.rows[r]; for (let i=0;i<row.length;i++){ const id=row[i], h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; men[nm++]=h; } }   // (one fallen, gone in, or now another army's: looked at in full this tick)
+  // (its first nm, the rest left as they are: cut down to each army's size, the list was grown again for the next, anew every army, every tick)
   const heal=!occupying(x), forage=!!x.pkForage;
-  for (const h of men){
+  for (let i=0;i<nm;i++){ const h=men[i];
     led.add(h.id);
     if (h.cool>0) h.cool--;
     if ((heal || (forage && h.elite && PERKS[h.elite].forage)) && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false));
@@ -1208,12 +1368,12 @@ function holdStep(x: Army){
 }
 /** The reinforcements of army x on their way: each follows the way from the barracks to the army (worked out again, for all of them, every few
     seconds once a man has come to its end with the army moved on); one who reaches it joins its ranks at the back, a fight or not. */
-function bringUp(x: Army){
+function* bringUpSteps(x: Army): Generator<void, void, void> {
   // the army is home, or was lost before they came up with it (since v126): they ride back to its barracks and wait there with the others
   // for its next march, rather than stand where it fell (and make up the next army out there, a handful at a time)
-  const home=x.mode===A_HOME, [gx,gy]=home ? homeSpot(x) : [x.x,x.y];
+  const home=x.mode===A_HOME; let gx=x.x, gy=x.y; if (home){ homeSpotAt(x); gx=HS[0]; gy=HS[1]; }
   const keep: number[]=[];
-  for (const id of x.coming){
+  for (let $i=0, $L=x.coming; $i<$L.length; $i++){ const id=$L[$i];
     const h=byId.get(id); if (!h || h.hp<=0 || h.war!==x.id || indoors(h)) continue;
     led.add(h.id); if (h.cool>0) h.cool--;
     if (home && (hypot(h.x-gx,h.y-gy)<12 || byBarracks(h))){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; continue; }   // (back at the barracks: in he goes, by any module of it)
@@ -1222,7 +1382,7 @@ function bringUp(x: Army){
     if (!h.path.length){
       if (hypot(h.x-gx,h.y-gy)<RIDE_STRAIGHT){ h.path=[gx,gy]; }   // (near: straight to it, over land or water; since v112)
       else {
-        if (!x.via.length || W.tickN-x.viaAt>150 || hypot(x.via[x.via.length-2]-gx,x.via[x.via.length-1]-gy)>40){ x.via=rideWay(h.x,h.y,gx,gy); x.viaAt=W.tickN; }   // (a rider's way: over the blocks, cheap)
+        if (!x.via.length || W.tickN-x.viaAt>150 || hypot(x.via[x.via.length-2]-gx,x.via[x.via.length-1]-gy)>40){ x.via=yield* rideWaySteps(h.x,h.y,gx,gy); x.viaAt=W.tickN; }   // (a rider's way: over the blocks, cheap)
         h.path=x.via.length ? x.via.slice() : [gx,gy];
       }
     }
@@ -1236,36 +1396,34 @@ function bringUp(x: Army){
     given another order, the men ride to each where it is. Returns how many armies sent for them. */
 export function reinforceAll(o: number){
   let k=0;
-  for (const x of W.armies) if (x.o===o && !x.garrison && !armyProblem(o,x.id,'reinforce')){ reinforce(x); k++; }
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.o===o && !x.garrison && !armyProblem(o,x.id,'reinforce')){ reinforce(x); k++; } }
   return k;
 }
 /** Army x's men waiting at its barracks set out to join it where it is. */
 function reinforce(x: Army){
-  for (const h of membersOf(x)) if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; x.coming.push(h.id); }
+  for (let $i=0, $L=membersOf(x); $i<$L.length; $i++) { const h=$L[$i]; if (fit(h) && h.war<0){ h.war=x.id; h.foe=-1; h.duel=-1; h.path=[]; h.task=TASK_ROAM; x.coming.push(h.id); } }
   x.via=[]; x.viaAt=-1e9;
   on.armyOrdered(x.o,x.id,'reinforce',x.goal);
 }
 /** How many of army x's men wait at its barracks (they would answer a reinforce order). */
 export const waiting = (x: Army) => x.mode===A_HOME ? 0 : membersOf(x).filter(h => fit(h) && h.war<0).length;
 /** The column marches along its way, as fast as its men keep up; its head leaves a trail the ranks behind follow. A column that gets no nearer
-    its next waypoint for a while looks for its way again from where it stands. */
-function march(x: Army, men: Human[]){
-  if (!x.path.length){ arrive(x); return; }
+    its next waypoint for a while looks for its way again from where it stands: true then (stepArmySteps looks, since v185). */
+function march(x: Army, men: Human[]): boolean {
+  if (!x.path.length){ arrive(x); return false; }
   const gx=x.path[0], gy=x.path[1], dx=gx-x.x, dy=gy-x.y, d=hypot(dx,dy);
   // how far the heads of its files are from their places: a column waits a little for its stragglers, never stops for them
-  let lag=0, k=0; const head=x.rows[0] ?? []; for (let i=0;i<head.length;i++){ const h=byId.get(head[i]); if (h && ranksAt.length){ const [sx,sy]=slotOf(x,0,i); lag+=hypot(h.x-sx,h.y-sy); k++; } }
+  let lag=0, k=0; const head=x.rows[0] ?? []; for (let i=0;i<head.length;i++){ const h=byId.get(head[i]); if (h && nRanks){ slotAt(x,0,i); lag+=hypot(h.x-SXY[0],h.y-SXY[1]); k++; } }
   lag/=Math.max(1,k);
   const t=tileOf(x.x,x.y), tm=isLand[t] ? TMULT[terr[t]] || 1 : 1.6, sp=ARMY_SP/Math.sqrt(tm)*(lag>16 ? 0.5 : lag>8 ? 0.75 : 1)*0.1*fastPace(men,t);
-  if (d<x.near-0.02){ x.near=d; x.stuck=0; } else if (++x.stuck>120){   // (no nearer for 12 s: the way is looked for again)
-    const fx=x.path[x.path.length-2], fy=x.path[x.path.length-1];
-    planWay(x,fx,fy); x.stuck=0; x.near=Infinity; return;
-  }
-  if (d<=sp || d<0.01){ x.x=gx; x.y=gy; x.path.splice(0,2); x.near=Infinity; x.stuck=0; trail(x); if (!x.path.length) arrive(x); return; }
+  if (d<x.near-0.02){ x.near=d; x.stuck=0; } else if (++x.stuck>120) return true;   // (no nearer for 12 s: the way is looked for again)
+  if (d<=sp || d<0.01){ x.x=gx; x.y=gy; x.path.splice(0,2); x.near=Infinity; x.stuck=0; trail(x); if (!x.path.length) arrive(x); return false; }
   const ux=dx/d, uy=dy/d;
   x.x+=ux*sp; x.y+=uy*sp;
   x.fx=ux; x.fy=uy;
   trail(x);
   void men;
+  return false;
 }
 /** The head of x's column marks where it has been (a point every pixel), as far back as its last rank needs. */
 function trail(x: Army){
@@ -1281,7 +1439,7 @@ function arrive(x: Army){
     // stand within 12 pixels of its middle, which a column of more than a few men never did, and it stood outside for a minute). Those still out
     // walk straight in; any held up (over the water, on foreign ground) are brought in after 30 seconds.
     if (++x.stuck<300) return;
-    for (const h of membersOf(x)) if (h.war===x.id && h.hp>0){ const u=unitAt(h.base); if (u){ h.x=u.x; h.y=u.y; } }
+    for (let $i=0, $L=membersOf(x); $i<$L.length; $i++) { const h=$L[$i]; if (h.war===x.id && h.hp>0){ const u=unitAt(h.base); if (u){ h.x=u.x; h.y=u.y; } } }
     homeNow(x);
     return;
   }
@@ -1307,18 +1465,18 @@ function lost(x: Army){
    stands (a castle's garrison goes back in). */
 function joinBattles(){
   const now=W.tickN;
-  for (const g of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const g=$L[$i];
     if (g.mode===A_HOME || g.mode===A_BATTLE || g.host>=0 || !g.men || g.safe>now || g.order===O_RETURN || g.order===O_RETREAT || g.garrison) continue;   // (a garrison joins nobody's battle)
     const rg=region[tileOf(g.x,g.y)];
     let best: Army | undefined, bd=(ENGAGE_R*1.6)**2;
     if (g.mode===A_HOLD && !g.garrison && !g.guests.length && rg){   // (holding a region another of its kingdom's holds: the two stand as one)
-      for (const h of W.armies){
+      for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const h=$L[$i];
         if (h===g || h.o!==g.o || h.mode!==A_HOLD || h.host>=0 || h.garrison || h.id>g.id || !h.men || region[tileOf(h.x,h.y)]!==rg) continue;
         best=h; break;
       }
       if (best){ joinBattle(g,best); continue; }
     }
-    for (const h of W.armies){
+    for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const h=$L[$i];
       if (h===g || h.mode!==A_BATTLE || h.host>=0 || h.garrison) continue;   // (and nobody joins the garrison's: the siege battle is the castle's alone, since v108)
       if (h.o!==g.o){ const f=armyById.get(h.foe); if (!allied(g.o,h.o) || !f || !W.atWar[g.o*W.M+f.o]) continue; }   // (an ally's battle with an enemy of both: its ranks take them in for the battle)
       const rh=region[tileOf(h.x,h.y)]; if (!(g.garrison || g.goal===rh || rg===rh)) continue;
@@ -1330,7 +1488,7 @@ function joinBattles(){
 }
 function joinBattle(g: Army, h: Army){
   g.lent=[];
-  for (const row of g.rows) for (const id of row){ const m=id ? byId.get(id) : undefined; if (m && m.hp>0){ m.war=h.id; m.foe=-1; if (m.duel>=0) unbind(m); g.lent.push(m.id); } }
+  for (let $i=0, $L=g.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const m=id ? byId.get(id) : undefined; if (m && m.hp>0){ m.war=h.id; m.foe=-1; if (m.duel>=0) unbind(m); g.lent.push(m.id); } } }
   g.host=h.id; g.rows=[]; g.spearRows=0; g.men=0; g.path=[]; g.mode=A_HOLD; g.foe=-1;
   h.guests.push(g.id);
   on.armyOrdered(g.o,g.id,'join',region[tileOf(h.x,h.y)]);
@@ -1338,7 +1496,7 @@ function joinBattle(g: Army, h: Army){
 /** The armies merged into another take their men back once it is no longer fighting or holding the region they share (it has moved on,
     or is gone), or once a battle they joined on their way elsewhere is over. */
 function releaseGuests(){
-  for (const g of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const g=$L[$i];
     if (g.host<0) continue;
     const H=armyById.get(g.host);
     if (H && H.mode===A_BATTLE) continue;
@@ -1348,7 +1506,7 @@ function releaseGuests(){
 }
 function releaseGuest(g: Army, H: Army | undefined){
   let alive=0;
-  for (const id of g.lent){ const m=byId.get(id); if (m && m.hp>0 && (!H || m.war===H.id)){ m.war=g.id; m.foe=-1; alive++; } }
+  for (let $i=0, $L=g.lent; $i<$L.length; $i++){ const id=$L[$i]; const m=byId.get(id); if (m && m.hp>0 && (!H || m.war===H.id)){ m.war=g.id; m.foe=-1; alive++; } }
   if (H) H.guests=H.guests.filter(k => k!==g.id);
   g.host=-1; g.lent=[]; g.rows=[]; g.trail=[]; g.mode=A_HOLD; g.men=alive;
   if (H){ g.x=H.x; g.y=H.y; g.fx=H.fx; g.fy=H.fy; }
@@ -1401,7 +1559,7 @@ function garrisons(){
 /** A villager of kingdom c's to join its castle's garrison: one with nothing to do first (no trade, not building), else any but a beggar. */
 function recruitFor(c: number, gone: Set<number>){
   let any: Human | undefined;
-  for (const h of W.humans){
+  for (let $i=0, $L=W.humans; $i<$L.length; $i++){ const h=$L[$i];
     if (h.o!==c || h.kind===H_SOLDIER || h.beggar || h.hp<=0 || gone.has(h.id) || switching(h)) continue;
     if (h.work<0 && h.home<0) return h;
     any ??= h;
@@ -1411,14 +1569,14 @@ function recruitFor(c: number, gone: Set<number>){
 /** Is an army at war with kingdom c in the field in c's capital region? */
 function enemyAtCastle(c: number){
   const r=region[W.nations[c].capTile];
-  for (const x of W.armies) if (x.o!==c && x.mode!==A_HOME && x.men>0 && W.atWar[x.o*W.M+c] && region[tileOf(x.x,x.y)]===r) return true;
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.o!==c && x.mode!==A_HOME && x.men>0 && W.atWar[x.o*W.M+c] && region[tileOf(x.x,x.y)]===r) return true; }
   return false;
 }
 /** Is an army of kingdom c's (not its garrison) in the field before its castle: in the castle's region, or within reach of it? */
 export function defendersNear(c: number){
   const C=W.nations[c]; if (!C?.alive || C.capTile<0) return false;
   const [cx,cy]=castleXY(C), cr=region[C.capTile];
-  for (const x of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.o!==c || x.garrison || x.mode===A_HOME || x.host>=0 || !x.men) continue;
     if (hypot(x.x-cx,x.y-cy)<SIEGE_R*2 || region[tileOf(x.x,x.y)]===cr) return true;
   }
@@ -1430,11 +1588,11 @@ const garrisonOut = (c: number) => { const G=armyById.get(GARRISON_ID+c); return
 function deployGarrison(c: number){
   const C=W.nations[c], a=W.siege[c], [cx,cy]=castleXY(C), [gx,gy]=doorOf(C);
   let foe: Army | undefined, bd=Infinity;
-  for (const x of W.armies){ if (x.o!==a || x.mode===A_HOME || !x.men) continue; const d=(x.x-cx)**2+(x.y-cy)**2; if (d<bd){ bd=d; foe=x; } }
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i]; if (x.o!==a || x.mode===A_HOME || !x.men) continue; const d=(x.x-cx)**2+(x.y-cy)**2; if (d<bd){ bd=d; foe=x; } }
   void foe; const [fx,fy]=siegeSide(c), [px,py]=defencePos(c);   // (at the defensive position, facing out: since v123)
   void cx; void cy;
-  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined };
-  for (const hp of W.garHp[c]){
+  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], mn:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined };
+  for (let $i=0, $L=W.garHp[c]; $i<$L.length; $i++){ const hp=$L[$i];
     const h=makeHuman(C,H_SOLDIER,gx+(W.prand()-0.5)*3,gy+0.5); h.gar=true; h.hp=hp; h.tier=1; h.war=G.id; h.task=TASK_ROAM;
     W.humans.push(h); byId.set(h.id,h); (soldiersOf[c] ??= []).push(h); G.crew.push(h.id);
   }
@@ -1444,7 +1602,7 @@ function deployGarrison(c: number){
 }
 function dropGarrison(G: Army){
   if (G.host>=0) releaseGuest(G,armyById.get(G.host));
-  for (const gid of G.guests){ const g=armyById.get(gid); if (g) releaseGuest(g,G); }
+  for (let $i=0, $L=G.guests; $i<$L.length; $i++){ const gid=$L[$i]; const g=armyById.get(gid); if (g) releaseGuest(g,G); }
   W.armies=W.armies.filter(x => x!==G); armyById.delete(G.id);
 }
 /** Kingdom c's castle garrison: how many men it has (in and out) and how many it can have. */
@@ -1458,7 +1616,7 @@ export function garrisonOf(c: number): { men: number; cap: number; next: number 
     down): it comes out only when ordered, or when the region of its barracks is occupied by an enemy, which forces it out to fight for it. */
 function homeDefence(){
   const M=W.M;
-  for (const x of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode!==A_HOME || x.garrison || x.host>=0 || !membersOf(x).some(h => fit(h) && h.war<0)) continue;
     const r=region[tileOf(x.x,x.y)], k=r ? W.rOcc[r] : 0; if (!k || !W.atWar[x.o*M+k]) continue;
     sendOut(x,r,O_DEFEND,k); x.mode=A_HOLD; x.path=[]; on.armyOrdered(x.o,x.id,'defend',r);
@@ -1502,9 +1660,36 @@ function engage(){
     fighting row with room about him (a man can be struck by three at once: from the front and from each side). The rows behind wait; archers
     whose row is the fighting row, with the enemy upon them, fight hand to hand and do not shoot. A fighting row fights until its last man is
     down; only then does the next row move up (tidyRows). */
-interface Fighter { h: Human; px: number; py: number; s: number; own: Army; foe: Army; to: Fighter | null; gx: number; gy: number; set: boolean; front: boolean; load: number; side: number[]; wall?: boolean }
+interface Fighter { h: Human; px: number; py: number; s: number; own: Army; foe: Army; to: Fighter | null; gx: number; gy: number; set: boolean; front: boolean; load: number; side0: number; side1: number; wall: boolean; d: number }
 /** The castles whose walls fell in a siege battle this tick: [kingdom, stormer] (their fall is dealt with once the fights are over). */
 let fallen: [number, number][]=[];
+/* (since v187 a battle's tick makes no garbage: its fighters are kept and used again from one fight to the next, its two front rows, the men
+   with nobody opposite, the blows dealt and the archers' targets are lists kept for the purpose, written over each time; the same order of
+   everything, every die and every event. Before, a new man of a front row, a pair for his flanks, a list of the blows and a group of five for
+   each, the rows spread out into new lists twice, at every battle, every tick) */
+const FPOOL: Fighter[]=[]; let fpN=0;
+function fighter(h: Human, px: number, py: number, s: number, own: Army, foe: Army): Fighter {
+  let f=FPOOL[fpN];
+  if (!f){ f={ h, px, py, s, own, foe, to:null, gx:px, gy:py, set:false, front:false, load:0, side0:0, side1:0, wall:false, d:0 }; FPOOL[fpN]=f; }
+  else { f.h=h; f.px=px; f.py=py; f.s=s; f.own=own; f.foe=foe; f.to=null; f.gx=px; f.gy=py; f.set=false; f.front=false; f.load=0; f.side0=0; f.side1=0; f.wall=false; f.d=0; }
+  fpN++; return f;
+}
+// (the lists below are used up to a count, the rest left as it is: a list cut down to a shorter length lets go of its room, and is grown anew)
+const FA: Fighter[]=[], FB: Fighter[]=[], FREE: Fighter[]=[];
+/** Army m's front row, facing foe, into out: its men alive, at their places in the row (s: along the line through the battle's middle). How many. */
+function rowInto(out: Fighter[], m: Army, foe: Army, mx: number, my: number, rx: number, ry: number){
+  const row=m.rows[0]; if (!row) return 0; let n=0;
+  for (let i=0;i<row.length;i++){ const h=row[i] ? byId.get(row[i]) : undefined; if (!h || h.hp<=0) continue; slotAt(m,0,i); const px=SXY[0], py=SXY[1]; out[n++]=fighter(h,px,py,(px-mx)*rx+(py-my)*ry,m,foe); }
+  return n;
+}
+let NEAR_D=0;
+/** The man of the first nE of E nearest f along the line with room about him (NEAR_D: how far along). */
+function nearOf(f: Fighter, E: Fighter[], nE: number): Fighter | null { let b: Fighter | null=null, bd=Infinity; for (let i=0;i<nE;i++){ const e=E[i]; if (e.load>=FLANKERS) continue; const dd=Math.abs(e.s-f.s); if (dd<bd){ bd=dd; b=e; } } NEAR_D=bd; return b; }
+/** The blows and arrows of a battle's tick, dealt as it goes and landing at its end: target, damage, by kingdom, his army, who. */
+const DT: Human[]=[], DK: number[]=[], DO: number[]=[], DF: Army[]=[], DH: Human[]=[]; let nDealt=0;
+function deal(e: Human, k: number, o: number, foe: Army, h: Human){ DT[nDealt]=e; DK[nDealt]=k; DO[nDealt]=o; DF[nDealt]=foe; DH[nDealt]=h; nDealt++; }
+const APOOL: Human[]=[], AWEIGHT: number[]=[];   // (the archers' targets and their weights)
+function closeIn(m: Army, tx: number, ty: number, step: number){ const ex=tx-m.x, ey=ty-m.y, e=hypot(ex,ey); if (e<=step){ m.x=tx; m.y=ty; } else { m.x+=ex/e*step; m.y+=ey/e*step; } }
 function fight(x: Army, y: Army){
   // a siege battle (since v123): the besieger and the castle's defenders, square before its walls on the side of its siege
   const sc=siegeTarget(x) || siegeTarget(y), S=sc ? (siegeTarget(x)===sc ? x : y) : null, Dn=S ? (S===x ? y : x) : null;
@@ -1514,105 +1699,103 @@ function fight(x: Army, y: Army){
   x.fx=dx; x.fy=dy; y.fx=-dx; y.fy=-dy;
   const ax=x.rows.length>0 && !x.spearRows, ay=y.rows.length>0 && !y.spearRows;   // its front row is archers
   const step=ARMY_SP*0.1;
-  const close=(m: Army, tx: number, ty: number) => { const ex=tx-m.x, ey=ty-m.y, e=hypot(ex,ey); if (e<=step){ m.x=tx; m.y=ty; } else { m.x+=ex/e*step; m.y+=ey/e*step; } };
-  if (siege){ const [px,py]=defencePos(sc); close(Dn!,px,py); close(S!,Dn!.x+ux*GAP,Dn!.y+uy*GAP); }   // (the defenders hold before the walls, the besiegers come up to them)
+  if (siege){ const [px,py]=defencePos(sc); closeIn(Dn!,px,py,step); closeIn(S!,Dn!.x+ux*GAP,Dn!.y+uy*GAP,step); }   // (the defenders hold before the walls, the besiegers come up to them)
   else if (!(ax && ay)){
     const hx=ax || (!ay && x.stand), hy=ay || (!ax && y.stand);
-    if (hx && !hy) close(y,x.x+dx*GAP,x.y+dy*GAP);
-    else if (hy && !hx) close(x,y.x-dx*GAP,y.y-dy*GAP);
-    else { const mx=(x.x+y.x)/2, my=(x.y+y.y)/2; close(x,mx-dx*GAP/2,my-dy*GAP/2); close(y,mx+dx*GAP/2,my+dy*GAP/2); }
+    if (hx && !hy) closeIn(y,x.x+dx*GAP,x.y+dy*GAP,step);
+    else if (hy && !hx) closeIn(x,y.x-dx*GAP,y.y-dy*GAP,step);
+    else { const mx=(x.x+y.x)/2, my=(x.y+y.y)/2; closeIn(x,mx-dx*GAP/2,my-dy*GAP/2,step); closeIn(y,mx+dx*GAP/2,my+dy*GAP/2,step); }
   }
   const contact=(siege || !(ax && ay)) && hypot(y.x-x.x,y.y-x.y)<=GAP+0.9;
   // the phase, and each side's die for it
   const t=W.tickN-x.since, ph=((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, beat=t%BATTLE_TICK;
-  if (t%PHASE_TICKS===0 || !x.roll || !y.roll) for (const m of [x,y]){ m.roll=1+((W.prand()*6)|0); m.rollAt=W.tickN; m.phase=ph; on.battleRoll(m.o,m.id,m.roll); }
+  if (t%PHASE_TICKS===0 || !x.roll || !y.roll) for (let s=0;s<2;s++){ const m=s ? y : x; m.roll=1+((W.prand()*6)|0); m.rollAt=W.tickN; m.phase=ph; on.battleRoll(m.o,m.id,m.roll); }
   x.phase=y.phase=ph;
   x.pkFew=x.men<y.men; x.pkMany=x.men>y.men; y.pkFew=!x.pkFew && y.men<x.men; y.pkMany=x.pkFew; x.pkSiege=y.pkSiege=siege;   // (for the traits' conditions: sim/perks.ts)
   // the clash (since v131): the first melee phase in which the lines meet, whenever in the battle that is (a charge lasts through it)
-  if (contact && ph===PH_MELEE) for (const m of [x,y]) if (m.clash===undefined || m.clash<0) m.clash=W.tickN-t%PHASE_TICKS;
+  if (contact && ph===PH_MELEE) for (let s=0;s<2;s++){ const m=s ? y : x; if (m.clash===undefined || m.clash<0) m.clash=W.tickN-t%PHASE_TICKS; }
   // the fighting rows: who each man goes for
   const rx=-dy, ry=dx, mx=(x.x+y.x)/2, my=(x.y+y.y)/2;
-  const rowOf=(m: Army, foe: Army) => {
-    const out: Fighter[]=[], row=m.rows[0] ?? [];
-    for (let i=0;i<row.length;i++){ const h=row[i] ? byId.get(row[i]) : undefined; if (!h || h.hp<=0) continue; const [px,py]=slotOf(m,0,i); out.push({ h, px, py, s:(px-mx)*rx+(py-my)*ry, own:m, foe, to:null, gx:px, gy:py, set:false, front:false, load:0, side:[0,0] }); }
-    return out;
-  };
-  const A=rowOf(x,y), B=rowOf(y,x);
+  fpN=0;
+  const A=FA, B=FB, nA=rowInto(FA,x,y,mx,my,rx,ry), nB=rowInto(FB,y,x,mx,my,rx,ry);
   // a tick is simultaneous: everyone alive as it begins acts in it, whoever is hit first (the blows and arrows are dealt, then they land)
-  const dealt: [Human, number, number, Army, Human][]=[];   // [target, damage, by kingdom, his army, who]
+  nDealt=0;
   if (contact){
-    const near=(f: Fighter, E: Fighter[]): [Fighter | null, number] => { let b: Fighter | null=null, bd=Infinity; for (const e of E){ if (e.load>=FLANKERS) continue; const dd=Math.abs(e.s-f.s); if (dd<bd){ bd=dd; b=e; } } return [b,bd]; };
     // first the men with an enemy opposite: each holds his place and fights him
-    for (const [own,E] of [[A,B],[B,A]] as [Fighter[], Fighter[]][]) for (const f of own){ const [e,dd]=near(f,E); if (e && dd<=FILE_GAP*0.51){ f.to=e; f.set=true; e.load++; e.front=true; } }
+    for (let s=0;s<2;s++){ const own=s ? B : A, no=s ? nB : nA, E=s ? A : B, nE=s ? nA : nB; for (let i=0;i<no;i++){ const f=own[i]; const e=nearOf(f,E,nE); if (e && NEAR_D<=FILE_GAP*0.51){ f.to=e; f.set=true; e.load++; e.front=true; } } }
     // then the men with nobody opposite, the nearest to an enemy first: each goes for the nearest enemy with room about him. That man holds
     // his place (and takes him on, if he had nobody); the one who comes stands before him, or at his side if another is there already
     // a besieger with no defender opposite is in the breach: past the end of their line, to the wall (since v123)
-    if (siege){ const [cx,cy]=castleXY(W.nations[sc]); for (const f of S===x ? A : B) if (!f.to){ const along=(f.px-cx)*ux+(f.py-cy)*uy; f.wall=true; f.set=true; f.gx=f.px-ux*(along-WALL_AT); f.gy=f.py-uy*(along-WALL_AT); } }
-    const free=[...A,...B].filter(f => !f.to && !f.wall).map(f => ({ f, d:near(f,f.own===x ? B : A)[1] })).sort((p,q) => p.d-q.d || p.f.h.id-q.f.h.id);
-    for (const { f } of free){
+    if (siege){ const [cx,cy]=castleXY(W.nations[sc]); const L=S===x ? A : B, nL=S===x ? nA : nB; for (let i=0;i<nL;i++) { const f=L[i]; if (!f.to){ const along=(f.px-cx)*ux+(f.py-cy)*uy; f.wall=true; f.set=true; f.gx=f.px-ux*(along-WALL_AT); f.gy=f.py-uy*(along-WALL_AT); } } }
+    // (in order of how near each is to an enemy, ties by man: put in place one by one, the order a sort gives)
+    const free=FREE; let nf=0;
+    for (let s=0;s<2;s++){ const L=s ? B : A, nL=s ? nB : nA; for (let i=0;i<nL;i++){ const f=L[i]; if (f.to || f.wall) continue; if (f.own===x) nearOf(f,B,nB); else nearOf(f,A,nA); f.d=NEAR_D;
+      let j=nf++; while (j>0){ const p=free[j-1]; if ((p.d-f.d || p.h.id-f.h.id)>0){ free[j]=p; j--; } else break; } free[j]=f; } }
+    for (let i=0;i<nf;i++){ const f=free[i];
       if (f.to) continue;   // (taken on meanwhile by a man who came for him: he holds his place)
-      const [e]=near(f,f.own===x ? B : A); if (!e) continue;
+      const e=f.own===x ? nearOf(f,B,nB) : nearOf(f,A,nA); if (!e) continue;
       f.to=e; e.load++;
       if (!e.to){ e.to=f; e.set=true; f.load++; f.front=true; }
       const away=f.own===x ? -1 : 1;
       if (!e.front){ e.front=true; f.gx=e.gx+away*dx*GAP; f.gy=e.gy+away*dy*GAP; }
-      else { const sg=f.s>=e.s ? 1 : -1, k=++e.side[sg>0 ? 1 : 0]; f.gx=e.gx+away*dx*GAP+rx*sg*1.5*k; f.gy=e.gy+away*dy*GAP+ry*sg*1.5*k; }
+      else { const sg=f.s>=e.s ? 1 : -1, k=sg>0 ? ++e.side1 : ++e.side0; f.gx=e.gx+away*dx*GAP+rx*sg*1.5*k; f.gy=e.gy+away*dy*GAP+ry*sg*1.5*k; }
       f.s=(f.gx-mx)*rx+(f.gy-my)*ry; f.set=true;
     }
   }
-  for (const f of [...A,...B]){
+  for (let s=0;s<2;s++){ const L=s ? B : A, nL=s ? nB : nA; for (let j=0;j<nL;j++){ const f=L[j];
     const h=f.h, e=f.to; led.add(h.id);
     if (h.duel>=0) unbind(h);
     h.foe=e ? e.h.id : -1;
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);
-    if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own,f.foe); if (k) dealt.push([e.h,k,h.o,f.foe,h]); }
+    if (e && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){ const k=blow(h,e.h,f.own,f.foe); if (k) deal(e.h,k,h.o,f.foe,h); }
     else if (e && ph===PH_FIRE && h.elite && PERKS[h.elite].close && !h.arch && beat===STRIKE_BEAT && hypot(e.h.x-h.x,e.h.y-h.y)<=REACH){   // (a melee skirmisher fires up close in the fire phases: the man before him, for his blow, as a missile; since v131)
       on.arrowShot(h.x,h.y-3,e.h.x,e.h.y-2,false,e.h.id,h.id);
-      if (W.prand()<HIT_CHANCE) dealt.push([e.h,blowOf(h)*CLOSE_K*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*perkMul(h,e.h,true,f.own,f.foe)*diceFactor(rollOf(h,f.own.roll || 3))*dmgMul(h.o),h.o,f.foe,h]);
+      if (W.prand()<HIT_CHANCE) deal(e.h,blowOf(h)*CLOSE_K*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*perkMul(h,e.h,true,f.own,f.foe)*diceFactor(rollOf(h,f.own.roll || 3))*dmgMul(h.o),h.o,f.foe,h);
     }
     else if (f.wall && !h.arch && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(f.gx-h.x,f.gy-h.y)<2.5){   // (in the breach: he strikes the wall)
       const q=W.nations[sc].capPlot; on.swing(h.id,-1);
       if (W.prand()<HIT_CHANCE){ pHp[q]+=blowOf(h)*BLD_BLOW*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o)*wallsOf(h); on.hit(h.x-ux*2,h.y-uy*2-2,false,-1,h.id); if (W.tickN%10===0) on.plotChanged(q); if (pHp[q]>=bldHp(q) && !fallen.some(([k]) => k===sc)) fallen.push([sc,S!.o]); }
     }
-  }
+  } }
   // the pikes: in a melee phase the men of the second row who carry pikes strike over the front row's shoulders, at the enemy before it
-  if (contact && ph===PH_MELEE && beat===STRIKE_BEAT) for (const [m,foeRow,foe] of [[x,B,y],[y,A,x]] as [Army, Fighter[], Army][]){
-    if (m.spearRows<2 || !foeRow.length) continue;
-    for (let r=1;r<Math.min(3,m.spearRows);r++) for (const id of m.rows[r]){   // (the third row: a sarissa's, since v181)
+  if (contact && ph===PH_MELEE && beat===STRIKE_BEAT) for (let s=0;s<2;s++){ const m=s ? y : x, foeRow=s ? A : B, nRow=s ? nA : nB, foe=s ? x : y;
+    if (m.spearRows<2 || !nRow) continue;
+    for (let r=1;r<Math.min(3,m.spearRows);r++){ const R=m.rows[r]; for (let j=0;j<R.length;j++){ const id=R[j];   // (the third row: a sarissa's, since v181)
       const h=id ? byId.get(id) : undefined; if (!h || h.hp<=0 || !isPike(h) || (r===2 && !PERKS[h.elite].pike3)) continue;
-      const s2=(h.x-mx)*rx+(h.y-my)*ry; let e: Fighter | undefined, bd=Infinity; for (const f of foeRow){ const dd=Math.abs(f.s-s2); if (dd<bd){ bd=dd; e=f; } }
-      if (e && bd<=FILE_GAP*1.6){ const k=blow(h,e.h,m,foe); if (k) dealt.push([e.h,k,h.o,foe,h]); }
-    }
+      const s2=(h.x-mx)*rx+(h.y-my)*ry; let e: Fighter | undefined, bd=Infinity; for (let i=0;i<nRow;i++){ const f=foeRow[i]; const dd=Math.abs(f.s-s2); if (dd<bd){ bd=dd; e=f; } }
+      if (e && bd<=FILE_GAP*1.6){ const k=blow(h,e.h,m,foe); if (k) deal(e.h,k,h.o,foe,h); }
+    } }
   }
   // the archers: one arrow a tick each in a fire phase, but for those in the melee (skirmishers shoot in the melee phases too; a volley of
   // handguns every other tick; the accurate shoot from the third row as well)
-  for (const [m,foe] of [[x,y],[y,x]] as [Army, Army][]){
-    let pool: Human[] | null=null, total=0; const weight: number[]=[];
+  for (let s=0;s<2;s++){ const m=s ? y : x, foe=s ? x : y;
+    let pooled=false, np=0, total=0; const pool=APOOL, weight=AWEIGHT;
     if (beat!==STRIKE_BEAT) continue;   // (a volley: every archer who can shoot looses at once)
     const volleyTurn=((W.tickN-m.since)/BATTLE_TICK|0)%2===0;
     const last=m.pkDeep ? m.rows.length : Math.min(m.rows.length,m.spearRows+ARCHER_ROWS);   // (only the archer rows nearest the front see the enemy; a deep-shooting man sees over them all)
     for (let r=m.spearRows;r<last;r++){
       const upon=r===0 && contact;   // (the enemy is upon this row: it fights hand to hand, but for a point-blank shot's men)
-      for (const id of m.rows[r]){
+      const R=m.rows[r];
+      for (let j=0;j<R.length;j++){ const id=R[j];
         const h=id ? byId.get(id) : undefined; if (!h || !h.arch || h.hp<=0) continue;
         const P=h.elite ? PERKS[h.elite] : undefined;
         if (upon && !(P && P.pointblank && ph===PH_FIRE)) continue;
         if (ph!==PH_FIRE && !(P && P.loose)) continue;
         if (r>=m.spearRows+ARCHER_ROWS && !(P && P.deep)) continue;
         if (P && P.volley && !volleyTurn) continue;
-        if (!pool){
-          pool=[];
-          for (let k=0;k<foe.rows.length;k++) for (const eid of foe.rows[k]){ const e=eid ? byId.get(eid) : undefined; if (!e || e.hp<=0) continue; const w=k===0 ? 3 : k===1 ? 2 : 1; pool.push(e); weight.push(w); total+=w; }
+        if (!pooled){
+          pooled=true;
+          for (let k=0;k<foe.rows.length;k++){ const FR=foe.rows[k]; for (let i=0;i<FR.length;i++){ const eid=FR[i]; const e=eid ? byId.get(eid) : undefined; if (!e || e.hp<=0) continue; const w=k===0 ? 3 : k===1 ? 2 : 1; pool[np]=e; weight[np]=w; np++; total+=w; } }
         }
         if (!total) break;
-        let p=W.prand()*total, i=0; while (i<pool.length-1 && p>=weight[i]){ p-=weight[i]; i++; }
+        let p=W.prand()*total, i=0; while (i<np-1 && p>=weight[i]){ p-=weight[i]; i++; }
         const e=pool[i];
-        if (W.prand()<hitOf(h)) dealt.push([e,arrowOf(h)*perkMul(h,e,true,m,foe)*diceFactor(rollOf(h,m.roll || 3))*dmgMul(m.o)*(P && P.crit && W.prand()<0.25 ? 2 : 1),m.o,foe,h]);   // (an arrow may miss)
+        if (W.prand()<hitOf(h)) deal(e,arrowOf(h)*perkMul(h,e,true,m,foe)*diceFactor(rollOf(h,m.roll || 3))*dmgMul(m.o)*(P && P.crit && W.prand()<0.25 ? 2 : 1),m.o,foe,h);   // (an arrow may miss)
         on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id);
       }
     }
   }
-  for (const [e,k,o,foe,h] of dealt){
+  for (let i=0;i<nDealt;i++){ const e=DT[i], k=DK[i], o=DO[i], foe=DF[i], h=DH[i];
     if (e.hp<=0) continue;
     e.hp-=k; e.by=o; stung(h,e);
     if (e.hp<=0){ W.kills[o*W.M+e.o]++; foe.hitAt=W.tickN; on.hit(e.x,e.y-2,true,e.id,-1); looted(h); }
@@ -1630,7 +1813,7 @@ function blow(h: Human, e: Human, line: Army, foe?: Army){
 /** The fight pairs h with e, one on one: any duel either was in with somebody else is over (the pairing of the lines is what counts, so nobody
     stands idle held by a duel that has moved on). */
 function bind(h: Human, e: Human){
-  for (const [m,o] of [[h,e],[e,h]] as [Human, Human][]){ if (m.duel>=0 && m.duel!==o.id){ const p=byId.get(m.duel); if (p && p.duel===m.id) p.duel=-1; } m.duel=o.id; }
+  for (let $i=0, $L=[[h,e],[e,h]] as [Human, Human][]; $i<$L.length; $i++){ const $e=$L[$i], m=$e[0], o=$e[1]; if (m.duel>=0 && m.duel!==o.id){ const p=byId.get(m.duel); if (p && p.duel===m.id) p.duel=-1; } m.duel=o.id; }
 }
 function unbind(h: Human){ if (h.duel<0) return; const p=byId.get(h.duel); if (p && p.duel===h.id) p.duel=-1; h.duel=-1; }
 /** Two men fight: each steps up to the other (a man taken on in the ranks behind holds his place) and strikes when he can reach. */
@@ -1648,12 +1831,12 @@ function enemyGround(r: number, a: number){ const M=W.M; for (let o=1;o<M;o++) i
 /** The kingdom at war with o holding the most land in region r, or 0. */
 export function enemyIn(r: number, o: number){ const M=W.M; let best=0, bk=0; for (let k=1;k<M;k++) if (k!==o && W.atWar[o*M+k] && W.rCount[r*M+k]>bk){ bk=W.rCount[r*M+k]; best=k; } return best; }
 /** How much faster the armies of `side` in L (-1: any) take a region's flag (back: win one of their own back), by their men's traits. */
-function takeK(L: Army[], side: number, back: boolean){ let k=1; for (const x of L) if (side<0 || x.o===side){ const v=back ? x.pkBack : x.pkTake; if (v && v>k) k=v; } return k; }
+function takeK(L: Army[], side: number, back: boolean){ let k=1; for (let $i=0, $L=L; $i<$L.length; $i++) { const x=$L[$i]; if (side<0 || x.o===side){ const v=back ? x.pkBack : x.pkTake; if (v && v>k) k=v; } } return k; }
 /** Every 5 ticks: an army alone at a region's flag lowers it (an enemy's) or raises it (its own); a fight there stops it. */
 function flags(){
   const at=new Map<number, Army[]>(), fighting=new Set<number>(), taking=new Set<number>();
   W.rFlagV.fill(0);   // (how fast each flag moves, a tick: up or down; the map shows it as a bar with the time left)
-  for (const x of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode===A_HOME || !x.men) continue;
     const r=region[tileOf(x.x,x.y)]; if (!r) continue;
     if (x.mode===A_BATTLE){ fighting.add(r); continue; }
@@ -1668,7 +1851,7 @@ function flags(){
       if (list.some(x => list.some(y => W.atWar[x.o*W.M+y.o]))) continue;   // (enemies both there: a fight, not a capture)
       const a=list[0].o, held=W.rOcc[r]; if (held===a) continue;
       if (held ? !W.atWar[a*W.M+held] : !enemyGround(r,a)) continue;   // (nothing of an enemy's to take)
-      let men=0; for (const x of list) if (x.o===a) men+=x.men;
+      let men=0; for (let $i=0, $L=list; $i<$L.length; $i++) { const x=$L[$i]; if (x.o===a) men+=x.men; }
       const k=5/CAPTURE_TICKS*takeK(list,a,false); taking.add(r); W.rTake[r]+=k; W.rFlagV[r]=-k/5;
       if (W.rTake[r]>=1){ W.rTake[r]=0; occupy(r,a); on.regionTaken(r,a,held); }
       continue;
@@ -1683,18 +1866,18 @@ function flags(){
       // don't swap it back and forth); one that is takes it as it would a flag, while no army of the occupier's stands there
       if (foes.some(x => x.o===held)) continue;
       const rivals=foes.filter(x => W.atWar[x.o*W.M+held]); if (!rivals.length) continue;
-      const a=rivals[0].o; let men=0; for (const x of rivals) if (x.o===a) men+=x.men;
+      const a=rivals[0].o; let men=0; for (let $i=0, $L=rivals; $i<$L.length; $i++) { const x=$L[$i]; if (x.o===a) men+=x.men; }
       taking.add(r); W.rTake[r]+=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
       if (W.rTake[r]>=1){ W.rTake[r]=0; occupy(r,a); on.regionTaken(r,a,held); }
       continue;
     }
     if (foes.length){
       const a=foes[0].o; if (W.rOcc[r]===a) continue;
-      let men=0; for (const x of foes) men+=x.men;
+      let men=0; for (let $i=0, $L=foes; $i<$L.length; $i++) { const x=$L[$i]; men+=x.men; }
       W.rFlag[r]-=rate(men,a); W.rFlagV[r]=-rate(men,a)/5;
       if (W.rFlag[r]<=0){ W.rFlag[r]=0; occupy(r,a); on.regionTaken(r,a,d); }   // (since v102 nothing is destroyed by an occupation but the watchtowers, since v132)
     } else if (own.length){
-      let men=0; for (const x of own) men+=x.men;
+      let men=0; for (let $i=0, $L=own; $i<$L.length; $i++) { const x=$L[$i]; men+=x.men; }
       const back=held0 ? RECAPTURE : 1;   // (taking back ground of one's own or an ally's: 30% faster, since v111)
       W.rFlag[r]=Math.min(1,W.rFlag[r]+rate(men,d)*back); if (W.rFlag[r]<1) W.rFlagV[r]=rate(men,d)*back/5;
       if (W.rFlag[r]>=1 && W.rOcc[r]){ const a=W.rOcc[r]; freeRegion(r); W.rFlag[r]=1; on.regionTaken(r,d,a); }
@@ -1711,14 +1894,14 @@ function flags(){
 function works(at: Map<number, Army[]>, fighting: Set<number>){
   const M=W.M, besieged=new Set<number>();
   for (let c=1;c<W.nations.length;c++){ const n=W.nations[c]; if (W.siege[c] && n.alive && n.capTile>=0) besieged.add(region[n.capTile]); }
-  for (const n of W.nations) if (n){ n.fields=0; n.markets=0; }
+  for (let $i=0, $L=W.nations; $i<$L.length; $i++) { const n=$L[$i]; if (n){ n.fields=0; n.markets=0; } }
   for (let r=1;r<RG.n;r++){
     const p=W.rOcc[r] || W.rOwner[r];
     if (p && RG.res[r]===RES_MARKET){ W.nations[p].markets++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (a market makes no goods: its holder's gold income is 7.5% higher; since v122)
     if (!p || RG.site[r]<0){ W.rBusy[r]=0; continue; }   // (nobody's, or a region with no room for works)
     if (RG.res[r]===RES_FARM){ W.nations[p].fields++; W.rBusy[r]=0; W.rProd[r]=0; continue; }   // (farmland makes no goods: its holder's people come faster, as with 4 farms; since v111)
     let busy=fighting.has(r) || besieged.has(r);
-    if (!busy){ const l=at.get(r); if (l) for (const x of l) if (W.atWar[x.o*M+p]){ busy=true; break; } }
+    if (!busy){ const l=at.get(r); if (l) for (let $i=0, $L=l; $i<$L.length; $i++) { const x=$L[$i]; if (W.atWar[x.o*M+p]){ busy=true; break; } } }
     W.rBusy[r]=busy ? 1 : 0;
     if (busy) continue;
     W.rProd[r]+=isTraitor(p) ? 2.5 : 5;   // (a faction traitor's works at half speed)
@@ -1733,7 +1916,7 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
 /** Kingdom a occupies region r: every watchtower there not of a's (or an ally's) is torn down (since v132: an occupied region loses its towers). */
 function occupy(r: number, a: number){
   occupyRegion(r,a);
-  for (const q of fortSlots(r)) if (q>=0 && pType[q]===B_TOWER && pOwner[q]!==a && !allied(pOwner[q],a)) toRuins(q);
+  for (let $i=0, $L=fortSlots(r); $i<$L.length; $i++) { const q=$L[$i]; if (q>=0 && pType[q]===B_TOWER && pOwner[q]!==a && !allied(pOwner[q],a)) toRuins(q); }
 }
 /** How much faster kingdom d's watchtowers shoot (since v125): 40% more for each tier of the castle's research past the first. */
 export const towerRate = (d: number) => 1+TOWER_RATE_UP*Math.max(0,(W.nations[d]?.tier[R_CASTLE] ?? 1)-1);
@@ -1752,18 +1935,18 @@ function fortsFire(){
   for (let d=1;d<M;d++){ if (!W.nations[d]?.alive) continue; towerCharge[d]+=Math.round(50*towerRate(d)); if (towerCharge[d]>=ROLL_TICKS*10){ towerCharge[d]-=ROLL_TICKS*10; due[d]=1; } }   // (in whole tenths: exact)
   // the battles a tower may help: an enemy army fighting one of the owner's or an ally's
   const fights: Army[]=[];
-  for (const x of W.armies){ if (x.mode!==A_BATTLE || !x.men || x.foe<0) continue; const y=armyById.get(x.foe); if (y) fights.push(x); }
-  for (const x of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i]; if (x.mode!==A_BATTLE || !x.men || x.foe<0) continue; const y=armyById.get(x.foe); if (y) fights.push(x); }
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode===A_HOME || !x.men) continue;
     const r=region[tileOf(x.x,x.y)]; if (!r || W.rOcc[r] || capitalIn(r)) continue;
     const d=W.rOwner[r]; if (!d || !W.atWar[x.o*M+d]) continue;
     let t=targets.get(r); if (!t){ t=[]; targets.set(r,t); }
-    for (const row of x.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h && h.hp>0) t.push(h); }
+    for (let k=0;k<x.rows.length;k++){ const row=x.rows[k]; for (let i=0;i<row.length;i++){ const id=row[i], h=id ? byId.get(id) : undefined; if (h && h.hp>0) t.push(h); } }
   }
   const shot=new Set<number>();
   for (const [r,t] of targets){
     const d=W.rOwner[r]; if (!due[d]) continue;
-    for (const q of towersOf(r)){
+    for (let $i=0, $L=towersOf(r); $i<$L.length; $i++){ const q=$L[$i];
       const live=t.filter(h => h.hp>0); if (!live.length) break;
       shot.add(q);
       const e=live[(W.prand()*live.length)|0], was=e.hp;
@@ -1775,17 +1958,17 @@ function fortsFire(){
   if (!fights.length) return;
   for (let r=1;r<RG.n;r++){
     const d=W.rOwner[r]; if (!d || !due[d] || W.rOcc[r] || capitalIn(r)) continue;
-    for (const q of towersOf(r)){
+    for (let $i=0, $L=towersOf(r); $i<$L.length; $i++){ const q=$L[$i];
       if (shot.has(q) || pType[q]!==B_TOWER || pOwner[q]!==d || pBurn[q]>0) continue;
       const tx=(q%PW)*8+4, ty=((q/PW)|0)*8+4;
       let best: Army | undefined;
-      for (const x of fights){
+      for (let $i=0, $L=fights; $i<$L.length; $i++){ const x=$L[$i];
         if (!W.atWar[x.o*M+d] || hypot(x.x-tx,x.y-ty)>TOWER_REACH) continue;
         const y=armyById.get(x.foe)!; if (y.o!==d && !allied(d,y.o)) continue;
         best=x; break;
       }
       if (!best) continue;
-      const live: Human[]=[]; for (const row of best.rows) for (const id of row){ const h=id ? byId.get(id) : undefined; if (h && h.hp>0) live.push(h); }
+      const live: Human[]=[]; for (let $i=0, $L=best.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const h=id ? byId.get(id) : undefined; if (h && h.hp>0) live.push(h); } }
       if (!live.length) continue;
       const e=live[(W.prand()*live.length)|0], was=e.hp;
       e.hp-=(FORT_DMG[pTier[q] || 1] ?? 2)*(e.elite ? perkMul(null,e,true) : 1); e.by=d;
@@ -1844,7 +2027,7 @@ function atDefence(x: Army, c: number){
   const [dx,dy]=defencePos(c); return hypot(x.x-dx,x.y-dy)<10;
 }
 /** Is an army of c's (or an ally's), not its garrison, at the defensive position of c's castle? */
-function defendersAt(c: number){ for (const x of W.armies) if (!x.garrison && atDefence(x,c)) return true; return false; }
+function defendersAt(c: number){ for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (!x.garrison && atDefence(x,c)) return true; } return false; }
 /** May x and y begin a battle? A besieger only with the castle's defenders at its defensive position, the siege begun; an army on its way to
     defend a capital with nobody. */
 function mayFight(x: Army, y: Army){
@@ -1873,14 +2056,14 @@ function besieging(x: Army){
     in its capital's region and near its castle, fighting or storming. */
 function findSieges(){
   const was=W.siege.slice(); W.siege.fill(0);
-  for (const x of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode===A_HOME || x.mode===A_MARCH || !x.men || x.host>=0) continue;
     const c=siegeTarget(x); if (!c) continue;   // (since v123 only an army sent to besiege it: one sent there with that order)
     const [cx,cy]=castleXY(W.nations[c]); if (hypot(x.x-cx,x.y-cy)<SIEGE_R*1.5) W.siege[c]=x.o;
   }
   for (let c=1;c<W.siege.length;c++) if (W.siege[c] && !was[c]){ W.siegeFrom[c]=W.tickN; on.siege(W.siege[c],c,true); }   // (a siege begins: its phases count from now, fire first)
   // the armies of the castle's kingdom holding in its region go before it, to the defensive position (since v123)
-  if (W.tickN%5===0) for (const x of W.armies){
+  if (W.tickN%5===0) for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     const c=x.o; if (!W.siege[c] || x.garrison || x.host>=0 || x.mode!==A_HOLD || !x.men || x.order===O_RETURN) continue;
     if (region[tileOf(x.x,x.y)]!==region[W.nations[c].capTile] || atDefence(x,c)) continue;
     toDefence(x,c);
@@ -1922,7 +2105,7 @@ function siegeStep(x: Army){
         continue;
       }
       if (h.duel>=0) unbind(h);
-      const [sx,sy]=slotOf(x,r,i); walk(h,sx,sy);
+      slotAt(x,r,i); const sx=SXY[0], sy=SXY[1]; walk(h,sx,sy);
       if (h.arch){
         if (ph!==PH_FIRE || beat!==STRIKE_BEAT) continue;
         const e=foes.length ? foes[(W.prand()*foes.length)|0] : undefined;
@@ -1941,23 +2124,25 @@ function siegeStep(x: Army){
 export const castleArchers = (n: Nation): [number, number][] => { const [cx,cy]=castleXY(n); return [[cx-5.5,cy-3],[cx+5.5,cy-3]]; };
 /** The two archers on the walls of every besieged castle: each shoots once a tick in the siege's fire phases, at a besieger near the castle picked
     at random, for 0.5, 0.75 or 1 by the castle's tier. */
+const POOL: Human[]=[];   // (castleFire's besiegers in reach: a list kept for the purpose, since v185)
 function castleFire(){
   const M=W.M;
   for (let c=1;c<W.nations.length;c++){
     const a=W.siege[c], C=W.nations[c]; if (!a || !C.alive || C.capTile<0) continue;
     // (since v123 they shoot all through the siege, for the defenders before the walls too)
-    const [ph,beat]=siegePhase(c); if (ph!==PH_FIRE) continue;
-    const [cx,cy]=castleXY(C), dmg=CASTLE_ARROW[castleTier(c)] ?? CASTLE_ARROW[1];
-    let pool: Human[] | null=null;
-    castleArchers(C).forEach(([wx,wy],k) => {
-      if (beat!==(k*9+3)%BATTLE_TICK) return;
-      if (!pool){ pool=[]; for (let o=1;o<M;o++) if (W.atWar[o*M+c]) for (const e of soldiersOf[o] ?? []) if (e.hp>0 && e.war>=0 && hypot(e.x-cx,e.y-cy)<SIEGE_R*1.5) pool.push(e); }
-      if (!pool.length) return;
-      const e=pool[(W.prand()*pool.length)|0]; if (e.hp<=0) return;
+    const t=W.tickN-W.siegeFrom[c], ph=((t/PHASE_TICKS)|0)%2===0 ? PH_FIRE : PH_MELEE, beat=t%BATTLE_TICK; if (ph!==PH_FIRE) continue;   // (siegePhase)
+    const q=C.capPlot, cx=(q%PW)*8+8, cy=((q/PW)|0)*8+8, dmg=CASTLE_ARROW[castleTier(c)] ?? CASTLE_ARROW[1];   // (castleXY)
+    let np=-1;   // (the besiegers in reach, looked for when the first archer shoots)
+    for (let k=0;k<2;k++){   // (castleArchers: one each side of the gate; since v185 without the lists of them and the closure)
+      const wx=k ? cx+5.5 : cx-5.5, wy=cy-3;
+      if (beat!==(k*9+3)%BATTLE_TICK) continue;
+      if (np<0){ np=0; for (let o=1;o<M;o++) if (W.atWar[o*M+c]){ const L=soldiersOf[o]; if (L) for (let i=0;i<L.length;i++){ const e=L[i]; if (e.hp>0 && e.war>=0 && hypot(e.x-cx,e.y-cy)<SIEGE_R*1.5) POOL[np++]=e; } } }
+      if (!np) continue;
+      const e=POOL[(W.prand()*np)|0]; if (e.hp<=0) continue;
       e.hp-=dmg*(e.elite ? perkMul(null,e,true) : 1); e.by=c;
       if (e.hp<=0){ W.kills[c*M+e.o]++; const x=armyById.get(e.war); if (x) x.hitAt=W.tickN; }
       on.arrowShot(wx,wy,e.x,e.y-2,e.hp<=0,e.id);
-    });
+    }
   }
 }
 /** The castle of kingdom d is stormed by a: the war is won, and the kingdom falls to a. */
@@ -1977,7 +2162,7 @@ export function guardStep(h: Human): boolean {
   if (!e || e.hp<=0 || e.duel!==h.id){
     if (h.duel>=0) unbind(h);
     e=undefined; let bd=Infinity;
-    for (const c of soldiersOf[a] ?? []){
+    for (let $i=0, $L=soldiersOf[a] ?? []; $i<$L.length; $i++){ const c=$L[$i];
       if (c.hp<=0 || c.war<0 || hypot(c.x-cx,c.y-cy)>SIEGE_R*1.6) continue;
       const p=partner(c); if (p && p!==h) continue;
       const d=(c.x-h.x)**2+(c.y-h.y)**2; if (d<bd){ bd=d; e=c; }
@@ -2003,13 +2188,13 @@ export function razeBarracks(r: number, o: number){
     there, marches in to defend it. */
 function secondWave(){
   const M=W.M;
-  for (const ax of W.armies){
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const ax=$L[$i];
     if (ax.order!==O_ATTACK || !ax.men || ax.mode===A_HOME) continue;
     const r=ax.goal, a=ax.o, d=r ? W.rOwner[r] : 0; if (!d || !W.wars[a*M+d] || W.rOcc[r]===a) continue;
     {
       if (W.armies.some(x => x.o===d && x.goal===r && x.men>0 && (x.order===O_DEFEND))) continue;
       let best: Army | undefined, bd=Infinity; const [fx,fy]=flagXY(r);
-      for (const x of W.armies){
+      for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
         if (x.o!==d || x.order!==O_DEFEND || x.mode!==A_HOLD || !x.men || !x.goal || x.goal===r || !RG.adj[r].includes(x.goal)) continue;
         if (W.nations[d]?.isPlayer) continue;   // (the player's armies go only where they are sent: since v111)
         if (W.armies.some(y => y.o===a && y.goal===x.goal && y.men>0 && y.mode!==A_HOME)) continue;   // (its own region is under attack too)
@@ -2060,7 +2245,7 @@ export function alarmStep(_h: Human): boolean { return false; }
 /** How many of o's soldiers would answer a call: none (militia stay at home). */
 export const callableCount = (_n: number) => 0;
 /** Soldiers ready to march: the men at home in o's armies. */
-export function ready(n: Nation){ let k=0; for (const x of W.armies) if (x.o===n.id) for (const h of membersOf(x)) if (h.war<0 && h.hp>0) k++; return k; }
+export function ready(n: Nation){ let k=0; for (let j=0;j<W.armies.length;j++){ const x=W.armies[j]; if (x.o!==n.id) continue; const M=membersOf(x); for (let i=0;i<M.length;i++){ const h=M[i]; if (h.war<0 && h.hp>0) k++; } } return k; }
 /** n's armies, each with its men at home and in the field. */
 export function armiesOfNation(o: number){ return W.armies.filter(x => x.o===o).map(x => ({ army:x, home: membersOf(x).filter(h => h.war<0 && h.hp>0).length })); }
 export { membersOf as armyMembers };
@@ -2086,8 +2271,8 @@ export function frontRegions(o: number, e: number): number[] {
 export function deployTarget(o: number, id: number, e: number): number {
   const F=frontRegions(o,e); if (!F.length) return 0;
   const busy=new Map<number, number>();
-  for (const x of W.armies) if (x.o===o && x.id!==id && !x.garrison && x.mode!==A_HOME && x.goal) busy.set(x.goal,(busy.get(x.goal) ?? 0)+1);
-  let best=F[0], bk=Infinity; for (const r of F){ const k=busy.get(r) ?? 0; if (k<bk){ bk=k; best=r; } }
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.o===o && x.id!==id && !x.garrison && x.mode!==A_HOME && x.goal) busy.set(x.goal,(busy.get(x.goal) ?? 0)+1); }
+  let best=F[0], bk=Infinity; for (let $i=0, $L=F; $i<$L.length; $i++){ const r=$L[$i]; const k=busy.get(r) ?? 0; if (k<bk){ bk=k; best=r; } }
   return best;
 }
 /** The kingdoms in a crisis with o (either side declared): the wars a quick deployment can be made against. */

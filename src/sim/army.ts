@@ -43,6 +43,7 @@ export interface Unit {
   o: number; plots: number[]; cap: number;
   x: number; y: number;  // where its army gathers: in front of its middle module, in pixels
   members: Human[];      // soldiers of its army, home or away
+  nm: number;            // how many of members are this tick's (station fills the list in place: its length is set when it is done)
   home: number;          // of them, at the barracks (not out on campaign)
   tiers: number[];       // members by tier [_, I, II, III] (archers by their armour too, since v131)
   archCap: number;       // of its room, the archers' places (5 for each archer barracks module)
@@ -52,6 +53,16 @@ export interface Unit {
   stored: number[];      // armour on the racks by tier [_, padded, II, III]
 }
 export let units: Unit[][] = [];                    // per kingdom, rebuilt every tick
+/* (since v185 a barracks' members are written over in place each tick, their length set when station is done with them, rather than the
+   list emptied and pushed again: emptied, a list lets go of its room, and was made anew every tick. Between buildUnits and its kingdom's
+   station nothing looks at them; the barracks it left are settled after the bookkeeping: settleUnits) */
+const unsettled: Unit[] = [];
+let nUnsettled = 0;
+/** Every barracks' members as station left them (the lists of any it did not come to: emptied). */
+export function settleUnits(){
+  for (let i=0;i<nUnsettled;i++){ const u=unsettled[i]; if (u.members.length!==u.nm) u.members.length=u.nm; unsettled[i]=undefined!; }
+  nUnsettled=0;
+}
 /** Barracks plot -> its unit: an array by plot (since v182, a Map), emptied only for a new match. */
 class PlotUnits {
   private a: (Unit | undefined)[]=[];
@@ -77,7 +88,7 @@ export function unitLabel(u: Unit){
   const t=[1,2,3].map(k => u.members.filter(h => !h.arch && !h.elite && h.tier===k).length).map((c,i) => c>0 ? `${c} ${TIER_NAME[i+1]}` : '').filter(Boolean);   // (the spearmen: archers wear armour too since v131)
   // the elites by kind, each kind once with its men and room summed over its modules (since v111: no "5/5 Hoplites · 5/5 Hoplites")
   const by=new Map<number, [number, number]>();
-  for (const q of u.plots) if (pElite[q]){ const e=pElite[q], c=by.get(e) ?? [0,0]; c[0]+=u.members.filter(h => h.elite && h.base===q).length; c[1]+=UNIT_SIZE; by.set(e,c); }
+  for (let $i=0, $L=u.plots; $i<$L.length; $i++) { const q=$L[$i]; if (pElite[q]){ const e=pElite[q], c=by.get(e) ?? [0,0]; c[0]+=u.members.filter(h => h.elite && h.base===q).length; c[1]+=UNIT_SIZE; by.set(e,c); } }
   const el=[...by].map(([e,[k,cap]]) => `${k}/${cap} ${ELITES[e].name}`);
   return [`${u.members.length}/${u.cap}`, ...t, ...(u.archCap ? [`${u.archers}/${u.archCap} archers`] : []), ...el].join(' · ');
 }
@@ -88,7 +99,7 @@ export function unitLabel(u: Unit){
 let sigs: number[]=[], sigWorld: unknown=null;
 function barracksSig(n: Nation){
   let h=n.id*2654435761>>>0, k=0;
-  for (const q of bldsOfKind(n,K_BARRACKS)) if (standing(q,n.id)){ k++; h=(Math.imul(h^q,16777619)+pArch[q]*7+pElite[q]*131)>>>0; }   // (its barracks only: since v180, every building before)
+  for (let $i=0, $L=bldsOfKind(n,K_BARRACKS); $i<$L.length; $i++) { const q=$L[$i]; if (standing(q,n.id)){ k++; h=(Math.imul(h^q,16777619)+pArch[q]*7+pElite[q]*131)>>>0; } }   // (its barracks only: since v180, every building before)
   return (h+k*1000003)>>>0;
 }
 /** Bumped whenever any kingdom's barracks are joined into armies anew (since v183: the armies' sync is skipped while it stands). */
@@ -98,32 +109,33 @@ export function buildUnits(){
   while (units.length<W.nations.length) units.push([]);
   units.length=W.nations.length;
   const again: Nation[]=[];
-  for (const n of W.nations){   // (first every kingdom whose barracks changed lets go of its plots, then those are joined anew)
+  for (let ni=0;ni<W.nations.length;ni++){ const n=W.nations[ni];   // (first every kingdom whose barracks changed lets go of its plots, then those are joined anew)
     const sig=n.alive ? barracksSig(n) : -1;
     if (sig===sigs[n.id] && units[n.id]){   // (the same barracks: last tick's armies, their men to be counted again)
-      for (const u of units[n.id]){ u.members.length=0; u.archers=0; u.elites=0; u.stored[1]=0; u.stored[2]=0; u.stored[3]=0; for (const k of u.plots){ u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; } }
+      const U=units[n.id];   // (by index: a loop over a kingdom's list within the loop over the kingdoms made garbage at every barracks, since v185 not)
+      for (let j=0;j<U.length;j++){ const u=U[j], P=u.plots; u.nm=0; unsettled[nUnsettled++]=u; u.archers=0; u.elites=0; u.stored[1]=0; u.stored[2]=0; u.stored[3]=0; for (let i=0;i<P.length;i++){ const k=P[i]; u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; } }
       continue;
     }
     sigs[n.id]=sig; unitsGen++;
-    for (const u of units[n.id] ?? []) for (const k of u.plots) if (unitOf.get(k)===u) unitOf.delete(k);
+    const old=units[n.id]; if (old) for (let j=0;j<old.length;j++){ const u=old[j]; for (let $i=0, $L=u.plots; $i<$L.length; $i++) { const k=$L[$i]; if (unitOf.get(k)===u) unitOf.delete(k); } }
     units[n.id]=[];
     if (n.alive) again.push(n);
   }
-  for (const n of again){
+  for (let $i=0, $L=again; $i<$L.length; $i++){ const n=$L[$i];
     const plots=bldsOfKind(n,K_BARRACKS).filter(q => standing(q,n.id)).sort((a,b) => a-b);
-    for (const q0 of plots){
+    for (let $i=0, $L=plots; $i<$L.length; $i++){ const q0=$L[$i];
       if (unitOf.has(q0)) continue;
-      const u: Unit={ key:q0, o:n.id, plots:[], cap:0, x:0, y:0, members:[], home:0, tiers:[0,0,0,0], stored:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0 };
+      const u: Unit={ key:q0, o:n.id, plots:[], cap:0, x:0, y:0, members:[], nm:0, home:0, tiers:[0,0,0,0], stored:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0 };
       const todo=[q0]; unitOf.set(q0,u);
       // (an army is at most MAX_ARMY men: the modules beyond that, side by side or not, make a new army)
       while (todo.length){
         const q=todo.shift()!; u.plots.push(q);
         const x=q%PW, y=(q/PW)|0;
-        for (const k of [y>0?q-PW:-1, x<PW-1?q+1:-1, y<PH-1?q+PW:-1, x>0?q-1:-1]) if (k>=0 && !unitOf.has(k) && standing(k,n.id) && u.plots.length+todo.length<MAX_ARMY/UNIT_SIZE){ unitOf.set(k,u); todo.push(k); }
+        for (let $i=0, $L=[y>0?q-PW:-1, x<PW-1?q+1:-1, y<PH-1?q+PW:-1, x>0?q-1:-1]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && !unitOf.has(k) && standing(k,n.id) && u.plots.length+todo.length<MAX_ARMY/UNIT_SIZE){ unitOf.set(k,u); todo.push(k); } }
       }
       u.plots.sort((a,b) => a-b); u.key=u.plots[0]; u.cap=UNIT_SIZE*u.plots.length; u.archCap=UNIT_SIZE*u.plots.filter(k => pArch[k] && !pElite[k]).length; u.eliteCap=UNIT_SIZE*u.plots.filter(k => pElite[k]).length;
       [u.x,u.y]=frontOf(u.plots[(u.plots.length/2)|0]);
-      for (const k of u.plots){ u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; }
+      for (let $i=0, $L=u.plots; $i<$L.length; $i++){ const k=$L[$i]; u.stored[1]+=pArmor[1][k]; u.stored[2]+=pArmor[2][k]; u.stored[3]+=pArmor[3][k]; }
       units[n.id].push(u);
     }
   }
@@ -133,9 +145,9 @@ export function buildUnits(){
 /** The unit keys of the order group army `key` of kingdom o belongs to, the lead first; just [key] if it has none. */
 export function groupKeys(o: number, key: number): number[] {
   const u=unitOf.get(key); if (!u) return [key];
-  for (const g of W.groups){
+  for (let $i=0, $L=W.groups; $i<$L.length; $i++){ const g=$L[$i];
     if (g.o!==o || !g.members.some(m => m.some(q => u.plots.includes(q)))) continue;
-    const keys: number[]=[]; for (const m of g.members){ const k=m.map(q => unitOf.get(q)).find(x => x && x.o===o); if (k && !keys.includes(k.key)) keys.push(k.key); }
+    const keys: number[]=[]; for (let $i=0, $L=g.members; $i<$L.length; $i++){ const m=$L[$i]; const k=m.map(q => unitOf.get(q)).find(x => x && x.o===o); if (k && !keys.includes(k.key)) keys.push(k.key); }
     return keys.length ? keys : [key];
   }
   return [key];
@@ -164,7 +176,7 @@ export function unmergeArmies(o: number, key: number){
 function tidyGroups(){
   for (let i=W.groups.length-1;i>=0;i--){
     const g=W.groups[i], seen=new Set<Unit>(), members: number[][]=[];
-    for (const m of g.members){ const u=m.map(q => unitOf.get(q)).find(x => x && x.o===g.o); if (u && !seen.has(u)){ seen.add(u); members.push(u.plots.slice()); } }
+    for (let $i=0, $L=g.members; $i<$L.length; $i++){ const m=$L[$i]; const u=m.map(q => unitOf.get(q)).find(x => x && x.o===g.o); if (u && !seen.has(u)){ seen.add(u); members.push(u.plots.slice()); } }
     if (members.length<2) W.groups.splice(i,1); else g.members=members;
   }
 }
@@ -189,45 +201,52 @@ export function station(n: Nation, soldiers: Human[], switching: (h: Human) => b
   const U=units[n.id] ?? [], joined: Human[]=[];
   const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one count, reused: since v112)
   let unplaced=0;   // (soldiers with no place: when none, the searches for places below are skipped; since v112)
-  for (const h of soldiers){
+  for (let $i=0, $L=soldiers; $i<$L.length; $i++){ const h=$L[$i];
     if (h.kind!==H_SOLDIER || h.gar) continue;
     if (h.base<0){ unplaced++; continue; }
     const u=unitOf.get(h.base);
-    if (!u || u.o!==n.id || u.members.length>=u.cap){ h.base=-1; unplaced++; continue; }   // his barracks is gone or has shrunk
+    if (!u || u.o!==n.id || u.nm>=u.cap){ h.base=-1; unplaced++; continue; }   // his barracks is gone or has shrunk
     if (h.elite){   // an elite keeps a place at an elite barracks of his kind, 5 a module
       if (pElite[h.base]!==h.elite || onPlot.get(h.base)>=UNIT_SIZE){ h.base=-1; unplaced++; continue; }
-      onPlot.inc(h.base); u.members.push(h); u.elites++; continue;
+      onPlot.inc(h.base); u.members[u.nm++]=h; u.elites++; continue;
     }
     if (pElite[h.base]){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (an elite's place is no ordinary soldier's)
-    const reg=u.members.length-u.elites;
+    const reg=u.nm-u.elites;
     if (h.arch ? u.archers>=u.archCap : reg-u.archers>=u.cap-u.archCap-u.eliteCap){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
-    u.members.push(h); if (h.arch) u.archers++;
+    u.members[u.nm++]=h; if (h.arch) u.archers++;
   }
   stationed.unplaced=unplaced;
   // elites without a place: one at an elite barracks of their kind with room
-  if (unplaced) for (const h of soldiers){
+  if (unplaced) for (let $i=0, $L=soldiers; $i<$L.length; $i++){ const h=$L[$i];
     if (h.kind!==H_SOLDIER || h.gar || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
-    for (const u of U){ const q=u.plots.find(k => pElite[k]===h.elite && onPlot.get(k)<UNIT_SIZE); if (q===undefined) continue; h.base=q; onPlot.inc(q); u.members.push(h); u.elites++; joined.push(h); break; }
+    // (the first plot of each in turn, looked through without a function made for it: one that used h made a scope for h at every soldier, every
+    // tick, since v185 not)
+    for (let $i=0, $L=U; $i<$L.length; $i++){ const u=$L[$i]; let q=-1; for (let $i=0, $L=u.plots; $i<$L.length; $i++) { const k=$L[$i]; if (pElite[k]===h.elite && onPlot.get(k)<UNIT_SIZE){ q=k; break; } } if (q<0) continue; h.base=q; onPlot.inc(q); u.members[u.nm++]=h; u.elites++; joined.push(h); break; }
   }
   // new recruits go to the army that has lost the most compared to its size (its free places over its room), one at a time,
   // so the armies are made up evenly and the one bled hardest first
   const free=unplaced ? soldiers.filter(h => h.kind===H_SOLDIER && !h.gar && !h.militia && !h.elite && h.base<0 && h.post<0 && h.war<0 && h.hp>0 && !switching(h)) : [];
   free.sort((a,b) => b.id-a.id);   // the newest recruits first
-  for (const h of free){
+  for (let $i=0, $L=free; $i<$L.length; $i++){ const h=$L[$i];
     let best: Unit | undefined, bs=0;
-    for (const u of U){ const reg=u.cap-u.eliteCap; if (!reg || occupiedUnit(u)) continue; /* (an occupied barracks takes nobody new) */ const s=(reg-(u.members.length-u.elites))/reg; if (s>bs+1e-9){ bs=s; best=u; } }
+    for (let $i=0, $L=U; $i<$L.length; $i++){ const u=$L[$i]; const reg=u.cap-u.eliteCap; if (!reg || occupiedUnit(u)) continue; /* (an occupied barracks takes nobody new) */ const s=(reg-(u.nm-u.elites))/reg; if (s>bs+1e-9){ bs=s; best=u; } }
     if (!best) break;
     const plain=best.plots.filter(k => !pElite[k]);
-    h.base=plain[(best.members.length-best.elites)%plain.length];   // spread along the modules (an elite barracks' places are its own)
+    h.base=plain[(best.nm-best.elites)%plain.length];   // spread along the modules (an elite barracks' places are its own)
     // a spearman's place or an archer's, whichever the army is shorter of (for its size)
-    const archGap=best.archCap ? (best.archCap-best.archers)/best.archCap : 0, infCap=best.cap-best.archCap-best.eliteCap, infGap=infCap ? (infCap-(best.members.length-best.elites-best.archers))/infCap : 0;
+    const archGap=best.archCap ? (best.archCap-best.archers)/best.archCap : 0, infCap=best.cap-best.archCap-best.eliteCap, infGap=infCap ? (infCap-(best.nm-best.elites-best.archers))/infCap : 0;
     const arch=archGap>infGap;
     if (arch!==h.arch) h.arch=arch;   // (an archer wears armour as a spearman does, since v131: he keeps his)
-    best.members.push(h); if (h.arch) best.archers++; joined.push(h);
+    best.members[best.nm++]=h; if (h.arch) best.archers++; joined.push(h);
   }
-  for (const u of U){
-    u.home=0; u.tiers[0]=u.tiers[1]=u.tiers[2]=u.tiers[3]=0;
-    for (const h of u.members){ u.tiers[h.tier]++; if (h.war<0) u.home++; }
+  // (each barracks' men counted by tier and at home, by index: since v185; a loop over each list in turn, within the loop over the barracks,
+  // made garbage at every man, every tick)
+  for (let j=0;j<U.length;j++){
+    const u=U[j], M=u.members, T=u.tiers;
+    if (M.length!==u.nm) M.length=u.nm;
+    T[0]=T[1]=T[2]=T[3]=0; let home=0;
+    for (let i=0;i<M.length;i++){ const h=M[i]; T[h.tier]++; if (h.war<0) home++; }
+    u.home=home;
   }
   return joined;
 }
@@ -247,7 +266,7 @@ export const takesArmor = (u: Unit, t: number) => storedOf(u)<racksOf(u) || [1,2
 export function rackArmor(u: Unit, t: number){
   const on = (k: number) => pArmor[1][k]+pArmor[2][k]+pArmor[3][k];
   if (storedOf(u)<racksOf(u)){
-    let q=u.plots[0]; for (const k of u.plots) if (on(k)<on(q)) q=k;
+    let q=u.plots[0]; for (let $i=0, $L=u.plots; $i<$L.length; $i++) { const k=$L[$i]; if (on(k)<on(q)) q=k; }
     pArmor[t][q]++; u.stored[t]++; return true;
   }
   for (let w=1;w<t;w++){
@@ -263,17 +282,25 @@ function wear(h: Human, L: number){
   h.hp=Math.max(1,Math.min(maxHp(h),h.hp+maxHp(h)-was));   // the new armour takes the blows his old didn't
 }
 /** Is h at his barracks: his army stands in front of it. */
-const atRacks = (u: Unit, h: Human) => h.war<0 && u.plots.some(q => { const [x,y]=frontOf(q); return (h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4; });
+const atRacks = (u: Unit, h: Human) => {   // (the plots looked at in place, frontOf worked out there: since v185 a closure and a pair at every plot)
+  if (!(h.war<0)) return false;
+  const P=u.plots;
+  for (let i=0;i<P.length;i++){ const q=P[i], x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5; if ((h.x-x)**2+(h.y-y)**2<RACK_R*RACK_R*4) return true; }
+  return false;
+};
 /** Soldiers at their barracks (a recruit just trained, an army come home) look at the racks (since v133): whoever wears worse armour
     than the best piece there takes it, the worst-armoured first (then the oldest hands), and hangs his own on the rack in its place, for
     the next man; padded armour, reinforced and heavy alike, spearmen and archers alike; elites none. */
 export function armUp(n: Nation, switching: (h: Human) => boolean){
-  for (const u of units[n.id] ?? []){
+  const U=units[n.id]; if (!U) return;
+  for (let j=0;j<U.length;j++){   // (by index, and each barracks' men too: loops within loops made garbage at every man; since v185)
+    const u=U[j];
     if (!storedOf(u)) continue;
     for (let t=3;t>=1;t--){
       while (u.stored[t]>0){
         let best: Human | undefined, bl=t;
-        for (const h of u.members){
+        const M=u.members;
+        for (let i=0;i<M.length;i++){ const h=M[i];
           if (h.elite || h.militia || h.hp<=0) continue;
           const L=armorOf(h); if (L>=t || (best && (L>bl || (L===bl && h.id>best.id)))) continue;
           if (!atRacks(u,h) || switching(h)) continue;
@@ -291,7 +318,7 @@ export function armUp(n: Nation, switching: (h: Human) => boolean){
 /** Could some of u's army away wear better armour than they do, from its racks, once home (the "+" by the barracks; since v133). */
 export function upgradesWaiting(u: Unit){
   const top=u.stored[3] ? 3 : u.stored[2] ? 2 : u.stored[1] ? 1 : 0; if (!top) return false;
-  for (const h of u.members) if (h.war>=0 && h.hp>0 && !h.elite && !h.militia && armorOf(h)<top) return true;
+  for (let $i=0, $L=u.members; $i<$L.length; $i++) { const h=$L[$i]; if (h.war>=0 && h.hp>0 && !h.elite && !h.militia && armorOf(h)<top) return true; }
   return false;
 }
 
@@ -315,6 +342,6 @@ export function smithsOf(u: Unit){
     maxHp; since v131). -1 with nobody. */
 export function qualityOf(men: Human[]){
   if (!men.length) return { level:-1, avg:0, str:0 };
-  let t=0, str=0; for (const h of men){ t+=h.elite ? 4 : h.tier || 1; str+=maxHp(h); }
+  let t=0, str=0; for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; t+=h.elite ? 4 : h.tier || 1; str+=maxHp(h); }
   const avg=t/men.length; return { level: avg<1.75 ? 0 : avg<2.5 ? 1 : avg<3.25 ? 2 : 3, avg, str };
 }

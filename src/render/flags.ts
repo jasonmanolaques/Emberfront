@@ -25,10 +25,16 @@ export function drawFlag(ctx: CanvasRenderingContext2D, code: string, x: number,
   ctx.imageSmoothingEnabled=false;
 }
 const urls = new Map<string, string>();
-/** A data URL of the country's full-size flag, for the panels. */
+/** A URL of the country's full-size flag, for the panels: since v187 a short blob: URL of the same picture (its data URL, kilobytes long, was
+    written into the markup of every list with a flag in it, the kingdoms' board among them, and compared and parsed again at every refresh). */
 export function flagURL(code: string){
   let u=urls.get(code);
-  if (!u){ u=flagBig(code).toDataURL(); urls.set(code,u); }
+  if (!u){
+    const d=flagBig(code).toDataURL();
+    try { const b=atob(d.slice(d.indexOf(',')+1)), a=new Uint8Array(b.length); for (let i=0;i<b.length;i++) a[i]=b.charCodeAt(i); u=URL.createObjectURL(new Blob([a],{ type:'image/png' })); }
+    catch { u=d; }   // (no blob URLs here: the data URL as before)
+    urls.set(code,u);
+  }
   return u;
 }
 /** CSS for an element showing the flag. */

@@ -47,7 +47,7 @@ function castleSpot(r: number): [number, number] | null {
   const bx0=Math.round((f%TW)/4)-1, by0=Math.round(((f/TW)|0)/4)-1;
   const fits=(bx: number, by: number) => {
     if (bx<0 || by<0 || bx+1>=PW || by+1>=PH) return false;
-    for (const q of [by*PW+bx, by*PW+bx+1, (by+1)*PW+bx, (by+1)*PW+bx+1]) if (pType[q]!==B_EMPTY) return false;   // (a region's works stand round its flag)
+    for (let $i=0, $L=[by*PW+bx, by*PW+bx+1, (by+1)*PW+bx, (by+1)*PW+bx+1]; $i<$L.length; $i++) { const q=$L[$i]; if (pType[q]!==B_EMPTY) return false; }   // (a region's works stand round its flag)
     for (let y=by*4;y<by*4+8;y++) for (let x=bx*4;x<bx*4+8;x++){ const t=y*TW+x; if (!isLand[t] || terr[t]===T_MOUNT || terr[t]===T_SNOW || region[t]!==r) return false; }
     return true;
   };
@@ -69,7 +69,7 @@ export function beginPick(me: string | string[], rivals: string[] | number, nick
   if (!people.length || (!Array.isArray(me) && !countryByCode.get(me))) return false;
   const N=W.nations, taken: Country[]=[];
   N.length=1;   // (index 0 is unclaimed land: newWorld made it)
-  for (const code of people){ const k=countryByCode.get(code); if (k && !taken.includes(k)) taken.push(k); }
+  for (let $i=0, $L=people; $i<$L.length; $i++){ const code=$L[$i]; const k=countryByCode.get(code); if (k && !taken.includes(k)) taken.push(k); }
   people.forEach((code,i) => {
     let k=countryByCode.get(code);
     if (!k || N.some(n => n.code===k!.code)){ const free=REALMS.filter(c => !taken.includes(c)); k=free[(W.srand()*free.length)|0]; taken.push(k); }
@@ -82,7 +82,7 @@ export function beginPick(me: string | string[], rivals: string[] | number, nick
     for (let i=pool.length-1;i>0;i--){ const j=(W.srand()*(i+1))|0; [pool[i],pool[j]]=[pool[j],pool[i]]; }
     named.push(...pool.slice(0,rivals));
   }
-  for (const k of named){ if (taken.includes(k)) continue; taken.push(k); N.push(makeNation(N.length,k,false)); }
+  for (let $i=0, $L=named; $i<$L.length; $i++){ const k=$L[$i]; if (taken.includes(k)) continue; taken.push(k); N.push(makeNation(N.length,k,false)); }
   tellApart(N);
   W.M=N.length; W.contact=new Int32Array(W.M*W.M);
   resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
@@ -155,7 +155,7 @@ export function endPick(){
   const P=picking; if (!P) return;
   for (let o=1;o<W.M;o++){
     if (P.of[o]) continue;
-    let best=0, bs=-Infinity; for (const r of P.open){ if (P.holder[r]) continue; const s=worth(o,r); if (s>bs){ bs=s; best=r; } }
+    let best=0, bs=-Infinity; for (let $i=0, $L=P.open; $i<$L.length; $i++){ const r=$L[$i]; if (P.holder[r]) continue; const s=worth(o,r); if (s>bs){ bs=s; best=r; } }
     if (best) claimRegion(o,best); else W.nations[o].alive=false;
   }
   for (let o=1;o<W.M;o++){

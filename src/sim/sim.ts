@@ -14,10 +14,10 @@ import { setOwner, stepAttack, stepBids, stepBoats, launch, touches, settleRegio
 import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildTower, produce, resetHomes, PRODUCE_TICKS } from './buildings';
 import { scanContacts, census, censusStep } from './census';
-import { botThink } from './bots';
+import { botThinkSteps } from './bots';
 import { populationSteps, resetWalks, resetRooms, soldierMax, foundBonus } from './population';
 import { fortUpkeep } from './war';
-import { resetWar, reinforceAll, endWar, acceptPeace, armyOrder, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
+import { resetWar, reinforceAll, endWar, acceptPeace, acceptPeaceSteps, armyOrder, armyOrderSteps, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region, landHooks } from './regions';
 import { resetStories, updateStories } from './story';
 import { R_TAXES, setStudy, updateResearch } from './research';
@@ -49,7 +49,7 @@ export function makeNation(id: number, k: Country, isPlayer: boolean): Nation {
 }
 /** A country for a new kingdom from `pool`, its colour far enough from those taken (less fussy if it must). */
 function pickCountry(pool: Country[], taken: Country[]){
-  for (const gap of [0.3, 0.18, 0]){
+  for (let $i=0, $L=[0.3, 0.18, 0]; $i<$L.length; $i++){ const gap=$L[$i];
     const ok=pool.filter(k => !taken.includes(k) && taken.every(o => colourGap(o.hex,k.hex)>=gap));
     if (ok.length) return ok[(W.srand()*ok.length)|0];
   }
@@ -59,7 +59,7 @@ function pickCountry(pool: Country[], taken: Country[]){
 function blockOK(bx: number, by: number){
   if (bx<0||by<0||bx+1>=PW||by+1>=PH) return false;
   for (let y=by*4;y<by*4+8;y++) for (let x=bx*4;x<bx*4+8;x++){ const t=y*TW+x; if (!isLand[t]||waste[t]||terr[t]===T_MOUNT||terr[t]===T_SNOW||owner[t]) return false; }
-  for (const q of [by*PW+bx, by*PW+bx+1, (by+1)*PW+bx, (by+1)*PW+bx+1]) if (pType[q]===B_WORKS) return false;   // (a region's works stand there)
+  for (let $i=0, $L=[by*PW+bx, by*PW+bx+1, (by+1)*PW+bx, (by+1)*PW+bx+1]; $i<$L.length; $i++) { const q=$L[$i]; if (pType[q]===B_WORKS) return false; }   // (a region's works stand there)
   return true;
 }
 /** Nearest 2x2-plot block around tile (tx,ty) where a capital can be founded, or null. */
@@ -86,7 +86,7 @@ export function placeCastle(n: Nation, bx: number, by: number){
   n.foundAt=W.tickN;
   n.capTile=((by+1)*4)*TW+(bx+1)*4;
   const q=by*PW+bx; n.capPlot=q;
-  for (const k of [q,q+1,q+PW,q+PW+1]){ pType[k]=B_CPART; pOwner[k]=n.id; pMain[k]=q; pBurn[k]=0; pHp[k]=0; }
+  for (let $i=0, $L=[q,q+1,q+PW,q+PW+1]; $i<$L.length; $i++){ const k=$L[$i]; pType[k]=B_CPART; pOwner[k]=n.id; pMain[k]=q; pBurn[k]=0; pHp[k]=0; }
   pType[q]=B_CASTLE; on.plotChanged(q);
 }
 
@@ -158,7 +158,7 @@ export function tellApart(N: Nation[]){
   for (let i=2;i<N.length;i++){
     const clash=(hex: string) => N.slice(1,i).some(o => colourGap(o.hex,hex)<0.1);
     if (!clash(N[i].hex)) continue;
-    for (const f of [0.72,1.3,0.55,1.5]){ const h=shade(N[i].hex,f); if (!clash(h)){ N[i].hex=h; break; } }
+    for (let $i=0, $L=[0.72,1.3,0.55,1.5]; $i<$L.length; $i++){ const f=$L[$i]; const h=shade(N[i].hex,f); if (!clash(h)){ N[i].hex=h; break; } }
   }
 }
 /** A random place that keeps near: at most this share of the map's width from the nearest other kingdom. */
@@ -176,7 +176,7 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
   const chosen: { country: Country; tile: number }[]=[];
   if (Array.isArray(rivals)){
     // the countries named, at their capitals (those this map has)
-    for (const code of rivals){ const p=caps.find(c => c.country.code===code) ?? (countryByCode.get(code) ? { country: countryByCode.get(code)!, tile:-1 } : undefined); if (p && p.country!==mine && !chosen.some(c => c.country===p.country)) chosen.push(p); }   // (a country with no capital on this map is founded at a random place)
+    for (let $i=0, $L=rivals; $i<$L.length; $i++){ const code=$L[$i]; const p=caps.find(c => c.country.code===code) ?? (countryByCode.get(code) ? { country: countryByCode.get(code)!, tile:-1 } : undefined); if (p && p.country!==mine && !chosen.some(c => c.country===p.country)) chosen.push(p); }   // (a country with no capital on this map is founded at a random place)
   } else {
     // the bots' countries: capitals far enough apart, colours distinct, in a shuffled order
     const pool=caps.filter(p => p.country!==mine);
@@ -184,8 +184,8 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
     // on the world map, the great powers first, and only then the rest
     const groups=W.map==='world' ? [pool.filter(p => MAJOR.has(p.country.code)), pool.filter(p => !MAJOR.has(p.country.code))] : [pool];
     const placed=[[cx,cy]], taken=[mine];
-    for (const group of groups) for (const [minD, gap] of [[24,0.3],[24,0.18],[16,0.12],[11,0]] as const){
-      for (const p of group){
+    for (let $i=0, $L=groups; $i<$L.length; $i++) { const group=$L[$i]; for (let $i=0, $L=[[24,0.3],[24,0.18],[16,0.12],[11,0]] as const; $i<$L.length; $i++){ const $e=$L[$i], minD=$e[0], gap=$e[1];
+      for (let $i=0, $L=group; $i<$L.length; $i++){ const p=$L[$i];
         if (chosen.length>=rivals) break;
         if (chosen.some(c => c.country===p.country)) continue;
         const x=p.tile%TW, y=(p.tile/TW)|0;
@@ -193,14 +193,14 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
         if (!findBlock(x,y,3)) continue;
         chosen.push(p); placed.push([x,y]); taken.push(p.country);
       }
-    }
+    } }
     // a map with too few capitals for them all (France has Paris alone): the rest are countries from elsewhere, at random places
     while (chosen.length<rivals){ const k=pickCountry(COUNTRIES,taken); if (!k) break; chosen.push({ country:k, tile:-1 }); taken.push(k); }
   }
   // at random places instead of their capitals (each keeping its own country): anywhere on land with room, or never more than NEAR_FAR of the tiles from another kingdom
   if (placement!=='real' || chosen.some(c => c.tile<0)){
     const at: [number, number][]=[[cx,cy]], far=Math.round(TW*NEAR_FAR), minD=Math.max(18,Math.round(TW*0.012));
-    for (const c of chosen){
+    for (let $i=0, $L=chosen; $i<$L.length; $i++){ const c=$L[$i];
       if (placement==='real' && c.tile>=0) continue;
       let spot=-1;
       for (let tries=0;tries<4000 && spot<0;tries++){
@@ -211,7 +211,7 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
           if (x<0||y<0||x>=TW||y>=TH) continue;
         } else { const lt=W.landTiles[(W.srand()*W.landTiles.length)|0]; x=lt%TW; y=(lt/TW)|0; }
         if (!isLand[y*TW+x] || !findBlock(x,y,6)) continue;
-        let nearest=Infinity; for (const [px,py] of at) nearest=Math.min(nearest,hypot(px-x,py-y));
+        let nearest=Infinity; for (let $i=0, $L=at; $i<$L.length; $i++) { const $e=$L[$i], px=$e[0], py=$e[1]; nearest=Math.min(nearest,hypot(px-x,py-y)); }
         if (nearest<minD || (placement==='near' && nearest>far*(1+tries/1500))) continue;
         spot=y*TW+x; at.push([x,y]);
       }
@@ -345,10 +345,20 @@ export function tick(){ const g=tickSteps(); while (!g.next().done){ /* each par
     is due (game.ts) instead of stalling one of them. Nothing the simulation does depends on where it stops: the screen only looks between parts
     (and tickState.open tells the few tables that care). */
 export function* tickSteps(): Generator<void, void, void> {
+  // the commands first (since v185 here, before the rest of tickStart, as before: an army's order in parts, its way a slice of the search at
+  // a time; the queue taken first, so one the interface gives meanwhile waits for the next tick as before)
+  if (W.commands.length){
+    const cmds=W.commands.splice(0);
+    for (let $i=0, $L=cmds; $i<$L.length; $i++){ const c=$L[$i];
+      if (c.type==='army' && !W.nations[c.nation]?.left) yield* armyOrderSteps(c.nation,c.army,c.order,c.region ?? 0,c.tile ?? -1);
+      else if (c.type==='peace' && !W.nations[c.nation]?.left){ if (c.target>0 && c.target<W.M) yield* acceptPeaceSteps(c.nation,c.target); }   // (a peace, its armies sent home one at a time: since v186)
+      else applyCommand(c);
+    }
+  }
   tickStart();
   yield;
   const N=W.nations;
-  for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive && !n.isPlayer && W.simTime>=n.nextThink){ botThink(n); yield; } }   // (a bot's turn to think can be long: one at a time)
+  for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive && !n.isPlayer && W.simTime>=n.nextThink){ yield* botThinkSteps(n); yield; } }   // (a bot's turn to think can be long: one at a time)
   produce();
   updatePacts();
   updateResearch();
@@ -357,9 +367,8 @@ export function* tickSteps(): Generator<void, void, void> {
   yield* populationSteps();
   tickEnd();
 }
-/** A tick begins: the commands, the clock, taxes and wages, goods, boats, outbids, settling, fires and the census. */
+/** A tick begins (after the commands: tickSteps): the clock, taxes and wages, goods, boats, outbids, settling, fires and the census. */
 function tickStart(){
-  if (W.commands.length){ for (const c of W.commands) applyCommand(c); W.commands.length=0; }
   W.simTime+=TICK; W.tickN++;
   const N=W.nations;
   // each villager's tax (more with taxation research) and a small tax on the land, each coin minter adding
@@ -374,7 +383,7 @@ function tickStart(){
   if (W.tickN%PRODUCE_TICKS===0) for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive) for (let g=0;g<3;g++) deliver(n,g,BASE_GOODS); }
   if (W.boats.length) stepBoats();
   if (W.attacks.length>1) stepBids();   // (gold against gold in a contested region: since v122)
-  for (const A of W.attacks) if (!A.done) stepAttack(A);
+  for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (!A.done) stepAttack(A); }
   if (W.tickN%2===0) W.attacks=W.attacks.filter(A=>!A.done);
   const burning=W.burning;
   for (let i=burning.length-1;i>=0;i--){ const q=burning[i]; pBurn[q]-=TICK; if (pBurn[q]<=0){ burning[i]=burning[burning.length-1]; burning.pop(); toRuins(q); } }

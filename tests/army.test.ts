@@ -174,7 +174,7 @@ describe('v133 armour racks', () => {
   /** A barracks of cap/5 modules, all on plot q, with `stored` pieces on its racks. */
   function rack(cap: number, stored: number[], q=200): Unit {
     for (const t of [1,2,3]) pArmor[t][q]=stored[t];
-    return { key:q, o:1, plots:[q], cap, x:0, y:0, members:[], home:0, tiers:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0, stored:[...stored] };
+    return { key:q, o:1, plots:[q], cap, x:0, y:0, members:[], nm:0, home:0, tiers:[0,0,0,0], archCap:0, archers:0, eliteCap:0, elites:0, stored:[...stored] };
   }
   it('5 racks a module: 34 padded on 40 racks wants 6 more, before infantry research', () => {
     start(12345); me().tier[R_INFANTRY]=1;

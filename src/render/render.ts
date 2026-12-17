@@ -592,19 +592,25 @@ function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy
   // plot in view was looked at every frame, the whole map's at the overview; before, every building of every kingdom)
   if (W.tickN<embAt || W.tickN-embAt>=10 || embWorld!==W.nations){ embAt=W.tickN; embWorld=W.nations; embList.length=0; for (let q=0;q<pType.length;q++) if (pType[q]===B_EMBASSY) embList.push(q); }
   const qx0=Math.max(0,Math.floor((vx0-20-29*(PS/16))/PS)), qy0=Math.max(0,Math.floor((vy0-20)/PS)), qx1=Math.min(PW-1,Math.floor((vx1+20)/PS)), qy1=Math.min(PH-1,Math.floor((vy1+20)/PS));
-  for (const q of embList){
-    const qx=q%PW, qy=(q/PW)|0; if (qx<qx0 || qx>qx1 || qy<qy0 || qy>qy1) continue;
-    {
-      if (pType[q]!==B_EMBASSY || pBurn[q]>0 || !W.nations[pOwner[q]]?.alive) continue;
-      const p=pEmb[q], P=p ? W.nations[p] : undefined; if (!P) continue;
-      const x=(q%PW)*PS+29*(PS/16), y=((q/PW)|0)*PS;
-      if (x<vx0-20 || y<vy0-20 || x>vx1+20 || y>vy1+20) continue;
-      ctx.imageSmoothingEnabled=false;
-      ctx.fillStyle=INK; ctx.fillRect(x+1,y-1+wave,12,9);
-      ctx.drawImage(flagImage(P.code),x+2,y+wave,10,7);
-    }
+  // (the dark frames all one shape, filled once, then the flags: since v186, two drawing calls an embassy before, some two hundred and forty a
+  // frame over the overview; no two embassies' flags come near enough to overlap, so it looks the same)
+  let ne=0;
+  for (let k=0;k<embList.length;k++){
+    const q=embList[k], qx=q%PW, qy=(q/PW)|0; if (qx<qx0 || qx>qx1 || qy<qy0 || qy>qy1) continue;
+    if (pType[q]!==B_EMBASSY || pBurn[q]>0 || !W.nations[pOwner[q]]?.alive) continue;
+    const p=pEmb[q], P=p ? W.nations[p] : undefined; if (!P) continue;
+    const x=(q%PW)*PS+29*(PS/16), y=((q/PW)|0)*PS;
+    if (x<vx0-20 || y<vy0-20 || x>vx1+20 || y>vy1+20) continue;
+    embShown[ne++]=q;
   }
+  if (!ne) return;
+  ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle=INK; ctx.beginPath();
+  for (let k=0;k<ne;k++){ const q=embShown[k]; ctx.rect((q%PW)*PS+29*(PS/16)+1,((q/PW)|0)*PS-1+wave,12,9); }
+  ctx.fill(); ctx.beginPath();
+  for (let k=0;k<ne;k++){ const q=embShown[k]; ctx.drawImage(flagImage(W.nations[pEmb[q]].code),(q%PW)*PS+29*(PS/16)+2,((q/PW)|0)*PS+wave,10,7); }
 }
+const embShown: number[]=[];   // (the embassies drawn this frame)
 /** A region's flag pole, 10×20 pixels from a corner one left of the pole and 19 above the ground: with the flag `code` (none: bare, the
     region occupied) flying `dy` pixels above the ground, `wave` its flutter. Kept once made. */
 const poles=new Map<number, HTMLCanvasElement>(), codeNo=new Map<string, number>();
@@ -825,7 +831,10 @@ function drawLandNames(alpha: number, now: number){
     flagCodes.push(n.code); flagBox.push(xm-fw/2,ym-fs*0.62-fh,fw,fh);
   }
   ctx.imageSmoothingEnabled=false; ctx.globalAlpha=alpha; ctx.fillStyle='rgba(8,14,22,.8)';
-  for (let j=0;j<flagCodes.length;j++){ const x=flagBox[j*4], y=flagBox[j*4+1], fw=flagBox[j*4+2], fh=flagBox[j*4+3]; ctx.fillRect(x-1.5*dpr,y-1.5*dpr,fw+3*dpr,fh+3*dpr); }
+  ctx.beginPath();   // (the dark frames one shape, filled once: since v186)
+  for (let j=0;j<flagCodes.length;j++){ const x=flagBox[j*4], y=flagBox[j*4+1], fw=flagBox[j*4+2], fh=flagBox[j*4+3]; ctx.rect(x-1.5*dpr,y-1.5*dpr,fw+3*dpr,fh+3*dpr); }
+  if (flagCodes.length) ctx.fill();
+  ctx.beginPath();
   for (let j=0;j<flagCodes.length;j++) drawFlag(ctx,flagCodes[j],flagBox[j*4],flagBox[j*4+1],flagBox[j*4+2],flagBox[j*4+3]);
   flagCodes.length=0; flagBox.length=0;
   ctx.globalAlpha=1;
@@ -896,19 +905,7 @@ export function render(now: number, dt: number){
   if (detail && client.coalView) client.coalView=0;   // (zoomed in to the map close up: the coalition view is let go; since v125)
 
   ctx.setTransform(1,0,0,1,0,0);
-  { // the sea round the map: only where the map's picture (opaque, drawn over it next) leaves the screen uncovered (since v185 not under it
-    // as well: a whole screen of fill every frame, under a map that covers it all once zoomed in). A pixel short of the map's edge, which
-    // is drawn smoothed
-    const ix0=Math.max(0,Math.ceil(-camX*zoom)+1), iy0=Math.max(0,Math.ceil(-camY*zoom)+1), ix1=Math.min(w,Math.floor((RW-camX)*zoom)-1), iy1=Math.min(h,Math.floor((RH-camY)*zoom)-1);
-    ctx.fillStyle=SEA;
-    if (ix0>=ix1 || iy0>=iy1) ctx.fillRect(0,0,w,h);
-    else {
-      if (iy0>0) ctx.fillRect(0,0,w,iy0);
-      if (iy1<h) ctx.fillRect(0,iy1,w,h-iy1);
-      if (ix0>0) ctx.fillRect(0,iy0,ix0,iy1-iy0);
-      if (ix1<w) ctx.fillRect(ix1,iy0,w-ix1,iy1-iy0);
-    }
-  }
+  drawSeaRound(w,h,camX,camY,zoom);
   ctx.imageSmoothingEnabled=false;
   ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
   { const zd=DETAIL_CSS*dpr/RS; setTileCap((Math.ceil(w/zd/CH)+3)*(Math.ceil(h/zd/CH)+3)*1.4); }   // (what the screen shows at the switch, and a ring round it)
@@ -925,41 +922,16 @@ export function render(now: number, dt: number){
   }
 
   // sea glints: a short sparkle on the waves
-  if (!reduceMotion){
-    ctx.fillStyle='rgba(225,245,240,.8)'; const tt=now*0.0017, spX=glints.x, spY=glints.y, spPh=glints.ph;
-    for (let i=0;i<spX.length;i++){ const x=spX[i], y=spY[i]; if (x<vx0||y<vy0||x>vx1||y>vy1) continue; const s=Math.sin(tt*(0.7+(i%5)*0.15)+spPh[i]); if (s>0.93) ctx.fillRect(x,y,s>0.975?3:2,1); }
-  }
+  drawGlints(now,vx0,vy0,vx1,vy1);
   // conquest flashes: since v185 a row of tiles that went to one kingdom together (within FLASH_JOIN ms) as one rectangle; a region taken
   // whole flashed as hundreds of squares before, each its own drawing call. The flashes are looked at only while one may still be lit
-  if (now-flashSeen<=420) for (let i=0;i<FL;i++){
-    const t0=flTime[i]; if (!t0) continue;
-    const age=Math.max(0,now-t0); if (age>420) continue;
-    const o=flO[i], t=flT[i];
-    let n=1; while (i+n<FL && flO[i+n]===o && flT[i+n]===t+n && (t+n)%TW!==0 && Math.abs(flTime[i+n]-t0)<FLASH_JOIN) n++;
-    i+=n-1;
-    const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x+(n-1)*RS<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue;
-    if (!W.nations[o]) continue;
-    ctx.globalAlpha=0.8*(1-age/420); ctx.fillStyle=o?styleOf(o).light:'#ffffff'; ctx.fillRect(x,y,RS*n,RS);
-  }
+  if (now-flashSeen<=420) drawFlashes(now,vx0,vy0,vx1,vy1);
   ctx.globalAlpha=1;
   for (const { t } of shown) if (t?.nature) ctx.drawImage(t.nature,t.x0,t.y0);
   for (const { t } of shown) if (t?.objects) ctx.drawImage(t.objects,t.x0,t.y0);
 
   // production buildings at work: saplings growing, the quarry pulley, the mine's glow
-  if (detail){
-    const qx0=Math.max(0,Math.floor(vx0/PS)-3), qy0=Math.max(0,Math.floor(vy0/PS)-3), qx1=Math.min(PW-1,Math.floor(vx1/PS)), qy1=Math.min(PH-1,Math.floor(vy1/PS));   // (from up to 3 plots before the view: a 4×4 yard's top-left)
-    for (let y=qy0;y<=qy1;y++) for (let x=qx0;x<=qx1;x++){
-      const q=y*PW+x, ty=pType[q];
-      if (ty===B_WORKS){   // a region's works: at work while somebody holds the region and nobody fights there
-        if (pMain[q]!==q) continue;
-        const r=region[pCenter[q]], p=W.rOcc[r] || W.rOwner[r];
-        drawWorksLive(ctx,RG.res[r],x*PS,y*PS,W.rProd[r]/PRODUCE_TICKS,reduceMotion ? 0 : now,!!p && !W.rBusy[r],W.rOcc[r]);
-        continue;
-      }
-      if (!BIG[ty] || pBurn[q]>0) continue;
-      const [bw,bh]=dims(q); drawWorking(ctx,ty,x*PS,y*PS,pTimer[q]/PRODUCE_TICKS,reduceMotion?0:now,bw,bh,q);
-    }
-  }
+  if (detail) drawAtWork(now,vx0,vy0,vx1,vy1);
 
   if (detail && ov>0){ ctx.globalAlpha=ov; ctx.drawImage(ovC,0,0,TW,TH,0,0,RW,RH); ctx.globalAlpha=1; }   // (fading into the overview)
   if (client.state==='play' && !client.photo) drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
@@ -976,6 +948,100 @@ export function render(now: number, dt: number){
   else if (client.selected>=0) drawSelection(now);
 
   // particles (those off screen, since v185, not drawn: smoke drifts on for seconds after its fire has scrolled away)
+  drawParticles(vx0,vy0,vx1,vy1);
+  // arrows from watchtowers and castles: a flash on the battlements, a bright bolt arcing over
+  // with a fading streak behind it, and a burst where it hits
+  drawShots(now,vx0,vy0,vx1,vy1);
+  // blows landing in a fight: a white spark, red when it kills
+  drawHits(now,vx0,vy0,vx1,vy1);
+  // the tutorial's holograms (since v162): where it wants a building put, glowing
+  if (client.holo.length && client.state==='play') drawHolos(zoom,dpr);
+  // hover marker / spawn ghost / building preview
+  if (hover.tile>=0 && hover.mouse) drawHover(zoom,dpr);
+
+  // labels and floating numbers (screen space)
+  ctx.setTransform(1,0,0,1,0,0);
+  if (client.photo) return;   // (photo mode: none)
+  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
+  drawKingdomNames(now,dt,w,h,zoom,camX,camY,dpr,nameA);
+  ctx.globalAlpha=1;
+  if (nameA>0) drawLandNames(nameA,now);
+  if (ov>0 && client.state==='play') drawArmyFlags(ov);
+  // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
+  // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
+  if (client.state==='play') drawBids(now,w,h,zoom,camX,camY,dpr,zs);
+  // each barracks' army over its roof: soldiers there over its room, and the army by tier
+  if (zs>=1.5) drawUnitLabels(w,h,zoom,camX,camY,dpr,zs);
+  // each army in the field, its men under its standard, once close enough
+  if (zs>=2.5) drawArmyLabels(now,w,h,zoom,camX,camY,dpr);
+  // each line in a battle shows the battle's phase (fire: a bow; melee: crossed swords; three pips for its three ticks) and its die for it, behind its rows
+  if (zs>=0.8) drawBattleDice(w,h,zoom,camX,camY,dpr,zs);
+  // the names of the regions occupied in the player's wars (those cut off from their occupier marked so), and the free region pointed at
+  if (zs>=0.35) drawRegionNames(w,h,zoom,camX,camY,dpr,zs);
+  // people talking, once close enough to see who
+  if (zs>=1.5){ chatter(now); drawSpeech(ctx,now,camX,camY,zoom,dpr,w,h); }
+  drawFloats(now,zoom,camX,camY,dpr);
+  ctx.globalAlpha=1;
+}
+/** (render, since v187 in parts: in one piece it was too big for the browser's optimising compiler, and ran unoptimised) */
+function drawSeaRound(w: number, h: number, camX: number, camY: number, zoom: number){
+  { // the sea round the map: only where the map's picture (opaque, drawn over it next) leaves the screen uncovered (since v185 not under it
+    // as well: a whole screen of fill every frame, under a map that covers it all once zoomed in). A pixel short of the map's edge, which
+    // is drawn smoothed
+    const ix0=Math.max(0,Math.ceil(-camX*zoom)+1), iy0=Math.max(0,Math.ceil(-camY*zoom)+1), ix1=Math.min(w,Math.floor((RW-camX)*zoom)-1), iy1=Math.min(h,Math.floor((RH-camY)*zoom)-1);
+    ctx.fillStyle=SEA;
+    if (ix0>=ix1 || iy0>=iy1) ctx.fillRect(0,0,w,h);
+    else {
+      if (iy0>0) ctx.fillRect(0,0,w,iy0);
+      if (iy1<h) ctx.fillRect(0,iy1,w,h-iy1);
+      if (ix0>0) ctx.fillRect(0,iy0,ix0,iy1-iy0);
+      if (ix1<w) ctx.fillRect(ix1,iy0,w-ix1,iy1-iy0);
+    }
+  }
+}
+
+function drawGlints(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  if (!reduceMotion){
+    // (all of them one shape, filled once: since v186; a drawing call each before, some six hundred a frame over the overview's seas)
+    ctx.fillStyle='rgba(225,245,240,.8)'; const tt=now*0.0017, spX=glints.x, spY=glints.y, spPh=glints.ph; let lit=0;
+    ctx.beginPath();
+    for (let i=0;i<spX.length;i++){ const x=spX[i], y=spY[i]; if (x<vx0||y<vy0||x>vx1||y>vy1) continue; const s=Math.sin(tt*(0.7+(i%5)*0.15)+spPh[i]); if (s>0.93){ ctx.rect(x,y,s>0.975?3:2,1); lit++; } }
+    if (lit) ctx.fill();
+    ctx.beginPath();
+  }
+}
+
+function drawFlashes(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  for (let i=0;i<FL;i++){
+    const t0=flTime[i]; if (!t0) continue;
+    const age=Math.max(0,now-t0); if (age>420) continue;
+    const o=flO[i], t=flT[i];
+    let n=1; while (i+n<FL && flO[i+n]===o && flT[i+n]===t+n && (t+n)%TW!==0 && Math.abs(flTime[i+n]-t0)<FLASH_JOIN) n++;
+    i+=n-1;
+    const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x+(n-1)*RS<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue;
+    if (!W.nations[o]) continue;
+    ctx.globalAlpha=0.8*(1-age/420); ctx.fillStyle=o?styleOf(o).light:'#ffffff'; ctx.fillRect(x,y,RS*n,RS);
+  }
+}
+
+function drawAtWork(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  {
+    const qx0=Math.max(0,Math.floor(vx0/PS)-3), qy0=Math.max(0,Math.floor(vy0/PS)-3), qx1=Math.min(PW-1,Math.floor(vx1/PS)), qy1=Math.min(PH-1,Math.floor(vy1/PS));   // (from up to 3 plots before the view: a 4×4 yard's top-left)
+    for (let y=qy0;y<=qy1;y++) for (let x=qx0;x<=qx1;x++){
+      const q=y*PW+x, ty=pType[q];
+      if (ty===B_WORKS){   // a region's works: at work while somebody holds the region and nobody fights there
+        if (pMain[q]!==q) continue;
+        const r=region[pCenter[q]], p=W.rOcc[r] || W.rOwner[r];
+        drawWorksLive(ctx,RG.res[r],x*PS,y*PS,W.rProd[r]/PRODUCE_TICKS,reduceMotion ? 0 : now,!!p && !W.rBusy[r],W.rOcc[r]);
+        continue;
+      }
+      if (!BIG[ty] || pBurn[q]>0) continue;
+      const [bw,bh]=dims(q); drawWorking(ctx,ty,x*PS,y*PS,pTimer[q]/PRODUCE_TICKS,reduceMotion?0:now,bw,bh,q);
+    }
+  }
+}
+
+function drawParticles(vx0: number, vy0: number, vx1: number, vy1: number){
   for (let i=0;i<fx.pcount;i++){
     const X=ppx[i], Y=ppy[i]; if (X<vx0-4 || Y<vy0-4 || X>vx1+1 || Y>vy1+1) continue;
     const f=plife[i]/pmax[i], k=pkind[i], s=psize[i];
@@ -987,8 +1053,9 @@ export function render(now: number, dt: number){
     const sz = k===0 && f<0.4 ? 1 : s;
     ctx.fillRect(Math.floor(X),Math.floor(Y),sz,sz);
   }
-  // arrows from watchtowers and castles: a flash on the battlements, a bright bolt arcing over
-  // with a fading streak behind it, and a burst where it hits
+}
+
+function drawShots(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   for (let i=shots.length-1;i>=0;i--){
     // (the frame's clock can lag the moment a shot was made by a few milliseconds: count that as just made)
     const s=shots[i], age=Math.max(0,now-s.t0);
@@ -1045,7 +1112,9 @@ export function render(now: number, dt: number){
       ctx.globalAlpha=1;
     }
   }
-  // blows landing in a fight: a white spark, red when it kills
+}
+
+function drawHits(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   for (let i=hits.length-1;i>=0;i--){
     const s=hits[i], age=Math.max(0,now-s.t0); if (age>280){ hits.splice(i,1); continue; }
     if (s.x*K<vx0-4 || s.y*K<vy0-4 || s.x*K>vx1+4 || s.y*K>vy1+4) continue;   // (off screen)
@@ -1055,8 +1124,10 @@ export function render(now: number, dt: number){
     if (s.kill && age<140){ ctx.fillRect(x-1,y,3,1); ctx.fillRect(x,y-1,1,3); }
     ctx.globalAlpha=1;
   }
-  // the tutorial's holograms (since v162): where it wants a building put, glowing
-  if (client.holo.length && client.state==='play'){
+}
+
+function drawHolos(zoom: number, dpr: number){
+  {
     const pulse=0.72+0.2*Math.sin(performance.now()/260);
     ctx.lineWidth=2*dpr/zoom; ctx.setLineDash([4*dpr/zoom,3*dpr/zoom]);
     const drawn: number[]=[];
@@ -1069,8 +1140,10 @@ export function render(now: number, dt: number){
     }
     ctx.setLineDash([]);
   }
-  // hover marker / spawn ghost / building preview
-  if (hover.tile>=0 && hover.mouse){
+}
+
+function drawHover(zoom: number, dpr: number){
+  {
     const hx=hover.tile%TW, hy=(hover.tile/TW)|0;
     if (client.state==='play' && client.placing){
       const q=(hy>>2)*PW+(hx>>2), me=W.nations[PLAYER], s=structureOf(client.placing);
@@ -1109,11 +1182,9 @@ export function render(now: number, dt: number){
       if (b){ ctx.globalAlpha=0.25; ctx.fillStyle=PLAYER_COL; ctx.beginPath(); ctx.arc(bx*PS+PS,by*PS+PS,26,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; }
     } else if (isLand[hover.tile]){ ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(hx*RS,hy*RS,RS,RS); }
   }
+}
 
-  // labels and floating numbers (screen space)
-  ctx.setTransform(1,0,0,1,0,0);
-  if (client.photo) return;   // (photo mode: none)
-  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
+function drawKingdomNames(now: number, dt: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, nameA: number){
   const N=W.nations;
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive || n.tiles<10) continue;
@@ -1141,12 +1212,10 @@ export function render(now: number, dt: number){
     ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ ctx.strokeText(fmt(n.strength),sx,sy+fs*0.55); ctx.fillText(fmt(n.strength),sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
-  ctx.globalAlpha=1;
-  if (nameA>0) drawLandNames(nameA,now);
-  if (ov>0 && client.state==='play') drawArmyFlags(ov);
-  // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
-  // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
-  if (client.state==='play'){
+}
+
+function drawBids(now: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, zs: number){
+  {
     const fs=Math.round(Math.min(18,Math.max(12,zs*3.2))*dpr);
     ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.22);
     const live=bids();
@@ -1169,8 +1238,11 @@ export function render(now: number, dt: number){
       ctx.fillStyle='rgba(8,14,22,.78)'; ctx.beginPath(); ctx.moveTo(sx-5*dpr,y0+fs*1.2); ctx.lineTo(sx+5*dpr,y0+fs*1.2); ctx.lineTo(sx,y0+fs*1.2+6*dpr); ctx.fill();
     }
   }
-  // each barracks' army over its roof: soldiers there over its room, and the army by tier
-  if (zs>=1.5){
+}
+
+function drawUnitLabels(w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, zs: number){
+  const N=W.nations;
+  {
     const fs=Math.round(Math.min(15,Math.max(11,zs*2.8))*dpr);
     ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)';
     for (let i=1;i<N.length;i++) for (const u of units[i] ?? []){
@@ -1185,8 +1257,10 @@ export function render(now: number, dt: number){
       if (i===PLAYER && upgradesWaiting(u)){ ctx.fillStyle='#8fe39b'; const t='+'; ctx.strokeText(t,sx+tw/2+fs*0.45,sy); ctx.fillText(t,sx+tw/2+fs*0.45,sy); }   // better armour on its racks for some of its army away (since v133)
     }
   }
-  // each army in the field, its men under its standard, once close enough
-  if (zs>=2.5){
+}
+
+function drawArmyLabels(now: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number){
+  {
     const fs=Math.round(11*dpr); ctx.font=`600 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
     for (const [id,x] of leaders()){
       const p=humanById(id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
@@ -1197,8 +1271,10 @@ export function render(now: number, dt: number){
       const t=tr(`${RANKS[rank]} · ${x.men}`); ctx.strokeText(t,sx,sy); ctx.fillText(t,sx,sy);
     }
   }
-  // each line in a battle shows the battle's phase (fire: a bow; melee: crossed swords; three pips for its three ticks) and its die for it, behind its rows
-  if (zs>=0.8){
+}
+
+function drawBattleDice(w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, zs: number){
+  {
     const fs=Math.round(Math.max(11,Math.min(15,zs*3))*dpr);
     for (const x of W.armies){
       if (x.mode!==3 || !x.roll) continue;
@@ -1235,8 +1311,10 @@ export function render(now: number, dt: number){
       ctx.strokeText(t,sx-s2*0.56,sy+s2*1.12); ctx.fillText(t,sx-s2*0.56,sy+s2*1.12);
     }
   }
-  // the names of the regions occupied in the player's wars (those cut off from their occupier marked so), and the free region pointed at
-  if (zs>=0.35){
+}
+
+function drawRegionNames(w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, zs: number){
+  {
     const fs=Math.round(Math.min(16,Math.max(11,zs*5))*dpr); ctx.font=`600 italic ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,fs*0.25);
     const show=new Set<number>(); for (let r=1;r<RG.n;r++){ const o=W.rOcc[r]; if (o && (o===PLAYER || W.rOwner[r]===PLAYER)) show.add(r); }
     const ht=hover.tile; if (ht>=0 && !owner[ht] && isLand[ht] && region[ht]) show.add(region[ht]);
@@ -1248,8 +1326,9 @@ export function render(now: number, dt: number){
       ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=cut ? '#d8d8d8' : '#ffe9a8'; ctx.strokeText(name,sx,sy); ctx.fillText(name,sx,sy);
     }
   }
-  // people talking, once close enough to see who
-  if (zs>=1.5){ chatter(now); drawSpeech(ctx,now,camX,camY,zoom,dpr,w,h); }
+}
+
+function drawFloats(now: number, zoom: number, camX: number, camY: number, dpr: number){
   for (let i=floats.length-1;i>=0;i--){
     const f=floats[i], age=(now-f.t0)/1000; if (age>1.3){ floats.splice(i,1); continue; }
     const sx=(f.x*K-camX)*zoom, sy=(f.y*K-camY)*zoom-age*36*dpr, fs=(16*dpr)|0;
@@ -1257,5 +1336,4 @@ export function render(now: number, dt: number){
     ctx.lineWidth=3*dpr; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=f.c;
     { const ft=tr(f.text); ctx.strokeText(ft,sx,sy); ctx.fillText(ft,sx,sy); }
   }
-  ctx.globalAlpha=1;
 }

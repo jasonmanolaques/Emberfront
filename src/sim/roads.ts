@@ -8,6 +8,7 @@ import { TW, TH, NT, TMULT } from '../core/constants';
 import { W, owner, terr, isLand, waste } from './state';
 import { hypot } from '../core/dmath';
 import { RG, region } from './regions';
+import { atOnce } from './steps';
 
 const WATER_COST = 7;            // a tile of water costs this much (soldiers row across)
 const THIRD_COST = 3;            // a third kingdom's ground (neither ours, an ally's nor an enemy's) costs this much more
@@ -33,26 +34,53 @@ function ground(){
   for (let t=0;t<NT;t++){ if (!isLand[t]) groundCost[t]=WATER_COST; else if (waste[t]) groundCost[t]=WASTE_COST; else { groundCost[t]=TMULT[terr[t]] || 1; plainLand[t]=1; } }
 }
 let third=new Uint8Array(0);   // (by kingdom: is its ground dearer to the searching kingdom, a third kingdom's, neither at war with it nor allied)
+/* ---------- a search a slice at a time (since v185) ----------
+   A search that looks far (one that fails has looked at tens of thousands of tiles first; a way round a sea, at most of the map's blocks)
+   took tens of milliseconds at once late in a game: a hitch in the picture. So the searches below go on SLICE steps at a time and stop
+   between (generators: yield), and a tick worked through in parts (sim.ts tickSteps) stops in the middle of one as anywhere else, a frame
+   is drawn, and it goes on where it was. The same steps in the same order: the same ways. (findWay and rideWay work one through at once.)
+   Only one search is under way at a time (they share the tables below): nothing else runs while one waits but the drawing. */
+const SLICE = 4096;
+let waiting=false;   // (a search stopped between slices: another begun now would spoil it)
+function begin(){ if (waiting) throw new Error('a route search begun while another waits'); waiting=true; }
+// the tile search under way: its goal (the tile, and where it is), its box, its lane, how far it may look, its stamp, the heap's size, the steps taken
+let sGoal=0, sGx=0, sGy=0, sX0=0, sY0=0, sX1=0, sY1=0, sLane: Uint8Array | null=null, sCap=0, sStamp=0, sN=0, sSteps=0;
 /** The best way over tiles from s to g (A*, a little greedy), within the box, only over the regions of `lane` (water always) if given;
     the ground of a kingdom `o` is neither at war with nor allied to costs more (o 0: no one's ground is dearer). Tiles from s to g, or null.
     (Since v184 the same search worked through faster: each tile's cost from the ground's table and the kingdoms' (third), the heap's steps
-    and the distance to the goal written out in the loop, the eight neighbours in the same order; the same ways, step for step.) */
-function search(o: number, s: number, g: number, x0: number, y0: number, x1: number, y1: number, lane: Uint8Array | null, cap=300000): number[] | null {
+    and the distance to the goal written out in the loop, the eight neighbours in the same order; the same ways, step for step. Since v185
+    a slice at a time.) */
+function* search(o: number, s: number, g: number, x0: number, y0: number, x1: number, y1: number, lane: Uint8Array | null, cap=300000): Generator<void, number[] | null, void> {
+  begin();
   fit(); ground();
   const stamp=++gSeq, gx=g%TW, gy=(g/TW)|0, M=W.M, atWar=W.atWar, ally=W.ally;
   if (third.length<M) third=new Uint8Array(Math.max(M,64));
   for (let w=0;w<M;w++) third[w]=o && w && w!==o && !atWar[o*M+w] && !ally[o*M+w] ? 1 : 0;
-  const GC=groundCost, PL=plainLand, OW=owner, LAND=isLand, REG=region, gS=gSeen, gC=gCost, gF=gFrom, xS=xSeen, xC=xCost, HP=heap, HK=heapK, HL=heap.length;
   let n=0;
   // the start, pushed
   { const dx=Math.abs(s%TW-gx), dy=Math.abs(((s/TW)|0)-gy), k=(dx+dy-0.59*Math.min(dx,dy))*1.3;
-    gS[s]=stamp; gC[s]=0; gF[s]=-1; if (n<HL){ HP[0]=s; HK[0]=k; n=1; } }
-  let found=false, steps=0;
-  while (n>0 && steps++<cap){
+    gSeen[s]=stamp; gCost[s]=0; gFrom[s]=-1; if (n<heap.length){ heap[0]=s; heapK[0]=k; n=1; } }
+  sGoal=g; sGx=gx; sGy=gy; sX0=x0; sY0=y0; sX1=x1; sY1=y1; sLane=lane; sCap=cap; sStamp=stamp; sN=n; sSteps=0;
+  let r: number;
+  while ((r=searchOn(SLICE))===0) yield;
+  waiting=false; sLane=null;
+  if (r<0) return null;
+  const tiles: number[]=[]; for (let t=g; t>=0; t=gFrom[t]) tiles.push(t);
+  return tiles.reverse();
+}
+/** The tile search under way, `budget` steps further at most: 1 when it has come to the goal, -1 when it gives up (it has looked as far as it
+    may, or there is nowhere left to look), 0 when it is not done yet. */
+function searchOn(budget: number): number {
+  const g=sGoal, gx=sGx, gy=sGy, x0=sX0, y0=sY0, x1=sX1, y1=sY1, lane=sLane, cap=sCap, stamp=sStamp, stop=sSteps+budget;
+  const GC=groundCost, PL=plainLand, OW=owner, LAND=isLand, REG=region, gS=gSeen, gC=gCost, gF=gFrom, xS=xSeen, xC=xCost, HP=heap, HK=heapK, HL=heap.length;
+  let n=sN, steps=sSteps, out=-1;
+  while (n>0 && steps<cap){
+    if (steps>=stop){ out=0; break; }
+    steps++;
     // pop
     const c=HP[0]; n--;
     if (n>0){ const lt=HP[n], lk=HK[n]; let i=0; for (;;){ let ch=2*i+1; if (ch>=n) break; if (ch+1<n && HK[ch+1]<HK[ch]) ch++; if (HK[ch]>=lk) break; HP[i]=HP[ch]; HK[i]=HK[ch]; i=ch; } HP[i]=lt; HK[i]=lk; }
-    if (c===g){ found=true; break; }
+    if (c===g){ out=1; break; }
     const base=gC[c];
     if (xS[c]===stamp && xC[c]===base && base<32000) continue;   // (gone on from already, at this cost)
     xS[c]=stamp; xC[c]=base;
@@ -77,30 +105,29 @@ function search(o: number, s: number, g: number, x0: number, y0: number, x1: num
       }
     }
   }
-  if (!found) return null;
-  const tiles: number[]=[]; for (let t=g; t>=0; t=gF[t]) tiles.push(t);
-  return tiles.reverse();
+  sN=n; sSteps=steps;
+  return out;
 }
 /** A way from tile s to tile g over the regions of `lane` (and the water), else in the box round the two; a long way the box search can't
     find quickly (across a sea, round a great bay) is found on a coarse grid of 4×4 tiles over the whole map, which always finds one. */
-function wayTiles(o: number, s: number, g: number, lane: Uint8Array | null, effort=1): number[] {
+function* wayTiles(o: number, s: number, g: number, lane: Uint8Array | null, effort=1): Generator<void, number[], void> {
   const sx=s%TW, sy=(s/TW)|0, gx=g%TW, gy=(g/TW)|0, key0=(regionNear(s)*RG.n+regionNear(g))*4+(effort<1 ? 2 : 0);
-  for (const [m, useLane, cap] of [[40, true, 120000], [40, false, 60000]] as [number, boolean, number][]){
+  for (let $i=0, $L=[[40, true, 120000], [40, false, 60000]] as [number, boolean, number][]; $i<$L.length; $i++){ const $e=$L[$i], m=$e[0], useLane=$e[1], cap=$e[2];
     if (useLane && !lane) continue;
     const key=key0+(useLane ? 1 : 0), at=failed.get(key);
     if (at!==undefined && W.tickN>=at && W.tickN-at<FAIL_TICKS) continue;   // (it failed between these two regions a little while ago: it would again)
-    const t=search(o,s,g,Math.max(0,Math.min(sx,gx)-m),Math.max(0,Math.min(sy,gy)-m),Math.min(TW-1,Math.max(sx,gx)+m),Math.min(TH-1,Math.max(sy,gy)+m),useLane ? lane : null,(cap*effort)|0);
+    const t=yield* search(o,s,g,Math.max(0,Math.min(sx,gx)-m),Math.max(0,Math.min(sy,gy)-m),Math.min(TW-1,Math.max(sx,gx)+m),Math.min(TH-1,Math.max(sy,gy)+m),useLane ? lane : null,(cap*effort)|0);
     if (t) return t;
     failed.set(key,W.tickN);
   }
-  return coarse(s,g);
+  return yield* coarse(s,g);
 }
 /* A tile search that fails has looked as far as it may (tens of thousands of tiles) before the coarse way is taken: late in a game, with
    armies sent far and often, those failures were four fifths of all the searching. So a failure between two regions is remembered for two
    minutes, and the searches between them go straight to the coarse way meanwhile (since v164). */
 const FAIL_TICKS = 2400;
 const failed=new Map<number, number>();   // (the regions from and to, the effort and the stage → the tick it last failed)
-export const resetWays = () => { failed.clear(); blockFor=null; groundFor=null; roads.clear(); };
+export const resetWays = () => { failed.clear(); blockFor=null; groundFor=null; roads.clear(); waiting=false; sLane=null; };
 /* Each block's cost (the coarse grid's), worked out once a match (since v182): it is the ground's alone, and the ground does not change in a
    match. Before, each search worked it out again, block by block (a way across the map looked at nearly every block of it, tens of ms). */
 let blockCost=new Float64Array(0), blockFor: unknown=null;
@@ -113,7 +140,7 @@ function blockCosts(BW: number, BH: number, mid: (b: number) => number){
 /** A rider's way from pixel (sx,sy) to (gx,gy), as waypoints in pixels: from flag to flag of the regions on the way (since v182), else over the
     blocks (coarse), land or water alike, as a man on horseback rides (since v112: a reinforcement riding to its army; the tile by tile search
     took tens of milliseconds, a failed one more). */
-export function rideWay(sx: number, sy: number, gx: number, gy: number): number[] {
+export function* rideWaySteps(sx: number, sy: number, gx: number, gy: number): Generator<void, number[], void> {
   const s=tileOf(sx,sy), g=tileOf(gx,gy), a=regionNear(s), b=regionNear(g), out: number[]=[];
   // (since v182 by the regions' flags, a rider's road: the regions on the way, a search over the region map, not the blocks of the whole map; unless that goes far round)
   const chain=a && b && a!==b ? regionsBetween(0,a,b) : [];
@@ -121,26 +148,47 @@ export function rideWay(sx: number, sy: number, gx: number, gy: number): number[
     for (let i=1;i<chain.length-1;i++){ const f=RG.flag[chain[i]]; out.push((f%TW)*2+1, ((f/TW)|0)*2+1); }
     out.push(gx,gy); return out;
   }
-  const tiles=coarse(s,g);
+  const tiles=yield* coarse(s,g);
   for (let i=1;i<tiles.length-1;i++) out.push((tiles[i]%TW)*2+1, ((tiles[i]/TW)|0)*2+1);
   out.push(gx,gy);
   return out;
 }
+/** rideWay's way, worked out at once. */
+export const rideWay = (sx: number, sy: number, gx: number, gy: number) => atOnce(rideWaySteps(sx,sy,gx,gy));
 const REOPEN = 10000;
+// the coarse search under way: the grid's width and height, the goal block (and where it is), the blocks' costs, its stamp, the heap's size, the steps taken
+let cBW=0, cBH=0, cGoal=0, cGx=0, cGy=0, cCost=new Float64Array(0), cStamp=0, cN=0, cIt=0;
 /** The way from tile s to tile g on blocks of 4×4 tiles (land or water by the tile in the middle of each), as the tiles in the middle of the blocks. */
-function coarse(s: number, g: number): number[] {
+function* coarse(s: number, g: number): Generator<void, number[], void> {
+  begin();
   fit();
   const BW=Math.ceil(TW/4), BH=Math.ceil(TH/4), mid=(b: number) => Math.min(TH-1,((b/BW)|0)*4+2)*TW+Math.min(TW-1,(b%BW)*4+2);
   const bs=(((s/TW)|0)>>2)*BW+((s%TW)>>2), bg=(((g/TW)|0)>>2)*BW+((g%TW)>>2), gx=bg%BW, gy=(bg/BW)|0;
-  const h=(b: number) => { const dx=Math.abs(b%BW-gx), dy=Math.abs(((b/BW)|0)-gy); return (dx+dy-0.59*Math.min(dx,dy))*1.2; };
-  const stamp=++gSeq; let n=0;
+  const stamp=++gSeq;
   const bc=blockCosts(BW,BH,mid);
-  const push=(t: number, k: number) => { if (n>=heap.length) return; let i=n++; while (i>0){ const p=(i-1)>>1; if (heapK[p]<=k) break; heap[i]=heap[p]; heapK[i]=heapK[p]; i=p; } heap[i]=t; heapK[i]=k; };
-  const pop=() => { const top=heap[0], lt=heap[--n], lk=heapK[n]; let i=0; for (;;){ let c=2*i+1; if (c>=n) break; if (c+1<n && heapK[c+1]<heapK[c]) c++; if (heapK[c]>=lk) break; heap[i]=heap[c]; heapK[i]=heapK[c]; i=c; } heap[i]=lt; heapK[i]=lk; return top; };
-  gSeen[bs]=stamp; gCost[bs]=0; gFrom[bs]=-1; push(bs,h(bs));
-  let found=false, it=0;
-  while (n>0 && it++<2000000){
-    const c=pop(); if (c===bg){ found=true; break; }
+  cBW=BW; cBH=BH; cGoal=bg; cGx=gx; cGy=gy; cCost=bc; cStamp=stamp; cN=0; cIt=0;
+  gSeen[bs]=stamp; gCost[bs]=0; gFrom[bs]=-1; coarsePush(bs,coarseH(bs));
+  let r: number;
+  while ((r=coarseOn(SLICE))===0) yield;
+  waiting=false;
+  if (r<0) return [s,g];
+  const blocks: number[]=[]; for (let b=bg; b>=0; b=gFrom[b]) blocks.push(b);
+  blocks.reverse();
+  const out=[s]; for (let i=1;i<blocks.length-1;i++) out.push(mid(blocks[i])); out.push(g);
+  return out;
+}
+/** How far block b is from the coarse search's goal (a little more than the way there could cost: a little greedy). */
+function coarseH(b: number){ const BW=cBW, dx=Math.abs(b%BW-cGx), dy=Math.abs(((b/BW)|0)-cGy); return (dx+dy-0.59*Math.min(dx,dy))*1.2; }
+function coarsePush(t: number, k: number){ if (cN>=heap.length) return; let i=cN++; while (i>0){ const p=(i-1)>>1; if (heapK[p]<=k) break; heap[i]=heap[p]; heapK[i]=heapK[p]; i=p; } heap[i]=t; heapK[i]=k; }
+function coarsePop(){ const top=heap[0], lt=heap[--cN], lk=heapK[cN]; let i=0; for (;;){ let c=2*i+1; if (c>=cN) break; if (c+1<cN && heapK[c+1]<heapK[c]) c++; if (heapK[c]>=lk) break; heap[i]=heap[c]; heapK[i]=heapK[c]; i=c; } heap[i]=lt; heapK[i]=lk; return top; }
+/** The coarse search under way, `budget` steps further at most: 1 when it has come to the goal, -1 when it gives up, 0 when it is not done yet. */
+function coarseOn(budget: number): number {
+  const BW=cBW, BH=cBH, bg=cGoal, bc=cCost, stamp=cStamp, stop=cIt+budget;
+  let out=-1;
+  while (cN>0 && cIt<2000000){
+    if (cIt>=stop){ out=0; break; }
+    const it=++cIt;
+    const c=coarsePop(); if (c===bg){ out=1; break; }
     // (a little greedy, the search may come back to a block it has done, by a way a little shorter, and go on from it again: on a long
     // way round a sea that came to a million and more, half a second at a time. Past REOPEN steps each block is gone on from once only
     // (since v153); a way as good, give or take, and the ways found within REOPEN steps, nearly all of them, are what they were)
@@ -154,13 +202,9 @@ function coarse(s: number, g: number): number[] {
       const nx=cx+dx, ny=cy+dy; if (nx<0 || ny<0 || nx>=BW || ny>=BH) continue;
       const k=ny*BW+nx, ng=base+(bc[k]+cc)*0.5*(dx && dy ? 1.414 : 1);
       if (gSeen[k]===stamp && gCost[k]<=ng+1e-3) continue;   // (costs are kept in single precision: a way no better than the one known is no better)
-      gSeen[k]=stamp; gCost[k]=ng; gFrom[k]=c; push(k,ng+h(k));
+      gSeen[k]=stamp; gCost[k]=ng; gFrom[k]=c; coarsePush(k,ng+coarseH(k));
     }
   }
-  if (!found) return [s,g];
-  const blocks: number[]=[]; for (let b=bg; b>=0; b=gFrom[b]) blocks.push(b);
-  blocks.reverse();
-  const out=[s]; for (let i=1;i<blocks.length-1;i++) out.push(mid(blocks[i])); out.push(g);
   return out;
 }
 
@@ -192,7 +236,7 @@ function regionsBetween(o: number, a: number, b: number): number[] {
     let u=-1; while (hn>0){ const r=pop(); if (!done[r]){ u=r; break; } }
     if (u<0 || u===b) break;
     done[u]=1;
-    for (const v of RG.adj[u]){
+    for (let $i=0, $L=RG.adj[u]; $i<$L.length; $i++){ const v=$L[$i];
       const w=W.rOwner[v], third=o && w && w!==o && !W.atWar[o*M+w] && !W.ally[o*M+w] ? THIRD_COST : 1;
       const nd=dist[u]+hypot(fx(u)-fx(v),fy(u)-fy(v))*third;
       if (nd<dist[v]){ dist[v]=nd; from[v]=u; if (v>=1 && !done[v]) push(nd,v); }
@@ -210,12 +254,12 @@ function regionsBetween(o: number, a: number, b: number): number[] {
    dearer). Before, each march was a search over all the tiles of the regions on the way (tens of thousands), tens of milliseconds at a time. */
 const roads=new Map<number, number[]>();   // (regions a,b → the road's tiles from a's flag to b's, pulled straight)
 const ROAD_MIN = 4, ROAD_DETOUR = 1.4;   // (routes through fewer regions are found as before, short and cheap; and so are those where flag to flag goes far round)
-function road(a: number, b: number): number[] {
+function* road(a: number, b: number): Generator<void, number[], void> {
   const key=a*RG.n+b, had=roads.get(key); if (had) return had;
   const back=roads.get(b*RG.n+a); if (back){ const t=back.slice().reverse(); roads.set(key,t); return t; }
   const s=RG.flag[a], g=RG.flag[b], sx=s%TW, sy=(s/TW)|0, gx=g%TW, gy=(g/TW)|0, m=40;
   const x0=Math.max(0,Math.min(sx,gx)-m), y0=Math.max(0,Math.min(sy,gy)-m), x1=Math.min(TW-1,Math.max(sx,gx)+m), y1=Math.min(TH-1,Math.max(sy,gy)+m);
-  const t=straighten(search(0,s,g,x0,y0,x1,y1,laneOf([a,b]),120000) ?? search(0,s,g,x0,y0,x1,y1,null,60000) ?? coarse(s,g));   // (the ground's way: nobody's land dearer)
+  const t=straighten((yield* search(0,s,g,x0,y0,x1,y1,laneOf([a,b]),120000)) ?? (yield* search(0,s,g,x0,y0,x1,y1,null,60000)) ?? (yield* coarse(s,g)));   // (the ground's way: nobody's land dearer)
   roads.set(key,t); return t;
 }
 const tileDist=(a: number, b: number) => hypot(a%TW-b%TW,((a/TW)|0)-((b/TW)|0));
@@ -228,12 +272,12 @@ function flagLength(s: number, chain: number[], g: number){
 let laneBuf=new Uint8Array(0);
 function laneOf(chain: number[]): Uint8Array {   // (the regions of the chain and their neighbours; water always)
   if (laneBuf.length!==RG.n) laneBuf=new Uint8Array(RG.n); else laneBuf.fill(0);
-  for (const r of chain){ laneBuf[r]=1; for (const q of RG.adj[r]) laneBuf[q]=1; }
+  for (let $i=0, $L=chain; $i<$L.length; $i++){ const r=$L[$i]; laneBuf[r]=1; for (let $i=0, $L=RG.adj[r]; $i<$L.length; $i++) { const q=$L[$i]; laneBuf[q]=1; } }
   return laneBuf;
 }
 /** The way for kingdom o's army from pixel (sx,sy) to (gx,gy): to the flag of the next region on its route, along the roads from flag to flag, and on to (gx,gy).
     Waypoints in pixels, ending at (gx,gy). Water is crossed where it must be (by boat). */
-export function findWay(o: number, sx: number, sy: number, gx: number, gy: number, effort=1): number[] {
+export function* findWaySteps(o: number, sx: number, sy: number, gx: number, gy: number, effort=1): Generator<void, number[], void> {
   const s=tileOf(sx,sy), g=tileOf(gx,gy), a=regionNear(s), b=regionNear(g);
   // the regions on the way (a search over the region map)
   const chain=a && b && a!==b ? regionsBetween(o,a,b) : a && a===b ? [a] : [];
@@ -241,16 +285,16 @@ export function findWay(o: number, sx: number, sy: number, gx: number, gy: numbe
   if (chain.length>=ROAD_MIN && chain.every(r => RG.flag[r]>=0) && flagLength(s,chain,g)<=ROAD_DETOUR*Math.max(8,tileDist(s,g))){
     // far: to the next region's flag, the roads on from flag to flag, and from the last flag but one to the goal
     const n=chain.length, f1=RG.flag[chain[1]], fz=RG.flag[chain[n-2]];
-    const head=straighten(wayTiles(o,s,f1,new Uint8Array(laneOf(chain.slice(0,2))),effort));
+    const head=straighten(yield* wayTiles(o,s,f1,new Uint8Array(laneOf(chain.slice(0,2))),effort));
     tiles=head.slice();
-    for (let i=1;i<n-2;i++){ const r=road(chain[i],chain[i+1]); for (let k=1;k<r.length;k++) tiles.push(r[k]); }
-    const tail=straighten(wayTiles(o,fz,g,new Uint8Array(laneOf(chain.slice(n-2))),effort));
+    for (let i=1;i<n-2;i++){ const r=yield* road(chain[i],chain[i+1]); for (let k=1;k<r.length;k++) tiles.push(r[k]); }
+    const tail=straighten(yield* wayTiles(o,fz,g,new Uint8Array(laneOf(chain.slice(n-2))),effort));
     for (let k=1;k<tail.length;k++) tiles.push(tail[k]);
     tiles=straightenLegs(tiles);   // (and pulled straight once more across the flags, so it cuts the corners at them)
   } else {
     // near (or no way by land): one search over the tiles of the regions on the way and their neighbours', from where it stands to where it goes
     const lane=chain.length ? new Uint8Array(laneOf(chain)) : null;
-    tiles=straighten(wayTiles(o,s,g,lane,effort));   // (effort: how far the tile search may look before the coarse way; a bot's looks a quarter as far, since v112)
+    tiles=straighten(yield* wayTiles(o,s,g,lane,effort));   // (effort: how far the tile search may look before the coarse way; a bot's looks a quarter as far, since v112)
   }
   const out: number[]=[];
   for (let i=1;i<tiles.length;i++) out.push((tiles[i]%TW)*2+1, ((tiles[i]/TW)|0)*2+1);
@@ -258,6 +302,8 @@ export function findWay(o: number, sx: number, sy: number, gx: number, gy: numbe
   out.push(gx,gy);
   return out;
 }
+/** findWay's way, worked out at once. */
+export const findWay = (o: number, sx: number, sy: number, gx: number, gy: number, effort=1) => atOnce(findWaySteps(o,sx,sy,gx,gy,effort));
 /** A way of straight legs pulled straight once more (as `straighten` does a way over tiles, each leg standing for the ground it crosses):
     from each point on to the furthest point after it that a straight line reaches over ground no worse than the legs between. */
 function straightenLegs(pts: number[]): number[] {

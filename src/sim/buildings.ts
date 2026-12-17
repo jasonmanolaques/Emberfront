@@ -19,7 +19,7 @@ function igniteOne(q: number){ if (pBurn[q]>0) return; pBurn[q]=2.5+W.srand()*2.
 /** Sets plot q on fire; a building that covers several plots goes up in flames all together. */
 export function ignite(q: number){
   const main = pType[q]===B_PART ? pMain[q] : q;
-  for (const k of cover(main)) igniteOne(k);
+  for (let $i=0, $L=cover(main); $i<$L.length; $i++) { const k=$L[$i]; igniteOne(k); }
 }
 /** A building of the ground ceded in a peace deal goes with it to its new owner, as it stands (a house with nobody resting in it, a tower with no guard):
     the whole building, whichever of its plots the border ran across. */
@@ -28,14 +28,14 @@ export const buildingHooks = { embassyLost: (_o: number, _p: number, _kind: numb
 export function captureBuilding(q: number, o: number){
   const main=pType[q]===B_PART ? pMain[q] : q, prev=pOwner[main]; if (prev===o || !prev) return;
   const P=W.nations[prev], N=W.nations[o];
-  for (const k of cover(main)){ pOwner[k]=o; pIn[k]=0; on.plotChanged(k); }
+  for (let $i=0, $L=cover(main); $i<$L.length; $i++){ const k=$L[$i]; pOwner[k]=o; pIn[k]=0; on.plotChanged(k); }
   const lost=pType[main]===B_EMBASSY ? pEmb[main] : 0, kind=pEmbT[main];
   pEmb[main]=0; pEmbT[main]=0;   // (an embassy taken is a new, empty one for its new owner: it serves nobody till they make a treaty)
   const i=P.blds.indexOf(main); if (i>=0) P.blds.splice(i,1);
   if (!N.blds.includes(main)) N.blds.push(main);
   bldsChanged(prev); bldsChanged(o);
   if (lost) buildingHooks.embassyLost(prev,lost,kind);   // (the treaty it held lapses)
-  for (const h of W.humans) if (h.o===prev){ if (h.rest===main) h.rest=-1; if (h.home===main) h.home=-1; if (h.work===main) h.work=-1; if (h.site===main) h.site=-1; if (h.post===main) h.post=-1; }
+  for (let $i=0, $L=W.humans; $i<$L.length; $i++) { const h=$L[$i]; if (h.o===prev){ if (h.rest===main) h.rest=-1; if (h.home===main) h.home=-1; if (h.work===main) h.work=-1; if (h.site===main) h.site=-1; if (h.post===main) h.post=-1; } }
 }
 export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pEmb[q]=0; pEmbT[q]=0; pElite[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[1][q]=pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }
 
@@ -67,11 +67,11 @@ function buildRoad(a: number, b: number){
     if (x0===x1 && y0===y1) break;
     const e2=2*err; if (e2>=dy){ err+=dy; x0+=sx; } if (e2<=dx){ err+=dx; y0+=sy; }
   }
-  for (const t of path) if (!road[t]){ road[t]=1; on.roadBuilt(t); }
+  for (let $i=0, $L=path; $i<$L.length; $i++) { const t=$L[$i]; if (!road[t]){ road[t]=1; on.roadBuilt(t); } }
 }
 function connectRoad(q: number, id: number, far: boolean){
   const n=W.nations[id], px=q%PW, py=(q/PW)|0; let best=-1, bd=1e9;
-  for (const k of n.blds){
+  for (let $i=0, $L=n.blds; $i<$L.length; $i++){ const k=$L[$i];
     if (k===q) continue; const ty=pType[k]; if (ty===B_FARM || pOwner[k]!==id) continue;
     const d=Math.max(Math.abs(k%PW-px),Math.abs(((k/PW)|0)-py));
     if (d<bd){ bd=d; best=k; }
@@ -141,6 +141,14 @@ const SPANS = [[1,1],[2,1],[2,2]];   // a blacksmith: one plot, two side by side
 const GSPANS = [[2,2],[4,2],[4,4]];  // a plantation, quarry or copper mine: 2×2 plots, two side by side (4×2), four in a square (4×4)
 /** The spans a building that joins up can have, by its kind. */
 const spansOf = (ty: number) => isGatherer(ty) ? GSPANS : SPANS;
+/** dims(q) into DIMS (width, height), with no pair made (since v185). */
+export const DIMS=new Int32Array(2);
+export function dimsInto(q: number){
+  const ty=pType[q];
+  if (ty===B_CASTLE){ DIMS[0]=2; DIMS[1]=2; return; }
+  if (ty===B_NAVAL){ if (pSpan[q]===1){ DIMS[0]=2; DIMS[1]=4; } else { DIMS[0]=4; DIMS[1]=2; } return; }
+  const S=joinsUp(ty) ? spansOf(ty)[pSpan[q]] : SIZE[ty] ?? ONE_PLOT; DIMS[0]=S[0]; DIMS[1]=S[1];
+}
 /** [width, height] in plots of the building whose main plot is q. */
 export function dims(q: number): [number, number] {
   const ty=pType[q];
@@ -177,7 +185,7 @@ export function bldsOfKind(n: Nation, kind: number): number[] {
   const c=kindLists[kind][n.id] ??= { src:null, len:-1, ver:-1, out:[] }, ver=bver[n.id] ?? 0;
   if (c.src!==n.blds || c.len!==n.blds.length || c.ver!==ver){
     c.src=n.blds; c.len=n.blds.length; c.ver=ver; c.out.length=0;
-    const test=KIND_TEST[kind]; for (const q of n.blds) if (test(pType[q])) c.out.push(q);
+    const test=KIND_TEST[kind]; for (let $i=0, $L=n.blds; $i<$L.length; $i++) { const q=$L[$i]; if (test(pType[q])) c.out.push(q); }
   }
   return c.out;
 }
@@ -200,11 +208,12 @@ export const HOSPITAL_STRUCTURE: Structure = { type: B_HOSPITAL, name: 'Hospital
 STRUCTURES.push(HOSPITAL_STRUCTURE);
 /** Every building costs twice the price in the table above (since v108: the map filled with buildings too fast, and they cost time). */
 export const COST_SCALE = 2;
-for (const s of STRUCTURES) s.cost=s.cost.map(c => c*COST_SCALE);
-export const structureOf = (type: number) => STRUCTURES.find(s => s.type===type);
+for (let $i=0, $L=STRUCTURES; $i<$L.length; $i++) { const s=$L[$i]; s.cost=s.cost.map(c => c*COST_SCALE); }
+export const structureOf = (type: number) => { for (let i=0;i<STRUCTURES.length;i++) if (STRUCTURES[i].type===type) return STRUCTURES[i]; return undefined; };   // (the first of its type, looked for without a closure: since v185)
 const countOf = (n: Nation, ty: number) => ty===B_PLANTATION ? n.plantations : ty===B_QUARRY ? n.quarries : ty===B_COPPERMINE ? n.copperMines : 0;   // (any other kind: counted by its buildings, ownedFor)
 /** How much dearer each building of a kind its kingdom already has makes the next one (a share of the base price). */
 export const RISE: Record<number, number> = { [B_FARM]: 0.05, [B_TOWER]: 0.15, [B_MINTER]: 0.2, [B_GUILD]: 0.1, [B_RESEARCH]: 0.2, [B_BARRACKS]: 0.05, [B_ARCHERY]: 0.05, [B_ELITE]: 0.1, [B_SMITHY]: 0.15, [B_HOSPITAL]: 0.1, [B_PLANTATION]: 0.1, [B_QUARRY]: 0.1, [B_COPPERMINE]: 0.1 };
+const SPAN_PLOTS=[1,2,4];   // the plots a gathering building covers, by its span
 /** How many of kingdom n's buildings of `type` there are for pricing: gathering buildings count by the plots they cover (four joined are four). */
 function ownedFor(n: Nation, type: number){
   if (type===B_FARM) return n.farms;
@@ -215,7 +224,7 @@ function ownedFor(n: Nation, type: number){
   if (type===B_BARRACKS) return n.barracks-n.archeries-n.elites;
   if (type===B_ELITE) return n.elites;
   if (type===B_ARCHERY) return n.archeries;
-  let k=0; for (const q of n.blds) if (pType[q]===type) k+=[1,2,4][pSpan[q]] ?? 1;
+  let k=0; const B=n.blds; for (let i=0;i<B.length;i++){ const q=B[i]; if (pType[q]===type) k+=SPAN_PLOTS[pSpan[q]] ?? 1; }   // (a list kept for it: since v185 one made at every building)
   return Math.max(k,countOf(n,type));
 }
 /** The first plantation, quarry and copper mine a kingdom builds cost nothing, so that every kingdom can start its stockpile.
@@ -233,7 +242,18 @@ export function costFor(n: Nation, s: Structure): number[] {
 }
 /** A price to the nearest tenth (Grand Ducat's 10% off would round away on the cheap buildings: 3 wood is 2.7). */
 export const tenths = (x: number) => Math.round(x*10)/10;
-export const canAfford = (n: Nation, s: Structure) => costFor(n,s).every((c,g) => n.stock[g]>=c);
+/** Has kingdom n the goods for structure s: every one of costFor(n,s) in stock. (Each price worked out in turn, as costFor does, with no list
+    made: since v185.) */
+export function canAfford(n: Nation, s: Structure){
+  const st=n.stock, C=s.cost;
+  if (FIRST_FREE.includes(s.type) && countOf(n,s.type)===0){ for (let g=0;g<3;g++) if (!(st[g]>=0)) return false; return true; }
+  const rise=RISE[s.type], f=buildScale(), k=rise ? ownedFor(n,s.type) : 0;
+  for (let g=0;g<C.length;g++){
+    const c=C[g], v = f!==1 ? (c ? tenths(c*f*(1+(rise ?? 0)*k)) : 0) : rise ? (c ? Math.round(c*(1+rise*k)) : 0) : c;
+    if (!(st[g]>=v)) return false;
+  }
+  return true;
+}
 
 /** What a new building may replace: nothing ('none'), a house or the frame of one ('houses': what bots
     clear for a wall tower or a workshop), or any building of the kingdom's but its castle ('any': the player). */
@@ -262,7 +282,7 @@ export function navalProblem(n: Nation, q: number, orient: number, over: Over='n
   const [w,h]=orient ? [2,4] : [4,2];
   if (q<0 || q%PW+w>PW || ((q/PW)|0)+h>PH) return 'There is no room to build there';
   let water=0, land=0;
-  for (const k of rect(q,[w,h])){
+  for (let $i=0, $L=rect(q,[w,h]); $i<$L.length; $i++){ const k=$L[$i];
     if (((pType[k]!==B_EMPTY && pType[k]!==B_RUINS) || pBurn[k]>0) && !replaceable(n,k,over)) return 'Something already stands there';
     const px=(k%PW)*4, py=((k/PW)|0)*4;
     for (let y=py;y<py+4;y++) for (let x=px;x<px+4;x++){
@@ -284,6 +304,10 @@ export function navalSite(n: Nation, q: number, over: Over='none'): { orient: nu
   return { orient:-1, problem: p0==='There is no room to build there' ? p1 : p0 };
 }
 
+const ONE_PLOT: [number, number]=[1,1];
+/** "Needs w×h free plots", made once for each size (since v185: a new string at every look, the bots looking at hundreds). */
+const NEEDS=new Map<number, string>();
+const needsFree = (w: number, h: number) => { const k=w*64+h; let m=NEEDS.get(k); if (m===undefined){ m=`Needs ${w}×${h} free plots`; NEEDS.set(k,m); } return m; };
 /** Why kingdom n can't put a `type` building with its top-left on plot q, or null if it can. With
     `over`, it may go over buildings of the kingdom's (they are pulled down), but not over one just like it. */
 export function placeProblem(n: Nation, q: number, type: number, over: Over='none'): string | null {
@@ -292,23 +316,23 @@ export function placeProblem(n: Nation, q: number, type: number, over: Over='non
   if (type===B_NAVAL) return NAVAL ? navalSite(n,q,over).problem : 'Ports are closed';
   if (type===B_HOSPITAL && !hasMedics(n)) return 'Research field medics first';
   if (type===B_EMBASSY && teamsOn()) return 'No embassies in a team match';   // (2v2: the teams are set, there are no treaties: since v172)
-  const [w,h]=SIZE[type] ?? [1,1];
+  const S=SIZE[type] ?? ONE_PLOT, w=S[0], h=S[1];   // (read from the table: since v185 a pair made for what has no size there)
   if (q<0 || q%PW+w>PW || ((q/PW)|0)+h>PH) return 'There is no room to build there';
-  for (const k of footprint(q,type)){ const p=plotProblem(n,k,over); if (p) return w*h>1 && p==='Something already stands there' ? `Needs ${w}×${h} free plots` : p; }
+  for (let y=0;y<h;y++) for (let x=0;x<w;x++){ const p=plotProblem(n,q+y*PW+x,over); if (p) return w*h>1 && p==='Something already stands there' ? needsFree(w,h) : p; }   // (its footprint, row by row: since v185 without the list made of it)
   if (w*h===1 && pType[q]===type) return 'One already stands there';
   return null;
 }
 /** The buildings a `type` building placed on plot q would pull down (main plots). */
 export function underneath(q: number, type: number, orient=0){
   const out: number[]=[];
-  for (const k of footprint(q,type,orient)){ const ty=pType[k]; if ((isStructure(ty) || ty===B_SITE) && !out.includes(mainOf(k))) out.push(mainOf(k)); }
+  for (let $i=0, $L=footprint(q,type,orient); $i<$L.length; $i++){ const k=$L[$i]; const ty=pType[k]; if ((isStructure(ty) || ty===B_SITE) && !out.includes(mainOf(k))) out.push(mainOf(k)); }
   return out;
 }
 /** Pulls down the building on plot q (all of it, if it covers several plots): its plots are left bare. */
 export function demolish(q: number){
   const m=mainOf(q), ty=pType[m], o=pOwner[m], n=W.nations[o];
   const plots=ty===B_SITE ? [m] : cover(m);
-  for (const k of plots){
+  for (let $i=0, $L=plots; $i<$L.length; $i++){ const k=$L[$i];
     if (ty===B_BARRACKS && pArch[k] && n) n.archeries=Math.max(0,n.archeries-1);
     if (ty===B_BARRACKS && pElite[k] && n) n.elites=Math.max(0,n.elites-1);
     pType[k]=B_EMPTY; pOwner[k]=0; pMain[k]=0; pTimer[k]=0; pAband[k]=0; pHp[k]=0; pTier[k]=0; pSpan[k]=0; pArmor[1][k]=pArmor[2][k]=pArmor[3][k]=0; pArch[k]=0; pEmb[k]=0; pEmbT[k]=0; pElite[k]=0;
@@ -334,20 +358,20 @@ export function build(n: Nation, q: number, type: number, over: Over='none', eli
   if (!s || !n.alive || !canAfford(n,s) || placeProblem(n,q,type,over)) return false;
   costFor(n,s).forEach((c,g) => n.stock[g]-=c);
   if (type===B_ELITE){   // an elite barracks: a barracks plot marked with the elite it trains
-    for (const m of underneath(q,B_BARRACKS)) demolish(m);
+    for (let $i=0, $L=underneath(q,B_BARRACKS); $i<$L.length; $i++) { const m=$L[$i]; demolish(m); }
     placeBuilding(q,n.id,B_BARRACKS,false); pElite[q]=elite; on.plotChanged(q);
     countUp(n,B_BARRACKS); n.elites++;
     return true;
   }
   if (type===B_ARCHERY){   // an archer barracks: a barracks plot marked for archers
-    for (const m of underneath(q,B_BARRACKS)) demolish(m);
+    for (let $i=0, $L=underneath(q,B_BARRACKS); $i<$L.length; $i++) { const m=$L[$i]; demolish(m); }
     placeBuilding(q,n.id,B_BARRACKS,false); pArch[q]=1; on.plotChanged(q);
     countUp(n,B_BARRACKS); n.archeries++;
     return true;
   }
   const orient=type===B_NAVAL ? navalSite(n,q,over).orient : 0;
-  for (const m of underneath(q,type,orient)) demolish(m);
-  for (const k of footprint(q,type,orient).slice(1)){ pType[k]=B_PART; pOwner[k]=n.id; pMain[k]=q; pBurn[k]=0; pAband[k]=0; }
+  for (let $i=0, $L=underneath(q,type,orient); $i<$L.length; $i++) { const m=$L[$i]; demolish(m); }
+  for (let $i=0, $L=footprint(q,type,orient).slice(1); $i<$L.length; $i++){ const k=$L[$i]; pType[k]=B_PART; pOwner[k]=n.id; pMain[k]=q; pBurn[k]=0; pAband[k]=0; }
   placeBuilding(q,n.id,type,false);
   if (type===B_NAVAL) pSpan[q]=orient;
   // count it right away rather than at the next census, so its effect starts now
@@ -367,7 +391,7 @@ export function blockPlan(n: Nation, q: number, type: number, over: Over='any'):
   const stock=n.stock.slice(); let problem: string | null=null, k=0;
   const plots = q%PW>=PW-1 || q+PW>=NP ? [] : blockPlots(q);
   if (!plots.length) problem='No room for four here';
-  for (const p of plots){
+  for (let $i=0, $L=plots; $i<$L.length; $i++){ const p=$L[$i];
     const w=placeProblem(n,p,type,over); if (w && !problem) problem=w;
     const c=costFor(n,s); c.forEach((v,g) => { cost[g]+=v; stock[g]-=v; });
     countUp(n,type); k++;
@@ -379,7 +403,7 @@ export function blockPlan(n: Nation, q: number, type: number, over: Over='any'):
 /** Four of `type` on the block of plots at q, as if placed one by one; all or none. */
 export function buildBlock(n: Nation, q: number, type: number, over: Over='any'){
   if (!n.alive || blockPlan(n,q,type,over).problem) return false;
-  for (const p of blockPlots(q)) build(n,p,type,over);
+  for (let $i=0, $L=blockPlots(q); $i<$L.length; $i++) { const p=$L[$i]; build(n,p,type,over); }
   return true;
 }
 function countDown(n: Nation, type: number){
@@ -401,7 +425,7 @@ export function produce(){
   for (let i=1;i<N.length;i++){
     const n=N[i]; if (!n.alive) continue;
     if (isTraitor(n.id) && W.tickN&1) continue;   // (a faction traitor works at half speed)
-    for (const q of bldsOfKind(n,K_PRODUCER)){
+    for (let $i=0, $L=bldsOfKind(n,K_PRODUCER); $i<$L.length; $i++){ const q=$L[$i];
       const out=PRODUCES[pType[q]]; if (!out || pOwner[q]!==n.id || pBurn[q]>0) continue;
       if (++pTimer[q]>=PRODUCE_TICKS){ const k=out[1][gatherTier(q)], oc=occ[pCenter[q]], to=oc && N[oc]?.alive ? N[oc] : n; pTimer[q]=0; deliver(to,out[0],k); on.produced(q,to.id,out[0],k); }   // (on occupied ground it works for the occupier)
     }
@@ -412,35 +436,55 @@ export function produce(){
     at tier 3 any four of a kind filling a 2×2 square (whatever they were before) become one; at
     tier 2 two single ones of a kind side by side become one. The joined building keeps the most
     advanced of its parts' work in progress. */
+/* (since v185 with no closures, no list of the square's plots and none of each building's in it: the plots in a list kept for the purpose,
+   sorted in place, and a plot of a building found inside the square or not by its row and column, which is the same as looking for it in the
+   list of the square's, as the square does not run off the map's edge) */
+let JOINING=new Int32Array(64);
+const mainAt = (k: number) => pType[k]===B_PART ? pMain[k] : k;
+/** The kind of building of kingdom id's that joins up covering plot k, or -1. */
+const joinKind = (k: number, id: number) => { const m=mainAt(k); return pOwner[m]===id && pBurn[m]<=0 && joinsUp(pType[m]) ? pType[m] : -1; };
+/** Plot q of kingdom id's becomes the main plot of a `ty` joined to span `span`, keeping the most advanced work in progress of its parts. */
+function joinAt(q: number, span: number, ty: number, id: number){
+  const cells=rect(q,spansOf(ty)[span]); let timer=0, hp=0;
+  for (let $i=0, $L=cells; $i<$L.length; $i++){ const k=$L[$i]; const m=mainAt(k); timer=Math.max(timer,pTimer[m]); hp=Math.max(hp,pHp[m]); }
+  for (let $i=0, $L=cells; $i<$L.length; $i++){ const k=$L[$i]; pType[k]=B_PART; pMain[k]=q; pOwner[k]=id; pSpan[k]=0; pTimer[k]=0; pHp[k]=0; }
+  pType[q]=ty; pSpan[q]=span; pTimer[q]=timer; pHp[q]=hp;
+  for (let $i=0, $L=cells; $i<$L.length; $i++) { const k=$L[$i]; on.plotChanged(k); }
+}
+/** Is the w×h square at q (not running off the map) all of `ty` of id's, every building in it wholly inside it? */
+function wholeSquare(q: number, w: number, h: number, ty: number, id: number){
+  const x0=q%PW, y0=(q/PW)|0;
+  for (let y=0;y<h;y++) for (let x=0;x<w;x++){
+    const k=q+y*PW+x; if (joinKind(k,id)!==ty) return false;
+    const m=mainAt(k), d=spansOf(ty)[pSpan[m]], dw=d[0], dh=d[1];   // (dims(m): a building that joins up, without the pair made)
+    for (let cy=0;cy<dh;cy++) for (let cx=0;cx<dw;cx++){ const c=m+cy*PW+cx, px=c%PW, py=(c/PW)|0; if (px<x0 || px>=x0+w || py<y0 || py>=y0+h) return false; }   // (cover(m): each of its plots one of the square's)
+  }
+  return true;
+}
 export function joinGatherers(n: Nation){
-  const id=n.id, mainOf=(k: number) => pType[k]===B_PART ? pMain[k] : k;
-  const topFor=(ty: number) => ty===B_SMITHY ? 3 : n.tier[R_GATHER];   // (blacksmiths join up whatever is researched: they are only prettier for it)
-  const kind=(k: number) => { const m=mainOf(k); return pOwner[m]===id && pBurn[m]<=0 && joinsUp(pType[m]) ? pType[m] : -1; };
-  const join=(q: number, span: number, ty: number) => {
-    const cells=rect(q,spansOf(ty)[span]); let timer=0, hp=0;
-    for (const k of cells){ const m=mainOf(k); timer=Math.max(timer,pTimer[m]); hp=Math.max(hp,pHp[m]); }
-    for (const k of cells){ pType[k]=B_PART; pMain[k]=q; pOwner[k]=id; pSpan[k]=0; pTimer[k]=0; pHp[k]=0; }
-    pType[q]=ty; pSpan[q]=span; pTimer[q]=timer; pHp[q]=hp;
-    for (const k of cells) on.plotChanged(k);
-  };
-  if (n.tier[R_GATHER]<2 && !n.smithies) return;
-  const plots=n.blds.slice().sort((a,b) => a-b);   // main plots, top-left first
+  const id=n.id, gather=n.tier[R_GATHER];   // (blacksmiths join up whatever is researched: they are only prettier for it)
+  if (gather<2 && !n.smithies) return;
+  // main plots, top-left first: only those that join up (since v185; every building before, copied and sorted, at every count). No plot comes to
+  // join up in the loops below (a join turns plots into parts), and each plot is looked at again there, so it is the same.
+  const B=n.blds; if (JOINING.length<B.length) JOINING=new Int32Array(B.length*2);
+  const plots=JOINING; let np=0;
+  for (let i=0;i<B.length;i++){ const q=B[i]; if (joinsUp(pType[q])) plots[np++]=q; }
+  for (let i=1;i<np;i++){ const v=plots[i]; let j=i-1; while (j>=0 && plots[j]>v){ plots[j+1]=plots[j]; j--; } plots[j+1]=v; }   // (in order of plot, as the sort of them)
   // four of a kind in a square (a gatherer's 4×4, a blacksmith's 2×2), whatever they were joined as before
-  for (let i=0;i<plots.length;i++){
-    const q=plots[i], ty=pType[q]; if (!joinsUp(ty) || topFor(ty)<3 || pOwner[q]!==id || pSpan[q]===2 || mainOf(q)!==q) continue;
-    const [w,h]=spansOf(ty)[2];
+  for (let i=0;i<np;i++){
+    const q=plots[i], ty=pType[q]; if (!joinsUp(ty) || (ty===B_SMITHY ? 3 : gather)<3 || pOwner[q]!==id || pSpan[q]===2 || mainAt(q)!==q) continue;
+    const S=spansOf(ty)[2], w=S[0], h=S[1];
     if (q%PW+w>PW || ((q/PW)|0)+h>PH) continue;
-    const hw=w>>1, hh=h>>1; if (kind(q+hw)!==ty || kind(q+hh*PW)!==ty || kind(q+hh*PW+hw)!==ty) continue;   // (the other three quarters of a kind first, as the square needs: since v182, the square's every plot looked at before)
-    const sq=rect(q,[w,h]);
-    if (!sq.every(k => kind(k)===ty && cover(mainOf(k)).every(c => sq.includes(c)))) continue;
-    join(q,2,ty);
+    const hw=w>>1, hh=h>>1; if (joinKind(q+hw,id)!==ty || joinKind(q+hh*PW,id)!==ty || joinKind(q+hh*PW+hw,id)!==ty) continue;   // (the other three quarters of a kind first, as the square needs: since v182, the square's every plot looked at before)
+    if (!wholeSquare(q,w,h,ty,id)) continue;
+    joinAt(q,2,ty,id);
   }
   // two of a kind side by side, the left one's top-left with the right one's
-  for (let i=0;i<plots.length;i++){
-    const q=plots[i], ty=pType[q]; if (!joinsUp(ty) || topFor(ty)<2 || pOwner[q]!==id || pSpan[q]!==0 || mainOf(q)!==q) continue;
+  for (let i=0;i<np;i++){
+    const q=plots[i], ty=pType[q]; if (!joinsUp(ty) || (ty===B_SMITHY ? 3 : gather)<2 || pOwner[q]!==id || pSpan[q]!==0 || mainAt(q)!==q) continue;
     const w=spansOf(ty)[0][0]; if (q%PW+2*w>PW) continue;
     const r=q+w; if (pType[r]!==ty || pOwner[r]!==id || pSpan[r]!==0 || pBurn[r]>0) continue;
-    join(q,1,ty);
+    joinAt(q,1,ty,id);
   }
 }
 
@@ -498,7 +542,7 @@ export function builtTier(r: number){ return towersOf(r).length; }
 /** The free place of region r nearest tile t (or -1 if all four are built or none fits); `any`: the nearest place, built or not. */
 export function slotNear(r: number, t: number, any=false){
   const tx=(t%TW)>>2, ty=((t/TW)|0)>>2; let best=-1, bd=Infinity;
-  for (const q of fortSlots(r)){
+  for (let $i=0, $L=fortSlots(r); $i<$L.length; $i++){ const q=$L[$i];
     if (q<0 || (!any && pType[q]===B_TOWER)) continue;
     const d=(q%PW-tx)**2+(((q/PW)|0)-ty)**2; if (d<bd){ bd=d; best=q; }
   }
@@ -527,7 +571,7 @@ export function buildTower(n: Nation, q: number){
   if (towerProblem(n,q)) return false;
   const s=structureOf(B_TOWER)!;
   costFor(n,s).forEach((c,g) => n.stock[g]-=c);
-  for (const m of underneath(q,B_TOWER)) demolish(m);
+  for (let $i=0, $L=underneath(q,B_TOWER); $i<$L.length; $i++) { const m=$L[$i]; demolish(m); }
   placeBuilding(q,n.id,B_TOWER,false);
   countUp(n,B_TOWER);
   return true;

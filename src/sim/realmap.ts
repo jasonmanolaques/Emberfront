@@ -45,7 +45,7 @@ function distance(src: (t: number) => boolean, walk: (t: number) => boolean, cap
   for (let t=0;t<NT;t++) if (src(t)){ d[t]=0; q[n++]=t; }
   while (h<n){
     const c=q[h++], x=c%TW; if (d[c]>=cap-1) continue;
-    for (const k of [x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]) if (k>=0 && k<NT && d[k]>d[c]+1 && walk(k)){ d[k]=d[c]+1; q[n++]=k; }
+    for (let $i=0, $L=[x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && d[k]>d[c]+1 && walk(k)){ d[k]=d[c]+1; q[n++]=k; } }
   }
   return d;
 }
@@ -130,7 +130,7 @@ export function genRealMap(id: string, seed: number){
     }
   }
   // capitals lie in valleys and on plains: the ranges' coarse outlines give way around each one
-  for (const k of COUNTRIES){
+  for (let $i=0, $L=COUNTRIES; $i<$L.length; $i++){ const k=$L[$i];
     const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p || waste[p[1]*TW+p[0]]) continue;   // (not in the waste: no one plays there)
     for (let dy=-9;dy<=9;dy++) for (let dx=-9;dx<=9;dx++){
       const X: number=p[0]+dx, Y: number=p[1]+dy, d=hypot(dx,dy); if (X<0||Y<0||X>=TW||Y>=TH || d>9) continue;
@@ -141,7 +141,7 @@ export function genRealMap(id: string, seed: number){
   }
   // a capital by the sea with no room for a castle at hand gets a harbour: the nearest block that is
   // mostly land is filled in
-  for (const k of COUNTRIES){
+  for (let $i=0, $L=COUNTRIES; $i<$L.length; $i++){ const k=$L[$i];
     const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p || waste[p[1]*TW+p[0]]) continue;
     const bx0=Math.round(p[0]/4)-1, by0=Math.round(p[1]/4)-1;
     const fits=(bx: number, by: number, need: number) => {
@@ -152,7 +152,7 @@ export function genRealMap(id: string, seed: number){
     let room=false; for (let dy=-1;dy<=1 && !room;dy++) for (let dx=-1;dx<=1;dx++) if (fits(bx0+dx,by0+dy,64)){ room=true; break; }
     if (room) continue;
     let best: [number, number] | null=null, bd=1e9;
-    for (const need of [30,16]) if (!best) for (let dy=-2;dy<=2;dy++) for (let dx=-2;dx<=2;dx++){ const d=dx*dx+dy*dy; if (d<bd && fits(bx0+dx,by0+dy,need)){ bd=d; best=[bx0+dx,by0+dy]; } }   // (a thin island too)
+    for (let $i=0, $L=[30,16]; $i<$L.length; $i++) { const need=$L[$i]; if (!best) for (let dy=-2;dy<=2;dy++) for (let dx=-2;dx<=2;dx++){ const d=dx*dx+dy*dy; if (d<bd && fits(bx0+dx,by0+dy,need)){ bd=d; best=[bx0+dx,by0+dy]; } } }   // (a thin island too)
     if (!best) continue;
     for (let y=best[1]*4;y<best[1]*4+8;y++) for (let x=best[0]*4;x<best[0]*4+8;x++){ const t=y*TW+x; if (!isLand[t]){ isLand[t]=1; terr[t]=T_GRASS; elev[t]=sea+0.02; } }
   }
@@ -170,7 +170,7 @@ export function genRealMap(id: string, seed: number){
 /** The countries whose capital lies on land of map `id`, with the tile it stands on. */
 export function capitalsOn(id: string): { country: Country; tile: number }[] {
   const v=VIEWS[id], out: { country: Country; tile: number }[]=[];
-  for (const k of COUNTRIES){
+  for (let $i=0, $L=COUNTRIES; $i<$L.length; $i++){ const k=$L[$i];
     const p=tileXY(v,k.cap[0],k.cap[1],TW,TH); if (!p) continue;
     const t=p[1]*TW+p[0];
     // a capital on the coast may fall a tile into the sea: the nearest land, close by

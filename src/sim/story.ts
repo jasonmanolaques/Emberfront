@@ -39,7 +39,7 @@ const mob: Story = {
     // (only the soldiers of kingdoms at war with o, out of doors: not everyone on the map)
     for (let e=1;e<W.M;e++){
       if (e===o || !atWar(o,e)) continue;
-      for (const h of armiesOf(e)){
+      for (let $i=0, $L=armiesOf(e); $i<$L.length; $i++){ const h=$L[$i];
         if (h.kind!==H_SOLDIER || h.hp<=0 || indoors(h)) continue;
         const nearCastle = n.capTile>=0 && (h.x-cx)**2+(h.y-cy)**2<MOB_NEAR_CASTLE**2;
         const sacking = h.aim>=0 && pOwner[h.aim]===o && housesNear(o,h.aim,3)>=MOB_TOWN;

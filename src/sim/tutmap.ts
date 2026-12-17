@@ -47,7 +47,7 @@ export function genTutorialMap(){
   for (let y=0;y<TH;y++) for (let x=0;x<TW;x++){
     const t=y*TW+x;
     let s=((x-cx)/hx)**4+((y-cy)/hy)**4+(fbm(nC,x*0.04,y*0.04,4)-0.5)*0.8;
-    for (const p of TUT_SPOTS) if ((x-p.x)**2+(y-p.y)**2<14*14) s=Math.min(s,0.6);   // (every region's heart is land)
+    for (let $i=0, $L=TUT_SPOTS; $i<$L.length; $i++) { const p=$L[$i]; if ((x-p.x)**2+(y-p.y)**2<14*14) s=Math.min(s,0.6); }   // (every region's heart is land)
     const land=s<1 && x>2 && y>2 && x<TW-3 && y<TH-3;
     isLand[t]=land ? 1 : 0;
     // high ground: the peaks of Highcrag, hills round Greywater, Thornbury and Duskvale
@@ -64,14 +64,14 @@ export function genTutorialMap(){
   for (let s=0;s<NT;s++){
     if (!isLand[s] || comp[s]!==-1) continue;
     let h=0, n=0; q[n++]=s; comp[s]=s;
-    while (h<n){ const c=q[h++], x=c%TW; for (const k of [x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]) if (k>=0 && k<NT && isLand[k] && comp[k]===-1){ comp[k]=s; q[n++]=k; } }
+    while (h<n){ const c=q[h++], x=c%TW; for (let $i=0, $L=[x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && comp[k]===-1){ comp[k]=s; q[n++]=k; } } }
     if (n>bestN){ bestN=n; best=s; }
   }
   for (let t=0;t<NT;t++) if (isLand[t] && comp[t]!==best){ isLand[t]=0; elev[t]=SEA-0.01; }
   // how far each water tile is from the shore: shallows, sea, deep sea
   const dist=new Int16Array(NT).fill(-1); let h=0, n=0;
   for (let t=0;t<NT;t++) if (isLand[t]){ dist[t]=0; q[n++]=t; }
-  while (h<n){ const c=q[h++], x=c%TW; for (const k of [x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]) if (k>=0 && k<NT && dist[k]<0){ dist[k]=dist[c]+1; q[n++]=k; } }
+  while (h<n){ const c=q[h++], x=c%TW; for (let $i=0, $L=[x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && dist[k]<0){ dist[k]=dist[c]+1; q[n++]=k; } } }
   const lt: number[]=[]; let top=SEA+0.1;
   for (let t=0;t<NT;t++){
     if (!isLand[t]){ const d=dist[t]; terr[t]=d<=3 ? T_SHALLOW : d<=9 ? T_WATER : T_DEEP; elev[t]=Math.min(elev[t],SEA-0.004*d); continue; }

@@ -182,7 +182,7 @@ function parse([name, code, info]: [string, string, string]): Perk {
   const p: Perk = { name, info, code, dealt:[], taken:[], pike3:false, close:false, loose:false, deep:false, volley:false, pierce:false, steady:false,
     pointblank:false, venom:false, forage:false, regen:false, crit:false, blackmail:false, hit:0, strike:0, wage:1, wageHome:1, wageAway:1, pace:1,
     rough:0, roughK:1, heal:1, healHome:1, train:1, ride:1, walls:1, take:1, retake:1, loot:0, aDeal:1, aBlow:1, aShot:1, aTake:1 };
-  for (const part of code ? code.split('+') : []){
+  for (let $i=0, $L=code ? code.split('+') : []; $i<$L.length; $i++){ const part=$L[$i];
     const w=part.trim().split(/\s+/), k=w.length>1 ? +w[w.length-1] : 1;
     if (/^(D|DB|T|TB|TS)$/.test(w[0])){
       const take=w[0][0]==='T', kind=w[0].length>1 ? (w[0][1]==='S' ? 2 : 1) : 0, g=GROUND[w[1]];

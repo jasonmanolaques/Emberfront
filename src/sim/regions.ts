@@ -82,11 +82,11 @@ function genRegions(seed: number){
   const r=mulberry32(seed^0x51ed270b), A=1100, lt=W.landTiles;
   region.fill(0);
   // the landmasses and their sizes
-  const sizes=new Map<number, number>(); for (const t of lt) sizes.set(isle[t],(sizes.get(isle[t]) ?? 0)+1);
+  const sizes=new Map<number, number>(); for (let $i=0, $L=lt; $i<$L.length; $i++) { const t=$L[$i]; sizes.set(isle[t],(sizes.get(isle[t]) ?? 0)+1); }
   const seeds: number[]=[];
   for (const [i,n] of sizes){
     if (n<A*0.25) continue;
-    const k=Math.max(1,Math.round(n/A)), on: number[]=[]; for (const t of lt) if (isle[t]===i) on.push(t);
+    const k=Math.max(1,Math.round(n/A)), on: number[]=[]; for (let $i=0, $L=lt; $i<$L.length; $i++) { const t=$L[$i]; if (isle[t]===i) on.push(t); }
     // farthest-point seeds: spread out over the landmass
     let s=on[(r()*on.length)|0]; const dmin=new Float64Array(on.length).fill(Infinity), picked=[s];
     while (picked.length<k){ const sx=s%TW, sy=(s/TW)|0; let bi=0, bd=-1; for (let j=0;j<on.length;j++){ const t=on[j], d=(t%TW-sx)**2+(((t/TW)|0)-sy)**2; if (d<dmin[j]) dmin[j]=d; const v=dmin[j]*(0.7+0.6*r()); if (v>bd){ bd=v; bi=j; } } s=on[bi]; picked.push(s); }
@@ -97,7 +97,7 @@ function genRegions(seed: number){
   while (front.length){
     const i=(r()*front.length)|0, t=front[i], x=t%TW, rg=region[t];
     let grew=false;
-    for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=rg; front.push(k); grew=true; break; }
+    for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=rg; front.push(k); grew=true; break; } }
     if (!grew){ front[i]=front[front.length-1]; front.pop(); }
   }
   const names: string[]=[], used=new Set<string>();
@@ -128,11 +128,11 @@ export const landHooks: { relabel: () => void } = { relabel: () => {} };   // (s
 function tidyLand(g: { names: string[]; flags: Int32Array }, caps: { tile: number; country: { name: string } }[]){
   const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
   const grow=(from: number) => { for (let h=from;h<q.length;h++){ const t=q[h], x=t%TW;
-    for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; q.push(k); } } };
+    for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; q.push(k); } } } };
   grow(0);
   // an island no region reached with a country's capital on it (Malta) is a region of its own, named after the country
   const extra: number[]=[];
-  for (const c of caps){ const t=c.tile; if (t<0 || t>=NT || !isLand[t] || region[t] || waste[t]) continue;
+  for (let $i=0, $L=caps; $i<$L.length; $i++){ const c=$L[$i]; const t=c.tile; if (t<0 || t>=NT || !isLand[t] || region[t] || waste[t]) continue;
     const r=g.names.length+1; g.names.push(c.country.name); extra.push(-1); region[t]=r; const at=q.length; q.push(t); grow(at); }
   if (extra.length){ const f=new Int32Array(g.names.length+1).fill(-1); f.set(g.flags.subarray(0,Math.min(g.flags.length,f.length))); g.flags=f; }
   let n=0;
@@ -156,14 +156,14 @@ function pruneRegions(g: { names: string[]; flags: Int32Array }, caps: number[][
     }
     const bad: number[]=[]; for (let r=1;r<n;r++) if (has[r] && !fit[r]) bad.push(r);
     if (!bad.length) break;
-    const isBad=new Uint8Array(n); for (const r of bad) isBad[r]=1;
+    const isBad=new Uint8Array(n); for (let $i=0, $L=bad; $i<$L.length; $i++) { const r=$L[$i]; isBad[r]=1; }
     const border=new Map<number, number>();
     for (let t=0;t<NT;t++){ const a=region[t]; if (!a || !isLand[t] || !isBad[a]) continue; const x=t%TW;
-      for (const k of [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t-TW, t+TW]){ if (k<0 || k>=NT || !isLand[k]) continue; const b=region[k]; if (b && b!==a) border.set(a*n+b,(border.get(a*n+b) ?? 0)+1); } }
+      for (let $i=0, $L=[x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t-TW, t+TW]; $i<$L.length; $i++){ const k=$L[$i]; if (k<0 || k>=NT || !isLand[k]) continue; const b=region[k]; if (b && b!==a) border.set(a*n+b,(border.get(a*n+b) ?? 0)+1); } }
     const into=new Int32Array(n);
-    for (const r of bad){ let best=0, bs=0; for (const [key,l] of border){ if (((key/n)|0)!==r) continue; const o=key%n, sc=l+(isBad[o] ? 0 : 1e6); if (sc>bs){ bs=sc; best=o; } } into[r]=best; }
+    for (let $i=0, $L=bad; $i<$L.length; $i++){ const r=$L[$i]; let best=0, bs=0; for (const [key,l] of border){ if (((key/n)|0)!==r) continue; const o=key%n, sc=l+(isBad[o] ? 0 : 1e6); if (sc>bs){ bs=sc; best=o; } } into[r]=best; }
     const touched=new Set<number>(), go=new Uint8Array(n);
-    for (const r of bad){ const o=into[r]; if (!(o && isBad[o] && into[o]===r && r<o)) go[r]=1; }   // (two with no room, each the other's best: the higher joins the lower)
+    for (let $i=0, $L=bad; $i<$L.length; $i++){ const r=$L[$i]; const o=into[r]; if (!(o && isBad[o] && into[o]===r && r<o)) go[r]=1; }   // (two with no room, each the other's best: the higher joins the lower)
     for (let t=0;t<NT;t++){ const r=region[t]; if (!r || !go[r] || !isLand[t]) continue; const o=into[r];
       if (o) region[t]=o; else { region[t]=0; isLand[t]=0; terr[t]=T_SHALLOW; sunk++; touched.add((((t/TW)|0)>>2)*PW+((t%TW)>>2)); } }
     for (const q of touched){ const px=q%PW, py=(q/PW)|0; let k=0; for (let y=py*4;y<py*4+4;y++) for (let x=px*4;x<px*4+4;x++) k+=isLand[y*TW+x]; pBuild[q]=k>=12 && isLand[pCenter[q]] ? 1 : 0; }
@@ -190,7 +190,7 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
   { const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
     const dist=new Uint8Array(NT);
     for (let h=0;h<q.length;h++){ const t=q[h], x=t%TW; if (dist[t]>=3) continue;
-      for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; dist[k]=dist[t]+1; q.push(k); } } }
+      for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; dist[k]=dist[t]+1; q.push(k); } } } }
   for (let t=0;t<NT;t++) if (!isLand[t]) region[t]=0;
   // the tiles of each region, together
   const land=new Int32Array(n); for (let t=0;t<NT;t++) if (region[t]) land[region[t]]++;
@@ -201,19 +201,19 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
   const adj: Set<number>[]=Array.from({ length:n }, () => new Set());
   for (let t=0;t<NT;t++){
     const a=region[t]; if (!a) continue; const x=t%TW;
-    for (const k of [x<TW-1 ? t+1 : -1, t+TW<NT ? t+TW : -1]){ if (k<0) continue; const b=region[k]; if (b && b!==a){ adj[a].add(b); adj[b].add(a); } }
+    for (let $i=0, $L=[x<TW-1 ? t+1 : -1, t+TW<NT ? t+TW : -1]; $i<$L.length; $i++){ const k=$L[$i]; if (k<0) continue; const b=region[k]; if (b && b!==a){ adj[a].add(b); adj[b].add(a); } }
   }
   // the flags: the stored one if it lies in the region, else the tile of the region furthest from its edge
   const flag=new Int32Array(n).fill(-1);
   const need: number[]=[];
   for (let r=1;r<n;r++){ const f=g.flags[r] ?? -1; if (f>=0 && f<NT && region[f]===r) flag[r]=f; else if (land[r]) need.push(r); }
   if (need.length){
-    const want=new Uint8Array(n); for (const r of need) want[r]=1;
+    const want=new Uint8Array(n); for (let $i=0, $L=need; $i<$L.length; $i++) { const r=$L[$i]; want[r]=1; }
     const dist=new Int32Array(NT).fill(-1), q=new Int32Array(NT); let h=0, m=0;
     for (let t=0;t<NT;t++){ const r=region[t]; if (!r || !want[r]) continue; const x=t%TW;
-      let edge=false; for (const k of [x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]) if (k<0 || k>=NT || region[k]!==r){ edge=true; break; }
+      let edge=false; for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k<0 || k>=NT || region[k]!==r){ edge=true; break; } }
       if (edge){ dist[t]=0; q[m++]=t; } }
-    while (h<m){ const c=q[h++], x=c%TW; for (const k of [x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]) if (k>=0 && k<NT && region[k]===region[c] && dist[k]<0){ dist[k]=dist[c]+1; q[m++]=k; } }
+    while (h<m){ const c=q[h++], x=c%TW; for (let $i=0, $L=[x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && region[k]===region[c] && dist[k]<0){ dist[k]=dist[c]+1; q[m++]=k; } } }
     const best=new Int32Array(n).fill(-1);
     for (let t=0;t<NT;t++){ const r=region[t]; if (r && want[r] && dist[t]>best[r]){ best[r]=dist[t]; flag[r]=t; } }
   }
@@ -244,9 +244,9 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
     }
     if (best<0) continue;
     site[r]=best;
-    for (const k of [best,best+1,best+PW,best+PW+1]){ pType[k]=B_WORKS; pMain[k]=best; }
+    for (let $i=0, $L=[best,best+1,best+PW,best+PW+1]; $i<$L.length; $i++){ const k=$L[$i]; pType[k]=B_WORKS; pMain[k]=best; }
     const mx=(best%PW)*4+4, my=((best/PW)|0)*4+4;
-    for (const [ox,oy] of [[0,0],[-1,0],[0,-1],[-1,-1]]){ const t=(my+oy)*TW+mx+ox; if (region[t]===r){ flag[r]=t; break; } }
+    for (let $i=0, $L=[[0,0],[-1,0],[0,-1],[-1,-1]]; $i<$L.length; $i++){ const $e=$L[$i], ox=$e[0], oy=$e[1]; const t=(my+oy)*TW+mx+ox; if (region[t]===r){ flag[r]=t; break; } }
   }
   // what each region's works make: a fifth of the regions copper, two in five wood, two in five stone, well mixed (below)
   const res=new Uint8Array(n), wood=new Float64Array(n), rough=new Float64Array(n), high=new Float64Array(n), done=new Uint8Array(n);
@@ -273,7 +273,7 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
   // (its holder's gold income 7.5% higher); the goods 30/30/20, farmland the rest
   const nm=Math.round(ids.length*0.1), nw=Math.round(ids.length*0.3), ns=Math.round(ids.length*0.3), nc=Math.round(ids.length*0.2);
   const want=[nw, ns, nc, ids.length-nm-nw-ns-nc, nm], got=[0,0,0,0,0];
-  for (const r of order){
+  for (let $i=0, $L=order; $i<$L.length; $i++){ const r=$L[$i];
     const nb=[0,0,0,0,0];
     for (const q of adj[r]) if (done[q]){ nb[res[q]]+=2; for (const q2 of adj[q]) if (done[q2] && q2!==r) nb[res[q2]]+=0.5; }   // (its neighbours, and theirs a little)
     let best=0, bs=Infinity;
@@ -304,7 +304,7 @@ function seaZones(){
   const q=new Int32Array(NT); let head=0, tail=0, zones=0;
   const around = (t: number) => { const x=t%TW; return [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; };
   for (let y=step>>1;y<TH;y+=step) for (let x=step>>1;x<TW;x+=step){ const t=y*TW+x; if (!isLand[t] && !sea[t]){ sea[t]=++zones; q[tail++]=t; } }
-  const flood=() => { while (head<tail){ const t=q[head++], z=sea[t]; for (const k of around(t)) if (k>=0 && !isLand[k] && !sea[k]){ sea[k]=z; q[tail++]=k; } } };
+  const flood=() => { while (head<tail){ const t=q[head++], z=sea[t]; for (let $i=0, $L=around(t); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && !isLand[k] && !sea[k]){ sea[k]=z; q[tail++]=k; } } } };
   flood();
   const open=zones;   // (the zones seeded so far are the open sea)
   for (let t=0;t<NT;t++) if (!isLand[t] && !sea[t]){ sea[t]=++zones; q[tail++]=t; flood(); }   // (lakes and bays no seed reached)
@@ -312,7 +312,7 @@ function seaZones(){
   /** The regions with coast on each zone. */
   const coasts=() => {
     const c: Set<number>[]=Array.from({ length: zones+1 }, () => new Set<number>());
-    for (let t=0;t<NT;t++){ const r=region[t]; if (!r || !isLand[t]) continue; for (const k of around(t)) if (k>=0 && sea[k]) c[sea[k]].add(r); }
+    for (let t=0;t<NT;t++){ const r=region[t]; if (!r || !isLand[t]) continue; for (let $i=0, $L=around(t); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && sea[k]) c[sea[k]].add(r); } }
     return c;
   };
   const merge = (into: number, from: Iterable<number>) => { const f=new Set(from); f.delete(into); if (f.size) for (let t=0;t<NT;t++) if (f.has(sea[t])) sea[t]=into; };
@@ -321,12 +321,12 @@ function seaZones(){
   const comp=new Int32Array(n), prev=new Int32Array(NT);
   for (let guard=0;guard<64;guard++){
     const c=coasts(), link: number[][]=Array.from({ length: n }, (_,r) => [...(RG.adj[r] ?? [])]);
-    for (let z=1;z<=open;z++){ const L=[...c[z]]; for (const a of L) for (const b of L) if (a!==b) link[a].push(b); }
+    for (let z=1;z<=open;z++){ const L=[...c[z]]; for (let $i=0, $L=L; $i<$L.length; $i++) { const a=$L[$i]; for (let $i=0, $L=L; $i<$L.length; $i++) { const b=$L[$i]; if (a!==b) link[a].push(b); } } }
     comp.fill(0); const size=[0], onSea=[false]; let k=0;
     for (let r=1;r<n;r++){
       if (comp[r] || !RG.land[r]) continue;
       k++; size.push(0); onSea.push(false); const st=[r]; comp[r]=k;
-      while (st.length){ const a=st.pop()!; size[k]++; for (const b of link[a]) if (!comp[b]){ comp[b]=k; st.push(b); } }
+      while (st.length){ const a=st.pop()!; size[k]++; for (let $i=0, $L=link[a]; $i<$L.length; $i++) { const b=$L[$i]; if (!comp[b]){ comp[b]=k; st.push(b); } } }
     }
     for (let z=1;z<=open;z++) for (const r of c[z]) onSea[comp[r]]=true;
     const groups=[]; for (let g=1;g<=k;g++) if (onSea[g]) groups.push(g);
@@ -338,7 +338,7 @@ function seaZones(){
     let end=-1;
     while (head<tail && end<0){
       const t=q[head++];
-      for (const j of around(t)){
+      for (let $i=0, $L=around(t); $i<$L.length; $i++){ const j=$L[$i];
         if (j<0) continue;
         if (isLand[j]){ const o=comp[region[j]]; if (region[j] && o && o!==g && onSea[o]){ end=t; break; } continue; }
         if (prev[j]!==-2 || !sea[j] || sea[j]>open) continue;
@@ -356,10 +356,10 @@ function seaZones(){
     const c=coasts(), border=new Map<number, number>();
     for (let t=0;t<NT;t++){
       const z=sea[t]; if (!z || z>open || c[z].size) continue;
-      for (const j of around(t)){ const y=j>=0 ? sea[j] : 0; if (y && y!==z && y<=open && c[y].size){ const key=z*(zones+1)+y; border.set(key,(border.get(key) ?? 0)+1); } }
+      for (let $i=0, $L=around(t); $i<$L.length; $i++){ const j=$L[$i]; const y=j>=0 ? sea[j] : 0; if (y && y!==z && y<=open && c[y].size){ const key=z*(zones+1)+y; border.set(key,(border.get(key) ?? 0)+1); } }
     }
     const best=new Map<number, [number, number]>();
-    for (const [key,v] of [...border].sort((a,b) => a[0]-b[0])){ const z=Math.floor(key/(zones+1)), y=key%(zones+1), b=best.get(z); if (!b || v>b[1]) best.set(z,[y,v]); }
+    for (let $i=0, $L=[...border].sort((a,b) => a[0]-b[0]); $i<$L.length; $i++){ const $e=$L[$i], key=$e[0], v=$e[1]; const z=Math.floor(key/(zones+1)), y=key%(zones+1), b=best.get(z); if (!b || v>b[1]) best.set(z,[y,v]); }
     const to=new Int32Array(zones+1); for (const [z,[y]] of best) to[z]=y;
     if (best.size){ changed=true; for (let t=0;t<NT;t++){ const y=to[sea[t]]; if (y) sea[t]=y; } }
   }
@@ -376,10 +376,10 @@ function seaZones(){
   const coast: Set<number>[]=Array.from({ length: zones+1 }, () => new Set<number>());
   for (let t=0;t<NT;t++){
     const r=region[t]; if (!r || !isLand[t]) continue;
-    for (const k of around(t)) if (k>=0 && sea[k]){ coast[sea[k]].add(r); if (sea[k]<=openN) coastal[r]=1; }
+    for (let $i=0, $L=around(t); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && sea[k]){ coast[sea[k]].add(r); if (sea[k]<=openN) coastal[r]=1; } }
   }
   const near: Set<number>[]=Array.from({ length: n }, (_,r) => new Set(RG.adj[r] ?? []));
-  for (const c of coast){ const L=[...c]; for (const a of L) for (const b of L) if (a!==b) near[a].add(b); }
+  for (let $i=0, $L=coast; $i<$L.length; $i++){ const c=$L[$i]; const L=[...c]; for (let $i=0, $L=L; $i<$L.length; $i++) { const a=$L[$i]; for (let $i=0, $L=L; $i<$L.length; $i++) { const b=$L[$i]; if (a!==b) near[a].add(b); } } }
   RG.coast=coastal; RG.near=near.map(s => [...s].sort((a,b) => a-b));
   bigSeas();
 }
@@ -394,23 +394,23 @@ function bigSeas(){
   const around = (t: number) => { const x=t%TW; return [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; };
   const v=VIEWS[W.map], spec=W.map!=='gen' && v ? SEAS[W.map] : undefined;
   const seeds: [number, number][]=[];   // [tile, sea]
-  if (spec) spec.forEach(([name,...pts]) => { names.push(name); for (const [la,lo] of pts){ const p=tileXY(v,la,lo,TW,TH); if (p) seeds.push([p[1]*TW+p[0],names.length-1]); } });
-  else for (const [name,fx,fy] of GEN_SEAS){ names.push(name); seeds.push([Math.min(TH-1,(fy*TH)|0)*TW+Math.min(TW-1,(fx*TW)|0),names.length-1]); }
+  if (spec) spec.forEach(([name,...pts]) => { names.push(name); for (let $i=0, $L=pts; $i<$L.length; $i++){ const $e=$L[$i], la=$e[0], lo=$e[1]; const p=tileXY(v,la,lo,TW,TH); if (p) seeds.push([p[1]*TW+p[0],names.length-1]); } });
+  else for (let $i=0, $L=GEN_SEAS; $i<$L.length; $i++){ const $e=$L[$i], name=$e[0], fx=$e[1], fy=$e[2]; names.push(name); seeds.push([Math.min(TH-1,(fy*TH)|0)*TW+Math.min(TW-1,(fx*TW)|0),names.length-1]); }
   // each point onto the water nearest it (within a few dozen tiles), the first point to a tile keeping it
   let head=0, tail=0;
   const seen=new Int32Array(NT).fill(-1), w=new Int32Array(NT);
   seeds.forEach(([t0,z],i) => {
     if (!isLand[t0]){ if (!sea[t0]){ sea[t0]=z; q[tail++]=t0; } return; }
     let h=0, m=0; w[m++]=t0; seen[t0]=i;
-    while (h<m && h<4000){ const c=w[h++]; for (const k of around(c)){ if (k<0 || seen[k]===i) continue; seen[k]=i; if (!isLand[k]){ if (!sea[k]){ sea[k]=z; q[tail++]=k; } return; } w[m++]=k; } }
+    while (h<m && h<4000){ const c=w[h++]; for (let $i=0, $L=around(c); $i<$L.length; $i++){ const k=$L[$i]; if (k<0 || seen[k]===i) continue; seen[k]=i; if (!isLand[k]){ if (!sea[k]){ sea[k]=z; q[tail++]=k; } return; } w[m++]=k; } }
   });
-  while (head<tail){ const t=q[head++], z=sea[t]; for (const k of around(t)) if (k>=0 && !isLand[k] && !sea[k]){ sea[k]=z; q[tail++]=k; } }
+  while (head<tail){ const t=q[head++], z=sea[t]; for (let $i=0, $L=around(t); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && !isLand[k] && !sea[k]){ sea[k]=z; q[tail++]=k; } } }
   // the water no point reached: a sea of its own each, named after its shore
   for (let t0=0;t0<NT;t0++){
     if (isLand[t0] || sea[t0]) continue;
     const z=names.length; names.push(''); sea[t0]=z; head=0; tail=0; q[tail++]=t0;
     const shore=new Map<number, number>();
-    while (head<tail){ const t=q[head++]; for (const k of around(t)){ if (k<0) continue; if (isLand[k]){ const r=region[k]; if (r) shore.set(r,(shore.get(r) ?? 0)+1); } else if (!sea[k]){ sea[k]=z; q[tail++]=k; } } }
+    while (head<tail){ const t=q[head++]; for (let $i=0, $L=around(t); $i<$L.length; $i++){ const k=$L[$i]; if (k<0) continue; if (isLand[k]){ const r=region[k]; if (r) shore.set(r,(shore.get(r) ?? 0)+1); } else if (!sea[k]){ sea[k]=z; q[tail++]=k; } } }
     let br=0, bk=0; for (const [r,k] of shore) if (k>bk || (k===bk && r<br)){ bk=k; br=r; }
     names[z]=br ? `Waters by ${RG.names[br]}` : 'Open sea';
     if (tail<LAKE_MIN) for (let i=0;i<tail;i++) sea[q[i]]=-1;   // (a pond, or a pool the coast cut off: no sea at all)
@@ -426,7 +426,7 @@ function bigSeas(){
   const dist=new Int32Array(NT).fill(-1); head=0; tail=0;
   for (let t=0;t<NT;t++){ if (!sea[t]) continue; const x=t%TW, y=(t/TW)|0;
     if (x===0 || y===0 || x===TW-1 || y===TH-1 || around(t).some(k => k>=0 && sea[k]!==sea[t])){ dist[t]=0; q[tail++]=t; } }
-  while (head<tail){ const t=q[head++]; for (const k of around(t)) if (k>=0 && sea[k]===sea[t] && dist[k]<0){ dist[k]=dist[t]+1; q[tail++]=k; } }
+  while (head<tail){ const t=q[head++]; for (let $i=0, $L=around(t); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && sea[k]===sea[t] && dist[k]<0){ dist[k]=dist[t]+1; q[tail++]=k; } } }
   const mid=new Int32Array(N+1).fill(-1), md=new Int32Array(N+1).fill(-1);
   for (let t=0;t<NT;t++){ const z=sea[t]; if (z && dist[t]>md[z]){ md[z]=dist[t]; mid[z]=t; } }
   RG.sea=sea; RG.seaN=N; RG.seaMid=mid; RG.seaRoom=md; RG.seaName=out;
@@ -458,7 +458,7 @@ function castleIn(r: number){
 export function updateRegions(){
   if (!dirtyList.length) return;
   const list=dirtyList; dirtyList=[];
-  for (const r of list){ dirty[r]=0; check(r); }
+  for (let $i=0, $L=list; $i<$L.length; $i++){ const r=$L[$i]; dirty[r]=0; check(r); }
 }
 function check(r: number){
   const M=W.M, base=r*M, cur=W.rOwner[r];

@@ -10,7 +10,7 @@ import { picking, pickTick, endPick, claimRegion } from './pick';
 function applyPicks(){
   if (!W.commands.length) return;
   const keep=[];
-  for (const c of W.commands){
+  for (let $i=0, $L=W.commands; $i<$L.length; $i++){ const c=$L[$i];
     if (c.type==='pick'){ if (W.nations[c.nation]?.isPlayer && !W.nations[c.nation].left) claimRegion(c.nation,c.region); }
     else if (c.type==='leave'){ const n=W.nations[c.nation]; if (n && n.isPlayer) n.left=true; }
     else keep.push(c);
@@ -37,8 +37,8 @@ export function stateHash(): number {
   mix(W.tickN);
   for (let t=0;t<owner.length;t++) if (owner[t] || occ[t]){ mix(t); mix(owner[t]); mix(occ[t]); }
   for (let q=0;q<pType.length;q++) if (pType[q]){ mix(q); mix(pType[q]); mix(pOwner[q]); }
-  for (const n of W.nations){ mix(n.alive ? 1 : 0); mixF(n.gold); mixF(n.stock[0]); mixF(n.stock[1]); mixF(n.stock[2]); mix(n.tiles); mix(n.villagers); mix(n.soldiers); mix(n.sleepers ?? 0); }
-  for (const p of W.humans){ mix(p.id); mixF(p.x); mixF(p.y); mixF(p.hp); }
-  for (const a of W.armies){ mix(a.id); mixF(a.x); mixF(a.y); mix(a.mode); }
+  for (let $i=0, $L=W.nations; $i<$L.length; $i++){ const n=$L[$i]; mix(n.alive ? 1 : 0); mixF(n.gold); mixF(n.stock[0]); mixF(n.stock[1]); mixF(n.stock[2]); mix(n.tiles); mix(n.villagers); mix(n.soldiers); mix(n.sleepers ?? 0); }
+  for (let $i=0, $L=W.humans; $i<$L.length; $i++){ const p=$L[$i]; mix(p.id); mixF(p.x); mixF(p.y); mixF(p.hp); }
+  for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const a=$L[$i]; mix(a.id); mixF(a.x); mixF(a.y); mix(a.mode); }
   return h>>>0;
 }

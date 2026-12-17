@@ -33,10 +33,11 @@
    Soldiers never gather. They wait at their barracks, or guard a watchtower that calls for
    them, until the kingdom sends them to war (sim/war.ts). */
 import { NP, FIELD_FARMS, STR_VILLAGER, STR_MILITIA, STR_SOLDIER, TW, TH, PW, PH, TICK, GAME_SPEED, UNPAID_TICKS, DESERT_TICKS, SCRAP_GOLD, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, B_HOUSE, B_SITE, B_GUILD, B_SMITHY, B_HOSPITAL, B_RESEARCH } from '../core/constants';
+import { sortById, sortPlotsBy } from './sorts';
 import { W, landVer, owner, occ, isLand, ferry, pType, pOwner, pBurn, pAband, pIn, pSleep, pSleepO, pCenter, pTimer, pTier, pHp, pArmor, pSpan, type Human, type Nation, pElite } from './state';
 import { homeScore, startSite, cancelSite, finishHouse, plotProblem, bldsOfKind, K_WORKSHOP } from './buildings';
 import { on } from './events';
-import { StampSet, IdMap } from '../core/util';
+import { IdMap, Counts } from '../core/util';
 import { Field } from './field';
 import { medicStep, updateMedics, wound, isDoctorTask, hospitalStands, TASK_DOC_BACK, TASK_DOC_WAIT, TASK_DOC_HEAL } from './medics';
 import { warSteps, peopleById, byIdFresh, wageOf, guardStep, alarmStep, mayStand, inField, warringNow, inPhalanx, defendersNear } from './war';
@@ -45,7 +46,7 @@ import { HOUSE_BEDS, R_HOUSING, R_TOWERS, R_INFANTRY, MAX_TIER } from './researc
 import { ELITES, ELITE_TRAIN_TICKS } from './elite';
 import { PERKS } from './perks';
 import { hypot } from '../core/dmath';
-import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, station, stationed, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
+import { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp, buildUnits, settleUnits, station, stationed, armUp, armorWanted, armorOf, bestArmor, takesArmor, rackArmor, smithReaches, units, unitAt, UNIT_SIZE, type Unit } from './army';
 import { unitCostScale, baseBirth } from './modes';
 export { SOLDIER_HP, VILLAGER_HP, MILITIA_HP, maxHp };
 
@@ -135,6 +136,9 @@ export const tileOf = (x: number, y: number) => ((y/2)|0)*TW+((x/2)|0);
 const ownFree = (o: number, x: number, y: number) => { const t=tileOf(x,y); return owner[t]===o && !occ[t]; };
 /** Pixel position at the front of building plot q (barracks door, foot of a watchtower). */
 export const frontOf = (q: number): [number, number] => [(q%PW)*8+4, ((q/PW)|0)*8+7.5];
+/** frontOf and doorOf one number at a time, with no pair made (since v187: a new pair at every look, the walkers' most common garbage). */
+export const frontX = (q: number) => (q%PW)*8+4, frontY = (q: number) => ((q/PW)|0)*8+7.5;
+export const doorX = (n: Nation) => (n.capPlot%PW)*8+8, doorY = (n: Nation) => ((n.capPlot/PW)|0)*8+15;
 /** How fast h walks, pixels a second: soldiers are quicker at home, so defenders can catch invaders. */
 export const pace = (h: Human) => { const t=tileOf(h.x,h.y), f=h.elite ? PERKS[h.elite].pace : 1; return (!isLand[t] ? h.sp*FERRY_PACE : h.kind===H_SOLDIER && owner[t]===h.o ? h.sp*HOME_PACE : h.sp)*f*(h.kind===H_SOLDIER ? FIGHT_PACE : 1); };   // (a villager on a sea lane is in a boat: quicker; a fast elite, 40% quicker)   // (a villager on a sea lane is in a boat: quicker)
 const standing = (q: number, type: number, id: number) => pType[q]===type && pOwner[q]===id && pBurn[q]<=0;
@@ -147,7 +151,7 @@ export const homeMilitia = (h: Human) => h.kind===H_SOLDIER && h.militia && h.wa
 export const barracksOf = (n: Nation) => n.blds.filter(q => standing(q,B_BARRACKS,n.id) && !occ[pCenter[q]]);   // (one on ground the enemy occupies works no more: its soldiers are stationed in the next, or serve as militia, and recruits go to the next barracks or the castle)
 function nearestPlot(plots: number[], x: number, y: number){
   let best=-1, bd=Infinity;
-  for (const q of plots){ const [fx,fy]=frontOf(q), d=(fx-x)**2+(fy-y)**2; if (d<bd || (d===bd && q<best)){ bd=d; best=q; } }
+  for (let i=0;i<plots.length;i++){ const q=plots[i], fx=(q%PW)*8+4, fy=((q/PW)|0)*8+7.5, d=(fx-x)**2+(fy-y)**2; if (d<bd || (d===bd && q<best)){ bd=d; best=q; } }   // (frontOf worked out in place: since v185)
   return best;
 }
 /** Where a villager stands to work the resource on tile t. */
@@ -161,11 +165,13 @@ export function onCastle(n: Nation, x: number, y: number){
   const q=n.capPlot, ox=(q%PW)*8, oy=((q/PW)|0)*8;
   return x>=ox+wallX0 && x<=ox+wallX1 && y>=oy+wallY0 && y<=oy+wallY1;
 }
-// does the segment a→b pass through the castle walls? (Liang–Barsky clip)
+// does the segment a→b pass through the castle walls? (Liang–Barsky clip; the four edges in turn, written out: since v185, no arrays made for
+// them on every walk planned)
 function crossesCastle(ox: number, oy: number, ax: number, ay: number, bx: number, by: number){
   const x0=ox+wallX0, x1=ox+wallX1, y0=oy+wallY0, y1=oy+wallY1, dx=bx-ax, dy=by-ay;
   let t0=0, t1=1;
-  for (const [p,q] of [[-dx,ax-x0],[dx,x1-ax],[-dy,ay-y0],[dy,y1-ay]]){
+  for (let e=0;e<4;e++){
+    const p=e===0 ? -dx : e===1 ? dx : e===2 ? -dy : dy, q=e===0 ? ax-x0 : e===1 ? x1-ax : e===2 ? ay-y0 : y1-ay;
     if (p===0){ if (q<0) return false; continue; }
     const r=q/p;
     if (p<0){ if (r>t1) return false; if (r>t0) t0=r; } else { if (r<t0) return false; if (r<t1) t1=r; }
@@ -191,23 +197,27 @@ function safeWalk(o: number, ax: number, ay: number, bx: number, by: number){
     A detour is only taken if it is safe; cutting across the walls beats walking into an enemy.
     Returns whether the walk stays inside the borders. With `picky`, a walk that could only cut
     across the walls also counts as failed, so a villager choosing a job can pick another one. */
+const RPX=new Float64Array(6), RPY=new Float64Array(6), RDIST=new Float64Array(6), RPREV=new Int32Array(6), RDONE=new Uint8Array(6);
 function route(h: Human, picky=false){
-  h.path=[];
+  if (h.path.length) h.path=[];   // (an empty way kept as it is: since v187, a new empty list at every look, and goImprove looks at up to 80)
   const n=W.nations[h.o], o=h.o, direct=safeWalk(o,h.x,h.y,h.tx,h.ty);
   const q=n.capPlot, ox=(q%PW)*8, oy=((q/PW)|0)*8;
   if (n.capTile>=0 && crossesCastle(ox,oy,h.x,h.y,h.tx,h.ty)){
-    const P=[[h.x,h.y],[ox-2,oy-2],[ox+18,oy-2],[ox+18,oy+16],[ox-2,oy+16],[h.tx,h.ty]];
-    const dist=P.map(()=>Infinity), prev=P.map(()=>-1), done=P.map(()=>false); dist[0]=0;
+    // (the six points, from where he is round the castle's corners to the goal, in lists of numbers kept for the purpose: since v185, new
+    // pairs and lists at every look)
+    const PX=RPX, PY=RPY, dist=RDIST, prev=RPREV, done=RDONE;
+    PX[0]=h.x; PY[0]=h.y; PX[1]=ox-2; PY[1]=oy-2; PX[2]=ox+18; PY[2]=oy-2; PX[3]=ox+18; PY[3]=oy+16; PX[4]=ox-2; PY[4]=oy+16; PX[5]=h.tx; PY[5]=h.ty;
+    dist.fill(Infinity); prev.fill(-1); done.fill(0); dist[0]=0;
     for (;;){
-      let u=-1; for (let i=0;i<P.length;i++) if (!done[i] && dist[i]<Infinity && (u<0||dist[i]<dist[u])) u=i;
-      if (u<0 || u===5) break; done[u]=true;
-      for (let v=0;v<P.length;v++){
-        if (done[v] || crossesCastle(ox,oy,P[u][0],P[u][1],P[v][0],P[v][1]) || !safeWalk(o,P[u][0],P[u][1],P[v][0],P[v][1])) continue;
-        const d=dist[u]+Math.sqrt((P[v][0]-P[u][0])**2+(P[v][1]-P[u][1])**2);
+      let u=-1; for (let i=0;i<6;i++) if (!done[i] && dist[i]<Infinity && (u<0||dist[i]<dist[u])) u=i;
+      if (u<0 || u===5) break; done[u]=1;
+      for (let v=0;v<6;v++){
+        if (done[v] || crossesCastle(ox,oy,PX[u],PY[u],PX[v],PY[v]) || !safeWalk(o,PX[u],PY[u],PX[v],PY[v])) continue;
+        const d=dist[u]+Math.sqrt((PX[v]-PX[u])**2+(PY[v]-PY[u])**2);
         if (d<dist[v]){ dist[v]=d; prev[v]=u; }
       }
     }
-    if (prev[5]>=0){ const way: number[]=[]; for (let i=prev[5];i>0;i=prev[i]) way.unshift(P[i][0],P[i][1]); h.path=way; return true; }
+    if (prev[5]>=0){ const way: number[]=[]; for (let i=prev[5];i>0;i=prev[i]) way.unshift(PX[i],PY[i]); h.path=way; return true; }
     if (picky) return false;
     // a stroll is optional: rather than climb the castle, go round by the walking field, or stay put
     if (h.task===TASK_ROAM){ if (routeField(h,h.tx,h.ty)) return true; h.tx=h.x; h.ty=h.y; return false; }
@@ -225,7 +235,7 @@ function roamTarget(h: Human){
     if (h.base<0 && h.post<0 && h.war<0 && !siegeBattle(h.o)){ if (goKeep(h)) return; if (h.housed && goRest(h)) return; }
     // on guard round a watchtower, waiting in front of his army's barracks, or (with neither) patrolling the city
     const b = h.post>=0 ? -1 : h.base>=0 && standing(h.base,B_BARRACKS,h.o) ? h.base : -1;
-    const [cx,cy] = h.post>=0 ? frontOf(h.post) : b>=0 ? frontOf(b) : n.capTile>=0 ? doorOf(n) : [h.x,h.y];
+    const fq = h.post>=0 ? h.post : b, cx = fq>=0 ? frontX(fq) : n.capTile>=0 ? doorX(n) : h.x, cy = fq>=0 ? frontY(fq) : n.capTile>=0 ? doorY(n) : h.y;
     const rx = h.post>=0 ? 10 : b>=0 ? 9 : PATROL_R, ry = h.post>=0 ? 8 : b>=0 ? 3 : PATROL_R*0.6, dy = b>=0 ? 3 : 0;
     h.tx=h.x; h.ty=h.y;
     for (let k=0;k<4;k++){
@@ -237,11 +247,11 @@ function roamTarget(h: Human){
   // villagers with nothing to do: stroll to a nearby building of their own kingdom (builders wait by their guild)
   let bx=h.x, by=h.y, bd=1e9, gate=false;
   h.tx=h.x; h.ty=h.y;
-  if (h.work>=0){ const [x,y]=frontOf(h.work+(pType[h.work]===B_GUILD && r()<0.5 ? 1 : 0)); bx=x; by=y; bd=0; }
+  if (h.work>=0){ const q=h.work+(pType[h.work]===B_GUILD && r()<0.5 ? 1 : 0); bx=frontX(q); by=frontY(q); bd=0; }
   for (let k=0;k<6 && bd>0;k++){ if (!n.blds.length) break; const q=n.blds[(r()*n.blds.length)|0];
     const castle=pType[q]===B_CASTLE||pType[q]===B_CPART;
     if (castle && n.capTile<0) continue;
-    const [x,y] = castle ? doorOf(n) : [(q%PW)*8+4, ((q/PW)|0)*8+7], d=Math.abs(x-h.x)+Math.abs(y-h.y);
+    const x = castle ? doorX(n) : (q%PW)*8+4, y = castle ? doorY(n) : ((q/PW)|0)*8+7, d=Math.abs(x-h.x)+Math.abs(y-h.y);
     if (d>4 && d<60 && d<bd && ownFree(h.o,x,y)){ bd=d; bx=x; by=y; gate=castle; } }   // a house on the border may stand half on enemy ground
   // with no building in reach they just take a step or two where they stand
   const tx=bx+(r()*4-2), ty=by+(gate ? r()*1.5 : r()*2-1);   // at the gate, stand in front of it
@@ -256,18 +266,18 @@ export function release(h: Human){
 }
 /* Who is mending what (since v183): each kingdom's builders by the house they mend, counted from everyone once a tick when first asked, and
    kept up to date as builders take a house or drop one (setFix), for goImprove (which looked at everyone each time a builder looked for work). */
-const fixers=new Map<number, number>(); let fixTick=-1, fixWorld: unknown=null;
+const fixers=new Counts(); let fixTick=-1, fixWorld: unknown=null;   // (counts in typed arrays: since v187, a Map emptied and grown anew every tick)
 function fixersNow(){
   if (fixTick===W.tickN && fixWorld===W.nations) return fixers;
   fixers.clear(); fixTick=W.tickN; fixWorld=W.nations;
-  for (const o of W.humans) if (o.fix>=0){ const k=o.o*NP+o.fix; fixers.set(k,(fixers.get(k) ?? 0)+1); }
+  for (let $i=0, $L=W.humans; $i<$L.length; $i++) { const o=$L[$i]; if (o.fix>=0) fixers.add(o.o*NP+o.fix,1); }
   return fixers;
 }
 function setFix(h: Human, q: number){
   if (h.fix===q) return;
   if (fixTick===W.tickN && fixWorld===W.nations){
-    if (h.fix>=0){ const k=h.o*NP+h.fix, c=(fixers.get(k) ?? 0)-1; if (c>0) fixers.set(k,c); else fixers.delete(k); }
-    if (q>=0){ const k=h.o*NP+q; fixers.set(k,(fixers.get(k) ?? 0)+1); }
+    if (h.fix>=0){ const k=h.o*NP+h.fix; if (fixers.get(k)>0) fixers.add(k,-1); }   // (never below none)
+    if (q>=0) fixers.add(h.o*NP+q,1);
   }
   h.fix=q;
 }
@@ -280,7 +290,7 @@ function needsHome(n: Nation){ const k=housing[n.id]; return !!k && n.abandoned<
 function reviveHouse(n: Nation, h: Human){
   if (n.abandoned<=0) return false;
   let best=-1, bd=Infinity;
-  for (const q of n.blds){ if (!pAband[q] || pType[q]!==B_HOUSE || pBurn[q]>0 || pOwner[q]!==n.id) continue; const [x,y]=frontOf(q), d=(x-h.x)**2+(y-h.y)**2; if (d<bd){ bd=d; best=q; } }
+  for (let $i=0, $L=n.blds; $i<$L.length; $i++){ const q=$L[$i]; if (!pAband[q] || pType[q]!==B_HOUSE || pBurn[q]>0 || pOwner[q]!==n.id) continue; const x=frontX(q), y=frontY(q), d=(x-h.x)**2+(y-h.y)**2; if (d<bd){ bd=d; best=q; } }
   if (best<0) return false;
   pAband[best]=0; n.abandoned--; on.plotChanged(best);
   return goRest(h,best) || goRest(h);
@@ -297,12 +307,12 @@ function goBuildHome(h: Human){
   cands.sort((a,b)=>b[0]-a[0] || a[1]-b[1]);
   // the best he can walk to round the castle; failing that, a roof matters more than looks: a builder
   // may cut across the castle, but never leaves the kingdom's land
-  for (const picky of [true,false]) for (const [,q0] of cands.slice(0,8)){
-    const q=q0|0, [x,y]=frontOf(q);   // (|0: a plot read back from a list of [score, plot] pairs, a list of doubles, comes back as a boxed double; stored
+  for (let $i=0, $L=[true,false]; $i<$L.length; $i++) { const picky=$L[$i]; for (let $i=0, $L=cands.slice(0,8); $i<$L.length; $i++){ const $e=$L[$i], q0=$e[1];
+    const q=q0|0, x=frontX(q), y=frontY(q);   // (|0: a plot read back from a list of [score, plot] pairs, a list of doubles, comes back as a boxed double; stored
                                     // in a person it would turn his field into a double for everyone, slower to read: since v185)
     h.tx=x; h.ty=y; h.task=TASK_HOME_GO;
     if (route(h,picky) || routeField(h,x,y)){ startSite(q,h.o); h.home=q; h.wait=0; housing[h.o].builders++; return true; }
-  }
+  } }
   // no plot fit for a house among those looked at: no room for one as far as anyone looks, for the next 5 seconds (since v164: before, sleepers
   // were woken to look again every few ticks, and late in a game nearly all of them found nothing and went back to bed)
   if (!cands.length) roomAt.set(h.o,[W.tickN,false]);
@@ -312,19 +322,19 @@ function goBuildHome(h: Human){
 
 /** A scholar goes to the door of his research station and stays there: that is where the station's points are earned. */
 function goStudy(h: Human){
-  const [x,y]=frontOf(h.work);
+  const x=frontX(h.work), y=frontY(h.work);
   if (hypot(x-h.x,y-h.y)<2){ h.task=TASK_STUDY; h.path=[]; h.wait=lookAgain(); return true; }
   h.tx=x; h.ty=y; h.task=TASK_STUDY; h.wait=0;
   if (!(route(h,true) || routeField(h,x,y))) route(h);   // (no safe way: he walks the straight one, as a villager called to the barracks does)
   return true;
 }
 /** Is villager h a scholar at his station, studying? */
-export const studying = (h: Human) => h.kind===H_VILLAGER && !h.beggar && h.work>=0 && pType[h.work]===B_RESEARCH && h.task===TASK_STUDY && hypot(frontOf(h.work)[0]-h.x,frontOf(h.work)[1]-h.y)<2;
+export const studying = (h: Human) => h.kind===H_VILLAGER && !h.beggar && h.work>=0 && pType[h.work]===B_RESEARCH && h.task===TASK_STUDY && hypot((h.work%PW)*8+4-h.x,((h.work/PW)|0)*8+7.5-h.y)<2;   // (frontOf, without the pairs: since v187)
 /** A builder who has finished a job walks back to his workshop for the materials of the next one: the further he worked from it, the longer the wait. */
 function resupply(h: Human){
   const w=h.work;
   if (w>=0 && h.kind===H_VILLAGER && pType[w]===B_GUILD && workshop(w,h.o)){
-    const [x,y]=frontOf(w);
+    const x=frontX(w), y=frontY(w);
     if (hypot(x-h.x,y-h.y)>2){
       release(h); h.home=-1; h.tx=x; h.ty=y; h.task=TASK_SUPPLY; h.wait=0;
       if (route(h,true) || routeField(h,x,y)) return;
@@ -379,7 +389,7 @@ function fillWalk(n: Nation, w: Walk){
   let through=false;   // (second round: the castle itself may be crossed)
   const open=(t: number) => mine(t) && (through || !wall(t));
   const openXY=(t: number, x: number, y: number) => (owner[t]===me || ferry[t]===me) && !occ[t] && (through || x<wx0 || x>wx1 || y<wy0 || y>wy1);
-  const [dx,dy]=doorOf(n), s=((dy/2)|0)*TW+((dx/2)|0);
+  const dx=doorX(n), dy=doorY(n), s=((dy/2)|0)*TW+((dx/2)|0);
   if (!open(s)) return;
   if (queue.length<f.w*f.h) queue=new Int32Array(f.w*f.h);
   let head=0, tail=0; f.d[f.idx(s)]=0; queue[tail++]=s;
@@ -405,7 +415,7 @@ function fillWalk(n: Nation, w: Walk){
   for (let ty=cy0;ty<=cy0+10;ty++) for (let tx=cx0;tx<=cx0+10;tx++){   // (the wall tiles with ground the first round reached beside them)
     const k=ty*TW+tx, i=f.idx(k); if (i<0 || f.d[i]>=0 || !wall(k) || !mine(k)) continue;
     let best=-1;
-    for (const [ox,oy] of NB){ const j=f.idx((ty+oy)*TW+tx+ox); if (j>=0 && f.d[j]>=0 && (best<0 || f.d[j]<best) && (!ox || !oy || (f.at(ty*TW+tx+ox)>=0 && f.at((ty+oy)*TW+tx)>=0))) best=f.d[j]; }
+    for (let $i=0, $L=NB; $i<$L.length; $i++){ const $e=$L[$i], ox=$e[0], oy=$e[1]; const j=f.idx((ty+oy)*TW+tx+ox); if (j>=0 && f.d[j]>=0 && (best<0 || f.d[j]<best) && (!ox || !oy || (f.at(ty*TW+tx+ox)>=0 && f.at((ty+oy)*TW+tx)>=0))) best=f.d[j]; }
     if (best>=0){ f.d[i]=best+1; queue[tail++]=k; }
   }
   flood();
@@ -414,33 +424,44 @@ function fillWalk(n: Nation, w: Walk){
   if (beyond<30) for (let i=from;i<tail;i++) f.d[f.idx(queue[i])]=-1;
 }
 /** The tiles from t down the field to the gate, or null if the field doesn't reach t. */
-function descent(f: Field, t: number){
-  if (f.at(t)<0) return null;
-  const out=[t];
-  for (let d=f.at(t); d>0; d--){
+/* (since v185 the two ways down are written into two lists of tiles kept for the purpose, and the walk's points worked out one at a time as they
+   are looked at: lists of tiles, a map, and a pair for every point made at every walk planned before) */
+let DA=new Int32Array(1024), DB=new Int32Array(1024);
+/** The way down the walking field from tile t to the gate, a tile a step (each step one lower), into DA (`b` false) or DB: how many tiles,
+    -1 if the field does not reach t or the way breaks off. */
+function descent(f: Field, t: number, b: boolean){
+  const top=f.at(t); if (top<0) return -1;
+  let out=b ? DB : DA; if (out.length<top+1){ out=new Int32Array(Math.max(top+1,out.length*2)); if (b) DB=out; else DA=out; }
+  let n=0; out[n++]=t;
+  for (let d=top; d>0; d--){
     const x=t%TW, y=(t/TW)|0; let next=-1;
-    for (const [ox,oy] of NB){ const k=(y+oy)*TW+x+ox; if (f.at(k)===d-1 && (!ox || !oy || (f.at(y*TW+x+ox)>=0 && f.at((y+oy)*TW+x)>=0))){ next=k; break; } }
-    if (next<0) return null;
-    t=next; out.push(t);
+    for (let e=0;e<8;e++){ const ox=NBX[e], oy=NBY[e], k=(y+oy)*TW+x+ox; if (f.at(k)===d-1 && (!ox || !oy || (f.at(y*TW+x+ox)>=0 && f.at((y+oy)*TW+x)>=0))){ next=k; break; } }
+    if (next<0) return -1;
+    t=next; out[n++]=t;
   }
-  return out;
+  return n;
 }
 /** Plans h's walk to (tx,ty) over the walking field: from where he stands down to the gate and out
     to the goal, the two ways joined where they meet, and pulled straight wherever the line is clear.
     False if the field doesn't reach one end. */
 function routeField(h: Human, tx: number, ty: number){
   const n=W.nations[h.o], f=walkOf(n).f, o=h.o;
-  const a=descent(f,tileOf(h.x,h.y)), b=descent(f,tileOf(tx,ty)); if (!a || !b) return false;
-  const inB=new Map<number, number>(); b.forEach((t,i) => inB.set(t,i));
-  let i=0, j=b.length-1; for (;i<a.length;i++){ const k=inB.get(a[i]); if (k!==undefined){ j=k; break; } }
-  const tiles=[...a.slice(0,i+1)]; for (let k=j-1;k>=0;k--) tiles.push(b[k]);
-  const pts=tiles.map(t => [(t%TW)*2+1, ((t/TW)|0)*2+1]); pts.push([tx,ty]);
-  const q=n.capPlot, ox=(q%PW)*8, oy=((q/PW)|0)*8;
-  const clear=(ax: number, ay: number, bx: number, by: number) => safeWalk(o,ax,ay,bx,by) && !(n.capTile>=0 && crossesCastle(ox,oy,ax,ay,bx,by));
-  const way: number[]=[]; let ax=h.x, ay=h.y, last: number[] | null=null;
-  for (const p of pts){
-    if (last && !clear(ax,ay,p[0],p[1])){ way.push(last[0],last[1]); ax=last[0]; ay=last[1]; }
-    last=p;
+  const la=descent(f,tileOf(h.x,h.y),false); if (la<0) return false;
+  const lb=descent(f,tileOf(tx,ty),true); if (lb<0) return false;
+  const A=DA, B=DB, top=f.at(B[0]);
+  // where the ways meet: the first of A's tiles on B's (B's tile k is the one k steps down, a step lower each: where a tile of A could be on it)
+  let i=0, j=lb-1; for (;i<la;i++){ const k=top-f.at(A[i]); if (k>=0 && k<lb && B[k]===A[i]){ j=k; break; } }
+  // the points: A's tiles up to the meeting, B's back up from below it, and the goal
+  const ea=Math.min(i,la-1), np=ea+1+j+1;
+  const q=n.capPlot, ox=(q%PW)*8, oy=((q/PW)|0)*8, castle=n.capTile>=0;
+  const way: number[]=[]; let ax=h.x, ay=h.y, has=false, lx=0, ly=0;
+  for (let m=0;m<np;m++){
+    let px: number, py: number;
+    if (m<=ea){ const t=A[m]; px=(t%TW)*2+1; py=((t/TW)|0)*2+1; }
+    else if (m<np-1){ const t=B[j-(m-ea)]; px=(t%TW)*2+1; py=((t/TW)|0)*2+1; }
+    else { px=tx; py=ty; }
+    if (has && !(safeWalk(o,ax,ay,px,py) && !(castle && crossesCastle(ox,oy,ax,ay,px,py)))){ way.push(lx,ly); ax=lx; ay=ly; }
+    has=true; lx=px; ly=py;
   }
   h.path=way; h.tx=tx; h.ty=ty;
   return true;
@@ -456,13 +477,15 @@ function homesCache(n: Nation){
   let c=homes.get(n.id);
   if (c && W.tickN>=c.at && W.tickN-c.at<BOOK && c.ver===landVer[n.id] && c.nb===n.blds.length) return c;   // (worked out every BOOK ticks, or when its land or buildings change: since v112)
   if (!c){ c={ at:-1, list:[], off:[], ver:-1, nb:-1 }; homes.set(n.id,c); }
-  const list=c.list, off=c.off; list.length=0; off.length=0; c.at=W.tickN; c.ver=landVer[n.id]; c.nb=n.blds.length;
+  const list=c.list, off=c.off; c.at=W.tickN; c.ver=landVer[n.id]; c.nb=n.blds.length;
   const f=walkOf(n).f;
-  for (const q of n.blds){
+  let nl=0, no=0;   // (the lists written over in place, their length set at the end: emptied first, they were made anew; since v185)
+  for (let $i=0, $L=n.blds; $i<$L.length; $i++){ const q=$L[$i];
     if (!restsIn(q,n.id)) continue;
     const x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5;   // (its door: frontOf, without the pair)
-    if (f.at(tileOf(x,y))<0) off.push(q,x,y); else list.push(q,x,y);   // (a door the walking field doesn't reach: only for those cut off from the capital with it)
+    if (f.at(tileOf(x,y))<0){ off[no++]=q; off[no++]=x; off[no++]=y; } else { list[nl++]=q; list[nl++]=x; list[nl++]=y; }   // (a door the walking field doesn't reach: only for those cut off from the capital with it)
   }
+  list.length=nl; off.length=no;
   return c;
 }
 const homesOf = (n: Nation) => homesCache(n).list;
@@ -471,7 +494,7 @@ export const siegeBattle = (o: number) => !!W.siege[o] && !defendersNear(o);
 /** Militiaman h goes into the castle: at its gate already, in he goes (out of sight); else he walks there. False with no castle. */
 function goKeep(h: Human){
   const n=W.nations[h.o]; if (n.capTile<0) return false;
-  const [x,y]=doorOf(n);
+  const x=doorX(n), y=doorY(n);
   if ((x-h.x)**2+(y-h.y)**2<2){ release(h); h.x=x; h.y=y; h.tx=x; h.ty=y; h.path=[]; h.task=TASK_KEEP; h.wait=lookAgain(); return true; }
   release(h); h.tx=x; h.ty=y; h.task=TASK_KEEP_GO; h.wait=0;
   if (route(h,true) || routeField(h,x,y)) return true;
@@ -482,7 +505,7 @@ function goKeep(h: Human){
 const NEAR_D=new Float64Array(4), NEAR_Q=new Int32Array(4);
 function goRest(h: Human, at=-1){
   const n=W.nations[h.o];
-  if (restsIn(at,h.o) && room(at)>0){ const [x,y]=frontOf(at); if ((x-h.x)**2+(y-h.y)**2<1){ h.rest=at; pIn[at]++; h.x=x; h.y=y; h.tx=x; h.ty=y; h.task=TASK_REST; h.wait=lookAgain(); return true; } }   // already at its door
+  if (restsIn(at,h.o) && room(at)>0){ const x=frontX(at), y=frontY(at); if ((x-h.x)**2+(y-h.y)**2<1){ h.rest=at; pIn[at]++; h.x=x; h.y=y; h.tx=x; h.ty=y; h.task=TASK_REST; h.wait=lookAgain(); return true; } }   // already at its door
   // the nearest houses with room, nearest first (the four nearest): the first he can walk to. One standing where the walking field doesn't
   // reach (ground of his kingdom cut off from its capital) looks at the houses there too, and only goes by a straight way: the field's way
   // can't start from where he stands (since v164: before, he tried and failed at every house every few seconds, for good)
@@ -497,7 +520,7 @@ function goRest(h: Human, at=-1){
     }
   } }
   for (let i=0;i<k;i++){ const d=nd[i], q=nq[i];   // (planning a walk never looks for a home: the four stay as they are)
-    const [x,y]=frontOf(q);
+    const x=frontX(q), y=frontY(q);
     h.rest=q; pIn[q]++; h.tx=x; h.ty=y; h.wait=0;
     if (d<1){ h.x=x; h.y=y; h.task=TASK_REST; h.wait=lookAgain(); return true; }   // already there
     h.task=TASK_REST_GO;
@@ -519,12 +542,12 @@ function canSleep(h: Human){
   return sleepRule.on && h.kind===H_VILLAGER && h.task===TASK_REST && h.hp>0 && !h.beggar && !h.gar && h.work<0 && h.home<0 && h.housed && h.brave<0 && W.nations[h.o].alive && restsIn(h.rest,h.o);
 }
 function fallAsleep(h: Human){   // (the caller takes him off W.humans)
-  const q=h.rest; if (!pSleep[q]) W.sleepQ.push(q);
+  const q=h.rest; if (!pSleep[q]){ const f=listed(); if (!f[q]){ f[q]=1; W.sleepQ.push(q); } }   // (a house still listed, emptied and slept in again, is not listed twice: since v187)
   pSleep[q]++; pSleepO[q]=h.o; W.nations[h.o].sleepers++;
-  if (sleepIdxQ===W.sleepQ) (sleepIdx[h.o] ??= []).push(q);   // (the index of them by kingdom kept up to date)
+  if (sleepIdxQ===W.sleepQ && sleepIdxVer===sleepVer) (sleepIdx[h.o] ??= []).push(q);   // (the index of them by kingdom kept up to date)
 }
 function wakeAt(q: number){
-  const n=W.nations[pSleepO[q]], [x,y]=frontOf(q), h=makeHuman(n,H_VILLAGER,x,y);
+  const n=W.nations[pSleepO[q]], x=frontX(q), y=frontY(q), h=makeHuman(n,H_VILLAGER,x,y);
   h.housed=true; h.rest=q; h.task=TASK_REST; h.wait=lookAgain();
   pSleep[q]--; n.sleepers--; W.humans.push(h);
   return h;
@@ -532,56 +555,75 @@ function wakeAt(q: number){
 /* The houses with sleepers by kingdom (since v152): W.sleepQ sorted out by kingdom once a tick, when first wanted, and kept up to date as people
    fall asleep in that tick. A kingdom's list may hold houses no longer its or emptied (the caller looks again); never misses one. Before, every
    call looked through the sleeping houses of every kingdom. */
-let sleepIdx: number[][]=[], sleepIdxQ: number[] | null=null;
+let sleepIdx: number[][]=[], sleepIdxQ: number[] | null=null, sleepIdxVer=-1;
+let sleepVer=0;   // (W.sleepQ looked through again, in place, by checkSleepers: since v185, a new list each time before, which its identity told)
+const sleepCnt=new Int32Array(256);   // (by kingdom: pSleepO is a byte)
 /* (since v180 kept until W.sleepQ is replaced, every BOOK ticks, rather than made again every tick: its one user, wakeNear, takes the nearest
    house, ties by plot, so houses listed twice or no longer slept in change nothing) */
 function sleepHouses(o: number): number[] {
-  if (sleepIdxQ!==W.sleepQ){
-    sleepIdxQ=W.sleepQ;
-    for (const a of sleepIdx) if (a) a.length=0;
-    for (const q of W.sleepQ) (sleepIdx[pSleepO[q]] ??= []).push(q);
+  if (sleepIdxQ!==W.sleepQ || sleepIdxVer!==sleepVer){
+    sleepIdxQ=W.sleepQ; sleepIdxVer=sleepVer;
+    // (each kingdom's list written over in place, its length set at the end: emptied first, they were made anew; since v185)
+    const cnt=sleepCnt; cnt.fill(0);
+    for (let $i=0, $L=W.sleepQ; $i<$L.length; $i++){ const q=$L[$i]; const o=pSleepO[q], a=sleepIdx[o] ??= []; a[cnt[o]++]=q; }
+    for (let o=0;o<sleepIdx.length;o++){ const a=sleepIdx[o]; if (a) a.length=cnt[o]; }
   }
   return sleepIdx[o] ?? [];
 }
+let WCS=new Int32Array(256), WDS=new Float64Array(256);
 /** Up to k of kingdom n's sleepers wake, those in the houses nearest (x,y) first (ties by plot). */
 export function wakeNear(n: Nation, k: number, x: number, y: number): Human[] {
   const out: Human[]=[]; if (k<=0 || n.sleepers<=0) return out;
-  const qs=sleepHouses(n.id), cs: number[]=[], ds: number[]=[];
-  for (const q of qs){ if (!pSleep[q] || pSleepO[q]!==n.id) continue; const [fx,fy]=frontOf(q); cs.push(q); ds.push((fx-x)**2+(fy-y)**2); }
+  const qs=sleepHouses(n.id);
+  // (the houses and their distances in lists kept for the purpose: since v185, two new lists and a pair for every house each time before)
+  if (WCS.length<qs.length){ WCS=new Int32Array(qs.length*2); WDS=new Float64Array(qs.length*2); }
+  const cs=WCS, ds=WDS; let nc=0;
+  for (let $i=0, $L=qs; $i<$L.length; $i++){ const q=$L[$i]; if (!pSleep[q] || pSleepO[q]!==n.id) continue; const fx=(q%PW)*8+4, fy=((q/PW)|0)*8+7.5; cs[nc]=q; ds[nc]=(fx-x)**2+(fy-y)**2; nc++; }
   // (the nearest house picked out at a time, ties by plot, the order a sort gives: since v164, the whole list sorted before, a distance at every comparison)
   while (out.length<k){
-    let b=-1; for (let i=0;i<cs.length;i++) if (pSleep[cs[i]] && (b<0 || ds[i]<ds[b] || (ds[i]===ds[b] && cs[i]<cs[b]))) b=i;
+    let b=-1; for (let i=0;i<nc;i++) if (pSleep[cs[i]] && (b<0 || ds[i]<ds[b] || (ds[i]===ds[b] && cs[i]<cs[b]))) b=i;
     if (b<0) break;
     const q=cs[b]; while (pSleep[q] && out.length<k) out.push(wakeAt(q));
   }
   return out;
 }
 /** Every sleeper of kingdom o wakes (its kingdom falls to another: they change hands as people). */
-export function wakeAll(o: number){ for (const q of W.sleepQ) if (pSleepO[q]===o) while (pSleep[q]) wakeAt(q); }
+export function wakeAll(o: number){ for (let $i=0, $L=W.sleepQ; $i<$L.length; $i++) { const q=$L[$i]; if (pSleepO[q]===o) while (pSleep[q]) wakeAt(q); } }
 /** A sleeper of kingdom n's goes into its castle's garrison, straight from his bed. False if it has none. */
 export function takeSleeper(n: Nation){
-  for (const q of W.sleepQ){ if (!pSleep[q] || pSleepO[q]!==n.id) continue; pSleep[q]--; if (pIn[q]>0) pIn[q]--; n.sleepers--; return true; }
+  for (let $i=0, $L=W.sleepQ; $i<$L.length; $i++){ const q=$L[$i]; if (!pSleep[q] || pSleepO[q]!==n.id) continue; pSleep[q]--; if (pIn[q]>0) pIn[q]--; n.sleepers--; return true; }
   return false;
 }
 /** Every BOOK ticks: the houses with sleepers looked at. A house lost (burnt, run down, taken, gone) wakes them (they go elsewhere, or die on
     the enemy's ground); a fallen kingdom's are gone. The counts are made exact again. */
-const SEEN=new StampSet(1<<14);   // (plots: since v152, a new Set every look before)
-function checkSleepers(){
-  const N=W.nations; for (const n of N) n.sleepers=0;
-  const keep: number[]=[], seen=SEEN; seen.clear();
-  for (const q of W.sleepQ){
-    if (!pSleep[q] || seen.has(q)) continue;   // (a house emptied and slept in again is in the list twice: counted once)
-    seen.add(q);
-    const o=pSleepO[q], n=N[o];
-    if (!n?.alive){ pIn[q]=Math.max(0,pIn[q]-pSleep[q]); pSleep[q]=0; continue; }
-    if (!restsIn(q,o)){ n.sleepers+=pSleep[q]; while (pSleep[q]) wakeAt(q); continue; }
-    n.sleepers+=pSleep[q]; keep.push(q);
+/* The houses in W.sleepQ, marked (since v187): a house emptied and slept in again before the list is next looked through keeps its place in it,
+   rather than being listed again at its end. Its first place was the one that counted before (every look at the list takes the first), so the
+   order is the same; and the look every BOOK ticks needs no set of the houses seen. */
+let LISTED=new Uint8Array(0), listedQ: number[] | null=null;
+function listed(){
+  if (listedQ!==W.sleepQ || LISTED.length!==NP){   // (a new match: a new list)
+    listedQ=W.sleepQ; if (LISTED.length!==NP) LISTED=new Uint8Array(NP); else LISTED.fill(0);
+    for (let i=0;i<listedQ.length;i++) LISTED[listedQ[i]]=1;
   }
-  W.sleepQ=keep;
+  return LISTED;
+}
+function checkSleepers(){
+  const N=W.nations; for (let $i=0, $L=N; $i<$L.length; $i++) { const n=$L[$i]; n.sleepers=0; }
+  const Q=W.sleepQ, f=listed();
+  let j=0;   // (the houses kept, written over the list in place, in order: since v185, a new list each time before)
+  for (let i=0;i<Q.length;i++){
+    const q=Q[i];
+    if (!pSleep[q]){ f[q]=0; continue; }
+    const o=pSleepO[q], n=N[o];
+    if (!n?.alive){ pIn[q]=Math.max(0,pIn[q]-pSleep[q]); pSleep[q]=0; f[q]=0; continue; }
+    if (!restsIn(q,o)){ n.sleepers+=pSleep[q]; while (pSleep[q]) wakeAt(q); f[q]=0; continue; }
+    n.sleepers+=pSleep[q]; Q[j++]=q;
+  }
+  Q.length=j; sleepVer++;
 }
 export function makeHuman(n: Nation, kind: number, x: number, y: number): Human {
   // (the fields every pass over the people reads come first, together at the front of the object: since v182; the same values)
-  return { id:++W.humanSeq, o:n.id, kind, task:TASK_ROAM, hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, war:-1, work:-1, gar:false, home:-1, base:-1, elite:0,
+  return { id:++W.humanSeq, idg:0, o:n.id, kind, task:TASK_ROAM, hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, war:-1, work:-1, gar:false, home:-1, base:-1, elite:0,
     militia:false, beggar:false, housed:false, rest:-1, tier:kind===H_SOLDIER?1:0, arch:false, x, y, wait:0, pad:false, homeless:0, fix:-1, post:-1,
     to:0, tx:x, ty:y, path:[], sp:(kind===H_SOLDIER?4:3)+W.prand()*2, site:-1, duel:-1,
     by:0, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, calm:0, lead:0, fk:-1, line:-1, fx:x, fy:y,
@@ -592,8 +634,9 @@ export function makeHuman(n: Nation, kind: number, x: number, y: number): Human 
     siege comes out of the castle's gate, into the fight. */
 function birthplace(n: Nation, militia: boolean): [number, number] {
   if (!militia){
-    const homes: number[]=[]; for (const q of n.blds) if (restsIn(q,n.id) && !occ[pCenter[q]]) homes.push(q);
-    if (homes.length){ const q=homes[(W.prand()*homes.length)|0]; return frontOf(q); }
+    // (counted, then the one drawn found by its place among them: since v187, a list of them made at every birth)
+    const B=n.blds; let k=0; for (let i=0;i<B.length;i++){ const q=B[i]; if (restsIn(q,n.id) && !occ[pCenter[q]]) k++; }
+    if (k){ let j=(W.prand()*k)|0; for (let i=0;i<B.length;i++){ const q=B[i]; if (restsIn(q,n.id) && !occ[pCenter[q]] && j--===0) return frontOf(q); } }
   }
   return doorOf(n);
 }
@@ -623,16 +666,19 @@ const kitOf = (u: Unit) => u.stored[3]>0 ? 3 : u.stored[2]>0 ? 2 : u.stored[1]>0
     barracks with room that ranks first (above), the nearest of those, to train. */
 function recruitNow(n: Nation, h: Human, mine: Human[]){
   if (n.gold<0 || Math.round(n.soldierShare*(mine.length+n.sleepers+1))-armed(mine)<=0) return false;
-  let best: number[] | null=null, bd=Infinity, bw=-1;
-  for (const [q,k] of eliteRoom(n,mine)){ if (k<=0) continue; const w=eliteWorth(q), [x,y]=frontOf(q), d=(x-h.x)**2+(y-h.y)**2; if (w>bw || (w===bw && d<bd)){ bw=w; bd=d; best=[q]; } }   // (an elite place first)
-  if (!best) for (const [u,k] of roomIn(n,mine)){ if (k<=0) continue; const w=kitOf(u), d=(u.x-h.x)**2+(u.y-h.y)**2; if (w>bw || (w===bw && d<bd)){ bw=w; bd=d; best=plainPlots(u); } }
-  return !!best && sendToTrain(h,nearestPlot(best,h.x,h.y),T_SOLDIER);
+  // (the places looked through in the lists eliteRoomIn and roomIn fill, with no maps, pairs or lists made: since v185)
+  let bq=-1, bu: Unit | undefined, bd=Infinity, bw=-1;
+  const ne=eliteRoomIn(n,mine);
+  for (let j=0;j<ne;j++){ const q=EQ[j], k=EK[j]; if (k<=0) continue; const w=eliteWorth(q), x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5, d=(x-h.x)**2+(y-h.y)**2; if (w>bw || (w===bw && d<bd)){ bw=w; bd=d; bq=q; } }   // (an elite place first)
+  if (bq<0){ const nr=roomIn(n,mine); for (let j=0;j<nr;j++){ const u=RU[j], k=RK[j]; if (k<=0) continue; const w=kitOf(u), d=(u.x-h.x)**2+(u.y-h.y)**2; if (w>bw || (w===bw && d<bd)){ bw=w; bd=d; bu=u; } } }
+  if (bq>=0) return sendToTrain(h,bq,T_SOLDIER);
+  return !!bu && sendToTrain(h,nearestPlain(bu,h.x,h.y),T_SOLDIER);
 }
 
 /** Sends h to plot b (a barracks, or the castle for militia) to come out as `to` (T_*). A soldier who
     can't get there without leaving the kingdom or climbing the castle stays where he is (returns false). */
 function sendToTrain(h: Human, b: number, to: number){
-  const n=W.nations[h.o], [x,y]=pType[b]===B_CASTLE ? doorOf(n) : frontOf(b), wasTask=h.task, wasTx=h.tx, wasTy=h.ty, wasWait=h.wait, path=h.path;   // (one by one: a list of them, of doubles, gave the task back boxed)
+  const n=W.nations[h.o], cas=pType[b]===B_CASTLE, x=cas ? doorX(n) : frontX(b), y=cas ? doorY(n) : frontY(b), wasTask=h.task, wasTx=h.tx, wasTy=h.ty, wasWait=h.wait, path=h.path;   // (one by one: a list of them, of doubles, gave the task back boxed)
   h.task=TASK_TO_TRAIN; h.tx=x; h.ty=y;
   const picky=h.kind===H_SOLDIER && !h.militia;   // (militia go the way villagers do)
   if (!(route(h,true) || routeField(h,x,y))){   // (round the walls by the way that is clear, else by the walking field; only then, for a villager, across them)
@@ -656,32 +702,64 @@ function nearest(list: Human[], cx: number, cy: number){
 }
 
 /** Under arms: soldiers and militia, counting those on their way to switch as what they will be. */
-const armed = (mine: Human[]) => { let k=0; for (const h of mine) k += switching(h) ? +(h.to!==T_VILLAGER) : +(h.kind===H_SOLDIER); return k; };
-/** The ordinary barracks plots of unit u (where its spearmen and archers train), on ground nobody occupies. */
-const plainPlots = (u: Unit) => u.plots.filter(k => !pElite[k] && !occ[pCenter[k]]);
-/** Free places in each of n's barracks: its room, less its soldiers and those on their way to train there.
-    (Counted from the soldiers themselves: the barracks are only told who is theirs later in the tick.) */
-function roomIn(n: Nation, mine: Human[]){
-  const room=new Map<Unit, number>();
-  for (const u of units[n.id] ?? []) if (plainPlots(u).length) room.set(u,u.cap-u.eliteCap);   // (the ordinary places: an elite barracks' are its own, eliteRoom; a barracks the enemy occupies takes nobody)
-  for (const h of mine){
-    const q = h.kind===H_SOLDIER && !h.militia && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
-    if (q<0 || pElite[q]) continue;
-    const u=unitAt(q); if (u && room.has(u)) room.set(u,room.get(u)!-1);
-  }
-  return room;
+const armed = (mine: Human[]) => { let k=0; for (let i=0;i<mine.length;i++){ const h=mine[i]; k += switching(h) ? +(h.to!==T_VILLAGER) : +(h.kind===H_SOLDIER); } return k; };
+/* (since v185 the free places are counted into lists kept for the purpose, by index, rather than into a new map every time, with a new list of
+   each barracks' plots made to see if it had any to train in: the people's lists looked through by index, as a loop over them in these long
+   functions made garbage at every man) */
+/** Has barracks u an ordinary plot (where its spearmen and archers train) on ground nobody occupies? */
+const hasPlain = (u: Unit) => { const P=u.plots; for (let i=0;i<P.length;i++){ const k=P[i]; if (!pElite[k] && !occ[pCenter[k]]) return true; } return false; };
+/** The ordinary plot of u (as hasPlain) whose front is nearest (x,y), ties by plot: nearestPlot of those plots. */
+function nearestPlain(u: Unit, x: number, y: number){
+  let best=-1, bd=Infinity; const P=u.plots;
+  for (let i=0;i<P.length;i++){ const q=P[i]; if (pElite[q] || occ[pCenter[q]]) continue; const fx=(q%PW)*8+4, fy=((q/PW)|0)*8+7.5, d=(fx-x)**2+(fy-y)**2; if (d<bd || (d===bd && q<best)){ bd=d; best=q; } }
+  return best;
 }
-/** Free places at each of n's elite barracks: by plot. A barracks standing goes on training its elite even once the key provinces are
-    lost (since v140): holding them is what it takes to build one, not to keep one. */
-function eliteRoom(n: Nation, mine: Human[]){
-  const room=new Map<number, number>();
-  for (const u of units[n.id] ?? []) for (const q of u.plots) if (pElite[q] && !occ[pCenter[q]]) room.set(q,UNIT_SIZE);
-  if (!room.size) return room;
-  for (const h of mine){
-    const q = h.kind===H_SOLDIER && h.elite && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
-    if (q>=0 && room.has(q)) room.set(q,room.get(q)!-1);
+/** Free places in each of n's barracks that has an ordinary plot to train in: its room, less its soldiers and those on their way to train
+    there. (Counted from the soldiers themselves: the barracks are only told who is theirs later in the tick.) Left in RU (the barracks, in the
+    order of n's) and RK (the places: below 0 if it has too many); how many. */
+const RU: Unit[]=[]; let RK=new Int32Array(64);
+function roomIn(n: Nation, mine: Human[]): number {
+  const U=units[n.id]; let nr=0;
+  if (U) for (let j=0;j<U.length;j++){ const u=U[j]; if (!hasPlain(u)) continue; if (nr>=RK.length){ const g=new Int32Array(RK.length*2); g.set(RK); RK=g; } RU[nr]=u; RK[nr]=u.cap-u.eliteCap; nr++; }   // (the ordinary places: an elite barracks' are its own, eliteRoomIn; a barracks the enemy occupies takes nobody)
+  if (!nr) return 0;
+  for (let i=0;i<mine.length;i++){
+    const h=mine[i], q = h.kind===H_SOLDIER && !h.militia && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
+    if (q<0 || pElite[q]) continue;
+    const u=unitAt(q); if (!u) continue;
+    const j=roomIdx(u,nr); if (j>=0) RK[j]--;
   }
-  return room;
+  return nr;
+}
+/** Barracks u's place in RU (of the first nr), or -1. */
+const roomIdx = (u: Unit, nr: number) => { for (let j=0;j<nr;j++) if (RU[j]===u) return j; return -1; };
+/** Free places at each of n's elite barracks, by plot: left in EQ (the plots, in the order of n's barracks and their plots) and EK (the
+    places); how many plots. A barracks standing goes on training its elite even once the key provinces are lost (since v140): holding them
+    is what it takes to build one, not to keep one. */
+let EQ=new Int32Array(64), EK=new Int32Array(64), EORD=new Int32Array(64);
+function eliteRoomIn(n: Nation, mine: Human[]): number {
+  const U=units[n.id]; let ne=0;
+  if (U) for (let j=0;j<U.length;j++){ const P=U[j].plots; for (let i=0;i<P.length;i++){ const q=P[i]; if (!pElite[q] || occ[pCenter[q]]) continue; if (ne>=EQ.length){ const a=new Int32Array(EQ.length*2), b=new Int32Array(EQ.length*2); a.set(EQ); b.set(EK); EQ=a; EK=b; EORD=new Int32Array(EQ.length); } EQ[ne]=q; EK[ne]=UNIT_SIZE; ne++; } }
+  if (!ne) return 0;
+  for (let i=0;i<mine.length;i++){
+    const h=mine[i], q = h.kind===H_SOLDIER && h.elite && h.base>=0 ? h.base : switching(h) && h.to===T_SOLDIER ? h.site : -1;
+    if (q<0) continue;
+    for (let j=0;j<ne;j++) if (EQ[j]===q){ EK[j]--; break; }
+  }
+  return ne;
+}
+/** How many elite barracks plots n has on ground nobody occupies (eliteRoomIn's count, without the places). */
+function eliteCount(n: Nation){
+  const U=units[n.id]; let ne=0;
+  if (U) for (let j=0;j<U.length;j++){ const P=U[j].plots; for (let i=0;i<P.length;i++){ const q=P[i]; if (pElite[q] && !occ[pCenter[q]]) ne++; } }
+  return ne;
+}
+/** Not busy: free to be called up or to stand down (balance). */
+const freeHand = (h: Human) => !switching(h) && !h.beggar && h.home<0 && h.war<0 && h.work<0;
+/** The one of list (not empty) nearest (cx,cy), ties by id: nearest(list,cx,cy)[0], without sorting the list (since v185). */
+function nearestOf(list: Human[], cx: number, cy: number): Human {
+  let best=list[0], bd=(best.x-cx)**2+(best.y-cy)**2;
+  for (let i=1;i<list.length;i++){ const h=list[i], d=(h.x-cx)**2+(h.y-cy)**2; if (d<bd || (d===bd && h.id<best.id)){ bd=d; best=h; } }
+  return best;
 }
 /** True while all n's militia are called up to a front: they fight as they are, and nobody fills the barracks from them. */
 const reservesOut = (_n: Nation) => false;   // (militia stay at home: wars are fought by the armies)
@@ -691,10 +769,7 @@ const reservesOut = (_n: Nation) => false;   // (militia stay at home: wars are 
     full (or with no barracks at all), villagers train at the castle as militia. With too many under
     arms, militia stand down first. */
 function balance(n: Nation, mine: Human[], barracks: number[]){
-  if (n.capTile<0){
-    // no capital: nowhere to store anything, so loads are dropped and gathering stops
-  }
-  const room=roomIn(n,mine);
+  const nr=roomIn(n,mine);   // (the free places by barracks: RU, RK)
   // militia at home (not on guard at a watchtower) take the free places, one walking to each barracks at a time
   const militia=reservesOut(n) ? [] : mine.filter(h => homeMilitia(h) && h.post<0);
   let forMilitia=0;
@@ -702,80 +777,101 @@ function balance(n: Nation, mine: Human[], barracks: number[]){
     // every free place of every barracks gets its militiaman at once, the nearest first
     let left=militia.length;
     const free=militia.filter(h => !switching(h));
-    for (const [u,k] of room){
+    for (let j=0;j<nr;j++){
+      const u=RU[j], k=RK[j];
       if (k<=0) continue;
       forMilitia+=Math.min(k,left); left=Math.max(0,left-k);
       for (let i=0;i<k && free.length;i++){
-        const pick=nearest(free,u.x,u.y)[0];
+        const pick=nearestOf(free,u.x,u.y);
         free.splice(free.indexOf(pick),1);
-        if (sendToTrain(pick,nearestPlot(plainPlots(u),pick.x,pick.y),T_SOLDIER)) room.set(u,room.get(u)!-1);
+        if (sendToTrain(pick,nearestPlain(u,pick.x,pick.y),T_SOLDIER)) RK[j]--;
       }
     }
   }
-  let spare=0; for (const k of room.values()) spare+=Math.max(0,k);
+  let spare=0; for (let j=0;j<nr;j++) spare+=Math.max(0,RK[j]);
   spare=Math.max(0,spare-forMilitia);   // what is left once the militia have their places
   // militia are raised only to defend a besieged capital: once the siege is over, those the barracks have no room for stay round the castle
   // while the kingdom is at war (to fight the next siege), and in peace go back to work
   if (!W.siege[n.id] && !warringNow(n.id) && n.capTile>=0){
     let left=militia.length-forMilitia;
-    for (const h of militia){ if (left<=0) break; if (switching(h)) continue; if (sendToTrain(h,n.capPlot,T_VILLAGER)) left--; }
+    for (let i=0;i<militia.length;i++){ const h=militia[i]; if (left<=0) break; if (switching(h)) continue; if (sendToTrain(h,n.capPlot,T_VILLAGER)) left--; }
   }
   let diff=Math.round(n.soldierShare*(mine.length+n.sleepers))-armed(mine);
   if (!diff) return;
   if (diff>0 && n.gold<0) return;   // nobody signs up while there is no money for wages
   // first turn back anyone still walking to switch the other way
-  for (const h of mine){ if (!diff) return; if (h.task===TASK_TO_TRAIN && (diff>0 ? h.to===T_VILLAGER : h.kind===H_VILLAGER)){ backToRoam(h); diff+=diff>0 ? -1 : 1; } }
-  const [gx,gy]=doorOf(n), awayOf=new Map<number, number>();
-  const away=(h: Human)=>{ let d=awayOf.get(h.id); if (d===undefined){ const [x,y]=barracks.length ? frontOf(nearestPlot(barracks,h.x,h.y)) : [gx,gy]; d=(h.x-x)**2+(h.y-y)**2; awayOf.set(h.id,d); } return d; };   // (worked out once a man, not at every comparison of a sort)
-  const free=(h: Human) => !switching(h) && !h.beggar && h.home<0 && h.war<0 && h.work<0;
+  for (let i=0;i<mine.length;i++){ const h=mine[i]; if (!diff) return; if (h.task===TASK_TO_TRAIN && (diff>0 ? h.to===T_VILLAGER : h.kind===H_VILLAGER)){ backToRoam(h); diff+=diff>0 ? -1 : 1; } }
+  const cq=n.capPlot, gx=(cq%PW)*8+8, gy=((cq/PW)|0)*8+15;   // (doorOf n)
   if (diff>0){
     // sleepers wake for it, those nearest a barracks, as many as the villagers up and about fall short (since v112)
-    if (n.sleepers>0 && spare+eliteRoom(n,mine).size>0){
-      let up=0; for (const h of mine) if (h.kind===H_VILLAGER && free(h)) up++;
-      const [bx,by]=barracks.length ? frontOf(barracks[0]) : [gx,gy];
-      for (const h of wakeNear(n,Math.min(diff,spare+UNIT_SIZE)-up,bx,by)) mine.push(h);
+    if (n.sleepers>0 && spare+eliteCount(n)>0){
+      let up=0; for (let i=0;i<mine.length;i++){ const h=mine[i]; if (h.kind===H_VILLAGER && freeHand(h)) up++; }
+      const b0=barracks.length ? barracks[0] : -1, bx=b0>=0 ? (b0%PW)*8+4 : gx, by=b0>=0 ? ((b0/PW)|0)*8+7.5 : gy;   // (frontOf the first barracks, or the door)
+      const woke=wakeNear(n,Math.min(diff,spare+UNIT_SIZE)-up,bx,by); for (let i=0;i<woke.length;i++) mine.push(woke[i]);
     }
     // the elite barracks first, the strongest elite first: a villager each, the nearest, for 30 s of training (they are the army's best)
-    const er=[...eliteRoom(n,mine)].sort((a,b) => eliteWorth(b[0])-eliteWorth(a[0]) || a[0]-b[0]);
-    for (const [q,k] of er){
-      for (let i=0;i<k && diff>0;i++){
-        let best: Human | undefined, bd=Infinity; const [x,y]=frontOf(q);
-        for (const h of mine){ if (h.kind!==H_VILLAGER || !free(h)) continue; const e=(h.x-x)**2+(h.y-y)**2; if (e<bd || (e===bd && best && h.id<best.id)){ bd=e; best=h; } }
-        if (!best || !sendToTrain(best,q,T_SOLDIER)) break;
-        diff--;
+    const ne=eliteRoomIn(n,mine);
+    if (ne){
+      // (the plots in the order of their worth, the strongest first, ties by plot: the order the sort of the pairs gave)
+      const ord=EORD; for (let j=0;j<ne;j++) ord[j]=j;
+      for (let a=1;a<ne;a++){ const v=ord[a], wv=eliteWorth(EQ[v]); let b=a-1; while (b>=0){ const u=ord[b]; if (!((wv-eliteWorth(EQ[u]) || EQ[u]-EQ[v])>0)) break; ord[b+1]=u; b--; } ord[b+1]=v; }
+      for (let t=0;t<ne;t++){
+        const j=ord[t], q=EQ[j], k=EK[j], x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5;
+        for (let i=0;i<k && diff>0;i++){
+          let best: Human | undefined, bd=Infinity;
+          for (let m=0;m<mine.length;m++){ const h=mine[m]; if (h.kind!==H_VILLAGER || !freeHand(h)) continue; const e=(h.x-x)**2+(h.y-y)**2; if (e<bd || (e===bd && best && h.id<best.id)){ bd=e; best=h; } }
+          if (!best || !sendToTrain(best,q,T_SOLDIER)) break;
+          diff--;
+        }
       }
     }
     if (diff<=0 || spare<=0) return;   // (no room in any barracks: nobody is trained, so nobody need be sorted)
-    // villagers nearest a barracks: into its free places while there are any (a barracks with armour waiting first)
-    const cands=mine.filter(h => free(h) && h.kind===H_VILLAGER).sort((a,b) => away(a)-away(b) || a.id-b.id);
-    for (const h of cands){
-      if (!diff) return;
-      let plot=-1;
-      if (spare>0){ let bd=Infinity, bw=-1; for (const [u,k] of room) if (k>0){ const w=kitOf(u), q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (w>bw || (w===bw && e<bd)){ bw=w; bd=e; plot=q; } } }
-      if (plot<0) break;   // (no room left in any barracks: soldiers are trained only there)
-      if (sendToTrain(h,plot,T_SOLDIER)){ const u=unitAt(plot)!; room.set(u,room.get(u)!-1); spare--; diff--; }
-    }
-    // the lock is on and the free villagers are used up: the professionals leave their work to train too, while the barracks have room
-    if (diff>0 && n.draftAll && spare>0){
-      const pros=mine.filter(h => h.kind===H_VILLAGER && !h.beggar && h.work>=0 && !switching(h) && h.war<0).sort((a,b) => away(a)-away(b) || a.id-b.id);
-      for (const h of pros){
-        if (diff<=0 || spare<=0) break;
-        let plot=-1, bd=Infinity; for (const [u,k] of room) if (k>0){ const q=nearestPlot(plainPlots(u),h.x,h.y), [x,y]=frontOf(q), e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } }
-        if (plot<0) break;
-        h.work=-1; h.load=0; h.make=0; h.dest=-1; setFix(h,-1);
-        if (sendToTrain(h,plot,T_SOLDIER)){ const u=unitAt(plot)!; room.set(u,room.get(u)!-1); spare--; diff--; }
-      }
-    }
+    hireVillagers(n,mine,barracks,nr,diff,spare,gx,gy);
     return;
   }
-  // too many: militia go back to work first (at the castle), then the levy (at a barracks), the least armoured first; the professionals last (since v162)
-  diff=-diff;
-  const cands=mine.filter(h => free(h) && h.kind===H_SOLDIER).sort((a,b)=>(+b.militia - +a.militia) || (+(a.elite>0) - +(b.elite>0)) || a.tier-b.tier || away(a)-away(b) || a.id-b.id);
-  for (const h of cands){ if (!diff) return; if (h.militia || !barracks.length ? n.capTile>=0 && sendToTrain(h,n.capPlot,T_VILLAGER) : sendToTrain(h,nearestPlot(barracks,h.x,h.y),T_VILLAGER)) diff--; }
+  shedSoldiers(n,mine,barracks,-diff,gx,gy);
+}
+/** How far h is from the front of the nearest of the barracks (or from the castle's door (gx,gy), with none), squared. */
+function awayFrom(h: Human, barracks: number[], gx: number, gy: number){
+  let x=gx, y=gy; if (barracks.length){ const q=nearestPlot(barracks,h.x,h.y); x=(q%PW)*8+4; y=((q/PW)|0)*8+7.5; }
+  return (h.x-x)**2+(h.y-y)**2;
+}
+/** balance, wanting more under arms with room in the barracks: villagers nearest a barracks go into its free places while there are any (a
+    barracks with armour waiting first); with the lock on, the professionals after them. (Seldom reached: a function of its own, since v185.) */
+function hireVillagers(n: Nation, mine: Human[], barracks: number[], nr: number, diff: number, spare: number, gx: number, gy: number){
+  const awayOf=new Map<number, number>();
+  const away=(h: Human)=>{ let d=awayOf.get(h.id); if (d===undefined){ d=awayFrom(h,barracks,gx,gy); awayOf.set(h.id,d); } return d; };   // (worked out once a man, not at every comparison of a sort)
+  const cands=mine.filter(h => freeHand(h) && h.kind===H_VILLAGER).sort((a,b) => away(a)-away(b) || a.id-b.id);
+  for (let $i=0, $L=cands; $i<$L.length; $i++){ const h=$L[$i];
+    if (!diff) return;
+    let plot=-1;
+    if (spare>0){ let bd=Infinity, bw=-1; for (let j=0;j<nr;j++){ const u=RU[j]; if (RK[j]>0){ const w=kitOf(u), q=nearestPlain(u,h.x,h.y), x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5, e=(h.x-x)**2+(h.y-y)**2; if (w>bw || (w===bw && e<bd)){ bw=w; bd=e; plot=q; } } } }
+    if (plot<0) break;   // (no room left in any barracks: soldiers are trained only there)
+    if (sendToTrain(h,plot,T_SOLDIER)){ const j=roomIdx(unitAt(plot)!,nr); if (j>=0) RK[j]--; spare--; diff--; }
+  }
+  // the lock is on and the free villagers are used up: the professionals leave their work to train too, while the barracks have room
+  if (diff>0 && n.draftAll && spare>0){
+    const pros=mine.filter(h => h.kind===H_VILLAGER && !h.beggar && h.work>=0 && !switching(h) && h.war<0).sort((a,b) => away(a)-away(b) || a.id-b.id);
+    for (let $i=0, $L=pros; $i<$L.length; $i++){ const h=$L[$i];
+      if (diff<=0 || spare<=0) break;
+      let plot=-1, bd=Infinity; for (let j=0;j<nr;j++){ const u=RU[j]; if (RK[j]>0){ const q=nearestPlain(u,h.x,h.y), x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5, e=(h.x-x)**2+(h.y-y)**2; if (e<bd){ bd=e; plot=q; } } }
+      if (plot<0) break;
+      h.work=-1; h.load=0; h.make=0; h.dest=-1; setFix(h,-1);
+      if (sendToTrain(h,plot,T_SOLDIER)){ const j=roomIdx(unitAt(plot)!,nr); if (j>=0) RK[j]--; spare--; diff--; }
+    }
+  }
+}
+/** balance, with too many under arms (`diff` of them): militia go back to work first (at the castle), then the levy (at a barracks), the
+    least armoured first; the professionals last (since v162). */
+function shedSoldiers(n: Nation, mine: Human[], barracks: number[], diff: number, gx: number, gy: number){
+  const awayOf=new Map<number, number>();
+  const away=(h: Human)=>{ let d=awayOf.get(h.id); if (d===undefined){ d=awayFrom(h,barracks,gx,gy); awayOf.set(h.id,d); } return d; };
+  const cands=mine.filter(h => freeHand(h) && h.kind===H_SOLDIER).sort((a,b)=>(+b.militia - +a.militia) || (+(a.elite>0) - +(b.elite>0)) || a.tier-b.tier || away(a)-away(b) || a.id-b.id);
+  for (let $i=0, $L=cands; $i<$L.length; $i++){ const h=$L[$i]; if (!diff) return; if (h.militia || !barracks.length ? n.capTile>=0 && sendToTrain(h,n.capPlot,T_VILLAGER) : sendToTrain(h,nearestPlot(barracks,h.x,h.y),T_VILLAGER)) diff--; }
 }
 /** Trained soldiers at home with no place in a barracks (theirs fell, or shrank) serve on as militia. */
 function demote(soldiers: Human[]){
-  for (const h of soldiers){
+  for (let $i=0, $L=soldiers; $i<$L.length; $i++){ const h=$L[$i];
     if (h.kind!==H_SOLDIER || h.gar || h.militia || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
     h.militia=true; h.tier=1; h.pad=false; h.elite=0; h.arch=false; h.sp-=SPEED_UP[T_SOLDIER]-SPEED_UP[T_MILITIA]; h.hp=Math.min(h.hp,maxHp(h));   // (his armour is lost with his barracks; an elite with no elite barracks left is a militiaman)
   }
@@ -787,16 +883,21 @@ export const resetRooms = () => roomAt.clear();
 function roomForHome(n: Nation){
   const c=roomAt.get(n.id);
   if (c && W.tickN>=c[0] && W.tickN-c[0]<50) return c[1];
-  let ok=false; for (const q of n.plots) if (!plotProblem(n,q)){ ok=true; break; }
+  let ok=false; for (let $i=0, $L=n.plots; $i<$L.length; $i++) { const q=$L[$i]; if (!plotProblem(n,q)){ ok=true; break; } }
   roomAt.set(n.id,[W.tickN,ok]);
   return ok;
 }
 /** Hands out the houses, longest-standing people first, turns long-homeless villagers into beggars,
     and lets beggars homeless for 90 seconds die of want. */
+const BY_ID: Human[]=[];   // (house's people by id, when they come out of order: a list kept for the purpose, since v185)
 function house(n: Nation, mine: Human[]){
   let free=n.beds-n.sleepers;   // (the sleepers' beds are taken)
   let sorted=true; for (let i=1;i<mine.length;i++) if (mine[i].id<mine[i-1].id){ sorted=false; break; }
-  for (const h of sorted ? mine : [...mine].sort((a,b)=>a.id-b.id)){   // (by id, the longest-standing first: mine nearly always is in that order already, so it is sorted only when not)
+  // (by id, the longest-standing first: mine nearly always is in that order already, so it is sorted only when not, a copy of it in BY_ID)
+  let L=mine, m=0;
+  if (!sorted){ m=mine.length; L=BY_ID; for (let i=0;i<m;i++) L[i]=mine[i]; sortById(L,m); }
+  for (let i=0; i<(sorted ? mine.length : m); i++){
+    const h=L[i];
     h.housed = free>0; if (h.housed) free--;
     if (h.housed){
       h.homeless=0;
@@ -818,23 +919,26 @@ function house(n: Nation, mine: Human[]){
 /** Houses beyond what the people need stand empty after a while, the outermost first; as the
     kingdom grows again, the innermost empty ones are lived in first. */
 let AWAY=new Float64Array(0);   // (a house's distance by plot, for the sort below: grown to the map's plots)
+let HOUSES=new Int32Array(256);   // (the kingdom's houses: a list kept for the purpose, sorted in place, since v185)
 function upkeepHouses(n: Nation, people: number){
-  const houses=n.blds.filter(q => standing(q,B_HOUSE,n.id));
+  const B=n.blds; if (HOUSES.length<B.length) HOUSES=new Int32Array(B.length*2);
+  const houses=HOUSES; let nh=0;
+  for (let i=0;i<B.length;i++){ const q=B[i]; if (standing(q,B_HOUSE,n.id)) houses[nh++]=q; }
   const c = n.capTile>=0 ? n.capTile : n.lty*TW+n.ltx, cx=c%TW, cy=(c/TW)|0;
   if (AWAY.length<NP) AWAY=new Float64Array(NP);
-  const K=AWAY; for (const q of houses) K[q]=((pCenter[q]%TW)-cx)**2+(((pCenter[q]/TW)|0)-cy)**2;   // (each house's distance worked out once: since v180, at every comparison before)
-  houses.sort((a,b)=>K[a]-K[b] || a-b);   // innermost first
+  const K=AWAY; for (let i=0;i<nh;i++){ const q=houses[i]; K[q]=((pCenter[q]%TW)-cx)**2+(((pCenter[q]/TW)|0)-cy)**2; }   // (each house's distance worked out once: since v180, at every comparison before)
+  sortPlotsBy(houses,nh,K);   // innermost first (ties by plot)
   // the innermost houses, one for each person, are lived in; the rest are spare (since v108 by houses, not beds: a bigger house is more
   // room, and the people still keep a house each)
-  const lived=Math.min(houses.length,people);
-  const excess=houses.length-lived;
-  let empty=houses.filter(q => pAband[q]).length;
+  const lived=Math.min(nh,people);
+  const excess=nh-lived;
+  let empty=0; for (let i=0;i<nh;i++) if (pAband[houses[i]]) empty++;
   // someone moved in: the innermost empty houses come back to life
-  for (const q of houses){ if (empty<=excess) break; if (pAband[q]){ pAband[q]=0; empty--; on.plotChanged(q); } }
+  for (let i=0;i<nh;i++){ const q=houses[i]; if (empty<=excess) break; if (pAband[q]){ pAband[q]=0; empty--; on.plotChanged(q); } }
   if (excess>empty){
     n.surplusTicks+=30;
     if (n.surplusTicks>=ABANDON_TICKS)
-      for (let i=houses.length-1;i>=0 && empty<excess;i--){ const q=houses[i]; if (!pAband[q]){ pAband[q]=1; empty++; on.plotChanged(q); } }
+      for (let i=nh-1;i>=0 && empty<excess;i--){ const q=houses[i]; if (!pAband[q]){ pAband[q]=1; empty++; on.plotChanged(q); } }
   } else n.surplusTicks=0;
   n.abandoned=empty;
 }
@@ -856,18 +960,48 @@ export function improvements(n: Nation){
 /** A builder takes the building that costs the kingdom the least time: the walk there and the work
     itself (20 seconds from tier 1 to 2, 40 from 2 to 3). So he raises the lowest buildings first and
     goes for a tier 2 only when the nearest tier 1 is far enough away to cost more time, or none is left. */
+/* (since v185 the houses to raise go into lists kept for the purpose, with how long each would take him, and are taken out the nearest first
+   one at a time, as the first is mostly the one he takes: a list of them, a list of pairs and the sort of it each time made garbage, the sort's
+   comparisons of doubles most of it. The same order: the time, then the plot) */
+let IMP_K=new Float64Array(256), IMP_Q=new Int32Array(256);
+/** Is house q one of kingdom n's improvements (top: its housing tier, capped)? */
+const toImprove = (n: Nation, q: number, top: number) => improvable(n,q) && (pType[q]===B_TOWER || (top>=2 && !pAband[q]));
 function goImprove(h: Human){
   const n=W.nations[h.o];
-  const f=walkOf(n).f, sp=pace(h)*TICK, imp=improvements(n);
-  if (!imp.length){ h.task=TASK_ROAM; return false; }   // (nothing to raise: the look at who is on what is skipped; since v182)
-  const fx=fixersNow(), base=h.o*NP, taken={ has: (q: number) => (fx.get(base+q) ?? 0)>0 };   // (who mends what: since v183 counted once a tick, a look at everyone each time before)
-  const near=(q: number)=>{ const [x,y]=frontOf(q); return hypot(x-h.x,y-h.y)/sp+FIX_TICKS(pTier[q]); };
+  const f=walkOf(n).f, sp=pace(h)*TICK, top=Math.min(n.tier[R_HOUSING],MAX_TIER), B=n.blds;
+  let first=-1; for (let i=0;i<B.length;i++) if (toImprove(n,B[i],top)){ first=i; break; }   // (is there any: improvements(n), without the list)
+  if (first<0){ h.task=TASK_ROAM; return false; }   // (nothing to raise: the look at who is on what is skipped; since v182)
+  const fx=fixersNow(), base=h.o*NP, hx=h.x, hy=h.y;   // (who mends what: since v183 counted once a tick, a look at everyone each time before)
+  if (IMP_K.length<B.length){ IMP_K=new Float64Array(B.length*2); IMP_Q=new Int32Array(B.length*2); }
+  const K=IMP_K, Q=IMP_Q; let m=0, odd=false;
+  for (let i=first;i<B.length;i++){
+    const q=B[i]; if (!toImprove(n,q,top) || fx.get(base+q)>0) continue;
+    const k=hypot((q%PW)*8+4-hx,((q/PW)|0)*8+7.5-hy)/sp+FIX_TICKS(pTier[q]);   // (the walk there, frontOf, and the work)
+    if (k!==k) odd=true;
+    K[m]=k; Q[m]=q; m++;
+  }
+  if (odd) return goImproveSorted(h,n,f,sp,fx,base);   // (a time that is no number, standing still where he stands: the sort as it was, for its order)
+  for (let looked=0; looked<80 && m>0; looked++){
+    let bi=0, bk=K[0], q=Q[0];
+    for (let i=1;i<m;i++){ const k=K[i]; if (k<bk || (k===bk && Q[i]<q)){ bi=i; bk=k; q=Q[i]; } }
+    m--; K[bi]=K[m]; Q[bi]=Q[m];
+    const x=(q%PW)*8+4, y=((q/PW)|0)*8+7.5; h.tx=x; h.ty=y; h.task=TASK_FIX_GO;
+    // a building he cannot walk to (across the water, behind the enemy's lines) is passed over for the next, not given up on for good
+    if (route(h,true) || (f.at(tileOf(x,y))>=0 && routeField(h,x,y))){ setFix(h,q); h.wait=0; return true; }   // (round by the field where the straight way is shut: a coast, a cove)
+  }
+  h.task=TASK_ROAM;
+  return false;
+}
+/** goImprove as it was before v185: by the sort of them all. */
+function goImproveSorted(h: Human, n: Nation, f: { at(t: number): number }, sp: number, fx: Counts, base: number){
+  const imp=improvements(n), taken={ has: (q: number) => fx.get(base+q)>0 };
+  const near=(q: number)=>hypot(frontX(q)-h.x,frontY(q)-h.y)/sp+FIX_TICKS(pTier[q]);
   const list=imp.filter(q => !taken.has(q)).map(q => [near(q),q] as [number,number]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
   let looked=0;
-  for (const [,q0] of list){
+  for (let $i=0, $L=list; $i<$L.length; $i++){ const $e=$L[$i], q0=$e[1];
     const q=q0|0;   // (a whole number again, not a boxed double: see goBuildHome)
     if (++looked>80) break;
-    const [x,y]=frontOf(q); h.tx=x; h.ty=y; h.task=TASK_FIX_GO;
+    const x=frontX(q), y=frontY(q); h.tx=x; h.ty=y; h.task=TASK_FIX_GO;
     // a building he cannot walk to (across the water, behind the enemy's lines) is passed over for the next, not given up on for good
     if (route(h,true) || (f.at(tileOf(x,y))>=0 && routeField(h,x,y))){ setFix(h,q); h.wait=0; return true; }   // (round by the field where the straight way is shut: a coast, a cove)
   }
@@ -884,30 +1018,31 @@ function improve(n: Nation, q: number){
     worker takes the villager nearest it, straight away when it is new, a while after he fell. */
 const workshop = (q: number, id: number) => standing(q,B_GUILD,id) || standing(q,B_SMITHY,id) || standing(q,B_RESEARCH,id) || hospitalStands(q,id);
 const slots = (q: number) => pType[q]===B_HOSPITAL ? 2 : pType[q]===B_SMITHY ? [1,2,4][pSpan[q]] ?? 1 : 1;   // a hospital has two doctors; blacksmiths side by side join into one that is only drawn bigger: each plot of it has its own smith
+const STAFFED=new Counts();   // (by workshop: since v187, a new Map every look)
 function staffGuilds(n: Nation, mine: Human[]){
-  const staffed=new Map<number, number>();
-  for (const h of mine){
+  const staffed=STAFFED; staffed.clear();
+  let filled=0;   // (the places filled, counted on the way: the sum of the counts)
+  for (let $i=0, $L=mine; $i<$L.length; $i++){ const h=$L[$i];
     if (h.work<0) continue;
-    if (!workshop(h.work,n.id) || h.kind!==H_VILLAGER || h.beggar || (staffed.get(h.work) ?? 0)>=slots(h.work)){
+    if (!workshop(h.work,n.id) || h.kind!==H_VILLAGER || h.beggar || staffed.get(h.work)>=slots(h.work)){
       const busy=h.fix>=0 || h.make>0 || h.load>0 || h.home>=0 || isDoctorTask(h.task);
       h.work=-1; h.load=0; h.make=0; h.dest=-1; if (busy) backToRoam(h); continue;   // whatever he carried is lost
     }
-    staffed.set(h.work,(staffed.get(h.work) ?? 0)+1);
+    staffed.add(h.work,1); filled++;
   }
-  let filled=0; for (const k of staffed.values()) filled+=k;
   const shops=bldsOfKind(n,K_WORKSHOP);   // (its workshops only: since v180, every building before)
-  let wanted=0; for (const q of shops) if (workshop(q,n.id)) wanted+=slots(q);
+  let wanted=0; for (let $i=0, $L=shops; $i<$L.length; $i++) { const q=$L[$i]; if (workshop(q,n.id)) wanted+=slots(q); }
   if (filled===wanted) return;
   let free: Human[] | null=null;
-  for (const q of shops){
+  for (let $i=0, $L=shops; $i<$L.length; $i++){ const q=$L[$i];
     if (!workshop(q,n.id)) continue;
-    let need=slots(q)-(staffed.get(q) ?? 0); if (need<=0) continue;
+    let need=slots(q)-staffed.get(q); if (need<=0) continue;
     if (pTimer[q]>1){ pTimer[q]=Math.max(1,pTimer[q]-BOOK); continue; }   // his replacement is on the way (counted down a bookkeeping at a time)
     free ??= mine.filter(h => h.kind===H_VILLAGER && h.work<0 && !h.beggar && !switching(h) && h.brave<0 && h.home<0);
-    if (free.length<need && n.sleepers>0){ const [x,y]=frontOf(q); for (const h of wakeNear(n,need-free.length,x,y)){ free.push(h); mine.push(h); } }   // (sleepers wake to take the trade)
+    if (free.length<need && n.sleepers>0){ const x=frontX(q), y=frontY(q); for (let $i=0, $L=wakeNear(n,need-free.length,x,y); $i<$L.length; $i++){ const h=$L[$i]; free.push(h); mine.push(h); } }   // (sleepers wake to take the trade)
     const replaced=pTimer[q]===1; pTimer[q]=0;
     for (;need>0;need--){
-      const [x,y]=frontOf(q), h=nearest(free,x,y).shift(); if (!h) return;
+      const x=frontX(q), y=frontY(q), h=nearest(free,x,y).shift(); if (!h) return;
       release(h); h.work=q; think(h); h.wait=0;
       on.builderHired(q,n.id,replaced);
     }
@@ -936,7 +1071,7 @@ function payroll(n: Nation, soldiers: Human[]){   // (its soldiers, a castle's g
 /** Pieces of armour kingdom n's smiths are already making, per barracks: [_, padded, tier 2, tier 3]. */
 function forging(n: Nation){
   const out=new Map<Unit, number[]>();
-  for (const s of W.humans){
+  for (let $i=0, $L=W.humans; $i<$L.length; $i++){ const s=$L[$i];
     if (s.o!==n.id || s.make<1) continue;
     const u=unitAt(s.dest); if (!u) continue;
     let p=out.get(u); if (!p){ p=[0,0,0,0]; out.set(u,p); } p[s.make]++;
@@ -951,19 +1086,19 @@ function goForge(h: Human){
     if (!u || u.o!==h.o || !takesArmor(u,h.load)){ const U=(units[h.o] ?? []).filter(v => takesArmor(v,h.load)); u=U.sort((a,b)=>((a.x-h.x)**2+(a.y-h.y)**2)-((b.x-h.x)**2+(b.y-h.y)**2) || a.key-b.key)[0]; }
     if (!u){ if ((units[h.o] ?? []).length) { h.load=0; h.make=0; h.dest=-1; } return false; }   // racks full everywhere: the piece is scrapped (no barracks at all: he waits with it)
     if (unitAt(h.dest)!==u) h.dest=nearestPlot(u.plots,h.x,h.y);
-    const [x,y]=frontOf(h.dest); h.tx=x; h.ty=y; h.task=TASK_SMITH_DELIVER; walkTo(h,x,y); h.wait=0; return true;
+    const x=frontX(h.dest), y=frontY(h.dest); h.tx=x; h.ty=y; h.task=TASK_SMITH_DELIVER; walkTo(h,x,y); h.wait=0; return true;
   }
   const price=bestArmor(n)>=2 ? armorPrice() : 0;   // (padded armour, before infantry research, costs nothing)
   if (n.capTile<0 || n.stock[2]<price) return false;
   // the barracks nearest the smithy that still wants armour (racks to fill, or outdated pieces to replace), within his reach, and that he can walk to
   // (one across the water or behind the enemy's lines is passed over): the nearest is made full and up to date before the next (since v133)
   let made: Map<Unit, number[]> | null=null;   // (looked at only when a barracks is in question: since v182)
-  const [sx,sy]=frontOf(h.work), f=walkOf(n).f;
+  const sx=frontX(h.work), sy=frontY(h.work), f=walkOf(n).f;
   let best: Unit | undefined, tier=0, bd=Infinity;
-  for (const u of units[h.o] ?? []){
+  for (let $i=0, $L=units[h.o] ?? []; $i<$L.length; $i++){ const u=$L[$i];
     const d=(u.x-sx)**2+(u.y-sy)**2; if (d>=bd || !smithReaches(u,sx,sy)) continue;
     const t=armorWanted(n,u,(made ??= forging(n)).get(u) ?? [0,0,0,0]); if (!t) continue;
-    const [bx,by]=frontOf(nearestPlot(u.plots,sx,sy));
+    const bq=nearestPlot(u.plots,sx,sy), bx=frontX(bq), by=frontY(bq);
     if (f.at(tileOf(bx,by))<0 && !safeWalk(h.o,sx,sy,bx,by)) continue;
     bd=d; best=u; tier=t;
   }
@@ -1065,7 +1200,7 @@ function shelter(h: Human){
   if (h.kind===H_SOLDIER && h.war<0 && h.boat<0 && !h.gar && o!==h.o && ferry[t]!==h.o && (!isLand[t] || (o!==0 && !W.atWar[o*W.M+h.o]))){
     const n=W.nations[h.o], b=h.base>=0 && standing(h.base,B_BARRACKS,h.o) ? h.base : -1;
     if (b>=0 || n.capTile>=0){
-      const [x,y]=b>=0 ? frontOf(b) : doorOf(n);
+      const x=b>=0 ? frontX(b) : doorX(n), y=b>=0 ? frontY(b) : doorY(n);
       h.x=x; h.y=y; h.tx=x; h.ty=y; h.path=[]; h.foe=-1; h.aim=-1; backToRoam(h); return true;
     }
   }
@@ -1094,7 +1229,7 @@ const WORKERS=new IdMap<Human>();
 let countNow=true;   // (the next tick counts heads whatever: a new match, or a test that needs the counts)
 /** The next tick counts every kingdom's people, soldiers and the rest, rather than waiting its turn. */
 export const countHeads = () => { countNow=true; };
-let builders=new Int32Array(0);
+let builders=new Int32Array(0), gCount=new Int32Array(0), sCount=new Int32Array(0);
 /** The people's part of a tick (sim.ts tickSteps), in parts: it stops (yield) every so many people, after each kingdom's bookkeeping and
     in the armies' turn (war.ts warSteps), never inside a pass that builds a table the screen reads (the people by id). The work itself is
     done by plain functions over a stretch of the people at a time (a long loop in a generator runs a good deal slower). */
@@ -1109,6 +1244,7 @@ export function* populationSteps(): Generator<void, void, void> {
   const seen=regroup(H);
   yield;
   for (let i=1;i<N.length;i++){ if (!N[i].alive) continue; if (i>1) yield; books(i,H); }   // (a kingdom's bookkeeping at a time)
+  settleUnits();
   yield* warSteps(SOLD, seen);   // the armies: crises, orders, marches, battles, flags (after the soldiers are stationed in their barracks' armies)
   yield;
   for (let i=0;i<H.length;){ i=walkOn(H,i,256); if (i<H.length) yield; }
@@ -1142,17 +1278,19 @@ function sortOut(H: Human[], i: number, n: number){
 function regroup(H: Human[]){
   const N=W.nations;
   while (groups.length<N.length) groups.push([]);
-  for (let i=0;i<N.length;i++) groups[i].length=0;   // (the same arrays every tick: no garbage)
-  if (builders.length<N.length) builders=new Int32Array(N.length+8); else builders.fill(0);
+  if (builders.length<N.length){ builders=new Int32Array(N.length+8); gCount=new Int32Array(N.length+8); sCount=new Int32Array(N.length+8); } else { builders.fill(0); gCount.fill(0); sCount.fill(0); }
   while (SOLD.length<N.length) SOLD.push([]);
-  for (let i=0;i<N.length;i++) SOLD[i].length=0;
+  // (the same arrays every tick, written over in place and their lengths set at the end: since v185; emptied first, as before, they let go
+  // of their room and were made anew every tick)
+  const gc=gCount, sc=sCount;
   byIdFresh();   // (the people by id for the armies, filled on the way: since v183, a pass of its own in updateWar)
-  for (const h of H){
+  for (let $i=0, $L=H; $i<$L.length; $i++){ const h=$L[$i];
     peopleById.set(h.id,h);
-    if (h.kind===H_SOLDIER) SOLD[h.o].push(h);   // (each kingdom's soldiers, its garrisons' too, in the order of the people: since v183, station, demote,
-                                                // payroll and the armies' roll each looked at everyone)
-    if (!h.gar){ groups[h.o].push(h); if (h.home>=0) builders[h.o]++; }   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)   // (and those building a home of their own, counted on the way: since v152)
+    if (h.kind===H_SOLDIER) SOLD[h.o][sc[h.o]++]=h;   // (each kingdom's soldiers, its garrisons' too, in the order of the people: since v183, station, demote,
+                                                     // payroll and the armies' roll each looked at everyone)
+    if (!h.gar){ groups[h.o][gc[h.o]++]=h; if (h.home>=0) builders[h.o]++; }   // (a castle's garrison is the castle's: not the kingdom's people, soldiers or homeless)   // (and those building a home of their own, counted on the way: since v152)
   }
+  for (let i=0;i<N.length;i++){ const g=groups[i], d=SOLD[i]; if (g.length!==gc[i]) g.length=gc[i]; if (d.length!==sc[i]) d.length=sc[i]; }
   return H.length;
 }
 /** Kingdom i's bookkeeping for the tick: its houses, newcomers, wages, recruits, barracks and workshops. */
@@ -1165,8 +1303,8 @@ function books(i: number, H: Human[]){
   const turn=(W.tickN+i)%BOOK===0;   // (the kingdom's bookkeeping, every BOOK ticks, the kingdoms taking turns)
   if (turn) house(n, mine);
   if (turn && n.sleepers>0 && needsHome(n) && roomForHome(n)){   // (houses to build: sleepers wake to build them, as resting villagers did)
-    const [cx,cy]=n.capTile>=0 ? doorOf(n) : [n.ltx*2,n.lty*2];
-    for (const h of wakeNear(n,Math.min(2,people-n.houses-k.builders),cx,cy)){ mine.push(h); think(h); h.wait=0; }
+    const cx=n.capTile>=0 ? doorX(n) : n.ltx*2, cy=n.capTile>=0 ? doorY(n) : n.lty*2;
+    for (let $i=0, $L=wakeNear(n,Math.min(2,people-n.houses-k.builders),cx,cy); $i<$L.length; $i++){ const h=$L[$i]; mine.push(h); think(h); h.wait=0; }
   }
   if (n.capTile>=0 && (n.humanProg+=humanRate(n,mine.length+n.sleepers))>=HUMAN_EVERY){
     n.humanProg-=HUMAN_EVERY;
@@ -1177,7 +1315,7 @@ function books(i: number, H: Human[]){
   }
   payroll(n, SOLD[i]);
   if (turn) balance(n, mine, barracksOf(n));   // (its barracks looked up only on its turn: since v164, every tick before)
-  for (const h of station(n, SOLD[i], switching)) if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h);   // off to his barracks
+  for (let $i=0, $L=station(n, SOLD[i], switching); $i<$L.length; $i++) { const h=$L[$i]; if (!indoors(h) && !switching(h) && h.task===TASK_ROAM) backToRoam(h); }   // off to his barracks
   if (stationed.unplaced) demote(SOLD[i]);   // (every soldier with a barracks: nobody to demote; since v182, a look at everyone every tick before)
   armUp(n, switching);
   if (turn) staffGuilds(n, mine);
@@ -1191,10 +1329,10 @@ function walkOn(H: Human[], i: number, n: number){
 /** Each kingdom's headcount, wages and strength, from everyone (and the sleepers). */
 function headcount(H: Human[]){
   const N=W.nations;
-  for (const n of N){ n.villagers=0; n.soldiers=0; n.militia=0; n.called=0; n.wageS=0; n.wageM=0; n.training=0; n.beggars=0; n.homeless=0; n.unhoused=0; n.taxpayers=0; n.might=0; n.jobs[0]=n.jobs[1]=n.jobs[2]=n.jobs[3]=n.jobs[4]=0; n.studying=0; }
-  for (const n of N){ n.villagers+=n.sleepers; n.taxpayers+=n.sleepers; }   // (asleep at home: housed villagers, who pay their tax)
+  for (let $i=0, $L=N; $i<$L.length; $i++){ const n=$L[$i]; n.villagers=0; n.soldiers=0; n.militia=0; n.called=0; n.wageS=0; n.wageM=0; n.training=0; n.beggars=0; n.homeless=0; n.unhoused=0; n.taxpayers=0; n.might=0; n.jobs[0]=n.jobs[1]=n.jobs[2]=n.jobs[3]=n.jobs[4]=0; n.studying=0; }
+  for (let $i=0, $L=N; $i<$L.length; $i++){ const n=$L[$i]; n.villagers+=n.sleepers; n.taxpayers+=n.sleepers; }   // (asleep at home: housed villagers, who pay their tax)
   // (since v131 a kingdom's strength is its soldiers' hit points, whole: summed here with the headcount, every BOOK ticks, at no extra cost)
-  for (const h of H){
+  for (let $i=0, $L=H; $i<$L.length; $i++){ const h=$L[$i];
     const n=N[h.o]; if (h.gar) continue;
     if (h.kind===H_SOLDIER){ n.soldiers++; if (h.militia){ n.militia++; n.might+=maxHp(h); if (h.war>=0) n.called++; n.wageM+=wageOf(h); } else { n.wageS+=wageOf(h); n.might+=maxHp(h); } } else if (h.beggar) n.beggars++; else { n.villagers++; n.might+=STR_VILLAGER; if (h.housed) n.taxpayers++; }
     if (!h.housed && !(h.home>=0 && h.kind===H_VILLAGER && !h.beggar)){ n.homeless++; if (h.homeless>=100) n.unhoused++; }   // (one on his way to build himself a home is not homeless yet; the screen counts only those without one for 10 seconds)

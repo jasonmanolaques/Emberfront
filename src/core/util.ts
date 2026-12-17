@@ -10,6 +10,25 @@ export const pack = (r: number, g: number, b: number) => (255<<24 | clamp(b|0,0,
 export const fmt = (n: number): string => { if (n<0) return '-'+fmt(-n); return n >= 1e6 ? (n/1e6).toFixed(n >= 1e7 ? 0 : 1)+'M' : n >= 1e4 ? Math.round(n/1e3)+'k' : n >= 1e3 ? (n/1e3).toFixed(1)+'k' : String(Math.round(n)); };
 export const fmtTime = (s: number) => { s = Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 
+/** Counts by whole-number key (since v187): keys and counts in typed arrays (open addressing), emptied in no time (a new round), for the counts
+    a tick makes and lets go again (a Map was made, or emptied and grown, anew each time: garbage every tick). A key never counted reads 0. */
+export class Counts {
+  private key: Int32Array; private cnt: Int32Array; private st: Uint32Array; private round=1; private n=0; private bits: number;
+  constructor(bits=10){ this.bits=bits; const s=1<<bits; this.key=new Int32Array(s); this.cnt=new Int32Array(s); this.st=new Uint32Array(s); }
+  private at(k: number){ const m=(1<<this.bits)-1, st=this.st, key=this.key, r=this.round; let i=Math.imul(k,0x9E3779B1)>>>(32-this.bits); while (st[i]===r && key[i]!==k) i=(i+1)&m; return i; }
+  get(k: number){ const i=this.at(k); return this.st[i]===this.round ? this.cnt[i] : 0; }
+  add(k: number, d: number){
+    let i=this.at(k);
+    if (this.st[i]!==this.round){ if ((this.n+1)*2>(1<<this.bits)){ this.grow(); i=this.at(k); } this.st[i]=this.round; this.key[i]=k; this.cnt[i]=0; this.n++; }
+    this.cnt[i]+=d;
+  }
+  clear(){ this.n=0; if (++this.round===0xffffffff){ this.st.fill(0); this.round=1; } }
+  private grow(){
+    const ok=this.key, oc=this.cnt, os=this.st, r=this.round;
+    this.bits++; const s=1<<this.bits; this.key=new Int32Array(s); this.cnt=new Int32Array(s); this.st=new Uint32Array(s); this.round=1; this.n=0;
+    for (let i=0;i<os.length;i++) if (os[i]===r){ const j=this.at(ok[i]); this.st[j]=1; this.key[j]=ok[i]; this.cnt[j]=oc[i]; this.n++; }
+  }
+}
 /** Things by small whole-number id: an array indexed by id, which is filled and emptied again cheaply (emptied in no time), far cheaper than
     a Map of thousands rebuilt every tick (moved here from sim/war.ts in v182). */
 export class IdMap<T> {
