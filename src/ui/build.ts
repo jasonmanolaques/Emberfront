@@ -107,9 +107,10 @@ export function refreshBuildPanel(){
   const eliteK=new Map<number, number>(); for (const q of me.blds) if (pElite[q] && pOwner[q]===PLAYER) eliteK.set(pElite[q],(eliteK.get(pElite[q]) ?? 0)+1);   // (each elite barracks' count, in one look at the buildings: since v182, one for each)
   for (const [key,b] of rows){
     if (key>=ELITE_KEY){   // an elite barracks: shown while its provinces are held
-      const e=key-ELITE_KEY, s=eliteStructure(e), price=costFor(me,s), ok=me.alive && price.every((c,g) => me.stock[g]>=c), open=unlocked(PLAYER,e);
+      const e=key-ELITE_KEY, open=unlocked(PLAYER,e);
       hide(b,!!panel.hidden || category!=='military' || !open);
       if (b.hidden) continue;   // (one not shown is brought up to date when it is: since v182, every one five times a second)
+      const s=eliteStructure(e), price=costFor(me,s), ok=me.alive && price.every((c,g) => me.stock[g]>=c);   // (its price only for one shown: since v187, worked out for every elite before)
       attr(b,'aria-disabled', String(!ok || !open)); b.classList.toggle('on', client.placing===B_ELITE && client.elite===e);
       const k=eliteK.get(e) ?? 0;
       txt(b.querySelector('.bn i') as HTMLElement, k ? '×'+k : '');

@@ -18,6 +18,7 @@ import { outline } from './pixel';
 import { CH, painters, tilesIn, objectsCtx, type Tile } from './tiles';
 import { ELITES } from '../sim/elite';
 import { ovPlot } from './terrain';
+import { StampSet } from '../core/util';
 
 let only: Tile | null = null;   // while a new tile is painted, the only one buildings are stamped on
 /** The tiles of the picture the rectangle (render pixels) falls in: those made, or just the new one. */
@@ -68,7 +69,8 @@ const C = {
 /* ---------- houses ----------
    Since v120 every culture's houses, the Western ones too, are drawn in render/houses.ts: symmetric, each tier the one before grown. */
 /** Where smoke rises from a house of `tier` and variant v, in plot pixels. */
-export function chimneyOf(tier: number, v: number, style='west'){ return cultureChimney(style,tier,v) ?? [8,3]; }
+const CHIMNEY_WEST: readonly [number, number] = [8,3];
+export function chimneyOf(tier: number, v: number, style='west'): readonly [number, number] { return cultureChimney(style,tier,v) ?? CHIMNEY_WEST; }
 function drawHouse(ox: number, oy: number, n: NationStyle, v: number, empty: boolean, tier=1, style='west'){ drawCultureHouse(G,ox,oy,style,n,v,empty,tier); }
 /** A house going up: corner posts, a braced frame, sticks and a plank on the ground. */
 function drawSite(ox: number, oy: number, n: NationStyle){
@@ -516,6 +518,7 @@ export const styleAt = (o: number) => W.nations[o]?.style ?? 'west';
 
 /** Redraws whatever stands on building plot q. */
 export function drawPlot(q: number){
+  if (flushing){ if (DRAWN.has(q)) return; DRAWN.add(q); }   // (drawn already in this flush, from the same state)
   if (!only) ovPlot(q);   // (the overview shows towns too)
   const ox=(q%PW)*PS, oy=((q/PW)|0)*PS, ty=pType[q];
   if (ty===B_CPART){ const m=pMain[q]; if (pType[m]===B_CASTLE){ drawPlot(m); return; } }
@@ -548,7 +551,36 @@ export function drawPlot(q: number){
 export function drawPlotAndNeighbours(q: number){
   drawPlot(q);
   const x=q%PW;
-  for (const k of [q-PW, x<PW-1?q+1:-1, q+PW, x>0?q-1:-1]) if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
+  let k=q-PW; if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
+  k=x<PW-1 ? q+1 : -1; if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
+  k=q+PW; if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
+  k=x>0 ? q-1 : -1; if (k>=0 && k<NP && MODULAR.includes(pType[k])) drawPlot(k);
+}
+/* ---------- redraws put off to the frame (since v187) ----------
+   A building that changes is redrawn with its neighbours. Inside the tick that was done at once for every plot changed: a gatherer's 4×4
+   joining up redrew its whole picture for each of its sixteen plots, and each plot's neighbours too. Now each plot is marked, once however
+   often, and drawn when the frame is (flushPlots), each building at most once a flush (the state does not change within one), within a
+   budget: what is left over is drawn in the next frame. The same pictures, from the same state. */
+let pqMark=new Uint8Array(0), pqRing=new Int32Array(0), pqN=0, pqHead=0, flushing=false;
+const DRAWN=new StampSet();
+/** Plot q and its neighbours to be redrawn with the next frame. */
+export function queuePlot(q: number){
+  if (pqMark.length!==NP){ pqMark=new Uint8Array(NP); pqRing=new Int32Array(NP); pqN=0; pqHead=0; }
+  if (!pqMark[q]){ pqMark[q]=1; let i=pqHead+pqN; if (i>=NP) i-=NP; pqRing[i]=q; pqN++; }
+}
+/** Redraws the plots marked, those marked first first, for some `ms` milliseconds at most (8 plots at least); the rest wait for the next frame. */
+export function flushPlots(ms: number){
+  if (!pqN) return;
+  if (pqMark.length!==NP){ pqMark=new Uint8Array(NP); pqRing=new Int32Array(NP); pqN=0; pqHead=0; return; }
+  const t0=performance.now(); let k=0;
+  DRAWN.clear(); flushing=true;
+  try {
+    while (pqN>0){
+      const q=pqRing[pqHead]; if (++pqHead>=NP) pqHead=0; pqN--;
+      pqMark[q]=0; drawPlotAndNeighbours(q);
+      if ((++k&7)===0 && performance.now()-t0>ms) break;
+    }
+  } finally { flushing=false; }
 }
 
 /** Draws a building's sprite into an icon (one plot is 16×16, unjoined) in the given kingdom colours. */
@@ -681,16 +713,23 @@ function smelter(x: number, y: number, w: number, h: number){
 }
 
 /* where the moving parts are, for each size (the static drawing and the live one share them) */
-const sawLayout = (w: number, h: number) =>
-  w===2 ? { saws: [[13,10]], trees: [[26,16],[28,24]] }
-  : h===2 ? { saws: [[25,10]], trees: [[44,13],[52,12],[60,14],[48,25],[57,27]] }
-  : { saws: [[27,11],[11,11]], trees: [[47,14],[56,12],[52,27],[60,25],[46,40],[56,41],[50,55],[59,57]] };
+// (the layouts made once, read only: since v187 they were made anew for every works drawn, every frame)
+const SAW_SMALL = { saws: [[13,10]], trees: [[26,16],[28,24]] }, SAW_WIDE = { saws: [[25,10]], trees: [[44,13],[52,12],[60,14],[48,25],[57,27]] },
+  SAW_LARGE = { saws: [[27,11],[11,11]], trees: [[47,14],[56,12],[52,27],[60,25],[46,40],[56,41],[50,55],[59,57]] };
+const sawLayout = (w: number, h: number) => w===2 ? SAW_SMALL : h===2 ? SAW_WIDE : SAW_LARGE;
 /** A quarry's ropes: [x, the top (under its wheel), the lowest the block goes]. */
-const quarryLayout = (w: number, h: number) => w===2 ? [[15,8,17]] : h===2 ? [[21,7,17]] : [[23,8,40],[35,35,50]];
-const mineLayout = (w: number, h: number) =>
-  w===2 ? { adits: [[12,12,7,8]], track: [[15,20],[15,30]], smelt: null as null | [number, number, number, number], wheel: null as null | [number, number] }
-  : h===2 ? { adits: [[10,12,7,8],[30,12,7,8]], track: [[13,20],[13,27],[46,27]], smelt: [48,12,14,17] as [number, number, number, number], wheel: null }
-  : { adits: [[24,22,7,8],[44,22,7,8]], track: [[27,30],[27,50],[44,50]], smelt: [46,36,16,24] as [number, number, number, number], wheel: [10,34] as [number, number] };
+const QUARRY_SMALL = [[15,8,17]], QUARRY_WIDE = [[21,7,17]], QUARRY_LARGE = [[23,8,40],[35,35,50]];
+const quarryLayout = (w: number, h: number) => w===2 ? QUARRY_SMALL : h===2 ? QUARRY_WIDE : QUARRY_LARGE;
+type MineLay = { adits: number[][]; track: number[][]; smelt: null | [number, number, number, number]; wheel: null | [number, number]; cart: number[][] };
+/** (cart: the cart's way, out of the first shaft and along the track: made once with the layout, since v187 every frame) */
+const mineLay = (adits: number[][], track: number[][], smelt: null | [number, number, number, number], wheel: null | [number, number], H: number): MineLay => {
+  const [ax,ay,aw,ah]=adits[0], cart=[[ax+aw/2,ay+ah-2],...track.slice(1).map(([x,y]) => [x,y])];
+  if (cart.length<2) cart.push([ax+aw/2,H-2]);
+  return { adits, track, smelt, wheel, cart };
+};
+const MINE_SMALL = mineLay([[12,12,7,8]], [[15,20],[15,30]], null, null, 16), MINE_WIDE = mineLay([[10,12,7,8],[30,12,7,8]], [[13,20],[13,27],[46,27]], [48,12,14,17], null, 32),
+  MINE_LARGE = mineLay([[24,22,7,8],[44,22,7,8]], [[27,30],[27,50],[44,50]], [46,36,16,24], [10,34], 64);
+const mineLayout = (w: number, h: number) => w===2 ? MINE_SMALL : h===2 ? MINE_WIDE : MINE_LARGE;
 
 function drawSawmill(ox: number, oy: number, n: NationStyle, W: number, H: number){
   ground(ox,oy,W,H,'#8a6f45','#9b8052','#78603c',3); tufts(ox,oy,W,H,7,(W*H/80)|0);
@@ -777,7 +816,19 @@ function growTree(x: number, y: number, k: number){
   else if (k<0.75){ R(x,y-3,1,4,'#6b4a2c'); R(x-2,y-6,5,3,'#4f8a37'); R(x-1,y-7,3,1,'#7fb34c'); P(x-2,y-6,'#7fb34c'); P(x+2,y-4,'#2e5b2a'); }
   else { R(x,y-3,1,4,'#6b4a2c'); R(x-3,y-8,7,5,'#4f8a37'); R(x-2,y-9,5,1,'#7fb34c'); R(x-3,y-8,2,2,'#7fb34c'); P(x-1,y-9,'#b2d86c'); R(x+2,y-6,2,3,'#2e5b2a'); R(x-2,y-4,5,1,'#2e5b2a'); }
 }
-/** Where along a path of points a thing a fraction f of the way stands. */
+/** Where along a path of points a thing a fraction f of the way stands, into AT (along's arithmetic, step for step: since v187 no list of
+    lengths, nor a pair, made for it every frame). */
+const AT=[0,0];
+function alongInto(pts: number[][], f: number){
+  let len=0; for (let i=0;i+1<pts.length;i++) len+=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+  let d=f*len; const last=pts.length-2;
+  for (let i=0;i<=last;i++){
+    const seg=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+    if (d<=seg || i===last){ const t=seg ? Math.min(1,d/seg) : 0; AT[0]=pts[i][0]+(pts[i+1][0]-pts[i][0])*t; AT[1]=pts[i][1]+(pts[i+1][1]-pts[i][1])*t; return; }
+    d-=seg;
+  }
+  AT[0]=pts[0][0]; AT[1]=pts[0][1];
+}
 function along(pts: number[][], f: number): [number, number] {
   let len=0; const seg: number[]=[]; for (let i=0;i+1<pts.length;i++){ const d=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]); seg.push(d); len+=d; }
   let d=f*len; for (let i=0;i<seg.length;i++){ if (d<=seg[i] || i===seg.length-1){ const t=seg[i] ? Math.min(1,d/seg[i]) : 0; return [pts[i][0]+(pts[i+1][0]-pts[i][0])*t, pts[i][1]+(pts[i+1][1]-pts[i][1])*t]; } d-=seg[i]; }
@@ -807,16 +858,18 @@ export function drawWorking(ctx: CanvasRenderingContext2D, type: number, ox: num
   }
   if (type===B_PLANTATION){
     const L=sawLayout(w,h), f=((now/110)|0)&1;
-    for (const [x,y] of L.saws){ P(ox+x-2+f*4,oy+y-1,'#eef2f5'); P(ox+x+2-f*4,oy+y+1,'#eef2f5'); }   // the saw's teeth flicker round
+    for (let i=0;i<L.saws.length;i++){ const x=L.saws[i][0], y=L.saws[i][1]; P(ox+x-2+f*4,oy+y-1,'#eef2f5'); P(ox+x+2-f*4,oy+y+1,'#eef2f5'); }   // the saw's teeth flicker round
     // each tree by the yard grows from a sprout to a full tree, one after another round the cycle
-    L.trees.forEach(([x,y],i) => growTree(ox+x,oy+y,(k+i*0.29)%1));
+    for (let i=0;i<L.trees.length;i++) growTree(ox+L.trees[i][0],oy+L.trees[i][1],(k+i*0.29)%1);
   } else if (type===B_QUARRY){
     // a block rides each rope up from the pit floor and back, ten times a cycle
-    quarryLayout(w,h).forEach(([x,top,low],i) => {
+    const Q=quarryLayout(w,h);
+    for (let i=0;i<Q.length;i++){
+      const x=Q[i][0], top=Q[i][1], low=Q[i][2];
       const f=(k*10+i*0.5)%1, up=f<0.5 ? f*2 : 2-f*2, by=oy+low-Math.round(up*(low-top-1));
       R(ox+x,oy+top,1,Math.max(0,by-oy-top),'#c9b48a');
       R(ox+x-2,by,5,3,'#bdb6aa'); R(ox+x-2,by,5,1,'#d6d1c5'); R(ox+x+2,by,1,3,'#8d867b');
-    });
+    }
   } else if (type===B_MINTER){
     // the furnace burns, the press's bar swings round and its screw goes down and up, and a new coin glints on the chest
     const fl=0.6+0.4*Math.sin(now/130)*Math.sin(now/53+2);
@@ -829,7 +882,7 @@ export function drawWorking(ctx: CanvasRenderingContext2D, type: number, ox: num
   } else if (type===B_RESEARCH){
     // lamplight flickers in the library, and the light in the dome's slit comes and goes as the scholars work the telescope
     const fl=0.6+0.4*Math.sin(now/170)*Math.sin(now/61+1);
-    ctx.globalAlpha=0.35+0.5*fl; for (const wx of [2,5,8]) P(ox+wx+1,oy+10,'#ffe9a0');
+    ctx.globalAlpha=0.35+0.5*fl; P(ox+3,oy+10,'#ffe9a0'); P(ox+6,oy+10,'#ffe9a0'); P(ox+9,oy+10,'#ffe9a0');   // (the windows at 2, 5 and 8)
     ctx.globalAlpha=0.4+0.5*fl; P(ox+26,oy+1,'#ffd86b'); P(ox+26,oy+2,'#ffb24a');
     ctx.globalAlpha=1;
     if (((now/700)|0)%4===0) P(ox+30,oy+1,'#fffbe0');   // a glint off the telescope's lens
@@ -839,14 +892,12 @@ export function drawWorking(ctx: CanvasRenderingContext2D, type: number, ox: num
     R(x,oy+2,1,4,'#c9b48a'); R(x-1,oy+6,3,2,'#bdb6aa'); R(x-1,oy+6,3,1,'#d6d1c5');
   } else if (type===B_COPPERMINE){
     const L=mineLayout(w,h), glow=0.55+0.45*Math.sin(now/180)*Math.sin(now/67+1);
-    for (const [x,y,aw,ah] of L.adits){ ctx.globalAlpha=0.45+0.4*glow; R(ox+x+1,oy+y+ah-5,aw-2,4,'#ff8a2b'); ctx.globalAlpha=0.3+0.3*glow; R(ox+x+2,oy+y+2,aw-4,3,'#ffb24a'); }
+    for (let i=0;i<L.adits.length;i++){ const [x,y,aw,ah]=L.adits[i]; ctx.globalAlpha=0.45+0.4*glow; R(ox+x+1,oy+y+ah-5,aw-2,4,'#ff8a2b'); ctx.globalAlpha=0.3+0.3*glow; R(ox+x+2,oy+y+2,aw-4,3,'#ffb24a'); }
     ctx.globalAlpha=1;
-    // a cart runs out of the first shaft full of ore and back empty, three times a cycle
-    const [ax,ay,aw,ah]=L.adits[0], path=[[ax+aw/2,ay+ah-2],...L.track.slice(1).map(([x,y]) => [x,y])];
-    if (path.length<2) path.push([ax+aw/2,H-2]);
-    const f=(k*3)%1, [cx,cy]=along(path,f<0.5 ? f*2 : 2-f*2); mineCart(ox+Math.round(cx),oy+Math.round(cy),f<0.5);
+    // a cart runs out of the first shaft full of ore and back empty, three times a cycle (its way made with the layout: the same as made here)
+    const f=(k*3)%1; alongInto(L.cart,f<0.5 ? f*2 : 2-f*2); mineCart(ox+Math.round(AT[0]),oy+Math.round(AT[1]),f<0.5);
     if (L.smelt){ const [x,y,sw,sh]=L.smelt; ctx.globalAlpha=0.55+0.4*glow; R(ox+x+(sw>>1)-1,oy+y+sh-4,2,2,'#ffb24a'); ctx.globalAlpha=1; smoke(ctx,ox+x+sw-5,oy+y-9,now); }
-    if (L.wheel){ const [hx,hy]=L.wheel, a=now/260; R(ox+hx-2,oy+hy-2,5,5,'#5c432c'); for (const d of [0,Math.PI/2]) P(ox+hx+Math.round(Math.cos(a+d)*2),oy+hy+Math.round(Math.sin(a+d)*2),'#c2915c'); P(ox+hx,oy+hy,'#c2915c'); }
+    if (L.wheel){ const hx=L.wheel[0], hy=L.wheel[1], a=now/260; R(ox+hx-2,oy+hy-2,5,5,'#5c432c'); for (let di=0;di<2;di++){ const d=di ? Math.PI/2 : 0; P(ox+hx+Math.round(Math.cos(a+d)*2),oy+hy+Math.round(Math.sin(a+d)*2),'#c2915c'); } P(ox+hx,oy+hy,'#c2915c'); }
   }
   G=prev;
 }

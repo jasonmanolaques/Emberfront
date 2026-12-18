@@ -10,7 +10,7 @@ import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, declareProblem, inCr
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
-import { $ } from './dom';
+import { $, bottomOf } from './dom';
 import { refreshEmbassy, setupEmbassy, closeEmbassy } from './embassy';
 import { coalLeadOf, joinersFor, treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
 
@@ -168,6 +168,9 @@ function rows(){
 }
 let lastChips='';
 const dismissed=new Set<number>();
+/** The window's width, kept from its resize events (since v187: read every frame, which on a phone lays the page out first). */
+let viewW=typeof innerWidth==='number' ? innerWidth : 0;
+if (typeof addEventListener==='function') addEventListener('resize',() => { viewW=innerWidth; });
 export function updateWarChips(){
   const all=rows();
   for (const o of [...dismissed]) if (!all.some(f => f.o===o)) dismissed.delete(o);
@@ -222,7 +225,7 @@ export function updateWarChips(){
   });
   const html=crises.join('')+plates.join('');
   // (the bar stands on the left under the kingdom card, down to the log: it scrolls when it is long)
-  const me=$('me'); if (!me.hidden && innerWidth>1100){ const top=me.offsetTop+me.offsetHeight+12; wars.style.top=top+'px'; wars.style.maxHeight=`calc(100% - ${top+190}px)`; } else { wars.style.top=''; wars.style.maxHeight=''; }
+  const me=$('me'); if (!me.hidden && viewW>1100){ const top=bottomOf(me)+12; wars.style.top=top+'px'; wars.style.maxHeight=`calc(100% - ${top+190}px)`; } else { wars.style.top=''; wars.style.maxHeight=''; }
   const all2=asks()+html;
   if (all2!==lastChips){ lastChips=all2; wars.innerHTML=all2; }
 }

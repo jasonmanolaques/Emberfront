@@ -43,7 +43,9 @@ export class IdMap<T> {
     a[id]=h; this.g[id]=this.gen; return this;
   }
   delete(id: number){ if (id>=0 && id<this.g.length && this.g[id]===this.gen){ this.g[id]=0; this.a[id]=undefined; } }
-  clear(){ this.gen++; if ((this.gen&255)===0){ this.a.fill(undefined); this.g.fill(0); this.gen++; } }
+  clear(){ this.gen++; if ((this.gen&255)===0){ const a=this.a; for (let i=0;i<a.length;i++) a[i]=undefined; this.g.fill(0); this.gen++; } }
+  // (wiped by a loop: since v187; Chrome's a.fill(undefined) made the whole list again as a list of numbers, and the next person written into it
+  // made it again as a list of people: two lists hundreds of thousands long made and thrown away every 256 rounds, for the collector to clear)
 }
 /** A set of small non-negative whole numbers (people's ids, plots) that is emptied in no time: each member is marked with the set's current
     round, and emptying it starts a new round (since v152, for the sets the simulation fills and empties every tick: no hashing, no garbage).

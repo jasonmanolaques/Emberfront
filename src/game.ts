@@ -9,13 +9,13 @@ import { newWorld, startMatch, bordersOn, queueCommand, tick, tickSteps } from '
 import { client, tickClock } from './client';
 import { settlePlan } from './sim/naval';
 import { cam, fitCam, focusOn } from './render/camera';
-import { buildBase, paintAll, paintRoad, paintTile, repaint, sizeTerrain } from './render/terrain';
-import { drawPlotAndNeighbours } from './render/sprites';
+import { buildBase, paintAll, paintRoad, queueRepaint, queuePaint, sizeTerrain } from './render/terrain';
+import { drawPlotAndNeighbours, queuePlot } from './render/sprites';
 import { addFlash, fireBurst, gatePuff, addShot, addHit, dustPuff, addCorpse, floats, resetEffects } from './render/effects';
 import { GOOD_NAME } from './sim/resources';
 import { PW, isEurope, standardKingdoms, GAME_SPEED } from './core/constants';
 import { resetStyles } from './render/style';
-import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, noteGun, arrowMs } from './render/render';
+import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, noteGun, arrowMs, noteOwnerChange } from './render/render';
 import { PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT } from './render/effects';
 import { ELITES } from './sim/elite';
 const PROJ: Record<string, number> = { musket:PJ_BULLET, sling:PJ_STONE, javelin:PJ_JAVELIN, crossbow:PJ_BOLT };
@@ -52,10 +52,10 @@ import { $ } from './ui/dom';
 
 // what the simulation does, shown on screen
 listen({
-  tileChanged: (t,o) => { repaint(t); addFlash(t,o); },
-  plotChanged: q => drawPlotAndNeighbours(q),
+  tileChanged: (t,o) => { queueRepaint(t); addFlash(t,o); noteOwnerChange(t); },   // (painted with the next frame, each tile once: since v187 at once, nine times over)
+  plotChanged: q => queuePlot(q),   // (the same: drawn with the next frame, each building once)
   roadBuilt: paintRoad,
-  plotIgnited: q => { fireBurst(q); if (pType[q]===B_TOWER) drawPlotAndNeighbours(q); },   // its walls come down
+  plotIgnited: q => { fireBurst(q); if (pType[q]===B_TOWER) queuePlot(q); },   // its walls come down
   buildingPlaced: onBuildingPlaced,
   capitalFell: onCapitalFell,
   eliminated: onEliminated,
@@ -76,7 +76,7 @@ listen({
     addCorpse(x,y,o,id,kind,h && kind===1 ? spriteTier(h) : tier,starved,h && kind===1 ? h.elite : 0); noteDeath(id,o,kind);
     if (starved && o===PLAYER && performance.now()-starvedAt>30000){ starvedAt=performance.now(); log('Your homeless are starving: build houses','bad'); }
   },
-  occupied: paintTile,
+  occupied: queuePaint,
   bldHit: dustPuff,
   invasionSails: (a,d,k) => {
     if (a===PLAYER) log(`Your fleet sails for ${nm(d)}`,'good');

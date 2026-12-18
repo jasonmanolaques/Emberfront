@@ -225,7 +225,7 @@ class PeopleById {
     h.idg=this.gen*2+1; return this;
   }
   delete(id: number){ const h=this.get(id); if (h) h.idg=this.gen*2; }   // (still in his place: only not live)
-  clear(){ this.gen++; if ((this.gen&255)===0){ this.a.fill(undefined); this.gen++; this.base=this.gen*2; } }
+  clear(){ this.gen++; if ((this.gen&255)===0){ const a=this.a; for (let i=0;i<a.length;i++) a[i]=undefined; this.gen++; this.base=this.gen*2; } }   // (wiped by a loop, not a.fill: see IdMap)
   reset(){   // (a new match: its rounds counted from the start, the same in every run of it; anyone about already is unlisted, to be listed anew)
     this.a.length=0; this.gen=1; this.base=2;
     for (let i=0;i<W.humans.length;i++) W.humans[i].idg=0;

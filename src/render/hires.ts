@@ -7,6 +7,7 @@
    Letters stand for colours: each unit has its own; k K are the skin and its shade, y the hair, e the eyes, @ the kingdom's colour. */
 import { rows, sprite, flipped, type Pal } from './pixel';
 import { styleOf } from './style';
+import { spriteNo, coatIndex } from './spritekey';
 
 /** The sprite canvas: twice the 13×15 of a 4×8 figure (and 4 pixels more to the front) plus HI_TOP of its pixels more above (room for
     lances, crests and wings); the body's box starts at (OX,OY). Placed by hiX. Drawn at 13×(15+HI_TOP), HI_TOP higher than the 4×8 sprite would be. */
@@ -1273,14 +1274,24 @@ export const artKeys = () => Object.keys(ART);
     his look (spriteTier in render.ts). */
 export const hasHires = (k: string | number) => !!ART[k];
 /** The key of a person's figure: kind 0 villager, 1 soldier (elite e, or look tier), 2 beggar. */
-export const hiresKey = (kind: number, elite: number, tier: number): string | number => kind===1 ? (elite || 't'+tier) : kind===2 ? 'b' : 'v';
+const TKEY=['t0','t1','t2','t3','t4','t5','t6','t7','t8','t9'];   // (the soldiers' keys made once: since v187 not a new string for every soldier drawn)
+export const hiresKey = (kind: number, elite: number, tier: number): string | number => kind===1 ? (elite || (TKEY[tier] ?? 't'+tier)) : kind===2 ? 'b' : 'v';
 
 const cache = new Map<string, HTMLCanvasElement>();
-export function resetHires(){ cache.clear(); }
+const fastS=new Map<number, HTMLCanvasElement>(), fastHorse=new Map<number, HTMLCanvasElement>(), keyNo=new Map<string, number>();   // (by numbers in front of the cache by name: since v187)
+export function resetHires(){ cache.clear(); fastS.clear(); fastHorse.clear(); fastDead.clear(); }
+/** k (an elite's number, or a figure's key) as a number: elites as they are, the keys from 256 on. */
+const kNo = (k: string | number) => { if (typeof k==='number') return k<256 ? k : -1; let v=keyNo.get(k); if (v===undefined){ v=256+keyNo.size; keyNo.set(k,v); } return v<512 ? v : -1; };
 /** Figure k of kingdom o in finer detail (HCW×HCH, the body's box at (OX,OY)): frame 0 stand, 1 step, 2 strike; wound 0-2 for soldiers
     (pale, blood, the head sunk near death), 0-1 for others; mounted, his legs astride (the horse is horseHires). Undefined if there is
     no such figure. */
 export function hiresSprite(o: number, k: string | number, look: number, frame: number, left: boolean, wound=0, mounted=false): HTMLCanvasElement | undefined {
+  const ki=kNo(k), fk=ki<0 ? -1 : spriteNo(o,ki,look,frame,left,wound,mounted ? 1 : 0);
+  if (fk<0) return hiresSpriteByName(o,k,look,frame,left,wound,mounted);
+  let c=fastS.get(fk); if (!c){ c=hiresSpriteByName(o,k,look,frame,left,wound,mounted); if (c) fastS.set(fk,c); }
+  return c;
+}
+function hiresSpriteByName(o: number, k: string | number, look: number, frame: number, left: boolean, wound=0, mounted=false): HTMLCanvasElement | undefined {
   const A=ART[k]; if (!A) return undefined;
   const key=o+'|'+k+'|'+look+'|'+frame+'|'+(+left)+'|'+wound+'|'+(+mounted);
   let c=cache.get(key); if (c) return c;
@@ -1312,7 +1323,14 @@ export function hiresSprite(o: number, k: string | number, look: number, frame: 
 /** Someone who fell, in finer detail: the figure on its side (HCH×HCW), drawn at half size HI_CORPSE_X/Y map pixels from where the 4×8
     corpse's canvas would start. */
 export const HI_CORPSE_X = 1, HI_CORPSE_Y = 0;
+const fastDead=new Map<number, HTMLCanvasElement>();
 export function corpseHires(o: number, k: string | number, look: number, clean=false): HTMLCanvasElement | undefined {
+  const ki=kNo(k), fk=ki<0 ? -1 : spriteNo(o,ki,look,0,clean,0,0);
+  if (fk<0) return corpseHiresByName(o,k,look,clean);
+  let c=fastDead.get(fk); if (!c){ c=corpseHiresByName(o,k,look,clean); if (c) fastDead.set(fk,c); }
+  return c;
+}
+function corpseHiresByName(o: number, k: string | number, look: number, clean=false): HTMLCanvasElement | undefined {
   const key='dead|'+o+'|'+k+'|'+look+'|'+(+clean);
   let c=cache.get(key); if (c) return c;
   const soldier=typeof k==='number' || (typeof k==='string' && k[0]==='t');
@@ -1338,6 +1356,11 @@ function shade(hex: string, k: number){
   return '#'+ch.map(c => c.toString(16).padStart(2,'0')).join('');
 }
 export function horseHires(o: number, frame: number, left: boolean, coat='#8a5630'): HTMLCanvasElement {
+  const fk=spriteNo(o,coatIndex(coat),0,frame,left,0,0); if (fk<0) return horseHiresByName(o,frame,left,coat);
+  let c=fastHorse.get(fk); if (!c){ c=horseHiresByName(o,frame,left,coat); fastHorse.set(fk,c); }
+  return c;
+}
+function horseHiresByName(o: number, frame: number, left: boolean, coat='#8a5630'): HTMLCanvasElement {
   const key='horse|'+o+'|'+frame+'|'+(+left)+'|'+coat;
   let c=cache.get(key); if (c) return c;
   if (left){ c=flipped(horseHires(o,frame,false,coat)); cache.set(key,c); return c; }

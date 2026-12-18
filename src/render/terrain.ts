@@ -263,6 +263,32 @@ function paintIn(c: Tile, t: number){
 }
 const SEA_LINE=pack(196,226,238);
 const REGION_LINE=pack(26,18,12);
+/* ---------- repaints put off to the frame (since v187) ----------
+   A map tile whose owner changes is repainted with its eight neighbours (their borders depend on it). A region changing hands did that for
+   each of its tiles inside the tick: most tiles painted up to nine times, hundreds of tiles at once, all in the one tick. Now each tile is
+   marked, once however often, and painted when the frame is drawn (flushRepaints, before the picture is uploaded), within a budget: what is
+   left over is painted in the next frame. The same pixels, from the same state. */
+let rpMark=new Uint8Array(0), rpRing=new Int32Array(0), rpN=0, rpHead=0;
+function rpFit(){ if (rpMark.length!==NT){ rpMark=new Uint8Array(NT); rpRing=new Int32Array(NT); rpN=0; rpHead=0; } }
+function rpAdd(t: number){ if (!rpMark[t]){ rpMark[t]=1; let i=rpHead+rpN; if (i>=NT) i-=NT; rpRing[i]=t; rpN++; } }   // (a ring: no more than NT marked at once)
+/** Tile t and its eight neighbours to be repainted with the next frame. */
+export function queueRepaint(t: number){
+  rpFit(); const x=t%TW, y=(t/TW)|0;
+  for (let yy=Math.max(0,y-1);yy<=Math.min(TH-1,y+1);yy++) for (let xx=Math.max(0,x-1);xx<=Math.min(TW-1,x+1);xx++) rpAdd(yy*TW+xx);
+}
+/** Tile t to be repainted with the next frame. */
+export function queuePaint(t: number){ rpFit(); rpAdd(t); }
+/** Paints the tiles marked, those marked first first, for some `ms` milliseconds at most (64 tiles at least); the rest wait for the next frame. */
+export function flushRepaints(ms: number){
+  if (!rpN) return;
+  if (rpMark.length!==NT){ rpFit(); return; }
+  const t0=performance.now(); let k=0;
+  while (rpN>0){
+    const t=rpRing[rpHead]; if (++rpHead>=NT) rpHead=0; rpN--;
+    rpMark[t]=0; paintTile(t);
+    if ((++k&63)===0 && performance.now()-t0>ms) break;
+  }
+}
 /** Repaints tile t and its eight neighbours (their borders depend on it). */
 export function repaint(t: number){
   const x=t%TW, y=(t/TW)|0;

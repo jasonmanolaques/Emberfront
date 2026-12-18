@@ -280,12 +280,13 @@ function forsake(ox: number, oy: number, v: number){
   for (let k=0;k<3;k++){ h=(Math.imul(h^(h>>>13),1103515245)+12345)>>>0; const x=2+(h>>>8)%12, y=tops[x]+1+((h>>>4)%2); if (y<12){ g.fillStyle='#2a2420'; g.fillRect(ox+x,oy+y,1,1); } }
 }
 /** Where cooking smoke rises from a house of culture `style`, tier t, variant v, in plot pixels; null for a Western one (sprites.ts). */
-export function cultureChimney(style: string, t: number, _v: number): [number, number] | null {
+/** Where each form's chimney is, by tier (made once: since v187, the table was made anew for every puff of smoke). Read only. */
+const CHIMNEY_AT: Record<Form, readonly (readonly [number, number])[]> = {
+  gable:[[8,3],[8,0],[11,0]], step:[[8,2],[8,0],[8,0]], long:[[8,5],[8,3],[8,0]], izba:[[8,3],[8,0],[4,4]], flat:[[8,7],[8,3],[8,0]],
+  domed:[[8,4],[8,1],[8,0]], round:[[8,4],[8,2],[8,0]], eave:[[8,4],[8,0],[8,0]], spire:[[8,0],[8,0],[8,0]], mush:[[8,3],[8,2],[8,1]],
+  tree:[[8,2],[8,1],[8,0]], hill:[[8,6],[8,4],[11,3]], spiked:[[8,6],[8,5],[8,0]],
+};
+export function cultureChimney(style: string, t: number, _v: number): readonly [number, number] | null {
   const look=LOOKS[style]; if (!look) return null;
-  const at: Record<Form, [number, number][]> = {
-    gable:[[8,3],[8,0],[11,0]], step:[[8,2],[8,0],[8,0]], long:[[8,5],[8,3],[8,0]], izba:[[8,3],[8,0],[4,4]], flat:[[8,7],[8,3],[8,0]],
-    domed:[[8,4],[8,1],[8,0]], round:[[8,4],[8,2],[8,0]], eave:[[8,4],[8,0],[8,0]], spire:[[8,0],[8,0],[8,0]], mush:[[8,3],[8,2],[8,1]],
-    tree:[[8,2],[8,1],[8,0]], hill:[[8,6],[8,4],[11,3]], spiked:[[8,6],[8,5],[8,0]],
-  };
-  return at[look.form][Math.max(1,Math.min(3,t))-1];
+  return CHIMNEY_AT[look.form][Math.max(1,Math.min(3,t))-1];
 }

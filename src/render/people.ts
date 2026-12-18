@@ -9,6 +9,7 @@ import { rows, sprite, flipped, type Pal } from './pixel';
 import { styleOf } from './style';
 import { ELITES } from '../sim/elite';
 import { resetHires } from './hires';
+import { spriteNo, coatIndex } from './spritekey';
 
 const SKIN = ['#f1c9a5','#d9a679','#a8744f','#7a5236'];
 const SKIN_D = ['#d8a988','#bb875d','#8a5c3b','#5e3e28'];
@@ -86,7 +87,13 @@ const BLOOD='#9a1a14', BLOOD_D='#6a0f0c';
 export function woundStage(kind: number, hp: number, max: number){ const f=hp/max; return kind===1 ? (f>=0.67 ? 0 : f>=0.32 ? 1 : 2) : (f>=0.58 ? 0 : 1); }
 /** The sprite for a person of kingdom o: kind 0 villager, 1 soldier, 2 beggar; frame 0 stand, 1 step, 2 strike;
     wound from woundStage; tier 1-3 for soldiers. */
+const fastP=new Map<number, HTMLCanvasElement>(), fastE=new Map<number, HTMLCanvasElement>(), fastH=new Map<number, HTMLCanvasElement>();
 export function personSprite(o: number, kind: number, look: number, frame: number, left: boolean, wound=0, tier=1){
+  const fk=spriteNo(o,kind,look,frame,left,wound,tier); if (fk<0) return personSpriteByName(o,kind,look,frame,left,wound,tier);
+  let c=fastP.get(fk); if (!c){ c=personSpriteByName(o,kind,look,frame,left,wound,tier); fastP.set(fk,c); }
+  return c;
+}
+function personSpriteByName(o: number, kind: number, look: number, frame: number, left: boolean, wound=0, tier=1){
   const key=o+'|'+kind+'|'+look+'|'+frame+'|'+(+left)+'|'+wound+'|'+tier;
   let c=cache.get(key);
   if (c) return c;
@@ -157,7 +164,13 @@ export function personSprite(o: number, kind: number, look: number, frame: numbe
   return c;
 }
 /** Someone who fell: the figure on its side, eyes to the sky. */
+const fastC=new Map<number, HTMLCanvasElement>();
 export function corpseSprite(o: number, kind: number, look: number, tier=1, clean=false){
+  const fk=spriteNo(o,kind,look,0,clean,0,tier); if (fk<0) return corpseSpriteByName(o,kind,look,tier,clean);
+  let c=fastC.get(fk); if (!c){ c=corpseSpriteByName(o,kind,look,tier,clean); fastC.set(fk,c); }
+  return c;
+}
+function corpseSpriteByName(o: number, kind: number, look: number, tier=1, clean=false){
   const key='dead|'+o+'|'+kind+'|'+look+'|'+tier+'|'+(+clean);
   let c=cache.get(key);
   if (c) return c;
@@ -175,6 +188,11 @@ const HORSE = [
   ['.......hh.','t.....mhhe','tbbkkbbhh.','.bbbbbbbh.','.bbbbbbb..','..l.l.l..l','..f.f.f..f'],
 ];
 export function horseSprite(o: number, frame: number, left: boolean, coat='#8a5630'): HTMLCanvasElement {
+  const fk=spriteNo(o,coatIndex(coat),0,frame,left,0,0); if (fk<0) return horseSpriteByName(o,frame,left,coat);
+  let c=fastH.get(fk); if (!c){ c=horseSpriteByName(o,frame,left,coat); fastH.set(fk,c); }
+  return c;
+}
+function horseSpriteByName(o: number, frame: number, left: boolean, coat='#8a5630'): HTMLCanvasElement {
   const key='horse|'+o+'|'+frame+'|'+(+left)+'|'+coat;
   let c=cache.get(key); if (c) return c;
   if (left){ c=flipped(horseSprite(o,frame,false,coat)); cache.set(key,c); return c; }
@@ -186,7 +204,7 @@ export function horseSprite(o: number, frame: number, left: boolean, coat='#8a56
 /** The look of a soldier (personSprite's code, since v131): militia 0; a spearman by his armour 1-3, padded 5; an archer 4, padded 6, in mail 7, in plate 8. */
 export const spriteTier = (h: { militia: boolean; arch: boolean; tier: number; pad: boolean }) =>
   h.militia ? 0 : h.arch ? (h.tier>=3 ? 8 : h.tier===2 ? 7 : h.pad ? 6 : 4) : (h.tier===1 && h.pad ? 5 : h.tier || 1);
-export function resetPeople(){ cache.clear(); resetHires(); }
+export function resetPeople(){ cache.clear(); fastP.clear(); fastE.clear(); fastH.clear(); fastC.clear(); resetHires(); }
 /** A colour made lighter (k>0) or darker (k<0) by k of the way to white or black. */
 function shade(hex: string, k: number){
   const v=parseInt(hex.slice(1),16), ch=[v>>16&255, v>>8&255, v&255].map(c => Math.round(k>0 ? c+(255-c)*k : c*(1+k)));
@@ -201,6 +219,11 @@ function shade(hex: string, k: number){
    held up or, striking, thrust forward. A pixel of the kingdom's colour at the shoulder tells whose they are. Mounted elites ride a horse of
    their own coat (render.ts). */
 export function eliteSprite(o: number, e: number, look: number, frame: number, left: boolean, wound=0): HTMLCanvasElement {
+  const fk=spriteNo(o,e,look,frame,left,wound,0); if (fk<0) return eliteSpriteByName(o,e,look,frame,left,wound);
+  let c=fastE.get(fk); if (!c){ c=eliteSpriteByName(o,e,look,frame,left,wound); fastE.set(fk,c); }
+  return c;
+}
+function eliteSpriteByName(o: number, e: number, look: number, frame: number, left: boolean, wound=0): HTMLCanvasElement {
   const key='el|'+o+'|'+e+'|'+look+'|'+frame+'|'+(+left)+'|'+wound;
   let c=cache.get(key); if (c) return c;
   if (left){ c=flipped(eliteSprite(o,e,look,frame,false,wound)); cache.set(key,c); return c; }
