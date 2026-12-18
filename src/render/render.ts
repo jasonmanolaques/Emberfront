@@ -8,7 +8,7 @@ import { clamp, fmt, hexRGB, StampSet } from '../core/util';
 import { flagPixels, FLAG_W, FLAG_H } from '../core/countries';
 import { W, owner, landVer, isLand, sea, pType, pOwner, pTimer, pBurn, pHp, pMain, pCenter, pEmb, pElite, type Human, type Army } from '../sim/state';
 import { findBlock } from '../sim/sim';
-import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims } from '../sim/buildings';
+import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims, dimsInto, DIMS } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
 import { view, ctx, cam, stepCamAnim } from './camera';
@@ -1142,7 +1142,7 @@ function drawAtWork(now: number, vx0: number, vy0: number, vx1: number, vy1: num
         continue;
       }
       if (!BIG[ty] || pBurn[q]>0) continue;
-      const [bw,bh]=dims(q); drawWorking(ctx,ty,x*PS,y*PS,pTimer[q]/PRODUCE_TICKS,reduceMotion?0:now,bw,bh,q);
+      dimsInto(q); drawWorking(ctx,ty,x*PS,y*PS,pTimer[q]/PRODUCE_TICKS,reduceMotion?0:now,DIMS[0],DIMS[1],q);   // (its size into DIMS: no pair made a building a frame)
     }
   }
 }

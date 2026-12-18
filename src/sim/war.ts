@@ -17,7 +17,7 @@
    border with its own land, alone or through its other occupied regions). A kingdom whose castle is
    stormed falls to the stormer. */
 import { TW, TH, NT, NP, PW, TMULT, GAME_SPEED, WAGE, B_CASTLE, B_CPART, B_BARRACKS, B_TOWER, isStructure } from '../core/constants';
-import { StampSet } from '../core/util';
+import { StampSet, IdMap } from '../core/util';
 import { R_CASTLE } from './research';
 import { W, owner, occ, terr, isLand, isle, pType, pOwner, pTier, pCenter, pHp, pMain, pBurn, type Human, type Nation, type Army, pEmb } from './state';
 import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
@@ -238,7 +238,17 @@ export const humanById = (id: number) => byId.get(id);
 /** The people by id, filled by the population's pass over everyone each tick (sim/population.ts: since v183, a pass of its own here). */
 export const peopleById = byId;
 export const byIdFresh = () => byId.clear();
-const armyById = new Map<number, Army>();
+/** The armies by id (since v189): those named by a plot in an IdMap, the castles' garrisons (GARRISON_ID and up) in a list by kingdom. A Map
+    before, looked up for nearly every man every tick (inField); used as the Map was: get, has, set, delete and clear, never listed. */
+class ArmyIndex {
+  private plain=new IdMap<Army>(); private gar: (Army | undefined)[]=[];
+  get(id: number): Army | undefined { if (id>=GARRISON_ID){ const k=id-GARRISON_ID; return k<this.gar.length ? this.gar[k] : undefined; } return this.plain.get(id); }
+  has(id: number){ return this.get(id)!==undefined; }
+  set(id: number, x: Army){ if (id>=GARRISON_ID){ const g=this.gar, k=id-GARRISON_ID; while (g.length<=k) g.push(undefined); g[k]=x; } else this.plain.set(id,x); }
+  delete(id: number){ if (id>=GARRISON_ID){ const k=id-GARRISON_ID; if (k<this.gar.length) this.gar[k]=undefined; } else this.plain.delete(id); }
+  clear(){ this.plain.clear(); const g=this.gar; for (let i=0;i<g.length;i++) g[i]=undefined; }
+}
+const armyById = new ArmyIndex();
 let warring = new Uint8Array(1);                // per nation: at war with anyone
 const led = new StampSet();                     // soldiers moved by their army this tick (by id: since v152 a StampSet, emptied in no time)
 let soldiersOf: Human[][] = [];                 // per nation: soldiers out of doors and alive

@@ -43,12 +43,13 @@ function freshTallies(): Tally[] {
 }
 /** The plots from q0 up to (not including) q1: each owner's plots to build on, and its buildings, into the tallies. */
 function tally(q0: number, q1: number){
-  const N=W.nations;
+  const own=owner, cen=pCenter, bld=pBuild, oc=occ, typ=pType, burn=pBurn, TL=tallies;   // (locals: a tenth of the plots a tick, since v189)
   for (let q=q0;q<q1;q++){
-    const o=owner[pCenter[q]]; if (o && pBuild[q] && !occ[pCenter[q]]) { const T=tallies[o]; T.plots[T.np++]=q; }   // nobody builds on occupied ground
-    const ty=pType[q];
-    if (ty===B_RUINS){ pTimer[q]-=1; if (pTimer[q]<=0){ pType[q]=B_EMPTY; pOwner[q]=0; on.plotChanged(q); } continue; }
-    if (isBld(ty) && pBurn[q]<=0) tallyBld(q);
+    const c=cen[q], o=own[c]; if (o && bld[q] && !oc[c]) { const T=TL[o]; T.plots[T.np++]=q; }   // nobody builds on occupied ground
+    const ty=typ[q];
+    if (ty===B_EMPTY) continue;   // (most plots: nothing on them)
+    if (ty===B_RUINS){ pTimer[q]-=1; if (pTimer[q]<=0){ typ[q]=B_EMPTY; pOwner[q]=0; on.plotChanged(q); } continue; }
+    if (isBld(ty) && burn[q]<=0) tallyBld(q);
   }
 }
 /** Building q into its owner's tally. */

@@ -38,8 +38,10 @@ export const B_ARCHERY=21;   // archer barracks: what the build menu places; on 
 export const NAVAL = false;
 export const B_NAVAL=18;   // naval base: 8 plots (4×2 or 2×4), at least a third of it on the water
 /** Anything standing on a plot that a kingdom owns and that burns when the ground is taken. */
-export const isStructure = (ty: number) => ty===B_HOUSE || ty===B_FARM || ty===B_TOWER || ty===B_MINE || ty===B_BARRACKS || ty===B_MINTER
-  || ty===B_PLANTATION || ty===B_QUARRY || ty===B_COPPERMINE || ty===B_PART || ty===B_RESEARCH || ty===B_GUILD || ty===B_SMITHY || ty===B_NAVAL || ty===B_HOSPITAL || ty===B_EMBASSY;
+export const isStructure = (ty: number) => STRUCTURE[ty]===1;
+/** isStructure by plot type (since v189 a table: the same answers, one look instead of up to sixteen comparisons, most plots being empty). */
+const STRUCTURE = new Uint8Array(256);
+for (const ty of [B_HOUSE, B_FARM, B_TOWER, B_MINE, B_BARRACKS, B_MINTER, B_PLANTATION, B_QUARRY, B_COPPERMINE, B_PART, B_RESEARCH, B_GUILD, B_SMITHY, B_NAVAL, B_HOSPITAL, B_EMBASSY]) STRUCTURE[ty]=1;
 
 /* ---------- economy ---------- */
 export const GOLD_START = 300;            // gold each kingdom starts with (since v111)

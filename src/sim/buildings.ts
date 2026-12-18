@@ -39,7 +39,10 @@ export function captureBuilding(q: number, o: number){
 }
 export function toRuins(q: number){ pSpan[q]=0; pArch[q]=0; pEmb[q]=0; pEmbT[q]=0; pElite[q]=0; pType[q]=B_RUINS; pOwner[q]=0; pVar[q]=(W.srand()*8)|0; pBurn[q]=0; pTimer[q]=35+W.srand()*30; pAband[q]=0; pHp[q]=0; pTier[q]=0; pArmor[1][q]=pArmor[2][q]=pArmor[3][q]=0; on.plotChanged(q); }
 
-export function isBld(ty: number){ return isStructure(ty) || ty===B_CASTLE || ty===B_CPART; }
+export function isBld(ty: number){ return BLD[ty]===1; }
+/** isBld by plot type (since v189 a table: the same answers). */
+const BLD=new Uint8Array(256);
+for (let ty=0;ty<256;ty++) BLD[ty]=isStructure(ty) || ty===B_CASTLE || ty===B_CPART ? 1 : 0;
 function nbBuildings(q: number, id: number){
   const px=q%PW, py=(q/PW)|0; let c=0;
   for (let y=py-1;y<=py+1;y++) for (let x=px-1;x<=px+1;x++){

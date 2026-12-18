@@ -200,6 +200,8 @@ export const stationed = { unplaced: 0 };
 export function station(n: Nation, soldiers: Human[], switching: (h: Human) => boolean){   // (since v183 its soldiers only, a castle's garrison skipped; everyone before)
   const U=units[n.id] ?? [], joined: Human[]=[];
   const onPlot=ON_PLOT; onPlot.clear();   // elites at each elite barracks plot (one count, reused: since v112)
+  // (each barracks' men counted by tier and at home as they are placed, since v189: a pass over all of them again at the end before)
+  for (let j=0;j<U.length;j++){ const u=U[j], T=u.tiers; T[0]=T[1]=T[2]=T[3]=0; u.home=0; }
   let unplaced=0;   // (soldiers with no place: when none, the searches for places below are skipped; since v112)
   for (let $i=0, $L=soldiers; $i<$L.length; $i++){ const h=$L[$i];
     if (h.kind!==H_SOLDIER || h.gar) continue;
@@ -208,12 +210,12 @@ export function station(n: Nation, soldiers: Human[], switching: (h: Human) => b
     if (!u || u.o!==n.id || u.nm>=u.cap){ h.base=-1; unplaced++; continue; }   // his barracks is gone or has shrunk
     if (h.elite){   // an elite keeps a place at an elite barracks of his kind, 5 a module
       if (pElite[h.base]!==h.elite || onPlot.get(h.base)>=UNIT_SIZE){ h.base=-1; unplaced++; continue; }
-      onPlot.inc(h.base); u.members[u.nm++]=h; u.elites++; continue;
+      onPlot.inc(h.base); u.members[u.nm++]=h; u.tiers[h.tier]++; if (h.war<0) u.home++; u.elites++; continue;
     }
     if (pElite[h.base]){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (an elite's place is no ordinary soldier's)
     const reg=u.nm-u.elites;
     if (h.arch ? u.archers>=u.archCap : reg-u.archers>=u.cap-u.archCap-u.eliteCap){ if (h.war<0){ h.base=-1; unplaced++; continue; } }   // (no place of his kind left: he joins anew, as what is wanted; one away with the army stays till he is back)
-    u.members[u.nm++]=h; if (h.arch) u.archers++;
+    u.members[u.nm++]=h; u.tiers[h.tier]++; if (h.war<0) u.home++; if (h.arch) u.archers++;
   }
   stationed.unplaced=unplaced;
   // elites without a place: one at an elite barracks of their kind with room
@@ -221,7 +223,7 @@ export function station(n: Nation, soldiers: Human[], switching: (h: Human) => b
     if (h.kind!==H_SOLDIER || h.gar || !h.elite || h.base>=0 || h.war>=0 || h.hp<=0 || switching(h)) continue;
     // (the first plot of each in turn, looked through without a function made for it: one that used h made a scope for h at every soldier, every
     // tick, since v185 not)
-    for (let $i=0, $L=U; $i<$L.length; $i++){ const u=$L[$i]; let q=-1; for (let $i=0, $L=u.plots; $i<$L.length; $i++) { const k=$L[$i]; if (pElite[k]===h.elite && onPlot.get(k)<UNIT_SIZE){ q=k; break; } } if (q<0) continue; h.base=q; onPlot.inc(q); u.members[u.nm++]=h; u.elites++; joined.push(h); break; }
+    for (let $i=0, $L=U; $i<$L.length; $i++){ const u=$L[$i]; let q=-1; for (let $i=0, $L=u.plots; $i<$L.length; $i++) { const k=$L[$i]; if (pElite[k]===h.elite && onPlot.get(k)<UNIT_SIZE){ q=k; break; } } if (q<0) continue; h.base=q; onPlot.inc(q); u.members[u.nm++]=h; u.tiers[h.tier]++; if (h.war<0) u.home++; u.elites++; joined.push(h); break; }
   }
   // new recruits go to the army that has lost the most compared to its size (its free places over its room), one at a time,
   // so the armies are made up evenly and the one bled hardest first
@@ -237,17 +239,9 @@ export function station(n: Nation, soldiers: Human[], switching: (h: Human) => b
     const archGap=best.archCap ? (best.archCap-best.archers)/best.archCap : 0, infCap=best.cap-best.archCap-best.eliteCap, infGap=infCap ? (infCap-(best.nm-best.elites-best.archers))/infCap : 0;
     const arch=archGap>infGap;
     if (arch!==h.arch) h.arch=arch;   // (an archer wears armour as a spearman does, since v131: he keeps his)
-    best.members[best.nm++]=h; if (h.arch) best.archers++; joined.push(h);
+    best.members[best.nm++]=h; best.tiers[h.tier]++; if (h.war<0) best.home++; if (h.arch) best.archers++; joined.push(h);
   }
-  // (each barracks' men counted by tier and at home, by index: since v185; a loop over each list in turn, within the loop over the barracks,
-  // made garbage at every man, every tick)
-  for (let j=0;j<U.length;j++){
-    const u=U[j], M=u.members, T=u.tiers;
-    if (M.length!==u.nm) M.length=u.nm;
-    T[0]=T[1]=T[2]=T[3]=0; let home=0;
-    for (let i=0;i<M.length;i++){ const h=M[i]; T[h.tier]++; if (h.war<0) home++; }
-    u.home=home;
-  }
+  for (let j=0;j<U.length;j++){ const u=U[j], M=u.members; if (M.length!==u.nm) M.length=u.nm; }   // (each list cut to its men: written over in place)
   return joined;
 }
 
