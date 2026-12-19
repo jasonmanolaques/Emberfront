@@ -9,7 +9,7 @@
    - Unit Codex: the professional units of each map (ui/units.ts), in its own window.
    - Tutorial: the guided match (ui/tutorial.ts).
    The bar shows only while the title does; the windows sit under it. */
-import { $ } from './dom';
+import { $, txt, hide } from './dom';
 import { client } from '../client';
 import { countryByCode } from '../core/countries';
 import { cultureOf } from '../core/cultures';
@@ -74,7 +74,7 @@ let drawn='';
 function designer(force=false){
   const k=countryByCode.get(client.me), f=fontById(client.font), name=client.name || k?.name || 'Your kingdom';
   const fl=$('kdFlag'); fl.style.cssText=k ? flagCSS(k.code) : ''; fl.classList.toggle('none',!k);
-  const n=$('kdName'); if (n.textContent!==name) n.textContent=name;
+  const n=$('kdName'); txt(n,name);
   n.style.fontFamily=`"${f.family}", "Barlow Semi Condensed", system-ui, sans-serif`; n.style.fontWeight=String(f.weight);
   const style=client.style || cultureOf(client.me), key=`${style}|${client.me}`;
   if (force || key!==drawn){
@@ -88,7 +88,7 @@ function designer(force=false){
 function meChip(){
   const k=countryByCode.get(client.me), name=client.name || k?.name || 'Your kingdom';
   const fl=$('meFlag'); fl.style.cssText=k ? flagCSS(k.code) : ''; fl.classList.toggle('none',!k);
-  const n=$('meName'); if (n.textContent!==name) n.textContent=name;
+  const n=$('meName'); txt(n,name);
 }
 
 /* ---------- Solo: the scenario ---------- */
@@ -171,7 +171,7 @@ export function setupMenu(){
   light(null);
   setInterval(() => {
     const up=client.state==='intro';
-    $('topnav').hidden=!up; document.body.classList.toggle('titleup',up);
+    hide($('topnav'),!up); document.body.classList.toggle('titleup',up);
     if (!up){ if (page!==null) closePage(); return; }   // (a match began from a window: the title comes back without it)
     if (tab==='codex' && $('units').hidden) light(null);   // (the codex closed: back to the main menu)
     meChip();

@@ -8,7 +8,7 @@ import { PLAYER, UI_SCALE, NAVAL } from '../core/constants';
 import { fmt } from '../core/util';
 import { playerAttack, startNavalSettle, settleBySea } from '../game';
 import { hasLandOn, basesOf } from '../sim/naval';
-import { $ } from './dom';
+import { $, tip } from './dom';
 import { region, RG } from '../sim/regions';
 import { settleProblem, touchesOpen } from '../sim/territory';
 
@@ -27,10 +27,10 @@ export function openExpand(t: number, x: number, y: number){
   tile=t; sea=false; menu.hidden=false; seaBtn.hidden=!NAVAL;
   // the border settles land it touches: land on a landmass where the kingdom has none can only be settled by sea
   const r=region[t], here=hasLandOn(PLAYER,t), why=r ? settleProblem(PLAYER,r) : !here ? 'Not reachable' : null, byBoat=!!r && !why && !touchesOpen(PLAYER,r);
-  for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; b.title=why ?? `${fmt(g)} ducats`; b.disabled=g<2 || !!why; }
+  for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; tip(b,why ?? `${fmt(g)} ducats`); b.disabled=g<2 || !!why; }
   // by sea: a naval base, and a ship of the fleet; the one button asks for the coast to land on, and the gold after it
   const noSea = !basesOf(me).length ? 'Needs a naval base' : me.fleet<1 ? 'Needs a ship' : null;
-  seaBtn.disabled=me.gold<2 || !!noSea; seaBtn.title=noSea ?? 'Settle by sea';
+  seaBtn.disabled=me.gold<2 || !!noSea; tip(seaBtn,noSea ?? 'Settle by sea');
   $('exTitle').textContent = me.gold<2 ? 'Not enough ducats' : why ?? (byBoat ? `⛵ Settle ${RG.names[r]}` : `Settle ${r ? RG.names[r] : 'here'}`);
   land.classList.toggle('off',!!why);
   place(x,y);
@@ -39,7 +39,7 @@ export function openExpand(t: number, x: number, y: number){
 export function openExpandSea(t: number, x: number, y: number){
   const me=W.nations[PLAYER]; if (!me) return;
   tile=t; sea=true; menu.hidden=false; seaBtn.hidden=true;
-  for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; b.title=`Send a ship with ${fmt(g)} ducats`; b.disabled=g<2; }
+  for (const b of land.querySelectorAll<HTMLButtonElement>('button[data-r]')){ const g=me.gold*+b.dataset.r!; tip(b,`Send a ship with ${fmt(g)} ducats`); b.disabled=g<2; }
   $('exTitle').textContent='⚓ Naval settlement: spend of your ducats'; land.classList.remove('off');
   place(x,y);
 }

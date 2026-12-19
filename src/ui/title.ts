@@ -13,7 +13,7 @@ import w07 from '../assets/wall/07.webp';
 import w08 from '../assets/wall/08.webp';
 import w09 from '../assets/wall/09.webp';
 import w10 from '../assets/wall/10.webp';
-import { $ } from './dom';
+import { $, hide } from './dom';
 
 /** The scenes, in the order shown. */
 export const WALLPAPERS = [w01, w02, w03, w04, w05, w06, w07, w08, w09, w10];
@@ -71,7 +71,7 @@ export function setupTitle(){
   embers($('embers') as HTMLCanvasElement);
   setInterval(() => {
     const up=client.state==='intro';
-    wall.hidden=!up;
+    hide(wall,!up);
     if (!up) return;
     if (waiting) return;
     if (shown<0) show(0);

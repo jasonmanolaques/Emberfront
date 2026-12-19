@@ -12,7 +12,7 @@ import { styleOf } from '../render/style';
 import { armyName } from './armies';
 import { closeDiplomacy, diplomacyOpen } from './diplomacy';
 import { closeResearch } from './research';
-import { $ } from './dom';
+import { $, txt } from './dom';
 
 const panel=$('army');
 let plot=-1;   // a plot of the barracks shown
@@ -56,22 +56,22 @@ export function refreshArmy(){
   if (panel.hidden) return;
   const me=W.nations[PLAYER], u=unitAt(plot);
   if (!me || !u || pType[plot]!==B_BARRACKS || pOwner[plot]!==PLAYER){ closeArmy(); return; }
-  $('aName').textContent=armyName(me,u);
-  $('aHome').textContent=`${u.home}/${u.cap}`;
-  $('aAway').textContent=String(u.members.length-u.home);
-  $('aMods').textContent=String(u.plots.length);
-  $('aField').textContent=fieldReport(u.key);
-  $('aTiers').textContent=[1,2,3].map(t => `${t===1 ? u.tiers[1]-u.archers : u.tiers[t]} ${TIER_NAME[t]}`).join(' · ')+(u.archCap ? ` · ${u.archers}/${u.archCap} archers` : '');
+  txt($('aName'),armyName(me,u));
+  txt($('aHome'),`${u.home}/${u.cap}`);
+  txt($('aAway'),String(u.members.length-u.home));
+  txt($('aMods'),String(u.plots.length));
+  txt($('aField'),fieldReport(u.key));
+  txt($('aTiers'),[1,2,3].map(t => `${t===1 ? u.tiers[1]-u.archers : u.tiers[t]} ${TIER_NAME[t]}`).join(' · ')+(u.archCap ? ` · ${u.archers}/${u.archCap} archers` : ''));
   const worn=[0,0,0,0]; for (const h of u.members) worn[armorOf(h)]++;
-  $('aWorn').textContent=pieces(worn);
-  $('aRacks').textContent=`${storedOf(u)}/${racksOf(u)}`+(storedOf(u) ? ` · ${pieces(u.stored)}` : '');
-  $('aFree').textContent=String(Math.max(0,racksOf(u)-storedOf(u)));
+  txt($('aWorn'),pieces(worn));
+  txt($('aRacks'),`${storedOf(u)}/${racksOf(u)}`+(storedOf(u) ? ` · ${pieces(u.stored)}` : ''));
+  txt($('aFree'),String(Math.max(0,racksOf(u)-storedOf(u))));
   const want=armorWanted(me,u,[0,0,0,0]), smiths=smithsOf(u).length, full=storedOf(u)>=racksOf(u);
-  $('aSmith').textContent = !me.smithies ? 'Build a blacksmith for armour.'
+  txt($('aSmith'), !me.smithies ? 'Build a blacksmith for armour.'
     : !smiths ? 'No blacksmith in range.'
     : want ? `${smiths} blacksmith${smiths>1 ? 's' : ''} ${full ? 'replacing old armour with' : 'forging'} ${ARMOR_NAME[want]} armour.`
     : bestArmor(me)<3 ? 'Racks full. Research infantry for better armour.'
-    : 'Racks full of the best armour.';
-  const patrol=W.humans.filter(h => h.o===PLAYER && h.kind===1 && h.base<0).length;
-  $('aNote').textContent=(patrol ? `${patrol} without barracks. ` : '')+`Build barracks next to it to grow this army (+${UNIT_SIZE} each).`;
+    : 'Racks full of the best armour.');
+  let patrol=0; for (let i=0, H=W.humans; i<H.length; i++){ const h=H[i]; if (h.o===PLAYER && h.kind===1 && h.base<0) patrol++; }   // (counted: a list of them made five times a second before)
+  txt($('aNote'),(patrol ? `${patrol} without barracks. ` : '')+`Build barracks next to it to grow this army (+${UNIT_SIZE} each).`);
 }

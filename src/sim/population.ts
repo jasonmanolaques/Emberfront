@@ -623,7 +623,7 @@ function checkSleepers(){
 }
 export function makeHuman(n: Nation, kind: number, x: number, y: number): Human {
   // (the fields every pass over the people reads come first, together at the front of the object: since v182; the same values)
-  return { id:++W.humanSeq, idg:0, o:n.id, kind, task:TASK_ROAM, hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, war:-1, work:-1, gar:false, home:-1, base:-1, elite:0,
+  return { id:++W.humanSeq, idg:0, led:0, o:n.id, kind, task:TASK_ROAM, hp:kind===H_SOLDIER?SOLDIER_HP[1]:VILLAGER_HP, war:-1, work:-1, gar:false, home:-1, base:-1, elite:0,
     militia:false, beggar:false, housed:false, rest:-1, tier:kind===H_SOLDIER?1:0, arch:false, x, y, wait:0, pad:false, homeless:0, fix:-1, post:-1,
     to:0, tx:x, ty:y, path:[], sp:(kind===H_SOLDIER?4:3)+W.prand()*2, site:-1, duel:-1,
     by:0, boat:-1, foe:-1, aim:-1, cool:0, slot:0, brave:-1, fury:false, calm:0, lead:0, fk:-1, line:-1, fx:x, fy:y,

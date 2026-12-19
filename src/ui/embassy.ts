@@ -12,7 +12,7 @@ import { queueCommand } from '../sim/sim';
 import { atWar, inCrisis, crisisWait, allied, risingOf, coalLeadOf } from '../sim/war';
 import { tradeFor, leaderOf, traitorLeft, cutLeft, cutProblem, cancelProblem, TREATY_NAMES, T_FED } from '../sim/pacts';
 import { flagCSS } from '../render/flags';
-import { $ } from './dom';
+import { $, txt, tip } from './dom';
 
 const panel=$('embassy');
 let at=-1, armed=false, last='';
@@ -63,17 +63,16 @@ export function refreshEmbassy(){
   const k=P ? pEmbT[q] : 0, slot=$('emSlot'), drop=$('emDrop') as HTMLButtonElement;
   slot.hidden=false; slot.classList.toggle('free',!k);
   const name=k ? (k===T_FED ? 'Federation (protectorate)' : TREATY_NAMES[k][0].toUpperCase()+TREATY_NAMES[k].slice(1)) : '';
-  const txt=k ? `Holds: ${name}` : 'Free: holds no treaty';
-  if ($('emSlotTxt').textContent!==txt) $('emSlotTxt').textContent=txt;
+  txt($('emSlotTxt'),k ? `Holds: ${name}` : 'Free: holds no treaty');
   const no=k && mine ? cancelProblem(PLAYER,p,k) : 'Nothing to end';
-  drop.hidden=!mine || !k; drop.disabled=!!no; drop.title=no ?? 'End this treaty (frees the embassy)';
+  drop.hidden=!mine || !k; drop.disabled=!!no; tip(drop,no ?? 'End this treaty (frees the embassy)');
   const acts=$('emActs'), talk=$('emTalk') as HTMLButtonElement, cut=$('emCut') as HTMLButtonElement;
   acts.hidden=!mine;
   if (mine){
     talk.disabled=!P;
     const why=P ? cutProblem(PLAYER,p) : 'Unassigned', rise=!!P && leaderOf(PLAYER)===p;
     cut.disabled=!!why;
-    cut.title=why ?? (rise ? 'Starts an independence war' : 'Ends all treaties');
+    tip(cut,why ?? (rise ? 'Starts an independence war' : 'Ends all treaties'));
     cut.textContent=rise ? (armed ? 'Sure? Rise up' : 'Declare independence') : armed && !why ? 'Sure? Cut ties' : 'Cut ties';
   }
   $('emNote').textContent = mine ? '' : `${O.name}'s relations with it.`;

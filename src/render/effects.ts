@@ -60,7 +60,7 @@ export const PJ_ARROW = 0, PJ_BULLET = 1, PJ_STONE = 2, PJ_JAVELIN = 3, PJ_BOLT 
 export function addShot(x0: number, y0: number, x1: number, y1: number, kill: boolean, small=false, proj=PJ_ARROW){ shots.push({x0,y0,x1,y1,t0:performance.now(),kill,small,proj}); if (shots.length>400) shots.shift(); }
 /** A handgun fired at (x,y) toward (tx,ty) (render pixels): a puff of white smoke from the muzzle that hangs and drifts (since v159). */
 export function gunSmoke(x: number, y: number, tx: number, ty: number){
-  const dx=tx-x, dy=ty-y, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
+  const dx=tx-x, dy=ty-y, L=Math.sqrt(dx*dx+dy*dy)||1, ux=dx/L, uy=dy/L;
   for (let i=0;i<6;i++){ const v=4+Math.random()*10; emit(x+(Math.random()-0.5)*1.5, y+(Math.random()-0.5)*1.5, ux*v+(Math.random()-0.5)*3, uy*v*0.5-(0.5+Math.random()*2), 2.6+Math.random()*1.4, 4, Math.random()<0.7 ? 2 : 1); }
 }
 /** The muzzle of a handgun fired by a man at (x0,y0) toward (x1,y1) (render pixels; y0 as the shot's start, 3 map pixels above his feet):

@@ -250,7 +250,9 @@ class ArmyIndex {
 }
 const armyById = new ArmyIndex();
 let warring = new Uint8Array(1);                // per nation: at war with anyone
-const led = new StampSet();                     // soldiers moved by their army this tick (by id: since v152 a StampSet, emptied in no time)
+// soldiers moved by their army this tick: marked on the man himself, with the round (since v190; before, a StampSet by id, whose list as long as
+// the highest id was looked into at random for everyone every tick). A new round each tick empties it.
+let ledRound=1;
 let soldiersOf: Human[][] = [];                 // per nation: soldiers out of doors and alive
 let soCount=new Int32Array(0);
 export const armyOf = (id: number) => armyById.get(id);
@@ -262,7 +264,7 @@ function countForts(){
   for (let r=1;r<RG.n;r++) for (let $i=0, $L=towersOf(r); $i<$L.length; $i++) { const q=$L[$i]; upkeep[pOwner[q]]+=FORT_UPKEEP*(pTier[q] || 1); }   // (a capital's defence costs nothing)
 }
 /** Is h moved by his army (in its phalanx), not on his own? */
-export const inPhalanx = (h: Human) => led.has(h.id);
+export const inPhalanx = (h: Human) => h.led===ledRound;
 /** Kingdom n's soldiers out of doors and alive, as of this tick. */
 export const armiesOf = (n: number): readonly Human[] => soldiersOf[n] ?? [];
 /** Is kingdom o at war with anyone? */
@@ -275,7 +277,9 @@ export function resetWar(M: number){
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
   W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.mode='grand'; W.team=new Uint8Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
-  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.reset(); armyById.clear(); led.clear(); settled.clear();
+  warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.reset(); armyById.clear(); settled.clear();
+  // (the phalanx marks start again with each match, so a person's mark is the same in every game played from the same start: none left over)
+  for (let $i=0, $L=W.humans ?? []; $i<$L.length; $i++) $L[$i].led=0; ledRound=1;
 }
 
 /** Is h with an army in the field (one that stands): such a man may stand anywhere (mayStand), and is never sheltered (shelter). */
@@ -1136,7 +1140,7 @@ function breakOff(x: Army, beaten=false){
 export function* warSteps(sold: Human[][], seen: number): Generator<void, void, void> {   // (in parts since v184: sim.ts tickSteps; the work in plain functions)
   warStart(sold, seen);
   yield;
-  led.clear();
+  ledRound++;
   // a few armies at a time (the list as it stands as they go: one made on the way is stepped too); an army that may look for a way, in parts
   const A=W.armies; for (let k=0, c=0; k<A.length; k++){ const x=A[k]; if (!stepQuick(x)){ if (mayLook(x)) yield* stepArmySteps(x); else stepArmy(x); } if (++c===4 && k+1<A.length){ c=0; yield; } }
   yield;
@@ -1190,7 +1194,7 @@ function homeStep(x: Army){
     const row=x.rows[r];
     for (let i=0;i<row.length;i++){
       const h=row[i] ? byId.get(row[i]) : undefined; if (!h || h.o!==x.o || h.war>=0 || !fit(h)) continue;
-      led.add(h.id);
+      h.led=ledRound;
       if (h.cool>0) h.cool--;
       if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,true));
       if (h.duel>=0) unbind(h);
@@ -1276,7 +1280,7 @@ function armyFirst(x: Army, units: Unit[], going: boolean): boolean {
   if (men.length!==nm) men.length=nm;
   if (x.garrison){
     if (!men.length){ breakOff(x); x.mode=A_HOME; x.men=0; x.rows=[]; return true; }   // (all fallen: the castle fights on alone)
-    if (x.order===O_RETURN){ const [gx,gy]=doorOf(W.nations[x.o]); for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; led.add(h.id); if (h.cool>0) h.cool--; walk(h,gx,gy); } x.men=men.length; return true; }   // (back in through the gate)
+    if (x.order===O_RETURN){ const [gx,gy]=doorOf(W.nations[x.o]); for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; h.led=ledRound; if (h.cool>0) h.cool--; walk(h,gx,gy); } x.men=men.length; return true; }   // (back in through the gate)
   }
   tidyRows(x,men);
   if ((W.tickN+x.id)%BOOK===0) armyPerks(x,men);
@@ -1303,14 +1307,14 @@ function armyLast(x: Army, going: boolean){
   if ((x.mode===A_MARCH || x.mode===A_HOLD) && (x.pkForage || !occupying(x))){ const occ=!!x.pkForage && occupying(x); for (let $i=0, $L=men; $i<$L.length; $i++){ const h=$L[$i]; if (h.hp<maxHp(h) && (!occ || (h.elite && PERKS[h.elite].forage))) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false)); } }
   if (x.mode===A_BATTLE && x.pkRegen) for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (h.elite && PERKS[h.elite].regen && h.hp>0 && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false)); }   // (a healer's men heal in battle too: since v181)   // (out of battle in the field, as at home; in a battle, or occupying, not at all)
   if (x.mode===A_MARCH) columnRanks(x,depthAll(x));
-  if (besieging(x)){ for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const h=byId.get(id); if (h){ led.add(h.id); if (h.cool>0) h.cool--; } } } siegeStep(x); return; }
+  if (besieging(x)){ for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const h=byId.get(id); if (h){ h.led=ledRound; if (h.cool>0) h.cool--; } } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
   const busy=x.mode===A_BATTLE; let still=x.mode===A_HOLD;
   for (let r=0;r<x.rows.length;r++){
     const row=x.rows[r];
     for (let i=0;i<row.length;i++){
       const h=row[i] ? byId.get(row[i]) : undefined; if (!h) continue;
-      led.add(h.id);
+      h.led=ledRound;
       if (h.cool>0) h.cool--;
       if (busy && r===0) continue;
       if (h.duel>=0) unbind(h);
@@ -1368,7 +1372,7 @@ function holdStep(x: Army){
   // (its first nm, the rest left as they are: cut down to each army's size, the list was grown again for the next, anew every army, every tick)
   const heal=!occupying(x), forage=!!x.pkForage;
   for (let i=0;i<nm;i++){ const h=men[i];
-    led.add(h.id);
+    h.led=ledRound;
     if (h.cool>0) h.cool--;
     if ((heal || (forage && h.elite && PERKS[h.elite].forage)) && h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,false));
     if (h.duel>=0) unbind(h);
@@ -1385,7 +1389,7 @@ function* bringUpSteps(x: Army): Generator<void, void, void> {
   const keep: number[]=[];
   for (let $i=0, $L=x.coming; $i<$L.length; $i++){ const id=$L[$i];
     const h=byId.get(id); if (!h || h.hp<=0 || h.war!==x.id || indoors(h)) continue;
-    led.add(h.id); if (h.cool>0) h.cool--;
+    h.led=ledRound; if (h.cool>0) h.cool--;
     if (home && (hypot(h.x-gx,h.y-gy)<12 || byBarracks(h))){ h.war=-1; h.foe=-1; h.duel=-1; h.path=[]; continue; }   // (back at the barracks: in he goes, by any module of it)
     if (!home && hypot(h.x-gx,h.y-gy)<18){ h.path=[]; if (x.host>=0){ h.war=x.host; x.lent.push(h.id); } continue; }   // (there: into the ranks; into its host's, if its army fights in another's battle)
     if (h.path.length && hypot(h.path[h.path.length-2]-gx,h.path[h.path.length-1]-gy)>40) h.path=[];   // (bound elsewhere: the army fell, or set out again)
@@ -1753,7 +1757,7 @@ function fight(x: Army, y: Army){
     }
   }
   for (let s=0;s<2;s++){ const L=s ? B : A, nL=s ? nB : nA; for (let j=0;j<nL;j++){ const f=L[j];
-    const h=f.h, e=f.to; led.add(h.id);
+    const h=f.h, e=f.to; h.led=ledRound;
     if (h.duel>=0) unbind(h);
     h.foe=e ? e.h.id : -1;
     walk(h,f.gx,f.gy,f.gx!==f.px || f.gy!==f.py ? 1.4 : 1);

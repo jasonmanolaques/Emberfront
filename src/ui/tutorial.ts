@@ -20,6 +20,7 @@ import { isPhone } from './phone';
 import { toggleBuildPanel } from './build';
 import { deselect } from './command';
 import { tr } from '../core/i18n';
+import { txt } from './dom';
 
 interface Step {
   title: string;
@@ -475,7 +476,7 @@ export function updateTutorial(){
   if (s.task && !met && s.done?.()){ met=true; show(); if (!s.after && at<LAST) setTimeout(() => { if (STEPS[at]===s && met) next(); },1400); }
   // the buttons to light: looked up afresh each time (a panel opens, a list is redrawn), changed only where they differ
   const g=(s.glow?.() ?? []).join(','), want=g ? [...document.querySelectorAll<HTMLElement>(g)].filter(e => e.offsetParent) : [];
-  if (want.length!==glowing.length || want.some((e,i) => e!==glowing[i])){
+  if (want.length!==glowing.length || want.some((e,i) => e!==glowing[i] || !e.classList.contains('tutGlow'))){   // (a button kept by a panel written in place may have had its class written over: since v189)
     for (const e of glowing) if (!want.includes(e)) e.classList.remove('tutGlow');
     for (const e of want) e.classList.add('tutGlow');
     glowing=want;
@@ -490,7 +491,7 @@ export function tutorialFrame(){
   const [x,y]=screenOf(t);
   mark.hidden=false; mark.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;
   const r=region[t], name=s?.label?.() ?? (r ? RG.names[r] : '');
-  const sp=mark.firstElementChild as HTMLElement; if (sp.textContent!==name) sp.textContent=name;
+  txt(mark.firstElementChild as HTMLElement,name);   // (by the name given: in Russian the page holds it translated, and it was written again every frame)
 }
 export const tutorialStep = () => at;
 export const tutorialSteps = () => STEPS.length;

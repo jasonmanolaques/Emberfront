@@ -108,8 +108,14 @@ input[type=range]:disabled{opacity:.35;cursor:not-allowed}
 #openResearch[hidden]{display:none}
 #openResearch .rfocus{display:block;font-style:normal;font-weight:700;font-size:12px;color:#ffd84a;margin-top:2px}
 #openResearch .rfocus[hidden]{display:none}
-#openResearch.focus{border-color:#ffd84a;box-shadow:0 0 0 2px rgba(255,216,74,.35);animation:rfocus 1.6s ease-in-out infinite}
-@keyframes rfocus{50%{box-shadow:0 0 0 4px rgba(255,216,74,.15)}}
+/* (the ring's pulse since v189: two rings, the one fading into the other, each an overlay's opacity run by the compositor; the ring's spread
+   and colour were animated before, worked out and painted again on the page every frame for as long as no focus was chosen) */
+#openResearch.focus{position:relative;border-color:#ffd84a;box-shadow:none}
+#openResearch.focus::before,#openResearch.focus::after{content:'';position:absolute;inset:-2px;pointer-events:none;animation:fade-out-in 1.6s ease-in-out infinite}
+#openResearch.focus::before{box-shadow:0 0 0 2px rgba(255,216,74,.35)}
+#openResearch.focus::after{box-shadow:0 0 0 4px rgba(255,216,74,.15);opacity:0;animation-name:fade-in-out}
+@keyframes fade-out-in{50%{opacity:0}}
+@keyframes fade-in-out{50%{opacity:1}}
 .qbuild .cat.focus{position:relative}
 .qbuild .cat.focus::after{content:'';position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#ffd84a;box-shadow:0 0 0 2px var(--ink)}
 .bld{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px;align-items:center;text-align:left;width:100%;padding:5px 8px}
@@ -218,16 +224,21 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-
 
 /* Event log */
 #log{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:16px;width:290px;display:grid;gap:6px;pointer-events:none}
-#log .entry{position:relative;background:var(--plate);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);padding:5px 8px;font-size:13px;animation:fade 9s forwards}
+#log .entry{position:relative;background:var(--plate);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);padding:5px 8px;font-size:13px;transition:opacity 1.8s ease}
+#log .entry.out{opacity:0}   /* (its fade since v189: a class at 7.2 s (ui/hud.ts), the last fifth of what was a 9 s animation, worked out again every frame of the nine) */
 #rush{position:relative;border-color:var(--gold);padding:5px 8px;font-size:13px}
 #rush b{color:var(--gold)}
 #rush span{font-variant-numeric:tabular-nums;font-weight:700}
 #log .entry.good{border-color:#3f7a4a}
 #log .entry.bad{border-color:#8a3a2e}
-@keyframes fade{0%,80%{opacity:1}100%{opacity:0}}
 
-#banner{position:absolute;top:16px;left:50%;transform:translateX(-50%);padding:9px 16px;font-size:16px;font-weight:600;white-space:nowrap;border-color:var(--gold);animation:pulse 1.6s steps(2) infinite;pointer-events:none}
-@keyframes pulse{50%{border-color:var(--ember)}}
+#banner{position:absolute;top:16px;left:50%;transform:translateX(-50%);padding:9px 16px;font-size:16px;font-weight:600;white-space:nowrap;border-color:var(--gold);pointer-events:none}
+/* the pulses since v189: the colour, half way, the other, half way, a step each by an attribute the frame sets (ui/pulse.ts), as the CSS
+   animations stepped before; an animation, stepped or not, run by the compositor or not, has the page work out its element's style every frame */
+@media (prefers-reduced-motion:no-preference){
+  #banner[data-p16="1"],#banner[data-p16="3"]{border-color:color-mix(in srgb,var(--gold),var(--ember))}
+  #banner[data-p16="2"]{border-color:var(--ember)}
+}
 #toast{position:absolute;top:70px;left:50%;transform:translateX(-50%);padding:7px 14px;font-size:14px;max-width:calc(100% - 32px);text-align:center;pointer-events:none;border-color:var(--ember)}
 #tip{position:absolute;padding:6px 9px;font-size:13px;pointer-events:none;display:grid;gap:2px;max-width:240px;z-index:5}
 #tip .t1{font-weight:600}
@@ -293,7 +304,7 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
   #banner{font-size:14px;white-space:normal;width:calc(100% - 32px);text-align:center}
 }
 @media (max-width:640px){#command{top:170px;width:min(230px,calc(52% - 16px));max-height:calc(100% - 170px - 260px)}}
-@media (prefers-reduced-motion:reduce){#banner{animation:none}#log .entry{animation:none}}
+@media (prefers-reduced-motion:reduce){#log .entry{transition:none}#log .entry.out{opacity:1}}
 
 /* War chips: one per enemy, top centre; click to recall a raid or offer peace */
 #wars{position:absolute;top:330px;left:max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;align-items:stretch;gap:6px;width:min(320px,calc(52% - 24px));pointer-events:auto;z-index:3;overflow-y:auto;scrollbar-width:thin}
@@ -336,8 +347,9 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
 .chip.war b{font-weight:600;color:var(--gold);padding-left:8px;border-left:2px solid var(--edge);white-space:nowrap}
 .chip.war:disabled{cursor:default;opacity:.85}
 .chip.war:disabled b{color:var(--muted)}
-.chip.war.offer{border-color:var(--good);animation:pulse-good 1.2s steps(2) infinite}
-@keyframes pulse-good{50%{border-color:var(--gold)}}
+.chip.war.offer{border-color:var(--good)}
+#wars[data-p12="1"] .chip.war.offer,#wars[data-p12="3"] .chip.war.offer{border-color:color-mix(in srgb,var(--good),var(--gold))}   /* (its pulse: see #banner) */
+#wars[data-p12="2"] .chip.war.offer{border-color:var(--gold)}
 
 /* Diplomacy */
 #diplo{left:50%;top:50%;transform:translate(-50%,-60%);width:min(320px,calc(100% - 32px));padding:12px 14px 14px;display:grid;gap:10px;z-index:4}
@@ -392,17 +404,18 @@ button:disabled:active{transform:none;box-shadow:2px 2px 0 var(--ink)}
 .front .chip.war{justify-self:center}
 /* the word under a war chip: attack along the front, hold it, send the raiders in */
 .fword{justify-self:center;pointer-events:auto;font:inherit;font-size:13px;font-weight:700;padding:4px 14px;color:#2b1e02;background:var(--gold);border:2px solid var(--gold-d);box-shadow:0 0 0 2px var(--ink),3px 3px 0 2px rgba(0,0,0,.3);cursor:pointer}
-.fword.go{animation:pulse-word 1s steps(2) infinite}
+@media (prefers-reduced-motion:no-preference){   /* (its pulse: see #banner) */
+  #wars[data-p10="1"] .fword.go:not(:disabled),#wars[data-p10="3"] .fword.go:not(:disabled){border-color:color-mix(in srgb,var(--gold-d),#fff3b0);background:color-mix(in srgb,var(--gold),#ffe27a)}
+  #wars[data-p10="2"] .fword.go:not(:disabled){border-color:#fff3b0;background:#ffe27a}
+}
 .fword.hold{background:var(--plate);color:var(--gold);border-color:var(--edge)}
-.fword:disabled{cursor:default;background:var(--plate);color:var(--muted);border-color:var(--edge);font-weight:600;animation:none}
+.fword:disabled{cursor:default;background:var(--plate);color:var(--muted);border-color:var(--edge);font-weight:600}
 .fword.them{color:#ffb0a4;border-color:#8a3a2e}
 /* the militia reserves: call them up to this front, or send them home */
 .fres{justify-self:center;pointer-events:auto;font:inherit;font-size:12px;font-weight:600;padding:3px 12px;color:var(--text);background:var(--plate);border:2px solid #6d5a2e;box-shadow:0 0 0 2px var(--ink),2px 2px 0 2px rgba(0,0,0,.3);cursor:pointer}
 .fres.out{color:var(--gold)}
 .fres:disabled{cursor:default;color:var(--muted);border-color:var(--edge)}
 .fresrow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;pointer-events:none}
-@keyframes pulse-word{50%{border-color:#fff3b0;background:#ffe27a}}
-@media (prefers-reduced-motion:reduce){.fword.go{animation:none}}
 .pbar{display:flex;height:12px;border:2px solid var(--ink);box-shadow:0 0 0 2px var(--edge);background:#111;image-rendering:pixelated}
 .pbar i{position:relative;display:block;height:100%;min-width:2px;transition:width .4s steps(8)}
 .pbar i.l{border-right:1px solid var(--ink)}
@@ -427,7 +440,7 @@ button:disabled:active{transform:none;box-shadow:2px 2px 0 var(--ink)}
 .topic.on .ttier{color:var(--gold)}
 .topic.done button:disabled{opacity:.75}
 .tbar{position:relative;height:14px;border:2px solid var(--edge);background:#0b141c}
-.tbar i{position:absolute;inset:0 auto 0 0;background:var(--muted);transition:width .3s steps(6)}
+.tbar i{position:absolute;inset:0;background:var(--muted);transform:scaleX(0);transform-origin:0 0;transition:transform .3s steps(6)}
 .topic.on .tbar i{background:var(--gold)}
 .topic.done .tbar i{background:var(--good)}
 .tbar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--f-tag);color:#fff;text-shadow:1px 1px 0 var(--ink)}
@@ -529,7 +542,11 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .bigflag{display:inline-block;flex:none;width:42px;height:28px;border:2px solid var(--ink);box-shadow:2px 2px 0 rgba(0,0,0,.35)}
 .chip.war .bigflag{width:27px;height:18px;border-width:1px}
 .front.crisis{background:var(--plate);border:2px solid var(--gold);box-shadow:0 0 0 2px var(--ink),3px 3px 0 2px rgba(0,0,0,.3);padding:8px 10px 8px;gap:6px;width:100%}
-.front.crisis.threat{border-color:var(--bad);animation:pulse-threat 1.2s steps(2) infinite}
+.front.crisis.threat{border-color:var(--bad)}
+@media (prefers-reduced-motion:no-preference){   /* (its pulse: see #banner) */
+  #wars[data-p12="1"] .front.crisis.threat,#wars[data-p12="3"] .front.crisis.threat{border-color:color-mix(in srgb,var(--bad),#ffb0a4)}
+  #wars[data-p12="2"] .front.crisis.threat{border-color:#ffb0a4}
+}
 .cbox{display:flex;align-items:center;gap:10px}
 .cbox .bigflag{width:60px;height:40px}
 .ctext{flex:1;min-width:0;display:grid;gap:2px}
@@ -542,11 +559,9 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .threat .cnum{color:#ff8a7a}
 .cunit{font-size:11px;color:var(--muted)}
 .cbar{height:8px;background:#2a1d14;border:2px solid var(--ink)}
-.cbar i{display:block;height:100%;background:var(--gold);transition:width .25s linear}
+.cbar i{display:block;height:100%;background:var(--gold);transform-origin:0 0;transition:transform .25s linear}   /* (its length a scale since v189: a width, laid out again every frame it moved) */
 .threat .cbar i{background:var(--bad)}
 .front.crisis .x{width:26px;height:26px;padding:0;font-size:16px;align-self:flex-start}
-@keyframes pulse-threat{50%{border-color:#ffb0a4}}
-@media (prefers-reduced-motion:reduce){.front.crisis.threat{animation:none}}
 .chip.war .wn{color:var(--gold);font-weight:700}
 
 /* the armies panel's Reinforce all (v98) */
@@ -954,17 +969,22 @@ body.tut #wars .fword:not([data-act=taccept]):not([data-act=tdecline]){display:n
 #command{width:min(380px,calc(50% - 24px))}
 #cmList{gap:8px}
 #cmList .acard{display:grid;grid-template-columns:152px minmax(0,1fr);gap:4px 10px;align-items:start;padding:6px;background:rgba(10,16,28,.55);border:2px solid var(--edge);transition:border-color .15s,background .15s}
-#cmList .acard.open{border-color:var(--gold);background:rgba(60,48,14,.45);box-shadow:0 0 0 2px var(--gold-d),0 0 16px rgba(255,210,90,.35)}
+#cmList .acard.open{position:relative;z-index:0;border-color:var(--gold);background:rgba(60,48,14,.45);box-shadow:0 0 0 2px var(--gold-d),0 0 16px rgba(255,210,90,.35)}
 #cmList .acard.occ{border-color:#e8862a}
-#cmList .aport{position:relative;display:block;width:152px;padding:0;margin:0;overflow:hidden;border:3px solid var(--ink);background:linear-gradient(#34506e 0,#24384f 58%,#4b6b34 58%,#36502a 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),2px 2px 0 rgba(0,0,0,.35);cursor:pointer;filter:saturate(.85) brightness(.92);transition:filter .15s,transform .15s,box-shadow .15s}
-#cmList .aport:hover{filter:none;transform:translateY(-1px)}
+#cmList .aport{position:relative;display:block;width:152px;padding:0;margin:0;border:3px solid var(--ink);background:linear-gradient(#34506e 0,#24384f 58%,#4b6b34 58%,#36502a 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),2px 2px 0 rgba(0,0,0,.35);cursor:pointer;filter:saturate(.85) brightness(.92);transition:filter .15s,transform .15s,top .15s,box-shadow .15s}
+#cmList .aport:hover{filter:none;top:-1px;transform:none}   /* (lifted by its place since v189, not a transform: a transform would make it a stack of its own, its glow over its ring) */
+#cmList .aport .apin{position:relative;display:block;overflow:hidden}   /* (the portrait clipped in here since v189, not by the button: its glow is outside it) */
 #cmList .aport .apc{display:block;width:152px;height:96px;image-rendering:pixelated}
-#cmList .acard.open .aport{border-color:var(--gold);filter:none;box-shadow:0 0 0 2px var(--gold-d),0 0 14px rgba(255,214,100,.75),inset 0 0 0 1px rgba(255,255,255,.3);animation:aportSel 1.8s ease-in-out infinite}
-@keyframes aportSel{50%{box-shadow:0 0 0 2px var(--gold-d),0 0 22px rgba(255,214,100,.95),inset 0 0 0 1px rgba(255,255,255,.3)}}
+/* (the glow's pulse since v189: the small glow fading into the big one, each an overlay's opacity run by the compositor, under the portrait in
+   the card's own stack; the shadow's blur was animated before, painted again every frame) */
+#cmList .acard.open .aport{border-color:var(--gold);filter:none;box-shadow:0 0 0 2px var(--gold-d),inset 0 0 0 1px rgba(255,255,255,.3)}
+#cmList .acard.open .aport::before,#cmList .acard.open .aport::after{content:'';position:absolute;inset:-3px;z-index:-1;pointer-events:none;animation:fade-out-in 1.8s ease-in-out infinite}
+#cmList .acard.open .aport::before{box-shadow:0 0 14px rgba(255,214,100,.75)}
+#cmList .acard.open .aport::after{box-shadow:0 0 22px rgba(255,214,100,.95);opacity:0;animation-name:fade-in-out}
 #cmList .aport .asel{position:absolute;left:0;top:0;padding:2px 6px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#d8e0ea;background:rgba(0,0,0,.55)}
 #cmList .acard.open .aport .asel{color:#1a1206;background:var(--gold)}
 #cmList .aport .afill{position:absolute;left:0;right:0;bottom:0;height:14px;background:rgba(0,0,0,.6)}
-#cmList .aport .afill i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#4f8fe0,#8fc0ff);opacity:.85;transition:width .3s}
+#cmList .aport .afill i{position:absolute;left:0;top:0;bottom:0;width:100%;background:linear-gradient(90deg,#4f8fe0,#8fc0ff);opacity:.85;transform:scaleX(0);transform-origin:0 0;transition:transform .3s}
 #cmList .aport .afill b{position:relative;display:block;text-align:center;font-size:10px;line-height:14px;color:#fff;text-shadow:0 1px 0 #000;font-variant-numeric:tabular-nums}
 #cmList .aside{display:grid;gap:4px;min-width:0}
 #cmList .aside .an{font-size:15px;font-weight:700}

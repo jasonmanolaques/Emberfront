@@ -64,6 +64,7 @@ export interface Nation {
 export interface Human {
   id: number; o: number;             // owning nation
   idg: number;                       // the round in which he was last listed among the people by id (sim/war.ts PeopleById; since v187)
+  led: number;                       // the round in which his army last moved him (sim/war.ts inPhalanx; since v190)
   kind: number;                      // H_VILLAGER | H_SOLDIER
   militia: boolean;                  // soldiers: militia, trained at the capital beyond the barracks' room: unpaid at home, they patrol and guard watchtowers
   to: number;                        // switching role: what they come out as (T_* in population.ts)

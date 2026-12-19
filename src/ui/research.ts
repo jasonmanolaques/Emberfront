@@ -8,7 +8,7 @@ import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS,
 import { drawIcon } from '../render/sprites';
 import { styleOf } from '../render/style';
 import { closeDiplomacy, diplomacyOpen } from './diplomacy';
-import { $ } from './dom';
+import { $, txt } from './dom';
 
 const panel=$('research'), rate=$('rRate');
 // what each tier brings, by topic and tier
@@ -45,16 +45,16 @@ $('rClose').addEventListener('click', closeResearch);
 export function refreshResearch(){
   const me=W.nations[PLAYER]; if (panel.hidden || !me) return;
   const pts=me.labs*XP_PER_STATION*GAME_SPEED;   // (per real second)
-  rate.textContent = me.labs ? `${pts}/s` : 'Build a research station';
+  txt(rate,me.labs ? `${pts}/s` : 'Build a research station');   // (the words in place, since v189: each written anew every look before, five times a second)
   for (const o of topics){
     const done=maxed(me,o.t), need=xpNeeded(me,o.t), have=me.xp[o.t]/10, on=me.study===o.t && !done;
     o.root.classList.toggle('on', on); o.root.classList.toggle('done', done);
     o.button.setAttribute('aria-pressed', String(on)); o.button.disabled=done;
-    o.button.querySelector('.tname')!.textContent=TOPIC_NAME[o.t];
+    txt(o.button.querySelector('.tname')!,TOPIC_NAME[o.t]);
     const med=o.t===R_MEDICS, step=me.tier[o.t]-1;   // (field medics counts from its first step: tier 2 is its tier 1)
-    o.tier.textContent = med ? (step<1 ? (on ? 'Studying' : 'Not learned') : 'Tier '+step+(done ? ' · complete' : on ? ' · studying' : '')) : 'Tier '+me.tier[o.t]+(done ? ' · complete' : on ? ' · studying' : '');
-    o.bar.style.width=(done ? 100 : Math.min(100,have/need*100))+'%';
-    o.count.textContent = done ? `Tier ${med ? TOPIC_MAX[o.t]-1 : TOPIC_MAX[o.t]} reached` : `${Math.floor(have)} / ${need}`;
-    o.note.textContent = done ? 'Fully researched.' : `${med ? 'Brings' : 'Next'}: ${NEXT[o.t][me.tier[o.t]+1]}`;
+    txt(o.tier,med ? (step<1 ? (on ? 'Studying' : 'Not learned') : 'Tier '+step+(done ? ' · complete' : on ? ' · studying' : '')) : 'Tier '+me.tier[o.t]+(done ? ' · complete' : on ? ' · studying' : ''));
+    const sx=`scaleX(${Math.round((done ? 1 : Math.min(1,have/need))*1000)/1000})`; if (o.bar.style.transform!==sx) o.bar.style.transform=sx;   // (a scale since v189: a width before, laid out again every step it moved)
+    txt(o.count,done ? `Tier ${med ? TOPIC_MAX[o.t]-1 : TOPIC_MAX[o.t]} reached` : `${Math.floor(have)} / ${need}`);
+    txt(o.note,done ? 'Fully researched.' : `${med ? 'Brings' : 'Next'}: ${NEXT[o.t][me.tier[o.t]+1]}`);
   }
 }

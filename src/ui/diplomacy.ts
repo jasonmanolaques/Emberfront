@@ -10,7 +10,7 @@ import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, declareProblem, inCr
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
-import { $, bottomOf } from './dom';
+import { $, bottomOf, setHTML, forgetHTML, txt, tip } from './dom';
 import { refreshEmbassy, setupEmbassy, closeEmbassy } from './embassy';
 import { coalLeadOf, joinersFor, treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
 
@@ -36,11 +36,11 @@ export function refreshDiplomacy(){
   const me=W.nations[PLAYER], n=W.nations[target];
   if (!me || !n || !n.alive || !me.alive){ closeDiplomacy(); return; }
   $('dCrest').style.cssText=flagCSS(n.code);
-  $('dName').textContent=n.name;
-  $('dStrength').textContent=fmt(n.strength);
-  $('dSoldiers').textContent=String(n.soldiers);
+  txt($('dName'),n.name);
+  txt($('dStrength'),fmt(n.strength));
+  txt($('dSoldiers'),String(n.soldiers));
   let regs=0; for (let r=1;r<RG.n;r++) if (W.rOwner[r]===target) regs++;
-  $('dLand').textContent=`${regs} region${regs===1 ? '' : 's'}`;
+  txt($('dLand'),`${regs} region${regs===1 ? '' : 's'}`);
   const ally=allied(PLAYER,target), war=atWar(PLAYER,target), border=W.contact[PLAYER*W.M+target]>0;
   const rel=$('dRel');
   rel.textContent = ally ? 'Your ally' : war ? 'At war with you' : inCrisis(PLAYER,target) ? 'War declared' : inCrisis(target,PLAYER) ? 'They declared war' : border ? 'Neutral · neighbour' : 'Neutral';
@@ -50,8 +50,8 @@ export function refreshDiplomacy(){
   refreshTreaties();
   const warBtn=$('dWar') as HTMLButtonElement, why=declareProblem(PLAYER,target);
   warBtn.textContent = '⚔ Declare war';
-  warBtn.disabled=!!why; warBtn.title=why ?? `War in ${secs(CRISIS_TICKS)} s`;
-  $('dNote').textContent = why && why!=='You are already at war' ? why : '';
+  warBtn.disabled=!!why; tip(warBtn,why ?? `War in ${secs(CRISIS_TICKS)} s`);
+  txt($('dNote'),why && why!=='You are already at war' ? why : '');
 }
 
 /* ---------- the war's preview: before war is declared, the strength of both sides, with the allies each may call ---------- */
@@ -67,7 +67,7 @@ function refreshWarPreview(){
   if (!preview) return;
   const o=preview, me=W.nations[PLAYER], T=W.nations[o];
   if (!me?.alive || !T?.alive){ closeWarPreview(); return; }
-  $('wpName').textContent=T.name;
+  txt($('wpName'),T.name);
   const side=(cls: string, title: string, lead: number, joiners: { who: number; forced: boolean }[]) => {
     const L=W.nations[lead]; let sure=L.strength, most=L.strength;
     const row=(n: number, tag: string) => `<div class="wprow"><i class="flag" style="${flagCSS(W.nations[n].code)}"></i><span class="n">${esc(n===PLAYER ? 'You' : W.nations[n].name)}${tag ? ` <small>${tag}</small>` : ''}</span><span class="s">${fmt(W.nations[n].strength)}</span></div>`;
@@ -77,9 +77,9 @@ function refreshWarPreview(){
   };
   const ours=joinersFor(PLAYER,o), theirs=joinersFor(o,PLAYER);
   const html=side('us','Your side',PLAYER,ours)+side('them','Their side',o,theirs);
-  if ($('wpGrid').innerHTML!==html) $('wpGrid').innerHTML=html;
+  setHTML($('wpGrid'),html);   // (since v189 by what was written last: the page's HTML read back every time before, and in Russian never the same)
   const why=declareProblem(PLAYER,o), many=theirs.length;
-  $('wpNote').textContent = why ?? (many ? `Up to ${many+1} against you · war in ${secs(CRISIS_TICKS)} s` : `War in ${secs(CRISIS_TICKS)} s`);
+  txt($('wpNote'),why ?? (many ? `Up to ${many+1} against you · war in ${secs(CRISIS_TICKS)} s` : `War in ${secs(CRISIS_TICKS)} s`));
   ($('wpGo') as HTMLButtonElement).disabled=!!why;
 }
 
@@ -186,7 +186,7 @@ export function updateWarChips(){
       : mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
     const sub=crisisSides(f.a,f.d);
     const acts=mine ? b(f.o,'calm','Take it back','Call off the war') : '';
-    return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">Prepare your armies.</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="width:${pct.toFixed(1)}%"></i></div>${sub}${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
+    return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">Prepare your armies.</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="transform:scaleX(${(pct/100).toFixed(3)})"></i></div>${sub}${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
   });
   // the wars, one plate a quarrel: everyone in it once, with their dead; then each enemy the player fights in it, with its peace
   const groups=new Map<string, { us: number[]; them: number[]; rows: Row[] }>();
@@ -227,7 +227,7 @@ export function updateWarChips(){
   // (the bar stands on the left under the kingdom card, down to the log: it scrolls when it is long)
   const me=$('me'); if (!me.hidden && viewW>1100){ const top=bottomOf(me)+12; wars.style.top=top+'px'; wars.style.maxHeight=`calc(100% - ${top+190}px)`; } else { wars.style.top=''; wars.style.maxHeight=''; }
   const all2=asks()+html;
-  if (all2!==lastChips){ lastChips=all2; wars.innerHTML=all2; }
+  if (all2!==lastChips){ lastChips=all2; setHTML(wars,all2); }
 }
 /** The two coalitions of the player's war with o, each its leader first and then those who joined it, one under another: the quarrel is the one
     the player joined against o, or o joined against the player, or their own. */
@@ -302,7 +302,7 @@ export function setupDiplomacy(){
   $('wpCancel').onclick=closeWarPreview; $('wpClose').onclick=closeWarPreview;
   wars.addEventListener('click',e=>{
     const x=(e.target as HTMLElement).closest('button.fclose') as HTMLButtonElement | null;
-    if (x){ for (const o of (x.dataset.os ?? x.dataset.o!).split(',')) dismissed.add(+o); lastChips='\0'; updateWarChips(); return; }
+    if (x){ for (const o of (x.dataset.os ?? x.dataset.o!).split(',')) dismissed.add(+o); lastChips='\0'; forgetHTML(wars); updateWarChips(); return; }
     const b=(e.target as HTMLElement).closest('button.fword') as HTMLButtonElement | null; if (!b || b.disabled) return;
     const o=+b.dataset.o!, act=b.dataset.act;
     if (act==='taccept' || act==='tdecline') queueCommand({ type:'treatyAnswer', nation:PLAYER, target:o, kind:+b.dataset.k!, accept:act==='taccept' });
@@ -312,7 +312,7 @@ export function setupDiplomacy(){
     else if (act==='peace') queueCommand({ type:'peace', nation:PLAYER, target:o });
     else if (act==='white') queueCommand({ type:'endWar', nation:PLAYER, target:o, kind:'white' });
     else if (act==='goals') queueCommand({ type:'endWar', nation:PLAYER, target:o, kind:'goals' });
-    lastChips='\0'; b.disabled=true;
+    lastChips='\0'; forgetHTML(wars); b.disabled=true;   // (made again from its HTML at the next look, the button with it: as it says, not as clicked)
   });
 }
-export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); closeWarPreview(); closeEmbassy(); wars.innerHTML=''; lastChips=''; }
+export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); closeWarPreview(); closeEmbassy(); forgetHTML(wars); wars.innerHTML=''; lastChips=''; }

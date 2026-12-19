@@ -26,13 +26,13 @@ import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_F
 import { units, unitLabel, occupiedUnit, smithsOf, upgradesWaiting, type Unit } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage, drawFlag } from './flags';
-import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK, castleArchers } from '../sim/war';
+import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK } from '../sim/war';
 import { isTraitor } from '../sim/goods';
 import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
 import { RG, region } from '../sim/regions';
 import { updateNames, nameLay, coalitionMap, type NameLay } from './overview';
-import { fontById, fontCss, fontReady } from '../core/fonts';
+import { fontById, fontCss, fontReady, type NameFont } from '../core/fonts';
 import { tr, trName, lang } from '../core/i18n';
 import { unitAt } from '../sim/army';
 import { Glide, glideFrame } from './glide';
@@ -95,22 +95,26 @@ const BLOW_MS=220, SWING_MS=240, AIM_MS=2500;
 let prunedAt=0;
 function pruneNotes(now: number){
   if (now-prunedAt<2000) return; prunedAt=now;
-  for (const [id,b] of blows) if (now-b.t>BLOW_MS) blows.delete(id);
-  for (const [id,t] of swings) if (now-t>SWING_MS) swings.delete(id);
-  for (const [id,a] of aimed) if (now-a.t>AIM_MS) aimed.delete(id);
-  for (const id of facing.keys()) if (!humanById(id)) facing.delete(id);
-  for (const id of bleeding.keys()) if (!humanById(id)) bleeding.delete(id);
+  // (forEach, not for-of over the entries: no pair made for each one; since v191)
+  pruneNow=now; blows.forEach(pruneBlow); swings.forEach(pruneSwing); aimed.forEach(pruneAim); facing.forEach(pruneFacing); bleeding.forEach(pruneBleeding);
 }
-export function noteBlow(victim: number, attacker: number){ blows.set(victim,{ t:performance.now(), from:attacker, dx:0, dy:0 }); }
-export function noteSwing(attacker: number, victim=-1){ const t=performance.now(); swings.set(attacker,t); if (victim>=0) aimed.set(attacker,{ foe:victim, t }); }
+let pruneNow=0;
+const pruneBlow=(b: { t: number }, id: number) => { if (pruneNow-b.t>BLOW_MS) blows.delete(id); };
+const pruneSwing=(t: number, id: number) => { if (pruneNow-t>SWING_MS) swings.delete(id); };
+const pruneAim=(a: { t: number }, id: number) => { if (pruneNow-a.t>AIM_MS) aimed.delete(id); };
+const pruneFacing=(_: unknown, id: number) => { if (!humanById(id)) facing.delete(id); };
+const pruneBleeding=(_: unknown, id: number) => { if (!humanById(id)) bleeding.delete(id); };
+// (a person's note written over when there is one: since v191, a new one for every blow before)
+export function noteBlow(victim: number, attacker: number){ const t=performance.now(), b=blows.get(victim); if (b){ b.t=t; b.from=attacker; b.dx=0; b.dy=0; } else blows.set(victim,{ t, from:attacker, dx:0, dy:0 }); }
+export function noteSwing(attacker: number, victim=-1){ const t=performance.now(); swings.set(attacker,t); if (victim>=0){ const a=aimed.get(attacker); if (a){ a.foe=victim; a.t=t; } else aimed.set(attacker,{ foe:victim, t }); } }
 /** A missile (PJ_*) from (x0,y0) to (x1,y1) (simulation pixels) hits `victim` when it lands. */
 export function noteArrow(victim: number, x0: number, y0: number, x1: number, y1: number, proj=PJ_ARROW){
-  blows.set(victim,{ t:performance.now()+arrowMs(x0,y0,x1,y1,proj), from:-1, dx:x1-x0, dy:y1-y0 });
+  const t=performance.now()+arrowMs(x0,y0,x1,y1,proj), b=blows.get(victim); if (b){ b.t=t; b.from=-1; b.dx=x1-x0; b.dy=y1-y0; } else blows.set(victim,{ t, from:-1, dx:x1-x0, dy:y1-y0 });
 }
 /** How long a missile from (x0,y0) to (x1,y1) is in the air, ms (as drawn): an arrow, stone or javelin on its arc; a crossbow bolt flatter and
     quicker; a bullet all but at once. */
 export const arrowMs = (x0: number, y0: number, x1: number, y1: number, proj=PJ_ARROW) => {
-  const L=Math.hypot(x1-x0,y1-y0)*K;
+  const L=Math.sqrt((x1-x0)*(x1-x0)+(y1-y0)*(y1-y0))*K;   // (not Math.hypot, which makes a list for its arguments every call)
   return proj===PJ_BULLET ? Math.min(140,40+L) : proj===PJ_BOLT ? Math.min(500,160+L*4) : Math.min(700,220+L*6);
 };
 /** A handgun fired from (x0,y0) toward (x1,y1) (simulation pixels): smoke from its muzzle, if on screen. */
@@ -292,13 +296,13 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       const age=now-bl.t;
       if (age>BLOW_MS) blows.delete(p.id);
       else if (age>=0){
-        const at=bl.from>=0 ? byId.get(bl.from) : undefined, dx=at ? p.x-at.x : bl.dx, dy=at ? p.y-at.y : bl.dy, L=Math.hypot(dx,dy)||1, k=(1-age/BLOW_MS)*1.8;
+        const at=bl.from>=0 ? byId.get(bl.from) : undefined, dx=at ? p.x-at.x : bl.dx, dy=at ? p.y-at.y : bl.dy, L=Math.sqrt(dx*dx+dy*dy)||1, k=(1-age/BLOW_MS)*1.8;
         px+=dx/L*k; py+=dy/L*k*0.6; flash=age<120 ? 1-age/120 : 0;
       }
     }
     const sw=swings.get(p.id), swAge=sw===undefined ? 1e9 : now-sw;
     if (swAge>SWING_MS) swings.delete(p.id);
-    else if (foe && !p.arch){ const dx=foe.x-p.x, dy=foe.y-p.y, L=Math.hypot(dx,dy)||1, k=Math.sin(swAge/SWING_MS*Math.PI)*Math.min(3,Math.max(1.8,L*K-7)); px+=dx/L*k; py+=dy/L*k*0.6; }   // (further for a pike thrust past the front rank)
+    else if (foe && !p.arch){ const dx=foe.x-p.x, dy=foe.y-p.y, L=Math.sqrt(dx*dx+dy*dy)||1, k=Math.sin(swAge/SWING_MS*Math.PI)*Math.min(3,Math.max(1.8,L*K-7)); px+=dx/L*k; py+=dy/L*k*0.6; }   // (further for a pike thrust past the front rank)
     const striking = swAge<SWING_MS*0.8 || (kind===1 && p.cool>HIT_TICKS-3 && p.aim>=0);
     // just before a blow or a shot (its cooldown nearly run out, an enemy in hand), standing: the weapon drawn back (since v158; close up only)
     const winding = !striking && kind===1 && !moving && p.cool<=2 && (!!foe || p.aim>=0);
@@ -432,7 +436,7 @@ export function noteSplat(x: number, y: number, kill: boolean, fx: number, fy: n
   if (cam.zoom<SPLAT_ZOOM) return;
   const rx=x*K, ry=y*K, vw=view.width/cam.zoom, vh=view.height/cam.zoom;
   if (rx<cam.x-16 || ry<cam.y-16 || rx>cam.x+vw+16 || ry>cam.y+vh+16) return;
-  let dx=x-fx, dy=y-fy; const L=Math.hypot(dx,dy); if (L<1e-6 || !isFinite(L)){ const a=Math.random()*Math.PI*2; dx=Math.cos(a); dy=Math.sin(a); } else { dx/=L; dy/=L; }
+  let dx=x-fx, dy=y-fy; const L=Math.sqrt(dx*dx+dy*dy); if (L<1e-6 || !isFinite(L)){ const a=Math.random()*Math.PI*2; dx=Math.cos(a); dy=Math.sin(a); } else { dx/=L; dy/=L; }
   const n=kill ? 9 : 4, t=performance.now()+delay;
   for (let k=0;k<n;k++){
     const i=spHead; spHead=(spHead+1)%SPL; if (spLive<SPL) spLive++;
@@ -581,7 +585,8 @@ export function standing0(o: number): 'ally' | 'war' | 'crisis' | null {
 }
 /** The sign by a kingdom's name: crossed swords on red for a war (flashing while it is a crisis), two linked rings on green for an ally. */
 function relationSign(st: 'ally' | 'war' | 'crisis', x: number, y: number, r: number, now: number){
-  ctx.save();
+  // (what it changes, put back after: since v189, no save and restore, each an object for the collector; the path is not part of either)
+  const ga=ctx.globalAlpha, fs=ctx.fillStyle, ss=ctx.strokeStyle, lw=ctx.lineWidth, lc=ctx.lineCap;
   if (st==='crisis' && !reduceMotion && Math.sin(now/180)<=0) ctx.globalAlpha=0.35;
   ctx.fillStyle=st==='ally' ? '#2f9e47' : '#c8281e'; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.lineWidth=Math.max(1.5,r*0.22);
   ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
@@ -591,7 +596,7 @@ function relationSign(st: 'ally' | 'war' | 'crisis', x: number, y: number, r: nu
     const k=r*0.55; ctx.beginPath(); ctx.moveTo(x-k,y-k); ctx.lineTo(x+k,y+k); ctx.moveTo(x+k,y-k); ctx.lineTo(x-k,y+k); ctx.stroke();   // the blades
     const g=r*0.28; ctx.beginPath(); ctx.moveTo(x+k-g,y+k+g*0.2); ctx.lineTo(x+k+g*0.2,y+k-g); ctx.moveTo(x-k+g,y+k+g*0.2); ctx.lineTo(x-k-g*0.2,y+k-g); ctx.stroke();   // the guards
   }
-  ctx.restore();
+  ctx.globalAlpha=ga; ctx.fillStyle=fs; ctx.strokeStyle=ss; ctx.lineWidth=lw; ctx.lineCap=lc;
 }
 let relZoom=0;
 function drawRelations(now: number, zoom: number, vx0: number, vy0: number, vx1: number, vy1: number){
@@ -628,7 +633,7 @@ const relPaths=new Map<number, { e: Int32Array; zoom: number; dark: Path2D; lit:
    bands as soon as it is joined to ground the occupier can keep. Each is drawn once into a small canvas, a pixel a tile (the flag
    repeating every 12 by 8 tiles), and kept; on the map it is stretched over the region's box. */
 const regionBox=new Map<number, [number, number, number, number]>();
-const regionArt=new Map<string, HTMLCanvasElement>();
+const regionArt=new Map<number, HTMLCanvasElement>(), artCode=new Map<string, number>();   // (by a number made of region, flag and look: since v190, a string made for every region drawn every frame before)
 let artFor: Int32Array | null=null;
 function boxOf(r: number){
   let b=regionBox.get(r);
@@ -637,7 +642,8 @@ function boxOf(r: number){
 }
 function regionArtOf(r: number, code: string, bands: boolean, cut=false){
   if (artFor!==RG.tiles){ regionBox.clear(); regionArt.clear(); artFor=RG.tiles; }
-  const key=`${r}|${code}|${bands ? 1 : 0}|${cut ? 1 : 0}`; let c=regionArt.get(key);
+  let ci=artCode.get(code); if (ci===undefined){ ci=artCode.size; artCode.set(code,ci); }
+  const key=((ci*RG.n+r)*2+(bands ? 1 : 0))*2+(cut ? 1 : 0); let c=regionArt.get(key);
   if (c) return c;
   const [x0,y0,x1,y1]=boxOf(r), w=x1-x0+1, h=y1-y0+1;
   c=document.createElement('canvas'); c.width=Math.max(1,w); c.height=Math.max(1,h);
@@ -723,44 +729,91 @@ function flagPole(code: string, dy: number, wave: number){
 let capR=new Uint8Array(0);
 // each region's pole as last drawn, and what it showed (its kingdom, the flag's height, its flutter): looked up again only when that changes
 let poleAt: (HTMLCanvasElement | undefined)[]=[], poleLook=new Float64Array(0), poleNations: unknown=null;
-function drawFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+/* ---------- the flags as one picture while the camera rests (since v189) ----------
+   Zoomed out, every region's flag is on screen: some six hundred small pictures drawn every frame, the biggest part of drawing the overview.
+   While the camera rests they are drawn into a layer the size of the screen, with the same transform, and the layer is drawn instead: one
+   picture a frame. The layer is drawn again when anything in it would change: a flag's look (kingdom, height, flutter) or place, a bar or
+   its seconds, which flags are shown, the camera; and once a second whatever happens. The same pixels as drawing each flag on the map. */
+let flLayer: HTMLCanvasElement | null=null, flG: CanvasRenderingContext2D | null=null, flOk=false, flAt=0;
+let flCamZ=NaN, flCamX=NaN, flCamY=NaN, flW=0, flH=0, flStill=0;
+let flLook=new Float64Array(0), flTile=new Int32Array(0), flBar=new Float64Array(0);   // per region, what the layer shows: the pole's look (-1: none), its tile, its bar
+const FLAG_FONT='600 6px "Barlow Semi Condensed", sans-serif', FLAG_EDGE='rgba(8,14,22,.9)';
+/** Region r's flag on its pole at (x,gy), and the bar over it while it goes down or up, drawn on g. */
+function flagAt(g: CanvasRenderingContext2D, r: number, x: number, gy: number, pc: HTMLCanvasElement){
+  g.drawImage(pc,x-1,gy-19);
+  const v=W.rFlagV[r];
+  if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
+    const f=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
+    g.fillStyle=INK; g.fillRect(bx-1,by-1,bw+2,5);
+    g.fillStyle='#2a1d14'; g.fillRect(bx,by,bw,3);
+    g.fillStyle=v<0 ? '#ff6a4a' : '#7fd06a'; g.fillRect(bx,by,Math.round(bw*(v<0 ? 1-f : f)),3);
+    g.font=FLAG_FONT; g.textAlign='center'; g.textBaseline='bottom';
+    const secs=Math.ceil(left), fk=v<0 ? -1-secs : 1+secs, txt=fluxText.get(fk) ?? fluxText.set(fk,tr(`${v<0 ? '▼' : '▲'} ${secs} s`)); g.lineWidth=2; g.strokeStyle=FLAG_EDGE; g.strokeText(txt,x+1,by-1); g.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; g.fillText(txt,x+1,by-1);   // (the outline and the letters in one language: v151 filled them in English)
+  }
+}
+/** Every region's flag (see flagAt), each on the map or all through the layer, onto g. */
+function drawRegionPoles(g: CanvasRenderingContext2D){
+  for (let r=1;r<RG.n;r++){ if (flLook[r]<0) continue; const f=flTile[r]; flagAt(g,r,(f%TW)*RS+2,((f/TW)|0)*RS+RS,poleAt[r]!); }
+}
+function drawFlags(now: number, zoom: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
   ctx.imageSmoothingEnabled=false;
-  if (poleLook.length!==RG.n || poleNations!==W.nations){ poleAt=new Array(RG.n); poleLook=new Float64Array(RG.n).fill(-1); poleNations=W.nations; }   // (a new match)
+  if (poleLook.length!==RG.n || poleNations!==W.nations){ poleAt=new Array(RG.n); poleLook=new Float64Array(RG.n).fill(-1); poleNations=W.nations; flOk=false; }   // (a new match)
+  if (flLook.length!==RG.n){ flLook=new Float64Array(RG.n); flTile=new Int32Array(RG.n); flBar=new Float64Array(RG.n); flOk=false; }
   if (capR.length!==RG.n) capR=new Uint8Array(RG.n); else capR.fill(0);   // (the capitals' regions, once a frame: since v164, a look at every kingdom for each region)
   for (let i=1;i<W.nations.length;i++){ const n=W.nations[i]; if (n.alive && n.capTile>=0) capR[region[n.capTile]]=1; }
+  const w=view.width, h=view.height;
+  if (zoom!==flCamZ || vx0!==flCamX || vy0!==flCamY || w!==flW || h!==flH){ flCamZ=zoom; flCamX=vx0; flCamY=vy0; flW=w; flH=h; flStill=0; flOk=false; }
+  else if (flStill<9) flStill++;
+  // what each region shows: its pole's look and tile (none: -1), and its bar (0: none), against what the layer shows
+  let same=flOk, shown=0, lastBar='';
   for (let r=1;r<RG.n;r++){
-    const o=W.rOwner[r], f=RG.flag[r]; if (!o || f<0) continue;
-    if (capR[r]) continue;   // (a capital's region has no flag: its castle stands for it)
-    const x=(f%TW)*RS+2, gy=((f/TW)|0)*RS+RS;
-    if (x<vx0-12||gy<vy0||x>vx1+12||gy-20>vy1) continue;
-    // the pole and its flag as one picture, made once for each flag, height and flutter (since v152: the same pixels, from six drawing calls
-    // a flag every frame before, over every region on screen)
-    const up=!W.rOcc[r], dy=up ? Math.round(gy-17+(1-W.rFlag[r])*12)-gy : 0, look=up ? ((o*64+dy+32)*2+wave)*2+1 : wave*2;
-    let pc=poleAt[r]; if (poleLook[r]!==look || !pc){ pc=flagPole(up ? W.nations[o].code : '',dy,wave); poleAt[r]=pc; poleLook[r]=look; }
-    ctx.drawImage(pc,x-1,gy-19);
-    const v=W.rFlagV[r];
-    if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
-      const f=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
-      ctx.fillStyle=INK; ctx.fillRect(bx-1,by-1,bw+2,5);
-      ctx.fillStyle='#2a1d14'; ctx.fillRect(bx,by,bw,3);
-      ctx.fillStyle=v<0 ? '#ff6a4a' : '#7fd06a'; ctx.fillRect(bx,by,Math.round(bw*(v<0 ? 1-f : f)),3);
-      ctx.font='600 6px "Barlow Semi Condensed", sans-serif'; ctx.textAlign='center'; ctx.textBaseline='bottom';
-      const secs=Math.ceil(left), fk=v<0 ? -1-secs : 1+secs, txt=fluxText.get(fk) ?? fluxText.set(fk,tr(`${v<0 ? '▼' : '▲'} ${secs} s`)); ctx.lineWidth=2; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.strokeText(txt,x+1,by-1); ctx.fillStyle=v<0 ? '#ffb3a0' : '#c8f0b8'; ctx.fillText(txt,x+1,by-1);   // (the outline and the letters in one language: v151 filled them in English)
+    const o=W.rOwner[r], f=RG.flag[r];
+    let look=-1, bar=0;
+    if (o && f>=0 && !capR[r]){   // (a capital's region has no flag: its castle stands for it)
+      const x=(f%TW)*RS+2, gy=((f/TW)|0)*RS+RS;
+      if (!(x<vx0-12||gy<vy0||x>vx1+12||gy-20>vy1)){
+        // the pole and its flag as one picture, made once for each flag, height and flutter (since v152: the same pixels, from six drawing calls
+        // a flag every frame before, over every region on screen)
+        const up=!W.rOcc[r], dy=up ? Math.round(gy-17+(1-W.rFlag[r])*12)-gy : 0; look=up ? ((o*64+dy+32)*2+wave)*2+1 : wave*2;
+        let pc=poleAt[r]; if (poleLook[r]!==look || !pc){ pc=flagPole(up ? W.nations[o].code : '',dy,wave); poleAt[r]=pc; poleLook[r]=look; }
+        shown++;
+        const v=W.rFlagV[r];
+        if (v){ const fl=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? fl/-v : (1-fl)/v)/(GAME_SPEED*10);
+          bar=((Math.ceil(left)*64+Math.round(22*(v<0 ? 1-fl : fl))+1)*2+(v<0 ? 1 : 0)); lastBar=v<0 ? '#ffb3a0' : '#c8f0b8'; }
+      }
     }
+    if (flLook[r]!==look || flTile[r]!==f || flBar[r]!==bar){ same=false; flLook[r]=look; flTile[r]=f; flBar[r]=bar; }
+  }
+  if (flStill<2 || shown<160){ drawRegionPoles(ctx); flOk=false; }   // (the camera moving, or few flags: each drawn on the map, cheaper than the layer's picture the size of the screen)
+  else {
+    if (!same || now-flAt>1000){
+      if (!flLayer){ flLayer=document.createElement('canvas'); flG=flLayer.getContext('2d')!; }
+      if (flLayer.width!==w || flLayer.height!==h){ flLayer.width=w; flLayer.height=h; }
+      const g=flG!;
+      g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
+      g.setTransform(zoom,0,0,zoom,-vx0*zoom,-vy0*zoom); g.imageSmoothingEnabled=false; g.globalAlpha=1;
+      g.lineJoin=ctx.lineJoin; g.lineCap=ctx.lineCap; g.miterLimit=ctx.miterLimit;
+      drawRegionPoles(g); flOk=true; flAt=now;
+    }
+    ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(flLayer!,0,0); ctx.setTransform(zoom,0,0,zoom,-vx0*zoom,-vy0*zoom);   // (the map's transform again, as render set it: no save and restore, each an object for the collector)
+    // (and the drawing state as drawing each flag on the map leaves it)
+    if (lastBar){ ctx.font=FLAG_FONT; ctx.textAlign='center'; ctx.textBaseline='bottom'; ctx.lineWidth=2; ctx.strokeStyle=FLAG_EDGE; ctx.fillStyle=lastBar; }
   }
   // a castle under siege: how much of it still stands, in a bar over its keep
   for (let i=1;i<W.nations.length;i++){
     const n=W.nations[i]; if (!n.alive || n.capTile<0 || !W.siege[i]) continue;
     const q=n.capPlot, x=(q%PW)*8*K, y=((q/PW)|0)*8*K-6; if (x<vx0-40||y<vy0-10||x>vx1+40||y>vy1+10) continue;
     // its two archers on the walls, bows drawn, facing the besiegers
-    const foe=W.armies.find(a => a.o===W.siege[i] && a.mode!==A_HOME);
-    castleArchers(n).forEach(([ax,ay],k) => {
+    let foe: import('../sim/state').Army | undefined; { const A=W.armies, b=W.siege[i]; for (let j=0;j<A.length;j++) if (A[j].o===b && A[j].mode!==A_HOME){ foe=A[j]; break; } }
+    // (its two archers where castleArchers puts them, without the lists: since v191)
+    const ccx=(q%PW)*8+8, ccy=((q/PW)|0)*8+8;
+    for (let k=0;k<2;k++){ const ax=k ? ccx+5.5 : ccx-5.5, ay=ccy-3;
       const left=foe ? foe.x<ax : k===0, frame=((W.tickN-W.siegeFrom[i])/PHASE_TICKS|0)%2===0 && !reduceMotion && ((now/400)|0)%2===k ? 2 : 0;
       const spr=personSprite(i,1,(i*5+k)&15,frame,left,0,4), bx=Math.round(ax*K)-2, fy=Math.floor(ay*K)+1, ix=left ? bx-(spr.width-BODY_X-4) : bx-BODY_X;
       const hi=cam.zoom>=HI_ZOOM ? hiresSprite(i,'t4',(i*5+k)&15,frame || 3,left) : undefined;   // (close up, the bow always drawn: half between shots)
       if (hi) ctx.drawImage(hi,hiX(bx,left),fy-FEET_Y-HI_TOP,hi.width/2,hi.height/2); else ctx.drawImage(spr,ix,fy-FEET_Y);
-    });
+    }
     const w=Math.round(16*K), left=Math.max(0,1-pHp[q]/bldHp(q));
     ctx.fillStyle=INK; ctx.fillRect(x-1,y-1,w+2,5);
     ctx.fillStyle='#5a1a14'; ctx.fillRect(x,y,w,3);
@@ -835,8 +888,16 @@ const NAME_FADE = 1.5;  // ...and below the switch, over which the overview's na
 /** The lettering of kingdom i's name at about `px` pixels (since v150): a player's chosen face (core/fonts.ts), sized so the name runs as
     wide as in the game's own lettering (a wide face smaller, a narrow one a little bigger); the game's own for bots, and while a face loads. */
 const fontFit=new Map<string, number>();
+const nfF: (NameFont | undefined)[]=[], nfPx: number[]=[], nfName: string[]=[], nfW: number[]=[], nfOut: string[]=[];
+/** nameFont's last answer for each kingdom, while its lettering, size and name stay (since v191: before, a few new strings for each name every frame) */
 function nameFont(i: number, px: number, name: string, weight: number): string {
   const f=fontById(client.fonts[i]);
+  if (nfF[i]===f && nfPx[i]===px && nfName[i]===name && nfW[i]===weight) return nfOut[i];
+  const out=nameFont0(f,px,name,weight);
+  if (!f.id || fontReady(f)){ nfF[i]=f; nfPx[i]=px; nfName[i]=name; nfW[i]=weight; nfOut[i]=out; }   // (not kept while the face loads: asked again)
+  return out;
+}
+function nameFont0(f: NameFont, px: number, name: string, weight: number): string {
   if (!f.id || !fontReady(f)) return `${weight} ${px|0}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
   const key=f.id+'|'+name;
   let r=fontFit.get(key);
@@ -866,6 +927,8 @@ let fontsVer=0; try { document.fonts.addEventListener('loadingdone',() => { font
 // the zoom itself, so a name at rest is sharp. At most NAME_BUILDS are drawn again in a frame)
 const NAME_STEPS = 4, NAME_SLACK = 1.45, NAME_BUILDS = 3, NAME_REST_MS = 180, NAME_ROW = 4096;
 let zoomSeen = 0, zoomMovedAt = 0;
+/** How many letters s has, as [...s].length counts them (a pair of surrogates one), without making the list: since v191. */
+function cpLen(s: string){ let n=0; for (let k=0;k<s.length;k++){ const c=s.charCodeAt(k); if (c>=0xDC00 && c<=0xDFFF && k>0){ const p=s.charCodeAt(k-1); if (p>=0xD800 && p<=0xDBFF) continue; } n++; } return n; }
 function drawLandNames(alpha: number, now: number){
   if (nameArt.size>W.nations.length+8) nameArt.clear();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
@@ -878,7 +941,7 @@ function drawLandNames(alpha: number, now: number){
     layAt(L,L.a0,zoom,camX,camY); const x0=LXY[0], y0=LXY[1]; layAt(L,L.a1,zoom,camX,camY); const x1=LXY[0], y1=LXY[1]; layAt(L,(L.a0+L.a1)/2,zoom,camX,camY); const xm=LXY[0], ym=LXY[1], pad=fs*2;
     if (Math.max(x0,x1,xm)<-pad || Math.min(x0,x1,xm)>w+pad || Math.max(y0,y1,ym)<-pad || Math.min(y0,y1,ym)>h+pad) continue;
     const st=client.state==='play' ? standing0(i) : null, traitor=isTraitor(i);
-    const own=trName(n.name), text=fontById(client.fonts[i]).lower && [...own].length===[...L.name].length ? own : L.name;   // (blackletter as typed)
+    const own=trName(n.name), text=own===L.name || (fontById(client.fonts[i]).lower && cpLen(own)===cpLen(L.name)) ? own : L.name;   // (blackletter as typed)
     const stroke=traitor ? 'rgba(70,0,0,.9)' : 'rgba(8,14,22,.72)', fill=traitor ? '#ff5a4a' : i===PLAYER ? '#ffe27a' : st==='ally' ? '#a6efb0' : st ? '#ffb2a4' : '#f4f1e8';
     // the name's letters, drawn once into a canvas of their own and kept while nothing about them changes (since v152): moving the map only
     // moves the name, so a frame draws it with one image; before, every frame measured, stroked and filled each letter of every name
@@ -955,17 +1018,35 @@ export function armyWhere(x: import('../sim/state').Army): [number, number] {
     war, or in a crisis with it), each told apart by its frame and its number: light for its own, green for an ally's, red for an enemy's. The
     enemies' are drawn first, the player's own last, on top. Other kingdoms' are not shown. */
 const FLAG_KIND = [{ frame:'#efe6cf', text:'#ffe27a' }, { frame:'#8fdc9c', text:'#a6efb0' }, { frame:'#f0877a', text:'#ff9d8f' }];   // (own, ally, enemy)
+const flagKind=(o: number) => o===PLAYER ? 0 : allied(PLAYER,o) ? 1 : (atWar(PLAYER,o) || inCrisis(PLAYER,o) || inCrisis(o,PLAYER)) ? 2 : -1;
+const armyFlagFont: string[]=[], armyFlagText=new LabelCache();
+let afKind=new Int8Array(64), afMen=new Int32Array(64);
+/** Where army x is, as armyWhere has it, into AWX and AWY (since v191: no list for each army each frame). */
+let AWX=0, AWY=0;
+function armyWhereInto(x: import('../sim/state').Army){
+  AWX=x.x; AWY=x.y; if (x.mode!==A_HOME) return;
+  let u=unitAt(x.id); if (!u){ const P=x.plots; for (let k=0;k<P.length;k++){ u=unitAt(P[k]); if (u) break; } }
+  if (u){ AWX=u.x; AWY=u.y; }
+}
 function drawArmyFlags(alpha: number){
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr;
   const fh=Math.round(16*dpr), fw=Math.round(fh*1.5), pole=Math.round(30*dpr), fs=Math.round(12*dpr);
-  ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
-  const kindOf=(o: number) => o===PLAYER ? 0 : allied(PLAYER,o) ? 1 : (atWar(PLAYER,o) || inCrisis(PLAYER,o) || inCrisis(o,PLAYER)) ? 2 : -1;
-  for (const pass of [2,1,0]) for (const x of W.armies){
-    if (x.garrison || x.host>=0 || kindOf(x.o)!==pass) continue;
+  ctx.font=armyFlagFont[fs] ??= `700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
+  const A=W.armies;
+  if (afKind.length<A.length){ afKind=new Int8Array(A.length*2); afMen=new Int32Array(A.length*2); }
+  // (each army's kind and men worked out once a frame, not once for each of the three passes: since v191)
+  for (let j=0;j<A.length;j++){ const x=A[j];
+    if (x.garrison || x.host>=0){ afKind[j]=-1; continue; }
+    const kd=flagKind(x.o); afKind[j]=kd; if (kd<0) continue;
     let men=x.men;
-    if (x.mode===A_HOME){ men=0; for (const k of x.plots){ const u=unitAt(k); if (u) for (const m of u.members) if (m.hp>0 && m.war<0) men++; } }
+    if (x.mode===A_HOME){ men=0; const P=x.plots; for (let k=0;k<P.length;k++){ const u=unitAt(P[k]); if (u){ const M=u.members; for (let q=0;q<M.length;q++){ const m=M[q]; if (m.hp>0 && m.war<0) men++; } } } }
+    afMen[j]=men;
+  }
+  for (let pass=2;pass>=0;pass--) for (let j=0;j<A.length;j++){
+    if (afKind[j]!==pass) continue;
+    const x=A[j], men=afMen[j];
     if (men<=0) continue;
-    const [ax,ay]=armyWhere(x), sx=(ax*K-camX)*zoom, sy=(ay*K-camY)*zoom;
+    armyWhereInto(x); const sx=(AWX*K-camX)*zoom, sy=(AWY*K-camY)*zoom;
     if (sx<-fw*2||sy<-10||sx>w+fw*2||sy>h+pole+fh) continue;
     const sel=x.id===client.selected, look=FLAG_KIND[pass];
     ctx.globalAlpha=alpha;
@@ -974,7 +1055,7 @@ function drawArmyFlags(alpha: number){
     ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : look.frame; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a coloured frame: an army's flag, not a kingdom's name)
     drawFlag(ctx,W.nations[x.o].code,sx+1*dpr,sy-pole,fw,fh);
     ctx.fillStyle='#d9b45a'; ctx.fillRect(sx-2*dpr,sy-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
-    const t=x.mode===A_HOME ? tr(`${men} · home`) : String(men), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
+    const tk=x.mode===A_HOME ? -men : men, t=armyFlagText.get(tk) ?? armyFlagText.set(tk,x.mode===A_HOME ? tr(`${men} · home`) : String(men)), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
     ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=look.text;
     ctx.strokeText(t,tx,ty); ctx.fillText(t,tx,ty);
   }
@@ -1043,7 +1124,7 @@ export function render(now: number, dt: number){
   if (client.state==='play' && !client.photo) drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
   if (client.state==='play' && !client.photo) drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
   if (client.state==='play' && !client.photo) drawStakes(now,vx0,vy0,vx1,vy1);
-  if (!client.photo){ drawFlags(now,vx0,vy0,vx1,vy1); drawEmbassyFlags(now,vx0,vy0,vx1,vy1); }
+  if (!client.photo){ drawFlags(now,zoom,vx0,vy0,vx1,vy1); drawEmbassyFlags(now,vx0,vy0,vx1,vy1); }
   if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
   drawInvasions();
   if (client.barracks>=0) drawSmithLinks(zoom,dpr);
@@ -1165,11 +1246,11 @@ function drawShots(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
   for (let i=shots.length-1;i>=0;i--){
     // (the frame's clock can lag the moment a shot was made by a few milliseconds: count that as just made)
     const s=shots[i], age=Math.max(0,now-s.t0);
-    const x0=s.x0*K, y0=s.y0*K, x1=s.x1*K, y1=s.y1*K, L=Math.hypot(x1-x0,y1-y0)||1, fly=s.small ? arrowMs(s.x0,s.y0,s.x1,s.y1,s.proj) : Math.min(700,220+L*6);
+    const x0=s.x0*K, y0=s.y0*K, x1=s.x1*K, y1=s.y1*K, L=Math.sqrt((x1-x0)*(x1-x0)+(y1-y0)*(y1-y0))||1, fly=s.small ? arrowMs(s.x0,s.y0,s.x1,s.y1,s.proj) : Math.min(700,220+L*6);
     if (age>fly+260){ shots.splice(i,1); continue; }
     if (Math.max(x0,x1)<vx0-24 || Math.min(x0,x1)>vx1+24 || Math.max(y0,y1)<vy0-24 || Math.min(y0,y1)>vy1+24) continue;   // (off screen: nothing to draw; late in a game most of the map's arrows fly elsewhere)
     if (s.small && s.proj===PJ_BULLET){   // a bullet: a flash at the muzzle, a bright streak straight to its mark, a puff of dust where it strikes (since v159)
-      const [mx,my]=muzzle(x0,y0,x1), ML=Math.hypot(x1-mx,y1-my)||1;
+      const mx=x0+(x1>=x0 ? 5.5 : -5.5), my=y0+1.5, ML=Math.sqrt((x1-mx)*(x1-mx)+(y1-my)*(y1-my))||1;   // (muzzle's, in place: no pair made for every bullet every frame)
       if (age<70){ ctx.globalAlpha=1-age/70; ctx.fillStyle='#fff3b8'; ctx.fillRect(Math.floor(mx),Math.floor(my)-1,2,2); ctx.fillStyle='#ff9a3c'; ctx.fillRect(Math.floor(mx)+(x1>=x0 ? 2 : -1),Math.floor(my)-1,1,1); ctx.globalAlpha=1; }
       if (age<fly){
         const k=age/fly, tk=Math.max(0,k-3/ML), x=mx+(x1-mx)*k, y=my+(y1-my)*k;
@@ -1180,11 +1261,12 @@ function drawShots(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     }
     if (s.small && s.proj!==PJ_ARROW){   // a sling stone (a dark pellet on a high arc), a javelin (a long shaft on a high arc), a crossbow bolt (short, flat and quick)
       if (age<fly){
-        const p=s.proj, lift=Math.min(p===PJ_BOLT ? 2 : 9, L*(p===PJ_BOLT ? 0.06 : 0.25)), at=(k: number): [number, number] => [x0+(x1-x0)*k, y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift];
-        const k=age/fly, [x,y]=at(k);
+        // (the point on the arc worked out in place, since v190: a function and a pair made for every missile every frame before)
+        const p=s.proj, lift=Math.min(p===PJ_BOLT ? 2 : 9, L*(p===PJ_BOLT ? 0.06 : 0.25));
+        const k=age/fly, x=x0+(x1-x0)*k, y=y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift;
         if (p===PJ_STONE){ ctx.fillStyle='#3e3a36'; ctx.fillRect(Math.floor(x),Math.floor(y),1,1); }
         else {
-          const back=p===PJ_JAVELIN ? 4.5 : 2, [bx,by]=at(Math.max(0,k-back/L));
+          const back=p===PJ_JAVELIN ? 4.5 : 2, kb=Math.max(0,k-back/L), bx=x0+(x1-x0)*kb, by=y0+(y1-y0)*kb-Math.sin(kb*Math.PI)*lift;
           ctx.fillStyle=p===PJ_JAVELIN ? '#7a5a34' : '#2e241a';
           for (let j=1;j<=3;j++) ctx.fillRect(Math.floor(x+(bx-x)*j/3),Math.floor(y+(by-y)*j/3),1,1);
           ctx.fillStyle='#e6e8ea'; ctx.fillRect(Math.floor(x),Math.floor(y),1,1);
@@ -1194,8 +1276,8 @@ function drawShots(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     }
     if (s.small){   // an archer's arrow: a thin dark shaft with a pale head, on a low arc; a tiny fleck where it lands
       if (age<fly){
-        const lift=Math.min(6,L*0.18), at=(k: number): [number, number] => [x0+(x1-x0)*k, y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift];
-        const k=age/fly, [x,y]=at(k), [px,py]=at(Math.max(0,k-0.06)), X=Math.floor(x), Y=Math.floor(y);
+        const lift=Math.min(6,L*0.18), k=age/fly, kp=Math.max(0,k-0.06);
+        const x=x0+(x1-x0)*k, y=y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift, px=x0+(x1-x0)*kp, py=y0+(y1-y0)*kp-Math.sin(kp*Math.PI)*lift, X=Math.floor(x), Y=Math.floor(y);
         ctx.fillStyle='#3a2a1c'; ctx.fillRect(Math.floor(px),Math.floor(py),1,1); ctx.fillRect(Math.floor((px+x)/2),Math.floor((py+y)/2),1,1);
         ctx.fillStyle='#e8e4d8'; ctx.fillRect(X,Y,1,1);
       } else if (age<fly+160){ ctx.globalAlpha=1-(age-fly)/160; ctx.fillStyle=s.kill ? '#ff3b2b' : '#d8d0c0'; ctx.fillRect(Math.floor(x1),Math.floor(y1),1,1); ctx.globalAlpha=1; }
@@ -1203,11 +1285,10 @@ function drawShots(now: number, vx0: number, vy0: number, vx1: number, vy1: numb
     }
     if (age<120){ ctx.globalAlpha=1-age/120; ctx.fillStyle='#fff2b0'; ctx.fillRect(Math.floor(x0)-1,Math.floor(y0)-1,3,3); ctx.globalAlpha=1; }
     if (age<fly){
-      const at=(k: number): [number, number] => [x0+(x1-x0)*k, y0+(y1-y0)*k-Math.sin(k*Math.PI)*Math.min(14,L*0.25)];
-      const k=age/fly;
-      for (let j=9;j>=1;j--){ const kk=k-j*0.03; if (kk<0) continue; const [tx,ty]=at(kk); ctx.globalAlpha=0.75*(1-j/10); ctx.fillStyle=j<4 ? '#ffe08a' : '#ff9a3c'; ctx.fillRect(Math.floor(tx),Math.floor(ty),2,2); }
+      const lift=Math.min(14,L*0.25), k=age/fly;
+      for (let j=9;j>=1;j--){ const kk=k-j*0.03; if (kk<0) continue; const tx=x0+(x1-x0)*kk, ty=y0+(y1-y0)*kk-Math.sin(kk*Math.PI)*lift; ctx.globalAlpha=0.75*(1-j/10); ctx.fillStyle=j<4 ? '#ffe08a' : '#ff9a3c'; ctx.fillRect(Math.floor(tx),Math.floor(ty),2,2); }
       ctx.globalAlpha=1;
-      const [x,y]=at(k), X=Math.floor(x)-1, Y=Math.floor(y)-1;
+      const x=x0+(x1-x0)*k, y=y0+(y1-y0)*k-Math.sin(k*Math.PI)*lift, X=Math.floor(x)-1, Y=Math.floor(y)-1;
       ctx.fillStyle=INK; ctx.fillRect(X-1,Y-1,5,5);
       ctx.fillStyle='#ffd45a'; ctx.fillRect(X,Y,3,3);
       ctx.fillStyle='#fffbe8'; ctx.fillRect(X+1,Y+1,1,1);
@@ -1290,6 +1371,8 @@ function drawHover(zoom: number, dpr: number){
   }
 }
 
+const nwW: number[]=[], nwV: number[]=[], nwFont: string[]=[], nwLabel: string[]=[];   // each kingdom's name as last measured: its width, the fonts' version, its lettering and words
+const strengthFont: string[]=[];   // (the strength's lettering for each size, made once: since v191)
 function drawKingdomNames(now: number, dt: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, nameA: number){
   const N=W.nations;
   for (let i=1;i<N.length;i++){
@@ -1305,16 +1388,19 @@ function drawKingdomNames(now: number, dt: number, w: number, h: number, zoom: n
     const sx=((lx*RS+RS/2)-camX)*zoom, sy=((ly*RS+RS/2)-camY)*zoom-(nearCap?13*K*zoom:0);
     if (sx<-100||sy<-50||sx>w+100||sy>h+50) continue;
     const label=trName(n.name);   // (a player's kingdom carries the name he gave it, since v117; a country's in the player's language)
-    ctx.font=nameFont(i,fs,label,600);   // (in the lettering he chose, since v150)
+    const font=nameFont(i,fs,label,600); ctx.font=font;   // (in the lettering he chose, since v150)
     // your name in gold, allies in green, kingdoms at war with you in red
     const st=client.state==='play' ? standing0(i) : null, rel=st==='ally' ? '#8fe39b' : st ? '#ff9a8a' : null;
     const traitor=isTraitor(i);   // (a faction traitor: its name red for all to see)
     ctx.lineWidth=Math.max(2,fs*0.2); ctx.strokeStyle=traitor ? 'rgba(70,0,0,.95)' : 'rgba(8,14,22,.85)'; ctx.fillStyle=traitor ? '#ff4040' : i===PLAYER?'#ffe27a':rel ?? '#ffffff';
     ctx.strokeText(label,sx,sy-fs*0.35); ctx.fillText(label,sx,sy-fs*0.35);
-    { const fh=Math.max(9,Math.round(fs*0.7)), fw=Math.round(fh*1.5), nw=ctx.measureText(label).width;   // the kingdom's flag, to the left of its name
+    // (the name's width kept while its lettering, size and words stay the same, since v189: measured every frame before, an object for the
+    // garbage collector each time)
+    let nw=nwW[i]; if (nwV[i]!==fontsVer || nwFont[i]!==font || nwLabel[i]!==label){ nw=ctx.measureText(label).width; nwW[i]=nw; nwV[i]=fontsVer; nwFont[i]=font; nwLabel[i]=label; }
+    { const fh=Math.max(9,Math.round(fs*0.7)), fw=Math.round(fh*1.5);   // the kingdom's flag, to the left of its name
       drawFlag(ctx,n.code,sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
       if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
-    const ts=(fs*0.72)|0; ctx.font=`500 ${ts}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
+    const ts=(fs*0.72)|0; ctx.font=strengthFont[ts] ??= `500 ${ts}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
     ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
     if (client.state==='play'){ if (strengthOf[i]!==n.strength || strengthText[i]===undefined){ strengthOf[i]=n.strength; strengthText[i]=fmt(n.strength); } const st2=strengthText[i]; ctx.strokeText(st2,sx,sy+fs*0.55); ctx.fillText(st2,sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
   }
@@ -1458,12 +1544,16 @@ function drawRegionNames(w: number, h: number, zoom: number, camX: number, camY:
   }
 }
 
+let floatFont='', floatFs=-1;   // (the floats' font, made once for its size: since v189 set once a frame, not once a float)
 function drawFloats(now: number, zoom: number, camX: number, camY: number, dpr: number){
+  let set=false;
   for (let i=floats.length-1;i>=0;i--){
     const f=floats[i], age=(now-f.t0)/1000; if (age>1.3){ floats.splice(i,1); continue; }
-    const sx=(f.x*K-camX)*zoom, sy=(f.y*K-camY)*zoom-age*36*dpr, fs=(16*dpr)|0;
-    ctx.globalAlpha=1-age/1.3; ctx.font=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
-    ctx.lineWidth=3*dpr; ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=f.c;
+    const sx=(f.x*K-camX)*zoom, sy=(f.y*K-camY)*zoom-age*36*dpr;
+    if (!set){ set=true; const fs=(16*dpr)|0;
+      if (fs!==floatFs){ floatFs=fs; floatFont=`700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; }
+      ctx.font=floatFont; ctx.lineWidth=3*dpr; ctx.strokeStyle='rgba(8,14,22,.9)'; }
+    ctx.globalAlpha=1-age/1.3; ctx.fillStyle=f.c;
     { const ft=tr(f.text); ctx.strokeText(ft,sx,sy); ctx.fillText(ft,sx,sy); }
   }
 }

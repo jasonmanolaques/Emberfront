@@ -819,11 +819,12 @@ function growTree(x: number, y: number, k: number){
 /** Where along a path of points a thing a fraction f of the way stands, into AT (along's arithmetic, step for step: since v187 no list of
     lengths, nor a pair, made for it every frame). */
 const AT=[0,0];
+const hyp=(x: number, y: number) => Math.sqrt(x*x+y*y);   // (Math.hypot makes a list for its arguments every call)
 function alongInto(pts: number[][], f: number){
-  let len=0; for (let i=0;i+1<pts.length;i++) len+=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+  let len=0; for (let i=0;i+1<pts.length;i++) len+=hyp(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
   let d=f*len; const last=pts.length-2;
   for (let i=0;i<=last;i++){
-    const seg=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+    const seg=hyp(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
     if (d<=seg || i===last){ const t=seg ? Math.min(1,d/seg) : 0; AT[0]=pts[i][0]+(pts[i+1][0]-pts[i][0])*t; AT[1]=pts[i][1]+(pts[i+1][1]-pts[i][1])*t; return; }
     d-=seg;
   }

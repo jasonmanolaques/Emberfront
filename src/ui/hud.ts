@@ -15,7 +15,7 @@ import { units } from '../sim/army';
 import { refreshNaval } from './naval';
 import { refreshCommand } from './command';
 import { flagCSS } from '../render/flags';
-import { $, txt, htm, hide, sty, bottomOf } from './dom';
+import { $, txt, htm, hide, sty, bottomOf, setHTML } from './dom';
 import { paid, incomeParts } from '../sim/sim';
 import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
@@ -49,7 +49,7 @@ export function updateHUD(now: number){
   { const open=$('meJobsCell').getAttribute('aria-expanded')==='true', box=$('meJobs'); hide(box,!open);
     if (open){ const rows: [string, number][]=[['Builders',me.jobs[0]],['Blacksmiths',me.jobs[1]],['Doctors',me.jobs[2]],['Scholars',me.jobs[4]]].filter(r => (r[1] as number)>0) as [string, number][];
       const html=rows.length ? rows.map(r => `<span>${r[0]}<b>${r[1]}</b></span>`).join('') : '<span class="none">No villager has a trade yet: build a builders guild, blacksmith, hospital or research station</span>';
-      if (box.dataset.h!==html){ box.dataset.h=html; box.innerHTML=html; } } }
+      setHTML(box,html); } }
   txt(ui.meVillagers,String(Math.max(0,me.villagers-pros))); txt($('meJobsN'),String(pros)); txt(ui.meSoldiers,String(me.soldiers-me.militia));
   txt(ui.meMilitia,me.called ? `${me.militia} (${me.called} called up)` : String(me.militia)); hide(ui.meMilitiaRow,!me.militia); txt(ui.meTraining,String(me.training));
   const people=me.villagers+me.soldiers+me.beggars, perTick=humanRate(me,people), bedsB=BED_BONUS*me.beds, empty=houseBonus(me,people)-bedsB;
@@ -107,7 +107,7 @@ export function updateHUD(now: number){
       if (!ch) ch='<li class="none">No alliances yet</li>';
     }
     hide(ui.coalHead,!wide); hide(ui.coalList,!wide);
-    if (ui.coalList.dataset.h!==ch){ ui.coalList.dataset.h=ch; ui.coalList.innerHTML=ch; }
+    setHTML(ui.coalList,ch);
     // (the armies panel below the board moves down while the board is wide, on a wide screen; on a phone both sit elsewhere)
     const cmd=$('command'), deskTop=!(NARROW ??= matchMedia('(max-width:640px)')).matches && !document.body.classList.contains('phone');
     if (wide && deskTop && !ui.board.hidden){ const top=bottomOf(ui.board)+10; sty(cmd,'top',`${top}px`); sty(cmd,'maxHeight',`calc(100% - ${top}px - 220px)`); }
@@ -148,18 +148,19 @@ function money(me: Nation){
   nv.classList.toggle('neg',net<0); nb.classList.toggle('neg',net<0); nb.classList.toggle('pos',net>0);
   list('meIncBtn','meIncList',inc,1); list('meExpBtn','meExpList',exp,-1);
 }
-const set=(id: string, t: string) => { const el=$(id); if (el.textContent!==t) el.textContent=t; };
+const set=(id: string, t: string) => txt($(id),t);
 function list(btn: string, box: string, rows: [string, number, string?][], sign: number){
-  const b=$(btn), el=$(box), open=b.getAttribute('aria-expanded')==='true'; el.hidden=!open;
-  b.querySelector('i')!.textContent=open ? '▾' : '▸';
+  const b=$(btn), el=$(box), open=b.getAttribute('aria-expanded')==='true'; hide(el,!open);
+  txt(b.querySelector('i')!,open ? '▾' : '▸');
   if (!open) return;
   const html=rows.map(([name,v,note]) => `<div class="mrow"><span>${name}${note ? `<small>${note}</small>` : ''}</span><b class="${sign<0 && v>0 ? 'neg' : ''}">${signed(sign*v,sign<0)}</b></div>`).join('');
-  if (el.dataset.h!==html){ el.dataset.h=html; el.innerHTML=html; }
+  setHTML(el,html);
 }
 
 export function log(text: string, kind?: string){
   const d=document.createElement('div'); d.className='entry'+(kind?' '+kind:''); d.textContent=text;
   ui.log.prepend(d); const es=ui.log.querySelectorAll('.entry'); if (es.length>4) es[es.length-1].remove();
+  setTimeout(()=>d.classList.add('out'),7200);   // (its fade over the last 1.8 s: a transition since v189, a 9 s animation before)
   setTimeout(()=>d.remove(),9500);
 }
 let toastTimer=0;
@@ -187,7 +188,7 @@ function topBar(me: Nation){
     +(found ? `<div class="row"><span>Founding (${Math.ceil((FOUND_TICKS-(W.tickN-me.foundAt))*TICK/GAME_SPEED)} s)</span><b>${pct(found)}</b></div>` : '')
     +`<div class="row tot"><span>Total</span><b>${pct(total)}</b></div>`
     +`<div class="note">${next<0 ? 'No capital' : `Next villager in ${next.toFixed(0)} s`}</div>`;
-  if (menu.dataset.h!==html){ menu.dataset.h=html; menu.innerHTML=html; }
+  setHTML(menu,html);
 }
 $('tbPop').addEventListener('click', () => { const m=$('tbPopMenu'); m.hidden=!m.hidden; $('tbPop').setAttribute('aria-expanded',String(!m.hidden)); const me=W.nations[PLAYER]; if (me) topBar(me); });
 /** The end card (since v145 the match is won only as `outcome` says, and the card never ends anything: a winner keeps playing, a fallen

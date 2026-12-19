@@ -25,16 +25,18 @@ export const FONT_LIST: NameFont[] = [
   { id:'pixel',     name:'Pixel',     family:'Pixelify Sans',        weight:700 },
 ];
 export const FONT_IDS = new Set(FONT_LIST.map(f => f.id));
-export const fontById = (id: string | undefined): NameFont => FONT_LIST.find(f => f.id===id) ?? DEFAULT_FONT;
+const BY_ID = new Map(FONT_LIST.map(f => [f.id, f] as const));
+export const fontById = (id: string | undefined): NameFont => (id!==undefined ? BY_ID.get(id) : undefined) ?? DEFAULT_FONT;   // (a lookup, not a search: asked for each name every frame)
 /** The canvas font for `f` at `px` pixels (the game's own as the fallback while a face loads). */
 export const fontCss = (f: NameFont, px: number) => `${f.weight} ${px}px "${f.family}", "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
 
-const asked=new Set<string>();
+const asked=new Set<string>(), ready=new Set<NameFont>();
 /** Fetches a face the first time it is wanted (a canvas does not ask for one by itself); true once it can be drawn. */
 export function fontReady(f: NameFont): boolean {
   if (typeof document==='undefined' || !document.fonts) return true;
+  if (ready.has(f)) return true;   // (a face once loaded stays: asked for each name every frame, so not checked again)
   const spec=`${f.weight} 20px "${f.family}"`;
-  if (document.fonts.check(spec)) return true;
+  if (document.fonts.check(spec)){ ready.add(f); return true; }
   if (!asked.has(f.id)){ asked.add(f.id); document.fonts.load(spec).catch(() => {}); }
   return false;
 }

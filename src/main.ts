@@ -33,6 +33,7 @@ import { setupOnline, playTurns, behind, net } from './ui/online';
 import { setupLang } from './ui/lang';
 import { setupMenu } from './ui/menu';
 import { missing as i18nMissing } from './core/i18n';
+import { pulseTick } from './ui/pulse';
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
 let acc=0, last=performance.now(), hudAt=0;
@@ -83,6 +84,7 @@ function frame(now: number){
   }
   try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
   if (client.tutorial) tutorialFrame();
+  pulseTick(now);
   // (a frame that ran the simulation leaves the panels to the next, up to 150 ms late: since v182)
   if (now>hudAt && client.state==='play' && (!ran || now>hudAt+150)){ try { updateHUD(now); refreshBuildPanel(); if (client.tutorial) updateTutorial(); } catch (e){ fault('panels',e); } hudAt=now+200; }
 }

@@ -25,7 +25,7 @@ import { armyWhere } from '../render/render';
 import { armyName, renameArmy } from './armies';
 import { armyStatus } from './army';
 import { toast } from './hud';
-import { $ } from './dom';
+import { $, setHTML, txt, hide, attr } from './dom';
 
 const reinAll=$('cmReinAll') as HTMLButtonElement, reinSub=$('cmReinAllSub');
 const panel=$('command'), list=$('cmList'), count=$('cmCount'), fold=$('cmFold') as HTMLButtonElement, renameBtn=$('cmRename') as HTMLButtonElement, mergeBtn=$('cmMerge') as HTMLButtonElement;
@@ -168,17 +168,17 @@ function drawPortrait(c: HTMLCanvasElement, five: Fig[], o: number){
 export function refreshCommand(){
   const me=W.nations[PLAYER];
   const A=me ? mine() : [];
-  if (!A.length || client.state!=='play'){ panel.hidden=true; return; }
-  panel.hidden=false;
+  if (!A.length || client.state!=='play'){ hide(panel,true); return; }
+  hide(panel,false);
   if (client.selected>=0 && !A.some(x => x.id===client.selected)) client.selected=-1;
-  count.textContent=String(A.length);
+  txt(count,String(A.length));
   // Reinforce all: how many wait at the barracks of the armies out in the field, and how many armies would send for them
   let waitAll=0, armiesAll=0; for (const x of A){ if (!armyProblem(PLAYER,x.id,'reinforce')){ waitAll+=waiting(x); armiesAll++; } }
   const out=A.some(x => x.mode!==A_HOME);
-  reinAll.hidden=folded || !out; reinAll.disabled=!armiesAll;
+  hide(reinAll,folded || !out); if (reinAll.disabled!==!armiesAll) reinAll.disabled=!armiesAll;
   const sub=armiesAll ? `${waitAll} men → ${armiesAll} arm${armiesAll===1 ? 'y' : 'ies'}` : A.some(x => x.coming.length) ? 'On their way' : 'Nobody waiting';
-  if (reinSub.textContent!==sub) reinSub.textContent=sub;
-  fold.setAttribute('aria-expanded',String(!folded)); fold.textContent=folded ? '▸' : '▾';
+  txt(reinSub,sub);
+  attr(fold,'aria-expanded',String(!folded)); txt(fold,folded ? '▸' : '▾');
   const U=(units[PLAYER] ?? []).slice().sort((a,b) => a.key-b.key);
   let next='';
   if (!folded){
@@ -191,27 +191,29 @@ export function refreshCommand(){
     else next=A.map(x => { const ms=groupKeys(PLAYER,groupLead(PLAYER,x.id)), open=x.id===client.selected, occ=ms.some(k => { const u=unitAt(k); return !!u && occupiedUnit(u); });
       return `<div class="arow acard${open ? ' open' : ''}${occ ? ' occ' : ''}">`
         +`<button class="ahead aport" data-act="sel" data-k="${x.id}" aria-pressed="${open}" aria-label="${open ? 'Selected: ' : 'Select '}${esc(rowName(x))}" title="${open ? 'Selected: right-click (or tap) a region to order it. Double-click: fly to it' : 'Select this army'}">`
-          +`<canvas class="apc" data-pc="${x.id}" width="${PW_}" height="${PH_}" aria-hidden="true"></canvas>`
+          +`<span class="apin"><canvas class="apc" data-pc="${x.id}" width="${PW_}" height="${PH_}" aria-hidden="true"></canvas>`
           +`<span class="asel" aria-hidden="true">${open ? '✔ Selected' : 'Select'}</span>`
-          +`<span class="afill" aria-hidden="true"><i data-fill="${x.id}"></i><b data-men="${x.id}"></b></span></button>`
+          +`<span class="afill" aria-hidden="true"><i data-fill="${x.id}"></i><b data-men="${x.id}"></b></span></span></button>`
         +`<div class="aside"><div class="an"><span class="anm">${esc(rowName(x))}${ms.length>1 ? ` <i class="grp">+${ms.length-1}</i>` : ''}</span></div><span class="aq" data-q="${x.id}"></span>`
           +`${occ ? '<span class="aocc">⚠ Barracks occupied: no recruits</span>' : ''}<span class="as" data-live="${x.id}"></span>${orders(x,open)}</div>`
         +`${open && ms.length>1 ? `<div class="amem">${members(ms)}</div>` : ''}</div>`; }).join('');
   }
-  mergeBtn.setAttribute('aria-pressed',String(mode==='merge1' || mode==='merge2')); mergeBtn.hidden=U.length<2;
-  renameBtn.setAttribute('aria-pressed',String(mode==='pick' || mode==='edit')); renameBtn.hidden=!U.length;
-  if (next!==html){ html=next; list.innerHTML=next; }
+  attr(mergeBtn,'aria-pressed',String(mode==='merge1' || mode==='merge2')); hide(mergeBtn,U.length<2);
+  attr(renameBtn,'aria-pressed',String(mode==='pick' || mode==='edit')); hide(renameBtn,!U.length);
+  if (next!==html){ html=next; setHTML(list,next); }
   if (focusEdit && mode==='edit'){ focusEdit=false; const inp=$('cmNameIn') as HTMLInputElement | null; if (inp){ inp.focus(); inp.select(); } }
-  for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) el.textContent=status(x); }
-  for (const el of list.querySelectorAll<HTMLElement>('[data-fill]')){ const x=armyOf(+el.dataset.fill!); if (!x) continue; const [f,men,cap]=fullness(x), v=`${(f*100).toFixed(1)}%`;
-    if (el.style.width!==v) el.style.width=v; const t=`${men} / ${cap}`, b=el.nextElementSibling as HTMLElement | null; if (b && b.textContent!==t) b.textContent=t; }
+  for (const el of list.querySelectorAll<HTMLElement>('[data-live]')){ const x=armyOf(+el.dataset.live!); if (x) txt(el,status(x)); }
+  // (how full: a scale since v189, the compositor's to move; a width before, laid out again every frame it moved. Written as the page reads it back)
+  for (const el of list.querySelectorAll<HTMLElement>('[data-fill]')){ const x=armyOf(+el.dataset.fill!); if (!x) continue; const [f,men,cap]=fullness(x), v=`scaleX(${Math.round(f*1000)/1000})`;
+    if (el.style.transform!==v) el.style.transform=v; const t=`${men} / ${cap}`, b=el.nextElementSibling as HTMLElement | null; if (b) txt(b,t); }
   for (const el of list.querySelectorAll<HTMLCanvasElement>('canvas[data-pc]')){ const x=armyOf(+el.dataset.pc!); if (!x) continue;
     const five=pickFive(composition(x)), key=five.map(f => String(f.k)+(f.horse ?? '')).join(',');
     if (el.dataset.key!==key){ el.dataset.key=key; drawPortrait(el,five,PLAYER); } }
-  for (const el of list.querySelectorAll<HTMLElement>('[data-q]')){ const x=armyOf(+el.dataset.q!); if (!x) continue; const h=qualityHtml(x); if (el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; } }
-  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const why=armyProblem(PLAYER,+el.dataset.id!,'return'); el.disabled=!!why; }
+  for (const el of list.querySelectorAll<HTMLElement>('[data-q]')){ const x=armyOf(+el.dataset.q!); if (!x) continue; setHTML(el,qualityHtml(x)); }
+  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="home"]')){ const off=!!armyProblem(PLAYER,+el.dataset.id!,'return'); if (el.disabled!==off) el.disabled=off; }
   if (deployPick>=0 && !A.some(x => x.id===deployPick && x.id===client.selected)) deployPick=-1;
-  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="reinforce"]')){ const x=armyOf(+el.dataset.id!); const why=armyProblem(PLAYER,+el.dataset.id!,'reinforce'); el.disabled=!!why; if (x){ const t=reinLabel(x); if (el.dataset.t!==t){ el.dataset.t=t; el.innerHTML=t; } } }
+  // (the reinforce buttons' labels: in the list's HTML, written with it; since v189 not again here, over the list's own nodes)
+  for (const el of list.querySelectorAll<HTMLButtonElement>('button[data-act="reinforce"]')){ const off=!!armyProblem(PLAYER,+el.dataset.id!,'reinforce'); if (el.disabled!==off) el.disabled=off; }
 }
 
 list.addEventListener('click', e => {

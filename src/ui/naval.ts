@@ -11,7 +11,7 @@ import { styleOf } from '../render/style';
 import { closeDiplomacy, diplomacyOpen } from './diplomacy';
 import { closeResearch } from './research';
 import { closeArmy } from './army';
-import { $ } from './dom';
+import { $, txt, tip } from './dom';
 
 const panel=$('naval');
 let plot=-1;   // the main plot of the naval base shown
@@ -34,14 +34,14 @@ export function refreshNaval(){
   if (!me || pType[plot]!==B_NAVAL || pOwner[plot]!==PLAYER){ closeNaval(); return; }
   const dock=W.docks.get(plot), queued=dock?.queued ?? 0, prog=dock?.prog ?? 0;
   const out=W.ships.filter(s => s.o===PLAYER && s.fleet).length;
-  $('nReady').textContent=String(me.fleet);
-  $('nBuilding').textContent=String(queued);
-  $('nOut').textContent=String(out);
+  txt($('nReady'),String(me.fleet));
+  txt($('nBuilding'),String(queued));
+  txt($('nOut'),String(out));
   const pct=queued ? Math.round(prog/SHIP_TICKS*100) : 0, slider=$('nProg') as HTMLInputElement;
   slider.value=String(pct); slider.style.setProperty('--fill',pct+'%');
-  $('nProgVal').textContent=queued ? `${pct}%` : 'idle';
+  txt($('nProgVal'),queued ? `${pct}%` : 'idle');
   const why=shipProblem(me,plot), btn=$('nBuild') as HTMLButtonElement;
-  btn.disabled=!!why; btn.title=why ?? 'Ready in 15 s';
+  btn.disabled=!!why; tip(btn,why ?? 'Ready in 15 s');
   btn.textContent=`Build a ship · ${SHIP_COST[0]} wood`;
-  $('nNote').textContent='Each ship carries 5 soldiers.'+(why ? ' '+why+'.' : '');
+  txt($('nNote'),'Each ship carries 5 soldiers.'+(why ? ' '+why+'.' : ''));
 }
