@@ -678,15 +678,13 @@ function drawSettlerBoats(now: number, vx0: number, vy0: number, vx1: number, vy
   }
 }
 const embList: number[]=[]; let embAt=-1e9, embWorld: unknown=null;
-/** Over each embassy, on its pole, the flag of the country it serves (an embassy serving nobody yet: a bare pole). */
-function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
-  const wave=reduceMotion ? 0 : ((now/450)|0)&1;
+const embWave=(now: number) => reduceMotion ? 0 : ((now/400)|0)&1;   // (with the regions' flags, since v191: 450 ms before, the flags' layer drawn again at each of two flutters)
+/** The embassies on screen that fly a flag, into embShown; how many. */
+function embCollect(vx0: number, vy0: number, vx1: number, vy1: number){
   // (the embassies only, since v182: their plots found again every half second of the game, or as soon as the match changes; since v164 every
   // plot in view was looked at every frame, the whole map's at the overview; before, every building of every kingdom)
   if (W.tickN<embAt || W.tickN-embAt>=10 || embWorld!==W.nations){ embAt=W.tickN; embWorld=W.nations; embList.length=0; for (let q=0;q<pType.length;q++) if (pType[q]===B_EMBASSY) embList.push(q); }
   const qx0=Math.max(0,Math.floor((vx0-20-29*(PS/16))/PS)), qy0=Math.max(0,Math.floor((vy0-20)/PS)), qx1=Math.min(PW-1,Math.floor((vx1+20)/PS)), qy1=Math.min(PH-1,Math.floor((vy1+20)/PS));
-  // (the dark frames all one shape, filled once, then the flags: since v186, two drawing calls an embassy before, some two hundred and forty a
-  // frame over the overview; no two embassies' flags come near enough to overlap, so it looks the same)
   let ne=0;
   for (let k=0;k<embList.length;k++){
     const q=embList[k], qx=q%PW, qy=(q/PW)|0; if (qx<qx0 || qx>qx1 || qy<qy0 || qy>qy1) continue;
@@ -696,12 +694,23 @@ function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy
     if (x<vx0-20 || y<vy0-20 || x>vx1+20 || y>vy1+20) continue;
     embShown[ne++]=q;
   }
+  return ne;
+}
+/** The first ne embassies of embShown, their flags flying with flutter `wave`, onto g. */
+function embDraw(g: CanvasRenderingContext2D, ne: number, wave: number){
   if (!ne) return;
-  ctx.imageSmoothingEnabled=false;
-  ctx.fillStyle=INK; ctx.beginPath();
-  for (let k=0;k<ne;k++){ const q=embShown[k]; ctx.rect((q%PW)*PS+29*(PS/16)+1,((q/PW)|0)*PS-1+wave,12,9); }
-  ctx.fill(); ctx.beginPath();
-  for (let k=0;k<ne;k++){ const q=embShown[k]; ctx.drawImage(flagImage(W.nations[pEmb[q]].code),(q%PW)*PS+29*(PS/16)+2,((q/PW)|0)*PS+wave,10,7); }
+  // (the dark frames all one shape, filled once, then the flags: since v186, two drawing calls an embassy before, some two hundred and forty a
+  // frame over the overview; no two embassies' flags come near enough to overlap, so it looks the same)
+  g.imageSmoothingEnabled=false;
+  g.fillStyle=INK; g.beginPath();
+  for (let k=0;k<ne;k++){ const q=embShown[k]; g.rect((q%PW)*PS+29*(PS/16)+1,((q/PW)|0)*PS-1+wave,12,9); }
+  g.fill(); g.beginPath();
+  for (let k=0;k<ne;k++){ const q=embShown[k]; g.drawImage(flagImage(W.nations[pEmb[q]].code),(q%PW)*PS+29*(PS/16)+2,((q/PW)|0)*PS+wave,10,7); }
+}
+/** Over each embassy, on its pole, the flag of the country it serves (an embassy serving nobody yet: a bare pole). */
+function drawEmbassyFlags(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  if (flEmb){ if (flEmbN>0){ ctx.imageSmoothingEnabled=false; ctx.fillStyle=INK; } return; }   // (drawn in the flags' layer: drawFlags; the drawing state as drawing them leaves it)
+  embDraw(ctx,embCollect(vx0,vy0,vx1,vy1),embWave(now));
 }
 const embShown: number[]=[];   // (the embassies drawn this frame)
 /** A region's flag pole, 10×20 pixels from a corner one left of the pole and 19 above the ground: with the flag `code` (none: bare, the
@@ -736,11 +745,20 @@ let poleAt: (HTMLCanvasElement | undefined)[]=[], poleLook=new Float64Array(0), 
    its seconds, which flags are shown, the camera; and once a second whatever happens. The same pixels as drawing each flag on the map. */
 let flLayer: HTMLCanvasElement | null=null, flG: CanvasRenderingContext2D | null=null, flOk=false, flAt=0;
 let flCamZ=NaN, flCamX=NaN, flCamY=NaN, flW=0, flH=0, flStill=0;
-let flLook=new Float64Array(0), flTile=new Int32Array(0), flBar=new Float64Array(0);   // per region, what the layer shows: the pole's look (-1: none), its tile, its bar
+let flLook=new Float64Array(0), flTile=new Int32Array(0), flBar=new Float64Array(0);
+/** Flags on screen from which the layer is used: fewer are drawn on the map one by one, fewer pixels than the layer's picture the size of the
+    screen (where the canvas is drawn without a graphics card, every one of them by the processor). */
+const FL_LAYER_MIN=160;
+let flEmb=false, flEmbN=-1, flEmbW=-1; const flEmbQ: number[]=[], flEmbC: number[]=[];   // (the embassies' flags in the layer: drawn there this frame; how many, their flutter, plots and countries)   // per region, what the layer shows: the pole's look (-1: none), its tile, its bar
 const FLAG_FONT='600 6px "Barlow Semi Condensed", sans-serif', FLAG_EDGE='rgba(8,14,22,.9)';
 /** Region r's flag on its pole at (x,gy), and the bar over it while it goes down or up, drawn on g. */
 function flagAt(g: CanvasRenderingContext2D, r: number, x: number, gy: number, pc: HTMLCanvasElement){
   g.drawImage(pc,x-1,gy-19);
+  flagBar(g,r,x,gy);
+}
+/** Region r's bar over its flag at (x,gy) while the flag goes down or up, drawn on g (since v191 apart from the flag: the layer below keeps the
+    flags, the bars, changing many times a second, are drawn over it). */
+function flagBar(g: CanvasRenderingContext2D, r: number, x: number, gy: number){
   const v=W.rFlagV[r];
   if (v){   // the flag going down (an invader sits in the region) or up (its owner takes it back): a bar of how far it has gone, and the time left
     const f=W.rOcc[r] && v<0 ? 1-W.rTake[r] : W.rFlag[r], left=(v<0 ? f/-v : (1-f)/v)/(GAME_SPEED*10), bw=22, bx=x-bw/2+1, by=gy-27;
@@ -754,6 +772,13 @@ function flagAt(g: CanvasRenderingContext2D, r: number, x: number, gy: number, p
 /** Every region's flag (see flagAt), each on the map or all through the layer, onto g. */
 function drawRegionPoles(g: CanvasRenderingContext2D){
   for (let r=1;r<RG.n;r++){ if (flLook[r]<0) continue; const f=flTile[r]; flagAt(g,r,(f%TW)*RS+2,((f/TW)|0)*RS+RS,poleAt[r]!); }
+}
+/** The flags alone (into the layer), or the bars alone (over it). */
+function drawRegionPolesOnly(g: CanvasRenderingContext2D){
+  for (let r=1;r<RG.n;r++){ if (flLook[r]<0) continue; const f=flTile[r]; g.drawImage(poleAt[r]!,(f%TW)*RS+2-1,((f/TW)|0)*RS+RS-19); }
+}
+function drawRegionBars(g: CanvasRenderingContext2D){
+  for (let r=1;r<RG.n;r++){ if (flLook[r]<0 || !W.rFlagV[r]) continue; const f=flTile[r]; flagBar(g,r,(f%TW)*RS+2,((f/TW)|0)*RS+RS); }
 }
 function drawFlags(now: number, zoom: number, vx0: number, vy0: number, vx1: number, vy1: number){
   const wave=reduceMotion ? 0 : ((now/400)|0)&1;
@@ -783,22 +808,28 @@ function drawFlags(now: number, zoom: number, vx0: number, vy0: number, vx1: num
           bar=((Math.ceil(left)*64+Math.round(22*(v<0 ? 1-fl : fl))+1)*2+(v<0 ? 1 : 0)); lastBar=v<0 ? '#ffb3a0' : '#c8f0b8'; }
       }
     }
-    if (flLook[r]!==look || flTile[r]!==f || flBar[r]!==bar){ same=false; flLook[r]=look; flTile[r]=f; flBar[r]=bar; }
+    if (flLook[r]!==look || flTile[r]!==f){ same=false; flLook[r]=look; flTile[r]=f; }
+    flBar[r]=bar;
   }
-  if (flStill<2 || shown<160){ drawRegionPoles(ctx); flOk=false; }   // (the camera moving, or few flags: each drawn on the map, cheaper than the layer's picture the size of the screen)
+  flEmb=false;
+  if (flStill<2 || shown<FL_LAYER_MIN){ drawRegionPoles(ctx); flOk=false; }   // (the camera moving, or few flags: each drawn on the map, cheaper than the layer's picture the size of the screen)
   else {
-    if (!same || now-flAt>1000){
+    // (the embassies' flags in the layer too, since v191: drawn next, over the regions' flags, the layer keeps them in the same order)
+    const ne=embCollect(vx0,vy0,vx1,vy1), ew=embWave(now);
+    if (ne!==flEmbN || ew!==flEmbW){ same=false; flEmbN=ne; flEmbW=ew; }
+    for (let k=0;k<ne;k++){ const q=embShown[k], c=pEmb[q]; if (flEmbQ[k]!==q || flEmbC[k]!==c){ same=false; flEmbQ[k]=q; flEmbC[k]=c; } }
+    if (!same || now-flAt>4000){
       if (!flLayer){ flLayer=document.createElement('canvas'); flG=flLayer.getContext('2d')!; }
       if (flLayer.width!==w || flLayer.height!==h){ flLayer.width=w; flLayer.height=h; }
       const g=flG!;
       g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
       g.setTransform(zoom,0,0,zoom,-vx0*zoom,-vy0*zoom); g.imageSmoothingEnabled=false; g.globalAlpha=1;
       g.lineJoin=ctx.lineJoin; g.lineCap=ctx.lineCap; g.miterLimit=ctx.miterLimit;
-      drawRegionPoles(g); flOk=true; flAt=now;
+      drawRegionPolesOnly(g); embDraw(g,ne,ew); flOk=true; flAt=now;
     }
     ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(flLayer!,0,0); ctx.setTransform(zoom,0,0,zoom,-vx0*zoom,-vy0*zoom);   // (the map's transform again, as render set it: no save and restore, each an object for the collector)
-    // (and the drawing state as drawing each flag on the map leaves it)
-    if (lastBar){ ctx.font=FLAG_FONT; ctx.textAlign='center'; ctx.textBaseline='bottom'; ctx.lineWidth=2; ctx.strokeStyle=FLAG_EDGE; ctx.fillStyle=lastBar; }
+    if (lastBar) drawRegionBars(ctx);   // (the bars and their seconds over the flags, each frame)
+    flEmb=true;
   }
   // a castle under siege: how much of it still stands, in a bar over its keep
   for (let i=1;i<W.nations.length;i++){
@@ -1400,11 +1431,20 @@ function drawKingdomNames(now: number, dt: number, w: number, h: number, zoom: n
     { const fh=Math.max(9,Math.round(fs*0.7)), fw=Math.round(fh*1.5);   // the kingdom's flag, to the left of its name
       drawFlag(ctx,n.code,sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
       if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
-    const ts=(fs*0.72)|0; ctx.font=strengthFont[ts] ??= `500 ${ts}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
-    ctx.fillStyle=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; ctx.strokeStyle='rgba(8,14,22,.85)';
-    if (client.state==='play'){ if (strengthOf[i]!==n.strength || strengthText[i]===undefined){ strengthOf[i]=n.strength; strengthText[i]=fmt(n.strength); } const st2=strengthText[i]; ctx.strokeText(st2,sx,sy+fs*0.55); ctx.fillText(st2,sx,sy+fs*0.55); }   // (while the regions are chosen, the names alone)
+    if (client.state==='play'){ const j=nKS++; ksI[j]=i; ksX[j]=sx; ksY[j]=sy+fs*0.55; ksT[j]=(fs*0.72)|0; ksA[j]=fade; ksC[j]=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; }   // (while the regions are chosen, the names alone)
   }
+  // the strengths under the names, after all of them (since v191: one lettering after the other, not the two in turn: a change of lettering
+  // is an object for the collector, the same one again is not)
+  for (let j=0;j<nKS;j++){
+    const i=ksI[j], n=N[i], ts=ksT[j];
+    ctx.globalAlpha=ksA[j]; ctx.font=strengthFont[ts] ??= `500 ${ts}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.lineWidth=Math.max(2,ts*0.22);
+    ctx.fillStyle=ksC[j]; ctx.strokeStyle='rgba(8,14,22,.85)';
+    if (strengthOf[i]!==n.strength || strengthText[i]===undefined){ strengthOf[i]=n.strength; strengthText[i]=fmt(n.strength); }
+    const st2=strengthText[i]; ctx.strokeText(st2,ksX[j],ksY[j]); ctx.fillText(st2,ksX[j],ksY[j]);
+  }
+  nKS=0;
 }
+let nKS=0; const ksI: number[]=[], ksX: number[]=[], ksY: number[]=[], ksT: number[]=[], ksA: number[]=[], ksC: string[]=[];   // (this frame's strengths to draw, the first nKS)
 
 function drawBids(now: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, zs: number){
   {
