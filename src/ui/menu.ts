@@ -3,7 +3,7 @@
    A bar across the top opens a window for each of five things, none of them chosen until clicked, each shut with its X:
    - Multiplayer: the game modes the player wants in their queue, turned on and off (kept in this browser); shut it and the queue on the
      main menu shows those modes' matches, soonest first (since v170 each mode has its own: Grand Ducat on Europe with bots in the empty
-     places, Skirmish 2 v 2 and Duel 1 v 1 on their own maps in turn, no bots: server/queue.ts). Zombie has no matches yet.
+     places, Skirmish 2 v 2 and Duel 1 v 1 on their own maps in turn, bots in their empty places too since v193: server/queue.ts). Zombie has no matches yet.
    - Kingdom Designer: everything about how the player's kingdom looks (name, lettering, flag, style), with a picture of it.
    - Solo: a match of one's own against the computer: the map, your country, and how many rivals (as many as the map has room for).
    - Unit Codex: the professional units of each map (ui/units.ts), in its own window.
@@ -12,7 +12,7 @@
 import { $, txt, hide } from './dom';
 import { client } from '../client';
 import { countryByCode } from '../core/countries';
-import { cultureOf } from '../core/cultures';
+import { cultureOf, STYLE_LIST } from '../core/cultures';
 import { fontById } from '../core/fonts';
 import { soloKingdoms } from '../core/constants';
 import { TEAM_COLORS } from '../sim/modes';
@@ -84,11 +84,23 @@ function designer(force=false){
     const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.clearRect(0,0,c.width,c.height); g.drawImage(t,0,0,c.width,c.height);
   }
 }
-/** The chip on the main menu: who you play as (a click: the Kingdom Designer). */
+/** "Playing as" on the main menu: the kingdom as the Kingdom Designer made it (since v193: its flag, its name in its own lettering, its
+    style and its capital, in its colour; before, a flag and a name, and a click opened the designer). Only the Kingdom Designer changes
+    it; it follows every change made there (or by logging in) within a quarter second, and is drawn again only when something changed. */
+let meKey='';
 function meChip(){
-  const k=countryByCode.get(client.me), name=client.name || k?.name || 'Your kingdom';
-  const fl=$('meFlag'); fl.style.cssText=k ? flagCSS(k.code) : ''; fl.classList.toggle('none',!k);
-  const n=$('meName'); txt(n,name);
+  const k=countryByCode.get(client.me), f=fontById(client.font), name=client.name || k?.name || 'Your kingdom';
+  const style=client.style || cultureOf(client.me), key=[client.me,name,client.font,style].join('|');
+  if (key===meKey) return;
+  meKey=key;
+  const fl=$('mcFlag'); fl.style.cssText=k ? flagCSS(k.code) : ''; fl.classList.toggle('none',!k);
+  fl.title=k ? k.name : 'A flag at random';
+  const n=$('mcName'); txt(n,name);
+  n.style.fontFamily=`"${f.family}", "Barlow Semi Condensed", system-ui, sans-serif`; n.style.fontWeight=String(f.weight);
+  txt($('mcStyle'),STYLE_LIST.find(s => s.id===style)?.name ?? style); txt($('mcLand'),k?.name ?? ''); hide($('mcLand'),!k || k.name===name);   // (each a name of its own: translated as one)
+  $('meChip').style.setProperty('--kc',k?.hex ?? '#c8a040');
+  const c=$('mcCastle') as HTMLCanvasElement, g=c.getContext('2d')!;
+  g.clearRect(0,0,c.width,c.height); drawStylePreview(g,style,k?.code ?? '',k?.hex ?? '#c8a040');
 }
 
 /* ---------- Solo: the scenario ---------- */
@@ -163,7 +175,6 @@ export function setupMenu(){
     if (e.key==='Escape' && page!==null && client.state==='intro' && !$('intro').hidden){ e.preventDefault(); closePage(); }
   });
   $('topnav').addEventListener('click',e => { const b=(e.target as HTMLElement).closest('button.tn') as HTMLButtonElement | null; if (b) showTab(b.dataset.tab as Tab); });
-  $('meChip').onclick=() => showTab('designer');
   $('mpToSolo').onclick=() => showTab('solo');
   const r=$('seBots') as HTMLInputElement;
   r.addEventListener('input',() => { setRivalCount(+r.value); solo(); });

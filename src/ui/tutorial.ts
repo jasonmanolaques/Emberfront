@@ -155,7 +155,7 @@ const STEPS: Step[] = [
 
   { title: 'Professional soldiers',
     text: () => `<p>Scattered around the world are <b>professional soldiers</b>, each tied to a few regions. Control those regions and you may recruit them. Holding <b>Hearthmoor</b> and <b>Oakmere</b> together unlocks the <b>${hoplites()}</b>, heavy infantry.</p>
-      <p>A ${hoplite()} costs more than a levy spearman: he trains in <b>30 s</b> and is paid 0.5 a second. In return he has <b>200 HP</b> and a heavier blow.</p>
+      <p>A ${hoplite()} costs more than a levy spearman: he trains in <b>20 s</b> and is paid 0.35 a second. In return he has <b>200 HP</b> and a heavier blow.</p>
       <p>Every soldier is a villager who no longer works or pays taxes. A few good soldiers cost your economy far less than a crowd of poor ones: <b>quality saves population</b>.</p>
       <p>So a kingdom first keeps a <b>small but strong professional retinue</b>, and only later bulks up its army with cheaper levies, once its population is large enough to spare them.</p>` },
 

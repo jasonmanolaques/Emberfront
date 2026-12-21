@@ -15,7 +15,7 @@ import { styleOf, makeStyle, type NationStyle } from './style';
 import { towerTier, castleTier, wear } from '../sim/defense';
 import { dims } from '../sim/buildings';
 import { outline } from './pixel';
-import { CH, painters, tilesIn, objectsCtx, type Tile } from './tiles';
+import { CH, painters, tilesIn, objectsCtx, markFar, type Tile } from './tiles';
 import { ELITES } from '../sim/elite';
 import { ovPlot } from './terrain';
 import { StampSet } from '../core/util';
@@ -24,15 +24,17 @@ let only: Tile | null = null;   // while a new tile is painted, the only one bui
 /** The tiles of the picture the rectangle (render pixels) falls in: those made, or just the new one. */
 const targets = (x: number, y: number, w: number, h: number) => only ? (only.x0<x+w && x<only.x0+CH && only.y0<y+h && y<only.y0+CH ? [only] : []) : tilesIn(x,y,w,h);
 /** Clears a rectangle of the buildings, wherever it has been drawn. */
-function clearAt(x: number, y: number, w: number, h: number){ for (const c of targets(x,y,w,h)) c.octx?.clearRect(x-c.x0,y-c.y0,w,h); }
+function clearAt(x: number, y: number, w: number, h: number){ if (!only) markFar(x,y,x+w-1,y+h-1); for (const c of targets(x,y,w,h)) c.octx?.clearRect(x-c.x0,y-c.y0,w,h); }   // (the far picture there is stale: since v193)
 /** Paints the buildings of a new tile of the picture: every building with a plot in it (each from
     its main plot, its top-left: those up to a plot above and left of the tile too). */
-function objectsOf(c: Tile){
-  const px0=Math.max(0,c.x0/PS-1), py0=Math.max(0,c.y0/PS-1), px1=Math.min(PW-1,(c.x0+CH)/PS-1), py1=Math.min(PH-1,(c.y0+CH)/PS-1);
+function objectsOf(c: Tile, r0=0, r1=OBJ_ROWS){
+  const px0=Math.max(0,c.x0/PS-1), py0=Math.max(0,c.y0/PS-1), px1=Math.min(PW-1,(c.x0+CH)/PS-1), py1=Math.min(PH-1,(c.y0+CH)/PS-1, py0+r1-1);
   only=c;
-  for (let y=py0;y<=py1;y++) for (let x=px0;x<=px1;x++){ const q=y*PW+x, ty=pType[q]; if (ty && ty!==B_PART && ty!==B_CPART) drawPlot(q); }
-  only=null;
+  try { for (let y=py0+r0;y<=py1;y++) for (let x=px0;x<=px1;x++){ const q=y*PW+x, ty=pType[q]; if (ty && ty!==B_PART && ty!==B_CPART) drawPlot(q); } }
+  finally { only=null; }
 }
+/** Rows of plots objectsOf goes through for a tile (one above it, and its own): since v193 a few at a time, a tile made over frames. */
+const OBJ_ROWS = CH/PS+1;
 painters.objects=objectsOf;
 const tmp = document.createElement('canvas'); tmp.width = 4*PS; tmp.height = 4*PS;   // (room for a naval base: 4×2 plots, or 2×4)
 const tctx = tmp.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
@@ -44,6 +46,7 @@ const EDGE = 'rgba(30,20,14,0.9)';
 
 /** Draws a w×h building at plot pixel (ox,oy) on the map: on scratch first, outlined, then stamped. */
 function stamp(ox: number, oy: number, w: number, h: number, draw: () => void){
+  if (!only) markFar(ox,oy,ox+w-1,oy+h-1);   // (the far picture there is stale, made or not the picture's tiles: since v193)
   const to=targets(ox,oy,w,h); if (!to.length) return;   // (nowhere it can be seen yet)
   G=tctx; tctx.clearRect(0,0,w,h); draw(); outline(tctx,0,0,w,h,EDGE);
   for (const c of to){ const o=objectsCtx(c); o.clearRect(ox-c.x0,oy-c.y0,w,h); o.drawImage(tmp,0,0,w,h,ox-c.x0,oy-c.y0,w,h); }

@@ -1074,14 +1074,25 @@ body.tut #wars .fword:not([data-act=taccept]):not([data-act=tdecline]){display:n
 .mode.on .mcheck::after{content:"✓"}
 .mode:hover{border-color:var(--edge-hi)}
 .mode.on:hover{border-color:var(--gold)}
-.mechip{display:flex;align-items:center;gap:10px;width:100%;padding:7px 12px;text-align:left;background:rgba(0,0,0,.25);box-shadow:0 0 0 1px var(--ink)}
-.mechip .flag{width:33px;height:22px;flex:none;box-shadow:0 0 0 1px var(--ink)}
+/* "Playing as" on the main menu (since v193 a picture of the kingdom, not a button: it is changed in the Kingdom Designer): its flag on a
+   pole, its name in its own lettering, its style, and its capital, over a band in the kingdom's colour (--kc) */
+.mechip{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:72px;padding:6px 10px 6px 22px;overflow:hidden;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--kc,#c8a040) 34%,#14100a) 0,rgba(20,16,10,.82) 46%,rgba(46,74,34,.85) 100%);
+  border:2px solid var(--edge);box-shadow:2px 2px 0 var(--ink),inset 0 0 0 2px rgba(0,0,0,.22)}
+.mechip::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--kc,#c8a040);box-shadow:1px 0 0 var(--ink)}
+.mechip .mepole{position:relative;flex:none;padding:6px 0 10px 6px}
+.mechip .flag{position:relative;display:block;width:51px;height:34px;box-shadow:0 0 0 2px var(--ink),2px 2px 0 rgba(0,0,0,.35)}
+.mechip .flag::before{content:"";position:absolute;left:-7px;top:-5px;width:3px;height:56px;background:linear-gradient(90deg,#6b4a22,#a8783e,#5a3c1a);box-shadow:0 0 0 1px var(--ink)}
+.mechip .flag::after{content:"";position:absolute;left:-8px;top:-10px;width:6px;height:6px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff1b8,#d9a227 60%,#8a5a0c)}
 .mechip .flag.none,.kdview .flag.none{background:repeating-linear-gradient(45deg,#3a4652 0 4px,#2a3642 4px 8px)}
-.mechip span{display:grid;min-width:0;flex:1;line-height:1.1}
-.mechip em{font:400 10px var(--f-tag);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-style:normal}
-.mechip b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mechip .edit{flex:none;display:block;font:700 12px var(--f-tag);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
-.mechip:hover{border-color:var(--gold-d)}
+.mechip .metext{display:grid;min-width:0;flex:1;line-height:1.15;gap:1px;text-align:left;justify-items:start}
+.mechip em{font:400 10px var(--f-tag);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-style:normal}
+.mechip b{font-size:22px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffe27a;
+  text-shadow:-1px -1px 0 #08101a,1px -1px 0 #08101a,-1px 1px 0 #08101a,1px 1px 0 #08101a,0 2px 0 #08101a}
+.mechip small span+span::before{content:" · "}
+.mechip small{font:400 11px var(--f-tag);letter-spacing:.06em;text-transform:uppercase;color:#d8c89a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mechip canvas{flex:none;width:85px;height:64px;margin:-2px 0 -6px;image-rendering:pixelated;filter:drop-shadow(2px 2px 0 rgba(0,0,0,.35))}
+@media (max-width:520px){ .mechip{gap:10px;min-height:60px;padding-left:18px} .mechip .flag{width:39px;height:26px} .mechip .flag::before{height:44px} .mechip b{font-size:18px} .mechip canvas{width:64px;height:48px} }
 .qempty{margin:0;padding:22px 14px;text-align:center;color:var(--muted);font-size:14px;background:rgba(0,0,0,.22);border:2px dashed var(--edge)}
 div.qempty{display:grid;gap:10px;justify-items:center}
 div.qempty p{margin:0}

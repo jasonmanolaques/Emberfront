@@ -89,17 +89,17 @@ describe('elite units', () => {
     void costFor;
   });
 
-  it('train in their barracks, 30 s a villager; are stronger than heavy armour, and take none', () => {
+  it('train in their barracks, 20 s a villager; are stronger than heavy armour, and take none', () => {
     europe('Peloponnese'); cedeRegion(byName('Central Greece'),1); census();
     const n=N(1); n.stock=[500,500,500]; n.gold=1e5;
     let q=0; while (q<NP && placeProblem(n,q,B_ELITE)) q++;
     expect(build(n,q,B_ELITE,'none',1)).toBe(true);
     expect(pType[q]).toBe(B_BARRACKS); expect(pElite[q]).toBe(1); expect(n.elites).toBe(1);
-    expect(ELITE_TRAIN_TICKS).toBe(30*GAME_SPEED*10);
+    expect(ELITE_TRAIN_TICKS).toBe(20*GAME_SPEED*10);
     n.soldierShare=1; census(); run(5);
     expect((units[1] ?? []).some(u => u.eliteCap===5)).toBe(true);
     let t=0; while (t<4000 && !W.humans.some(h => h.o===1 && h.elite===1)){ tick(); t++; }
-    expect(t).toBeGreaterThan(ELITE_TRAIN_TICKS);   // (the walk there, then 30 s inside)
+    expect(t).toBeGreaterThan(ELITE_TRAIN_TICKS);   // (the walk there, then 20 s inside)
     const h=W.humans.find(h => h.o===1 && h.elite===1)!;
     expect(h.kind).toBe(H_SOLDIER); expect(h.tier).toBe(1);
     expect(maxHp(h)).toBe(200); expect(blowOf(h)).toBe(20); expect(ELITES[1].trait).toBe(1);   // (Hoplites: since v181 each elite's trait is its own)
@@ -195,12 +195,12 @@ describe('v131', () => {
     expect(HIT_CHANCE).toBe(0.8);
   });
 
-  it('normal units: 100 hit points (120 padded, 160, 200), blows of 20, archers 8 and arrows of 15, everyone 0.2 gold a second; elites 0.5 by their trait', () => {
+  it('normal units: 100 hit points (120 padded, 160, 200), blows of 20, archers 8 and arrows of 15, everyone 0.2 gold a second; elites 0.35 by their trait', () => {
     expect(maxHp(fake({}))).toBe(100); expect(maxHp(fake({ pad:true }))).toBe(120); expect(maxHp(fake({ tier:2 }))).toBe(160); expect(maxHp(fake({ tier:3 }))).toBe(200);
     expect(maxHp(fake({ arch:true, tier:3 }))).toBe(200); expect(maxHp(fake({ arch:true, pad:true }))).toBe(120);
     expect(blowOf(fake({}))).toBe(20); expect(blowOf(fake({ arch:true }))).toBe(8); expect(arrowOf(fake({ arch:true }))).toBe(15);
     expect(wageOf(fake({}))).toBeCloseTo(0.2,9); expect(wageOf(fake({ arch:true }))).toBeCloseTo(0.2,9);
-    expect(wageOf(el('Hoplites'))).toBeCloseTo(0.5,9); expect(wageOf(el('Moroccan Black Guard'))).toBeCloseTo(0.3,9);
+    expect(wageOf(el('Hoplites'))).toBeCloseTo(0.35,9); expect(wageOf(el('Moroccan Black Guard'))).toBeCloseTo(0.35*0.6,9);
   });
 });
 
@@ -246,7 +246,7 @@ describe('v181', () => {
   });
 
   it('upkeep, volleys and training by trait: a timar at home, the Black Guard, Oda\'s volley, one set of armour', () => {
-    expect(wageOf(el('Sipahi'))).toBeCloseTo(0.5*0.3,9); expect(wageOf(el('Sipahi',{ war:7 }))).toBeCloseTo(0.5,9);   // (home: not on campaign)
+    expect(wageOf(el('Sipahi'))).toBeCloseTo(0.35*0.3,9); expect(wageOf(el('Sipahi',{ war:7 }))).toBeCloseTo(0.35,9);   // (home: not on campaign)
     expect(arrowOf(el('Oda Arquebusiers'))).toBe(17*3);
     expect(PERKS[by('Ichiryō Gusoku')].train).toBe(0.4);
     expect(PERKS[by('English Longbowmen')].deep).toBe(true); expect(PERKS[by('Cretan Archers')].hit).toBe(0.8);

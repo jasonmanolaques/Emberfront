@@ -11,7 +11,7 @@ import { clamp, hexRGB, mixc, pack, type RGB } from '../core/util';
 import { W, owner, occ, terr, isLand, waste, elev, road, pType, pMain, pOwner, pCenter } from '../sim/state';
 import { styleOf } from './style';
 import { region, RG } from '../sim/regions';
-import { CH, painters, resetTiles, tileOfPx, type Tile } from './tiles';
+import { CH, painters, resetTiles, tileOfPx, markFar, type Tile } from './tiles';
 
 export const SEA = '#173a57';   // the deep sea, also the colour behind the map
 const PAL = {
@@ -138,9 +138,10 @@ function overviewGround(t: number){
 /** The overview's ground, tile by tile, before any kingdom's colour (packed as the overview's pixels): the unit browser's still map (ui/units.ts). */
 export const groundColours = () => ovBase;
 export function buildBase(){ for (let t=0;t<NT;t++) ovBase[t]=overviewGround(t); }
-/** The ground of picture tile c, terrain and roads, before the territory: painted map tile by map tile. */
-function groundOf(c: Tile){
-  const tx0=c.x0/RS, ty0=c.y0/RS, tx1=Math.min(TW,tx0+CH/RS), ty1=Math.min(TH,ty0+CH/RS);
+/** The ground of picture tile c, terrain and roads, then the territory over them: painted map tile by map tile, rows r0 to r1 of its map
+    tiles (all of them by default; since v193 a tile is made a few rows a frame: each row's ground needs nothing from the rows not yet made). */
+function groundOf(c: Tile, r0=0, r1=CH/RS){
+  const tx0=c.x0/RS, tx1=Math.min(TW,tx0+CH/RS), ty0=Math.min(TH,c.y0/RS+r0), ty1=Math.min(TH,c.y0/RS+r1);
   for (let y=ty0;y<ty1;y++) for (let x=tx0;x<tx1;x++){
     const t=y*TW+x;
     if (road[t]===1){ roadBase(c,t); continue; }
@@ -221,6 +222,7 @@ function ovPaint(t: number){
   const sz=RG.sea.length && !client.photo ? RG.sea[t] : 0; if (sz && ((x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz) || (y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz))) c=mixP(c,SEA_LINE,0.18);   // (and where one sea ends and the next begins, fainter)
   ovBuf[t]=c;
   ovDirty(x,y);
+  markFar(x*RS,y*RS,x*RS+RS-1,y*RS+RS-1);   // (every change to the ground comes this way: the far picture over it is stale; since v193)
 }
 /** Repaints the overview pixels of building plot q (a building went up or came down). */
 export function ovPlot(q: number){

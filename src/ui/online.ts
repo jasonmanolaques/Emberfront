@@ -178,7 +178,7 @@ export function quitMatch(){ sendResult(false,W.nations[PLAYER]?.peak ?? 0); if 
 export const serverless = () => !serverUrl() || (!net.everUp && net.retry>=3);
 /** How each queue mode is shown: its badge, and the line under the map's name. */
 const MODE_TAG: Record<QueueMode, string> = { grand: 'Grand Ducat', skirmish: '2v2', duel: '1v1' };
-const MODE_SUB: Record<QueueMode, string> = { grand: '64 kingdoms · bots fill the empty places', skirmish: '4 players · no bots', duel: '2 players · no bots' };
+const MODE_SUB: Record<QueueMode, string> = { grand: '64 kingdoms · bots fill the empty places', skirmish: '4 players · bots fill the empty places', duel: '2 players · a bot if no one joins' };
 const mapOf = (id: string) => MAPS.find(m => m.map===id);
 /** A lobby's time left now (the server's figure, counted down since it came). */
 const leftOf = (l: LobbyInfo) => Math.max(0,l.left-(performance.now()-net.at));
@@ -232,7 +232,7 @@ function panel(){
       b.innerHTML=`<img src="${n?.thumb ?? 'maps/europe.webp'}" alt=""><span class="qt"></span><span class="qfoot"><em>${esc(MODE_TAG[l.mode])}</em><b>${esc(n?.name ?? l.map)}</b><small class="qn"></small></span>`;
       nextCards.set(l.id,b);
     }
-    if (box.children[i]!==b){ box.insertBefore(b,box.children[i] ?? null); shiftAt=performance.now(); }
+    if (box.children[i]!==b){ const was=box.children[i]; box.insertBefore(b,was ?? null); if (was) shiftAt=performance.now(); }   // (one added at the end moves nothing under the pointer: since v193 the cards' first showing, and a lobby joining the back of the line, no longer swallowed a click)
   });
   next.forEach((l,i) => {
     const b=box.children[i] as HTMLButtonElement, mine=J0===l.id;

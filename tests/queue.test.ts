@@ -75,29 +75,50 @@ describe('queue (v170)', () => {
     expect(typeof q.join('a','nope')).toBe('string');
   });
 
-  it('at time up: starts with enough players, else passes them on to the next lobby of the mode', () => {
+  it('at time up: starts with the players it has, bots filling the rest (every mode, since v193)', () => {
     const { q, at }=make();
     const g=first(q,'grand');
     ok(q.join('a',g.id)); at(g.endsAt);
     expect(q.tick().start.map(l => l.id)).toContain(g.id);   // (Grand starts with one: bots fill the rest)
 
-    const d=first(q,'duel'), next=q.list(['duel'])[1];
+    const d=first(q,'duel');
     ok(q.join('x',d.id)); at(d.endsAt);
-    const ev=q.tick();
-    expect(ev.start.some(l => l.id===d.id)).toBe(false);
-    expect(ev.moved).toEqual(['x']);
-    expect(q.of('x')?.id).toBe(next.id);
+    const ev=q.tick();   // (a lone player's 1v1 begins, against a bot: before v193 he was passed on and on, his match never beginning)
+    expect(ev.start.find(l => l.id===d.id)?.players).toEqual(['x']);
+    expect(ev.moved).toEqual([]);
+    expect(q.of('x')).toBeNull();
   });
 
-  it('2v2 starts only with an even number: the last to join goes on to the next lobby', () => {
+  it('a 2v2 short of people starts with all who joined: three players and a bot', () => {
     const { q, at }=make();
-    const s=first(q,'skirmish'), next=q.list(['skirmish'])[1];
+    const s=first(q,'skirmish');
     for (const p of ['a','b','c']) ok(q.join(p,s.id));
+    q.setTeam('a',3);
     at(s.endsAt);
     const ev=q.tick();
     const st=ev.start.find(l => l.id===s.id)!;
-    expect(st.players).toEqual(['a','b']);
-    expect(q.of('c')?.id).toBe(next.id);
+    expect(st.players).toEqual(['a','b','c']);
+    expect(q.balance(st,QUEUE.skirmish.kingdoms)).toEqual([3,3,1,1]);   // (two a team: the bot joins c's)
+  });
+
+  it('a player alone in a 2v2: his team and the bots, two against two', () => {
+    const { q }=make();
+    const s=first(q,'skirmish');
+    ok(q.join('a',s.id)); q.setTeam('a',6);
+    expect(q.balance(s,4)).toEqual([6,6,1,1]);
+  });
+
+  it('a mode with a higher minimum still passes its players on (the queue keeps the rule)', () => {
+    const { q, at }=make();
+    const d=first(q,'duel'), next=q.list(['duel'])[1];
+    const spec=QUEUE.duel, was=spec.min; spec.min=2;
+    try {
+      ok(q.join('x',d.id)); at(d.endsAt);
+      const ev=q.tick();
+      expect(ev.start.some(l => l.id===d.id)).toBe(false);
+      expect(ev.moved).toEqual(['x']);
+      expect(q.of('x')?.id).toBe(next.id);
+    } finally { spec.min=was; }
   });
 
   it('an empty lobby just goes, and the line is made up again', () => {

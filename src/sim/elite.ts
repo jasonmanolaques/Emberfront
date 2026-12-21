@@ -2,7 +2,7 @@
    Each elite is tied to the provinces it comes from (two, or one for an island). A kingdom that controls every one of them (owns it,
    nobody occupying it) may build that elite's barracks: one module, 5 places, at twice the cost of a barracks (or of an archer barracks,
    for a ranged elite). It joins any barracks beside it into one army, its men standing in the lines by their kind (melee in front,
-   ranged at the back). A villager takes 30 seconds (on the clock) to train there. If the provinces are lost, the barracks already
+   ranged at the back). A villager takes 20 seconds (on the clock; 30 before v193) to train there. If the provinces are lost, the barracks already
    standing go on training (since v140): new ones cannot be built until they are held again. Elites wear no armour from the blacksmith (they are stronger than heavy armour as they are), and each has a
    trait of its own, worked in the battle (sim/war.ts). Any kingdom may have as many kinds as it holds the provinces for. The 1v1 and 2v2
    maps (since v174) have their own: the elites of that land, old and new, with key provinces of their own there (MAP_KEYS). */
@@ -188,8 +188,8 @@ export const ELITES: Elite[] = ([
 ] as Omit<Elite,'hp'|'blow'|'arrow'|'perk'>[]).map((E,i) => ({ ...E, trait: i, perk: PERKS[i], hp: STATS[i][0], blow: STATS[i][1], arrow: STATS[i][2] }));
 
 /* ---------- stats ---------- */
-export const ELITE_TRAIN_TICKS = 30*GAME_SPEED*10;                 // 30 s on the clock to train a villager into one
-export const ELITE_WAGE = 0.5;                                     // its wage, gold a second (since v131: a professional; a levy soldier 0.2), by its trait (Perk.wage...)
+export const ELITE_TRAIN_TICKS = 20*GAME_SPEED*10;                 // 20 s on the clock to train a villager into one (30 s before v193)
+export const ELITE_WAGE = 0.35;                                    // its wage, gold a second (since v131: a professional; a levy soldier 0.2; 0.5 before v193), by its trait (Perk.wage...)
 export const eliteOf = (h: Human) => h.elite ? ELITES[h.elite] : undefined;
 /** h's trait, if a professional. */
 export const perkOf = (h: Human): Perk | undefined => h.elite ? PERKS[h.elite] : undefined;

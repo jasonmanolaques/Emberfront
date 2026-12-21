@@ -14,14 +14,16 @@ export const MAX_PLAYERS = 30;          // at most 30 people in a match
 
 /* The queue (since v170, after OpenFront's): each game mode runs on its own, always with QUEUE_AHEAD lobbies coming up, one after another
    every `every` ms, its maps in turn. A lobby that fills starts at once; when its time is up it starts with the players it has if they are
-   at least `min` (an even number of them for 2v2), the bots filling the rest where the mode has bots; else its players move on to the
-   mode's next lobby, still queued. No two lobbies of the whole queue start within QUEUE_GAP of each other, so the soonest is always clear. */
+   at least `min` (an even number of them for a mode that is `even`), the bots filling the rest where the mode has bots; else its players
+   move on to the mode's next lobby, still queued. Since v193 every mode has bots and starts with one player: a 1v1 or 2v2 short of people
+   when its time is up is played against bots (before, its players were passed on and on, and a lone player's match never began).
+   No two lobbies of the whole queue start within QUEUE_GAP of each other, so the soonest is always clear. */
 export type QueueMode = 'grand' | 'skirmish' | 'duel';
 export interface ModeSpec { maps: string[]; players: number; kingdoms: number; min: number; every: number; even?: boolean; bots: boolean }
 export const QUEUE: Record<QueueMode, ModeSpec> = {
   grand: { maps: ['europe-s','russia'], players: MAX_PLAYERS, kingdoms: KINGDOMS, min: 1, every: LOBBY_MS, bots: true },
-  skirmish: { maps: ['balkan','italy','japan'], players: 4, kingdoms: 4, min: 2, every: 45_000, even: true, bots: false },
-  duel: { maps: ['britain','france'], players: 2, kingdoms: 2, min: 2, every: 35_000, bots: false },
+  skirmish: { maps: ['balkan','italy','japan'], players: 4, kingdoms: 4, min: 1, every: 45_000, bots: true },   // (min 2, even, no bots before v193)
+  duel: { maps: ['britain','france'], players: 2, kingdoms: 2, min: 1, every: 35_000, bots: true },   // (min 2, no bots before v193)
 };
 /** The teams a 2v2 player chooses from (their colours: TEAM_COLORS in sim/modes.ts). */
 export const TEAM_COUNT = 10;

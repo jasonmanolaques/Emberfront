@@ -1164,7 +1164,7 @@ function step(h: Human){
   if (d<0.6 && way){ h.x=gx; h.y=gy; h.path.splice(0,2); return; }
   if (d<0.6){
     h.x=gx; h.y=gy;
-    if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=h.to===T_SOLDIER && pElite[h.site] ? Math.round(ELITE_TRAIN_TICKS*(PERKS[pElite[h.site]]?.train ?? 1)) : TRAIN_TICKS; return; }   // (an elite takes 30 s to train)
+    if (h.task===TASK_TO_TRAIN){ h.task=TASK_INSIDE; h.wait=h.to===T_SOLDIER && pElite[h.site] ? Math.round(ELITE_TRAIN_TICKS*(PERKS[pElite[h.site]]?.train ?? 1)) : TRAIN_TICKS; return; }   // (an elite takes 20 s to train)
     if (h.task===TASK_HOME_GO){ h.task=TASK_HOME_BUILD; h.wait=BUILD_TICKS; return; }
     if (h.task===TASK_FIX_GO){ h.task=TASK_FIX; h.wait=FIX_TICKS(pTier[h.fix]); return; }
     if (h.task===TASK_SMITH_FETCH){

@@ -15,7 +15,7 @@ import { view, ctx, cam, stepCamAnim } from './camera';
 import { ovC, flushWorld, flushRepaints, SEA } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG, flushPlots } from './sprites';
 import './nature';   // (it paints the trees into the picture's tiles)
-import { CH, MAKE_PER_FRAME, tileAt, makeTile, nextFrame, tileCols, tileRows, frame, setTileCap, tileCap, tileCount, type Tile } from './tiles';
+import { CH, tileAt, startTile, buildTile, isReady, nextFrame, tileCols, tileRows, frame, setTileCap, tileCap, tileCount, FC, farAt, buildFar, farIsStale, seeFar, setFarCap, farCap, farCount_, type Tile, type Far } from './tiles';
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
 import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW, hiX } from './hires';
@@ -892,17 +892,23 @@ function drawFlags(now: number, zoom: number, vx0: number, vy0: number, vx1: num
     screen at least: 2.5 before, where the picture was shrunk, its pixel art shimmering as the zoom moved, and a big screen needed so many tiles
     at the switch that they were made and let go again frame after frame). */
 const DETAIL_CSS = 4;
-/** Milliseconds a frame may spend making the picture's tiles (since v160; a tile takes some 3 to 20, 5 as a rule): the first one missing on
-    screen is always made, another only if the time a tile has been taking still fits. Where one is missing the overview shows meanwhile. */
-const TILE_MS = 6;
-let tileMadeAt = 0, lastRenderAt = 0, tileEst = 5;   // (the frame a tile was last made in: one frame makes one batch; when the last frame was drawn; a tile's recent time)
-/** The tiles of the picture on screen, made if need be (nearest the middle first, TILE_MS a frame), into SH_CX/SH_CY/SH_T (nShown of
-    them; SH_T undefined where one isn't made yet), and shownAll: none missing. (Kept from frame to frame since v188: a list of pairs and of
+/** ...and below DETAIL_CSS, down to FAR_CSS, the far picture: the picture's copy made half as big (render/tiles.ts, since v193), so the map
+    keeps its look twice as far out as before; below it the overview (which began at DETAIL_CSS before v193: a zoom out of a little over a
+    half from the view a match begins at, and the map turned into its overview). */
+const FAR_CSS = 2;
+/** Milliseconds a frame may spend making tiles, of the picture and far, those on screen first (since v160). Since v193 a tile is made in
+    steps of a millisecond or less (render/tiles.ts), over as many frames as it takes, what is under it shown meanwhile: before, a tile was
+    made whole, 3 to 20 ms (four times that on a slow machine), and the first one missing was always made, the frame late however long it
+    took. AHEAD_MS: what a frame on time may spend on tiles ahead of the view, none of them on screen. */
+const TILE_MS = 5, AHEAD_MS = 3;
+let lastRenderAt = 0, workUntil = 0, built = false;   // (when the last frame was drawn; the time this frame's tile work must end by; a tile got made this frame)
+/** The tiles of the picture on screen, made if need be (nearest the middle first, until workUntil), into SH_CX/SH_CY/SH_T (nShown of
+    them; SH_T undefined where one isn't ready yet), and shownAll: none missing. (Kept from frame to frame since v188: a list of pairs and of
     objects was made, and sorted with a function, every frame before; the same order, a stable sort by the same distance.) */
 const SH_CX: number[]=[], SH_CY: number[]=[], SH_D: number[]=[], SH_T: (Tile | undefined)[]=[];
 let nShown=0, shownAll=true;
-function tilesOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
-  nextFrame();
+/** The chunks (tiles' places) in the view, nearest its middle first, into SH_CX/SH_CY; how many. */
+function chunksOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
   const cx0=Math.max(0,Math.floor(vx0/CH)), cy0=Math.max(0,Math.floor(vy0/CH)), cx1=Math.min(tileCols()-1,Math.floor(vx1/CH)), cy1=Math.min(tileRows()-1,Math.floor(vy1/CH));
   const mx=(vx0+vx1)/2/CH-0.5, my=(vy0+vy1)/2/CH-0.5;
   let n=0;
@@ -911,46 +917,109 @@ function tilesOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
     while (k>0 && SH_D[k-1]>d){ SH_D[k]=SH_D[k-1]; SH_CX[k]=SH_CX[k-1]; SH_CY[k]=SH_CY[k-1]; k--; }   // (after any as near: stable)
     SH_D[k]=d; SH_CX[k]=cx; SH_CY[k]=cy;
   }
-  let made=0, all=true; const t0=performance.now();
+  return n;
+}
+function tilesOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
+  const n=chunksOnScreen(vx0,vy0,vx1,vy1);
+  let all=true;
   for (let k=0;k<n;k++){
     const cx=SH_CX[k], cy=SH_CY[k];
     let t=tileAt(cx,cy);
-    if (!t && made<MAKE_PER_FRAME && (made===0 || performance.now()-t0+tileEst<TILE_MS)){ const a=performance.now(); t=makeTile(cx,cy); tileEst+=(performance.now()-a-tileEst)*0.2; made++; }
-    if (t) t.seen=frame; else all=false;
-    SH_T[k]=t;
+    if (performance.now()<workUntil){
+      if (!t) t=startTile(cx,cy);
+      if (!isReady(t) && buildTile(t,workUntil)) built=true;
+    }
+    if (t) t.seen=frame;
+    if (t && isReady(t)) SH_T[k]=t; else { SH_T[k]=undefined; all=false; }
   }
   for (let k=n;k<nShown;k++) SH_T[k]=undefined;   // (no tile let go is held on to here)
   nShown=n; shownAll=all;
-  if (made){ flushWorld(); tileMadeAt=frame; }   // (a new tile's ground goes up at once)
 }
-/** In a frame with time to spare and nothing missing on screen, one tile is made ahead (since v160): around the view close up, so panning
-    and zooming out find them made; over the overview, once within reach of the switch, those that will be on screen when it is passed,
-    zooming in about the pointer (or the middle). Kept within three quarters of the tiles kept, so none made ahead is let go for another. */
-function tilesAhead(detail: boolean, w: number, h: number, zoom: number, dpr: number){
-  if (tileMadeAt===frame || tileCount()>=tileCap()*0.75) return;
-  const zd=DETAIL_CSS*dpr/RS, ax=cam.zt ? cam.zsx : hover.mouse ? hover.sx : w/2, ay=cam.zt ? cam.zsy : hover.mouse ? hover.sy : h/2;
-  let x0: number, y0: number, x1: number, y1: number, fx: number, fy: number;
-  if (detail){
-    const hw=Math.min(w/zoom,w/zd)/2, hh=Math.min(h/zoom,h/zd)/2, cx=cam.x+w/zoom/2, cy=cam.y+h/zoom/2;
-    const mx=Math.max(CH*0.75,Math.min(hw,w/zd/2-w/zoom/2)), my=Math.max(CH*0.75,Math.min(hh,h/zd/2-h/zoom/2));   // (half a view more each way, at most the view at the switch)
-    x0=cam.x-mx; x1=cam.x+w/zoom+mx; y0=cam.y-my; y1=cam.y+h/zoom+my; fx=cx; fy=cy;
-  } else {
-    if (zoom<zd/2.5) return;
-    const wx=cam.x+ax/zoom, wy=cam.y+ay/zoom; fx=wx; fy=wy;   // (the point zoomed about stays put: the view at the switch is round it)
-    x0=wx-ax/zd; x1=x0+w/zd; y0=wy-ay/zd; y1=y0+h/zd;
+/** The far tiles on screen (since v193), made if need be, nearest the middle first, until workUntil, into SH_CX/SH_CY and FA_T (nFar of
+    them; undefined where one isn't made yet: the overview shows there meanwhile); then, with time left, those stale made again (shown as
+    they were till then). farAll: none missing. */
+const FA_T: (Far | undefined)[]=[];
+let nFar=0, farAll=true;
+function farOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
+  const n=chunksOnScreen(vx0,vy0,vx1,vy1);
+  let all=true;
+  for (let k=0;k<n;k++){
+    const cx=SH_CX[k], cy=SH_CY[k];
+    let f=farAt(cx,cy);
+    if (!f && performance.now()<workUntil) f=buildFar(cx,cy,workUntil);
+    if (f) seeFar(f); else all=false;
+    FA_T[k]=f;
   }
-  const cx0=Math.max(0,Math.floor(x0/CH)), cy0=Math.max(0,Math.floor(y0/CH)), cx1=Math.min(tileCols()-1,Math.floor(x1/CH)), cy1=Math.min(tileRows()-1,Math.floor(y1/CH));
+  for (let k=0;k<n && performance.now()<workUntil;k++) if (FA_T[k] && farIsStale(SH_CX[k],SH_CY[k])) buildFar(SH_CX[k],SH_CY[k],workUntil);   // (the stale ones, nearest first)
+  for (let k=n;k<nFar;k++) FA_T[k]=undefined;
+  nFar=n; farAll=all;
+}
+/** Close up (the picture's tiles on screen), the far copies of those tiles kept fresh, a quick copy each, a millisecond's worth a frame:
+    zooming out, the far picture is there at once (since v193). */
+function farFromShown(){
+  const until=Math.min(workUntil,performance.now()+1);
+  for (let k=0;k<nShown;k++){
+    const t=SH_T[k]; if (!t) continue;
+    const f=farAt(t.cx,t.cy);
+    if (f && !farIsStale(t.cx,t.cy)){ seeFar(f); continue; }
+    if (performance.now()>=until) break;
+    buildFar(t.cx,t.cy,until);
+  }
+}
+/** The rectangle (render pixels) work ahead is done in, and the point it is done nearest first from: close up (or over the far picture),
+    the view and half a view more each way, at most the view at the switch below (zs: zoom there); over the overview, or over the far
+    picture toward the picture close up, the view at the switch above (zs) round the point zoomed about, the pointer, or the middle. */
+let AX0=0, AY0=0, AX1=0, AY1=0, AFX=0, AFY=0;
+function aheadRect(ring: boolean, w: number, h: number, zoom: number, zs: number){
+  if (ring){
+    const mx=Math.max(CH*0.75,Math.min(w/zoom/2,w/zs/2-w/zoom/2)), my=Math.max(CH*0.75,Math.min(h/zoom/2,h/zs/2-h/zoom/2));
+    AX0=cam.x-mx; AX1=cam.x+w/zoom+mx; AY0=cam.y-my; AY1=cam.y+h/zoom+my; AFX=cam.x+w/zoom/2; AFY=cam.y+h/zoom/2;
+  } else {
+    const ax=cam.zt ? cam.zsx : hover.mouse ? hover.sx : w/2, ay=cam.zt ? cam.zsy : hover.mouse ? hover.sy : h/2;
+    const wx=cam.x+ax/zoom, wy=cam.y+ay/zoom; AFX=wx; AFY=wy;   // (the point zoomed about stays put: the view at the switch is round it)
+    AX0=wx-ax/zs; AX1=AX0+w/zs; AY0=wy-ay/zs; AY1=AY0+h/zs;
+  }
+}
+/** The chunk in the ahead rectangle nearest its point for which want(cx,cy) holds, as cy*cols+cx; -1 if none. */
+function nearestAhead(want: (cx: number, cy: number) => boolean){
+  const cx0=Math.max(0,Math.floor(AX0/CH)), cy0=Math.max(0,Math.floor(AY0/CH)), cx1=Math.min(tileCols()-1,Math.floor(AX1/CH)), cy1=Math.min(tileRows()-1,Math.floor(AY1/CH));
   let best=-1, bd=Infinity;
-  for (let cy=cy0;cy<=cy1;cy++) for (let cx=cx0;cx<=cx1;cx++){ if (tileAt(cx,cy)) continue; const d=((cx+0.5)*CH-fx)**2+((cy+0.5)*CH-fy)**2; if (d<bd){ bd=d; best=cy*tileCols()+cx; } }
-  if (best<0) return;
-  const a=performance.now(), t=makeTile(best%tileCols(),(best/tileCols())|0); tileEst+=(performance.now()-a-tileEst)*0.2; t.seen=frame; flushWorld(); tileMadeAt=frame;
+  for (let cy=cy0;cy<=cy1;cy++) for (let cx=cx0;cx<=cx1;cx++){ if (!want(cx,cy)) continue; const d=((cx+0.5)*CH-AFX)**2+((cy+0.5)*CH-AFY)**2; if (d<bd){ bd=d; best=cy*tileCols()+cx; } }
+  return best;
+}
+const farWanted = (cx: number, cy: number) => !farAt(cx,cy) || farIsStale(cx,cy);
+const tileWanted = (cx: number, cy: number) => { const t=tileAt(cx,cy); return !t || !isReady(t); };
+/** Far tiles ahead (since v193), until `until`: over the overview those on screen once the far picture begins; over the far picture a ring
+    round the view. Kept within three quarters of the far tiles kept. */
+function farAhead(ring: boolean, w: number, h: number, zoom: number, dpr: number, until: number){
+  if (farCount_()>=farCap()*0.75) return;
+  aheadRect(ring,w,h,zoom,FAR_CSS*dpr/RS);
+  for (let k=0;k<4 && performance.now()<until;k++){
+    const best=nearestAhead(farWanted); if (best<0) return;
+    const f=buildFar(best%tileCols(),(best/tileCols())|0,until); if (f) seeFar(f); else return;
+  }
+}
+/** Tiles of the picture ahead (since v160), until `until`: close up a ring round the view; over the far picture, once near enough the
+    switch, those on screen when it is passed. Kept within three quarters of the tiles kept, so none made ahead is let go for another. */
+function tilesAhead(ring: boolean, w: number, h: number, zoom: number, dpr: number, until: number){
+  if (tileCount()>=tileCap()*0.75) return;
+  const zd=DETAIL_CSS*dpr/RS;
+  if (!ring && zoom<zd/2.5) return;
+  aheadRect(ring,w,h,zoom,zd);
+  for (let k=0;k<4 && performance.now()<until;k++){
+    const best=nearestAhead(tileWanted); if (best<0) return;
+    const cx=best%tileCols(), cy=(best/tileCols())|0, t=tileAt(cx,cy) ?? startTile(cx,cy);
+    t.seen=frame;
+    if (buildTile(t,until)) built=true; else return;
+  }
 }
 
 /** Where each outbid counter stands, by region (since v124): moved to its border's middle every BID_MOVE_MS. */
 const bidAt=new Map<number, { x: number; y: number; fx: number; fy: number; tx: number; ty: number; t: number }>();
 const BID_MOVE_MS = 3000;
-const OV_BLEND = 1.5;   // screen pixels a map tile covers over the switch to the overview, through which the two fade into each other
-const NAME_FADE = 1.5;  // ...and below the switch, over which the overview's names fade out
+const OV_BLEND = 0.5;   // screen pixels a map tile covers over the switch to the overview, through which the two fade into each other (1.5 over 4 before v193)
+const NAME_FADE = 0.75;  // ...and below the switch, over which the overview's names fade out
+const ARMY_FADE = 1.5;  // screen pixels a map tile covers over the picture close up through which the armies' flags fade in (the men too small to make out)
 
 /** The lettering of kingdom i's name at about `px` pixels (since v150): a player's chosen face (core/fonts.ts), sized so the name runs as
     wide as in the game's own lettering (a wide face smaller, a narrow one a little bigger); the game's own for bots, and while a face loads. */
@@ -1158,6 +1227,12 @@ function drawSmithLinks(zoom: number, dpr: number){
   for (const q of S){ const [bw,bh]=dims(q); ctx.moveTo(u.x*K,u.y*K); ctx.lineTo((q%PW)*PS+bw*PS/2,((q/PW)|0)*PS+bh*PS/2); }
   ctx.stroke();
 }
+/** The part of the overview (or a picture of the map as big: the coalition view) in the view, drawn over it (since v193: the whole map
+    before, the browser left to cut it to the screen; one map pixel more each way, so the edges stay put as the view moves). */
+function ovPart(src: CanvasImageSource, vx0: number, vy0: number, vx1: number, vy1: number){
+  const x0=Math.max(0,Math.floor(vx0/RS)-1), y0=Math.max(0,Math.floor(vy0/RS)-1), x1=Math.min(TW,Math.ceil(vx1/RS)+1), y1=Math.min(TH,Math.ceil(vy1/RS)+1);
+  if (x1>x0 && y1>y0) ctx.drawImage(src,x0,y0,x1-x0,y1-y0,x0*RS,y0*RS,(x1-x0)*RS,(y1-y0)*RS);
+}
 export function render(now: number, dt: number){
   frameN++; glideFrame(); const flashSeen=flashLast();
   stepCamAnim(now);
@@ -1166,34 +1241,55 @@ export function render(now: number, dt: number){
   flushWorld();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, zs=zoom*K/dpr;
   const vx0=camX, vy0=camY, vx1=camX+w/zoom, vy1=camY+h/zoom;
-  const css=zoom*RS/dpr, detail=css>=DETAIL_CSS;
+  const css=zoom*RS/dpr, detail=css>=DETAIL_CSS, near=css>=FAR_CSS;   // (near: the picture, close up or far; else the overview)
   // the overview's share (since v124): from a little above the switch to the overview the map fades into it, and the names and army flags
   // of the overview fade in, so the switch itself shows nothing new (and zooming in, the other way round)
-  const ov=detail ? clamp((DETAIL_CSS+OV_BLEND-css)/OV_BLEND,0,1) : 1;
+  const ov=near ? clamp((FAR_CSS+OV_BLEND-css)/OV_BLEND,0,1) : 1;
   // the overview's names fade out before the switch (since v160): closer in they are too big to read, and drawn that big they were half the
   // work of a frame; the names of the closer view fade in as they go
-  const nameA=clamp((DETAIL_CSS-css)/NAME_FADE,0,1);
+  const nameA=clamp((FAR_CSS-css)/NAME_FADE,0,1);
   updateEffects(dt, vx0,vy0,vx1,vy1, zs);
   if (client.state!=='intro') updateNames();
   client.overview=ov;
-  if (detail && client.coalView) client.coalView=0;   // (zoomed in to the map close up: the coalition view is let go; since v125)
+  if (near && client.coalView) client.coalView=0;   // (zoomed in to the map close up: the coalition view is let go; since v125)
 
   ctx.setTransform(1,0,0,1,0,0);
   drawSeaRound(w,h,camX,camY,zoom);
   ctx.imageSmoothingEnabled=false;
   ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
   { const zd=DETAIL_CSS*dpr/RS; setTileCap((Math.ceil(w/zd/CH)+3)*(Math.ceil(h/zd/CH)+3)*1.4); }   // (what the screen shows at the switch, and a ring round it)
+  { const zf=FAR_CSS*dpr/RS; setFarCap((Math.ceil(w/zf/CH)+3)*(Math.ceil(h/zf/CH)+3)*1.4); }   // (the same for the far picture, at its switch)
+  nextFrame();   // (every frame since v193: it moved only close up before, and over the overview the work ahead stopped after its first tile)
+  const t0=performance.now(); workUntil=t0+TILE_MS; built=false;
   if (detail) tilesOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nShown;k++) SH_T[k]=undefined; nShown=0; shownAll=true; }
+  if (near && !detail) farOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nFar;k++) FA_T[k]=undefined; nFar=0; farAll=true; }
   const gap=now-lastRenderAt; lastRenderAt=now;
-  if (gap<20 && (!detail || shownAll)) tilesAhead(detail,w,h,zoom,dpr);   // (only in a frame on time: one running late is not made later still)
-  if (!detail){
+  if (gap<18){   // (work ahead only in a frame on time, and in what is left of its tile time: one running late is not made later still)
+    const until=Math.min(workUntil,performance.now()+AHEAD_MS);
+    if (detail){ if (shownAll){ if (css<DETAIL_CSS*2) farFromShown(); tilesAhead(true,w,h,zoom,dpr,until); } }
+    else if (near){ if (farAll){ if (css>=(FAR_CSS+DETAIL_CSS)/2){ tilesAhead(false,w,h,zoom,dpr,until); farAhead(true,w,h,zoom,dpr,until); } else { farAhead(true,w,h,zoom,dpr,until); tilesAhead(false,w,h,zoom,dpr,until); } } }   // (the switch nearer first)
+    else farAhead(false,w,h,zoom,dpr,until);
+  }
+  if (built) flushWorld();   // (a tile made this frame: its ground goes up at once)
+  if (!near){
     const cm=client.coalView ? coalitionMap(client.coalView,now) : null; if (client.coalView && !cm) client.coalView=0;   // (a coalition shown: the map grey, its members blue)
-    ctx.drawImage(cm ?? ovC,0,0,TW,TH,0,0,RW,RH);
+    ovPart(cm ?? ovC,vx0,vy0,vx1,vy1);
+  }
+  else if (!detail){   // the far picture (since v193); where a far tile isn't made yet, the overview meanwhile
+    for (let k=0;k<nFar;k++){
+      const f=FA_T[k], cx=SH_CX[k], cy=SH_CY[k];
+      if (f) ctx.drawImage(f.c,0,0,FC,FC,cx*CH,cy*CH,CH,CH);
+      else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); ctx.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }
+    }
   }
   else for (let k=0;k<nShown;k++){
     const t=SH_T[k];
     if (t) ctx.drawImage(t.ground,t.x0,t.y0);
-    else { const cx=SH_CX[k], cy=SH_CY[k], n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); ctx.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }   // not made yet: the overview meanwhile
+    else {   // not made yet: its far tile meanwhile if there is one (since v193), else the overview
+      const cx=SH_CX[k], cy=SH_CY[k], f=farAt(cx,cy);
+      if (f) ctx.drawImage(f.c,0,0,FC,FC,cx*CH,cy*CH,CH,CH);
+      else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); ctx.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }
+    }
   }
 
   // sea glints: a short sparkle on the waves
@@ -1208,7 +1304,7 @@ export function render(now: number, dt: number){
   // production buildings at work: saplings growing, the quarry pulley, the mine's glow
   if (detail) drawAtWork(now,vx0,vy0,vx1,vy1);
 
-  if (detail && ov>0){ ctx.globalAlpha=ov; ctx.drawImage(ovC,0,0,TW,TH,0,0,RW,RH); ctx.globalAlpha=1; }   // (fading into the overview)
+  if (near && ov>0){ ctx.globalAlpha=ov; ovPart(ovC,vx0,vy0,vx1,vy1); ctx.globalAlpha=1; }   // (fading into the overview)
   if (client.state==='play' && !client.photo) drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
   if (client.state==='play' && !client.photo) drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
   if (client.state==='play' && !client.photo) drawStakes(now,vx0,vy0,vx1,vy1);
@@ -1241,7 +1337,7 @@ export function render(now: number, dt: number){
   drawKingdomNames(now,dt,w,h,zoom,camX,camY,dpr,nameA);
   ctx.globalAlpha=1;
   if (nameA>0) drawLandNames(nameA,now);
-  if (ov>0 && client.state==='play') drawArmyFlags(ov);
+  { const fa=clamp((DETAIL_CSS+ARMY_FADE-css)/ARMY_FADE,0,1); if (fa>0 && client.state==='play') drawArmyFlags(fa); }   // (the armies' flags: from a little above the picture close up all the way out, as before v193; the far picture between shows no men)
   // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
   // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
   if (client.state==='play') drawBids(now,w,h,zoom,camX,camY,dpr,zs);

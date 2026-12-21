@@ -77,8 +77,8 @@ function startMatch(l: Lobby){
   const m: Match={ id: ++matchSeq, players: ps, turn: 0, pending: [], timer: setInterval(() => step(m),TURN_MS), hashes: new Map(), desynced: false, started: Date.now() };
   matches.add(m);
   const seed=randomInt(1,2147483647), humans=ps.map(p => p.code), nicks=ps.map(p => p.name), styles=ps.map(p => p.style), fonts=ps.map(p => p.font);
-  const rivals=spec.bots ? spec.kingdoms-ps.length : 0;   // (bots fill Grand Ducat's empty places; 1v1 and 2v2 are the players alone)
-  const teams=l.mode==='skirmish' ? queue.balance({ ...l, players: ps }) : undefined;   // (2v2: two even teams, from what the players chose)
+  const rivals=spec.bots ? spec.kingdoms-ps.length : 0;   // (bots fill the empty places: Grand Ducat's, and since v193 a 1v1's or 2v2's short of people)
+  const teams=l.mode==='skirmish' ? queue.balance({ ...l, players: ps },ps.length+rivals) : undefined;   // (2v2: two even teams, from what the players chose; the bots fill the places left)
   ps.forEach((p,i) => { p.match=m; p.nation=i+1; p.xpDone=false; send(p,{ type:'start', seed, map: l.map, me: i+1, humans, nicks, styles, fonts, rivals, turnMs: TURN_MS, ticksPerTurn: TICKS_PER_TURN, mode: l.mode, teams }); });
   console.log(`match ${m.id}: ${ps.length} player(s) on ${l.map} (${l.mode}), seed ${seed}`);
 }

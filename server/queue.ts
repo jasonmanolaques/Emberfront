@@ -5,9 +5,10 @@
    other: a lobby that would is put back until it doesn't, so the soonest one is always clear and the queue's order never ties.
    - A player is in one lobby at most; joining another takes them out of the first.
    - A lobby that fills starts at once, and its mode schedules one more at the end of its line.
-   - When a lobby's time is up it starts with the players it has, if they are at least the mode's `min` (and, for 2v2, an even number:
-     the last to join goes on to the next lobby); otherwise its players go on to the mode's next lobby, still queued. An empty one just
-     goes. Either way the mode schedules one more.
+   - When a lobby's time is up it starts with the players it has, if they are at least the mode's `min` (and, for an `even` mode, an even
+     number: the last to join goes on to the next lobby); otherwise its players go on to the mode's next lobby, still queued. An empty one
+     just goes. Either way the mode schedules one more. (Since v193 every mode's `min` is 1, bots filling the places left: before, a lone
+     player in a 1v1 or 2v2 was passed on from lobby to lobby and his match never began.)
    - In a 2v2 lobby each player may choose a team (one of TEAM_COUNT colours), as long as it has room (half the lobby). When the match
      starts the teams are made even (balance): the two teams chosen most keep their players, and whoever chose another, or none, fills
      the places left. The choice goes with the player to the next lobby; joining another lobby by hand starts afresh. */
@@ -90,9 +91,10 @@ export class Queue<P> {
     if (t) this.teams.set(p,t); else this.teams.delete(p);
     return null;
   }
-  /** The teams of lobby l's players as its match starts (in its players' order): two even teams, the two chosen most kept. */
-  balance(l: QLobby<P>): number[] {
-    const ps=l.players, size=Math.max(1,Math.ceil(ps.length/2)), count=new Map<number, number>();
+  /** The teams of lobby l's players as its match starts (in its players' order): two even teams, the two chosen most kept. With `places`
+      more than the players (since v193: bots fill a 2v2 short of people), the bots' teams follow theirs, filling the places left. */
+  balance(l: QLobby<P>, places=l.players.length): number[] {
+    const ps=l.players, size=Math.max(1,Math.ceil(places/2)), count=new Map<number, number>();
     ps.forEach(p => { const t=this.teamOf(p); if (t) count.set(t,(count.get(t) ?? 0)+1); });
     const firstPick=(t: number) => ps.findIndex(p => this.teamOf(p)===t);
     const main=[...count.keys()].sort((a,b) => count.get(b)!-count.get(a)! || firstPick(a)-firstPick(b)).slice(0,2);
@@ -100,6 +102,7 @@ export class Queue<P> {
     const out=ps.map(() => 0), room=new Map(main.map(t => [t,size]));
     ps.forEach((p,i) => { const t=this.teamOf(p); if (room.get(t)){ out[i]=t; room.set(t,room.get(t)!-1); } });
     ps.forEach((_,i) => { if (out[i]) return; const t=main.find(m => room.get(m)! > 0)!; out[i]=t; room.set(t,room.get(t)!-1); });
+    for (let i=ps.length;i<places;i++){ const t=main.find(m => room.get(m)! > 0) ?? main[i%2]; out.push(t); room.set(t,room.get(t)!-1); }   // (the bots)
     for (const p of ps) this.teams.delete(p);   // (they are in the match now)
     return out;
   }
