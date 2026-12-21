@@ -51,6 +51,12 @@ function browserId(){
     return s;
   } catch { return undefined; }   // (no storage: the tab counts alone)
 }
+/* What this browser asked for (a lobby joined, or none: left) and the server has not yet confirmed (since v192): shown at once, so a click
+   answers without waiting for the server, and a queue that came before the server heard of it doesn't flip the cards back and forth. */
+let want: { id: string | null; at: number } | null=null;
+const WANT_MS=2500;
+/** The lobby we are in, as the cards show it: the one asked for while the server has not answered, else the server's. */
+const joinedNow = () => want && performance.now()-want.at<WANT_MS ? want.id : net.joined;
 const send = (m: ToServer) => { if (net.ws && net.ws.readyState===WebSocket.OPEN) net.ws.send(JSON.stringify(m)); };
 
 /** Where the server is: ?server=host:port, else the build's VITE_SERVER, else the page's own host (the server serves the site too). */
@@ -70,7 +76,7 @@ function connect(){
   ws.onmessage=e => { let m: ToClient; try { m=JSON.parse(String(e.data)); } catch { return; } onMessage(m); };
   ws.onclose=() => {
     const wasPlaying=client.online;
-    net.ws=null; net.up=false; net.lobbies=[]; net.joined=null;
+    net.ws=null; net.up=false; net.lobbies=[]; net.joined=null; want=null;
     if (wasPlaying) leftMatch('Connection lost');
     net.retry++; panel();
     if (net.everUp || net.retry<3) setTimeout(connect,Math.min(30000,2000*2**net.retry));   // (the title keeps trying, more slowly each time)
@@ -95,8 +101,14 @@ function staleReload(text: string){
 
 function onMessage(m: ToClient){
   if (m.type==='welcome' || m.type==='lobbies'){ net.online=m.online; net.playing=m.playing; }
-  if (m.type==='lobbies'){ net.lobbies=m.lobbies; net.joined=m.joined; net.team=m.team ?? 0; net.at=performance.now(); autoTeam(); panel(); }
-  else if (m.type==='error'){ if (!staleReload(m.text)) toast(m.text); }
+  if (m.type==='lobbies'){
+    const was=net.joined;
+    net.lobbies=m.lobbies; net.joined=m.joined; net.team=m.team ?? 0; net.at=performance.now();
+    if (want && (m.joined===want.id || performance.now()-want.at>=WANT_MS)) want=null;
+    else if (!want && was && m.joined && m.joined!==was) toast('Not enough players: you are in the next match');   // (the server passed us on: server/queue.ts)
+    autoTeam(); panel();
+  }
+  else if (m.type==='error'){ want=null; if (!staleReload(m.text)) toast(m.text); panel(); }
   else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
     net.turns=[]; turn=null; turnLeft=0; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
     commandSink.send=c => send({ type:'cmd', c });
@@ -170,15 +182,22 @@ const MODE_SUB: Record<QueueMode, string> = { grand: '64 kingdoms · bots fill t
 const mapOf = (id: string) => MAPS.find(m => m.map===id);
 /** A lobby's time left now (the server's figure, counted down since it came). */
 const leftOf = (l: LobbyInfo) => Math.max(0,l.left-(performance.now()-net.at));
-const secs = (l: LobbyInfo) => `${Math.ceil(leftOf(l)/1000)}s`;
-/** The queue the player sees: the lobbies of the modes the player turned on, soonest first. */
-const shown = () => net.lobbies.filter(l => modeOn(l.mode)).sort((a,b) => a.left-b.left);
+const secs = (l: LobbyInfo) => leftOf(l)<=0 ? tr('Starting…') : `${Math.ceil(leftOf(l)/1000)}s`;
+/** The queue the player sees: the lobbies of the modes the player turned on, soonest first. One whose time is up goes from the cards the
+    moment its countdown ends (since v192: it stayed, clickable, until the server's next word, and the cards moved under the pointer at a
+    moment nobody could see coming), unless we are in it: it shows that it is starting. */
+const shown = () => { const j=joinedNow(); return net.lobbies.filter(l => modeOn(l.mode) && (leftOf(l)>0 || l.id===j)).sort((a,b) => a.left-b.left); };
+/* (since v192) A card whose match changed under it (the big card showing the next match, the small ones moving up) takes no click for
+   SHIFT_MS: the click was aimed at what was there before. A press that began on one match and ends on another is no click either. */
+const SHIFT_MS = 450;
+let shiftAt = -1e9, pressId: string | null = null, pressAt = -1e9;
+const nextCards = new Map<string, HTMLButtonElement>();   // the small cards, one per lobby, kept while it is in the queue
 const NEXT_MAX = 6;   // small cards after the big one
 /* The queue on the main menu (since v170, after OpenFront's): the soonest lobby of the modes turned on as the big card, the ones after it
    as small cards beside it in the order they begin, each with its own countdown; a click on any joins that one (or leaves it). */
 function panel(){
   const none=serverless(), Q=none ? [] : shown(), any=MODES.some(modeOn), queued=QUEUE_MODES.some(m => modeOn(m));
-  const card=$('olCard') as HTMLButtonElement, L=Q[0] ?? null, inIt=!!L && net.joined===L.id;
+  const J0=joinedNow(), card=$('olCard') as HTMLButtonElement, L=Q[0] ?? null, inIt=!!L && J0===L.id;
   card.hidden=none || !L; $('olLine').hidden=none; $('olNext').hidden=none || Q.length<2;
   $('mpOffline').hidden=!none;
   const empty=$('mpEmpty'); empty.hidden=none || !!L || (queued && !net.up);
@@ -188,7 +207,12 @@ function panel(){
   if (none || !L){ $('olPlayers').hidden=true; return; }
   const m=mapOf(L.map), img=$('olMap') as HTMLImageElement, src=m?.thumb ?? 'maps/europe.webp';
   if (img.getAttribute('src')!==src) img.src=src;
-  card.dataset.id=L.id; card.disabled=!net.up;
+  if (card.dataset.id!==L.id){
+    if (card.dataset.id) shiftAt=performance.now();
+    card.dataset.id=L.id;
+    if (!card.hidden){ card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap'); }   // (the new match fades in: a change one can see)
+  }
+  card.disabled=!net.up;
   card.classList.toggle('in',inIt);
   $('olMode').textContent=MODE_TAG[L.mode];
   $('olMapName').textContent=m?.name ?? L.map;
@@ -197,22 +221,29 @@ function panel(){
   $('olCount').textContent=`${L.players.length}/${L.max}`;
   $('olJoined').textContent = inIt ? "✓ You're in" : 'Join';
   card.setAttribute('aria-label', inIt ? 'Leave this match' : 'Join this match');
-  // the ones after it, small: made again only when the lobbies change, their times and counts set every time
-  const next=Q.slice(1,1+NEXT_MAX), box=$('olNext'), key=next.map(l => l.id).join(',');
-  if (box.dataset.k!==key){
-    box.dataset.k=key;
-    box.innerHTML=next.map(l => { const n=mapOf(l.map); return `<button type="button" class="qcard" data-id="${l.id}"><img src="${n?.thumb ?? 'maps/europe.webp'}" alt=""><span class="qt"></span><span class="qfoot"><em>${esc(MODE_TAG[l.mode])}</em><b>${esc(n?.name ?? l.map)}</b><small class="qn"></small></span></button>`; }).join('');
-  }
+  // the ones after it, small: each lobby's card made once and kept while it is in the queue, moved up as the ones before it go (since v192:
+  // all made again whenever one went, their pictures loaded again), their times and counts set every time
+  const next=Q.slice(1,1+NEXT_MAX), box=$('olNext');
+  for (const [id,b] of nextCards) if (!next.some(l => l.id===id)){ b.remove(); nextCards.delete(id); shiftAt=performance.now(); }
   next.forEach((l,i) => {
-    const b=box.children[i] as HTMLButtonElement, mine=net.joined===l.id;
+    let b=nextCards.get(l.id);
+    if (!b){
+      const n=mapOf(l.map); b=document.createElement('button'); b.type='button'; b.className='qcard'; b.dataset.id=l.id;
+      b.innerHTML=`<img src="${n?.thumb ?? 'maps/europe.webp'}" alt=""><span class="qt"></span><span class="qfoot"><em>${esc(MODE_TAG[l.mode])}</em><b>${esc(n?.name ?? l.map)}</b><small class="qn"></small></span>`;
+      nextCards.set(l.id,b);
+    }
+    if (box.children[i]!==b){ box.insertBefore(b,box.children[i] ?? null); shiftAt=performance.now(); }
+  });
+  next.forEach((l,i) => {
+    const b=box.children[i] as HTMLButtonElement, mine=J0===l.id;
     b.classList.toggle('in',mine); b.disabled=!net.up;
     b.querySelector('.qt')!.textContent=mine ? `✓ ${secs(l)}` : secs(l);
     b.querySelector('.qn')!.textContent=`${l.players.length}/${l.max}`;
     b.title=mine ? 'Click to leave this match' : 'Click to join this match';
   });
   // who joined: the lobby you are in, else the big card's
-  const J=net.lobbies.find(l => l.id===net.joined) ?? L;
-  teamPanel(net.lobbies.find(l => l.id===net.joined));
+  const J=net.lobbies.find(l => l.id===J0) ?? L;
+  teamPanel(net.lobbies.find(l => l.id===J0));
   const list=$('olPlayers');
   const html=J.players.map(p => { const k=countryByCode.get(p.code), t=p.team ? TEAM_COLORS[p.team-1] : null; return `<li${t ? ` class="tm" style="--tm:${t.hex}" title="${esc(t.name)} team"` : ''}>${k ? `<i class="flag" style="${flagCSS(k.code)}"></i>` : '<i class="flag none" title="A flag at random"></i>'}<span>${esc(p.name || k?.name || 'Player')}</span>${p.lv ? `<b class="lv" title="Level ${p.lv}">${p.lv}</b>` : ''}</li>`; }).join('');
   if (list.dataset.h!==html){ list.dataset.h=html; list.innerHTML=html; }
@@ -263,10 +294,26 @@ function flagSlot(){
 const me = () => ({ name: client.name, code: client.me, style: client.style, font: client.font });
 /** Joined, a new name or flag is sent at once (the list shows it). */
 /** Out of the next match's lobby, if this browser joined it (the tutorial begins). */
-export function leaveLobby(){ if (net.joined){ send({ type:'leave' }); net.joined=null; panel(); } }
-const resend = () => { if (net.joined) send({ type:'join', lobby: net.joined, ...me() }); };
+export function leaveLobby(){ if (joinedNow()){ send({ type:'leave' }); net.joined=null; want=null; panel(); } }
+const resend = () => { const j=joinedNow(); if (j) send({ type:'join', lobby: j, ...me() }); };
 /** A click on a lobby's card: join it, or leave it if you are in it. */
-function toggle(id: string | undefined){ if (!id) return; if (net.joined===id) send({ type:'leave' }); else { send({ type:'join', lobby: id, ...me() }); try { teamWanted=+(localStorage.getItem(TEAM_KEY) ?? 0) || 0; } catch { /* no storage */ } } }
+function toggle(id: string | undefined){
+  if (!id || !net.up) return;
+  const now=performance.now(), byPress=pressAt>now-3000;
+  if (byPress && pressId!==id){ pressId=null; return; }   // (pressed on one match, let go on another)
+  if ((byPress ? pressAt : now)-shiftAt<SHIFT_MS){ pressId=null; return; }   // (the card had just changed: aimed at the match before)
+  pressId=null; pressAt=-1e9;
+  const l=net.lobbies.find(o => o.id===id);
+  if (joinedNow()===id){ send({ type:'leave' }); want={ id:null, at:now }; }
+  else {
+    if (!l || leftOf(l)<=0) return;   // (its time is up: it is starting, or gone)
+    send({ type:'join', lobby: id, ...me() }); want={ id, at:now };
+    try { teamWanted=+(localStorage.getItem(TEAM_KEY) ?? 0) || 0; } catch { /* no storage */ }
+  }
+  panel();
+}
+/** Where a press on a card began, and when (the click that ends it is checked against it: toggle). */
+function pressed(e: PointerEvent){ const b=(e.target as HTMLElement).closest<HTMLElement>('.qcard, .matchcard'); pressId=b?.dataset.id ?? null; pressAt=performance.now(); }
 
 export function setupOnline(){
   document.addEventListener('visibilitychange',() => { if (client.online) keepUp(); });
@@ -279,6 +326,8 @@ export function setupOnline(){
   name.addEventListener('keydown',e => { if (e.key==='Enter') name.blur(); });
   $('olFlag').onclick=() => openFlags(code => { try { localStorage.setItem(FLAG_KEY,code); } catch { /* no storage */ } flagSlot(); resend(); settingsChanged(); });
   $('olCard').onclick=() => { typed(); toggle(($('olCard') as HTMLElement).dataset.id); };
+  $('olCard').addEventListener('pointerdown',pressed); $('olNext').addEventListener('pointerdown',pressed);
+  $('olCard').addEventListener('animationend',() => $('olCard').classList.remove('swap'));
   $('olNext').addEventListener('click',e => { const b=(e.target as HTMLElement).closest<HTMLElement>('.qcard'); if (b){ typed(); toggle(b.dataset.id); } });
   $('olTeamRow').addEventListener('click',e => { const b=(e.target as HTMLElement).closest<HTMLButtonElement>('.tsw'); if (b && !b.disabled) chooseTeam(+b.dataset.t!); });
   try { teamWanted=+(localStorage.getItem(TEAM_KEY) ?? 0) || 0; } catch { /* no storage */ }

@@ -758,6 +758,9 @@ button.army[aria-pressed=true] .at{color:var(--gold)}
 .matchcard:hover:not(:disabled) img{transform:scale(1.03)}
 .matchcard:hover:not(:disabled){border-color:var(--gold)}
 .matchcard:disabled{cursor:default;filter:saturate(.6) brightness(.8)}
+.matchcard.swap img,.matchcard.swap .cardfoot{animation:mcSwap .22s ease-out}   /* (since v192: the next match fades in when the one before starts) */
+@keyframes mcSwap{from{opacity:.25}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.matchcard.swap img,.matchcard.swap .cardfoot{animation:none}}
 .matchcard.in{border-color:#5fd068;box-shadow:0 0 0 2px var(--ink),0 0 0 5px rgba(95,208,104,.45),4px 4px 0 2px rgba(0,0,0,.32)}
 .matchcard .badge{position:absolute;top:10px;padding:4px 9px;background:rgba(10,18,26,.82);border:2px solid var(--ink);font:700 14px/1 var(--f-tag);letter-spacing:.06em;text-transform:uppercase}
 .matchcard .badge.mode{left:10px}
