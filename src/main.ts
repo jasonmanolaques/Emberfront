@@ -34,6 +34,7 @@ import { setupLang } from './ui/lang';
 import { setupMenu } from './ui/menu';
 import { missing as i18nMissing } from './core/i18n';
 import { pulseTick } from './ui/pulse';
+import { units, UNIT_SIZE } from './sim/army';   // (the barracks, for the stress tests: window.emberfront.units)
 
 document.documentElement.style.setProperty('--ui',String(UI_SCALE));
 let acc=0, last=performance.now(), hudAt=0;
@@ -106,7 +107,7 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   spawnAt:(tx: number,ty: number)=>{ if (client.state==="play") return; toSpawn(); trySpawn(ty*TW+tx); },   // (once a match is under way, no second founding)
   randomSpawn:()=>{ toSpawn(); for (let i=0;i<500 && client.state==='spawn';i++){ const t=W.landTiles[(Math.random()*W.landTiles.length)|0]; const b=findBlock(t%TW,(t/TW)|0,0); if (b) trySpawn(t); } },
   run:(n: number)=>{ for (let i=0;i<n;i++) step(); }, attack:(t: number, r?: number)=>playerAttack(t,r), setSoldierShare, command:(c: unknown)=>queueCommand(c as never), get humans(){return W.humans;}, get cam(){return cam;},
-  get armies(){return W.armies;}, get W(){return W;}, i18nMissing, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>{ finishTick(); cedeRegion(r,o); }, own:(t: number, o: number)=>{ finishTick(); setOwner(t,o); }, annex:(l: number, w: number)=>{ finishTick(); annex(l,w); },   // (a tick half done finished first: these change the world)
+  get armies(){return W.armies;}, get units(){return units;}, UNIT_SIZE, get W(){return W;}, i18nMissing, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>{ finishTick(); cedeRegion(r,o); }, own:(t: number, o: number)=>{ finishTick(); setOwner(t,o); }, annex:(l: number, w: number)=>{ finishTick(); annex(l,w); },   // (a tick half done finished first: these change the world)
   get shots(){return shots;}, get particles(){return fx.pcount;}, get tileStats(){return tileStats;},
   setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
   splat:noteSplat, get on(){ return simOn; }, renderMs:(n: number)=>{ const t=performance.now(); for (let i=0;i<n;i++) render(performance.now(),0); return (performance.now()-t)/n; },

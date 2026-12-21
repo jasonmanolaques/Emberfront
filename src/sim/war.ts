@@ -43,11 +43,10 @@ export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
 const DUEL_R = 8;                     // pixels apart a duel holds: further, one has run and it is over
 export const HIT_CHANCE = 0.8;       // a blow lands 8 times in 10 (7 before v131)
-export const HIT_DMG = SOLDIER_DMG;   // a soldier's blow, by tier
 export const MILITIA_DMG = 7.5;       // a villager with a pitchfork
 /** What a man's blow does (since v131): a spearman 20 (whatever his armour), an archer hand to hand 8, a militiaman 8, a villager 7.5, an elite
     his own (ELITES). */
-export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia ? MILITIA_HIT : h.elite ? ELITES[h.elite].blow : h.arch ? ARCHER_HIT : HIT_DMG[h.tier];
+export const blowOf = (h: Human) => h.kind!==H_SOLDIER ? MILITIA_DMG : h.militia ? MILITIA_HIT : h.elite ? ELITES[h.elite].blow : h.arch ? ARCHER_HIT : SOLDIER_DMG[h.tier];   // (army.ts's table read at the blow, not copied when this module loads: an import order that loads this one first left a copy empty)
 /** What a blow or a missile does to a building or a castle's walls: a tenth of a blow, a thirtieth of a missile (since v131, when the men's
     numbers went up tenfold and more: the buildings stand as long as before). */
 const BLD_BLOW = 0.1, BLD_ARROW = 1/30;
@@ -699,14 +698,15 @@ const archerRow = (row: number[]) => rowKind(row)===2;
     spearmen's row falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
 /** Moves the professionals (elites) of a line's rows to its front, the levy behind them, keeping each row's length and every man's order
     otherwise (since v162: the professionals are the first to fight). Does nothing when no elite stands behind a levy man. */
-function elitesFirst(rows: number[][], from: number, to: number){   // (rows from..to-1 of rows; since v186 no lists made: a list kept, and no copy of the rows)
+function elitesFirst(rows: number[][], from: number, to: number): boolean {   // (rows from..to-1 of rows; since v186 no lists made: a list kept, and no copy of the rows)   // (whether it moved anyone)
   let levy=false, due=false;
   for (let r=from;r<to && !due;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; const e=(byId.get(id)?.elite ?? 0)>0; if (!e) levy=true; else if (levy){ due=true; break; } } }
-  if (!due) return;
+  if (!due) return false;
   const all=EIDS; let n=0;   // (the professionals in their order, then the rest in theirs)
   for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && (byId.get(id)?.elite ?? 0)>0) all[n++]=id; } }
   for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && !((byId.get(id)?.elite ?? 0)>0)) all[n++]=id; } }
   let j=0; for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++) if (row[i]) row[i]=all[j++]; }
+  return true;
 }
 const EIDS: number[]=[];
 /** Is any man in row (a place not 0)? */
@@ -716,8 +716,10 @@ function closeUp(row: number[]){ let j=0; for (let i=0;i<row.length;i++){ const 
 const KINDS: number[][][]=[[],[],[]], LOOSE: number[][]=[[],[],[]];   // (tidyRows's lists, reused every call)
 const ALIVE=new StampSet(), PLACED=new StampSet();   // (reused every call: no garbage; since v112; StampSets since v152)
 function tidyRows(x: Army, men: Human[]){
+  TIDY_HIT=null;
+  if (x.mode!==A_BATTLE && sameAsLast(x,men)){ x.spearRows=TIDY.get(x)!.spear; x.men=men.length; TIDY_HIT=x; return; }   // (as tidyAlready found it last: it would find the same)
   const alive=ALIVE; alive.clear(); for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; alive.add(h.id); }
-  if (x.mode!==A_BATTLE && tidyAlready(x,men)) return;
+  if (x.mode!==A_BATTLE && tidyAlready(x,men)){ if (tidyMoved) TIDY.delete(x); else { keepTidy(x,men); TIDY_HIT=x; } return; }   // (rows it changed are not kept: a professional put at the head of a row can change the row's kind, and the next look find them out of order)
   // the fighting row holds its men through a melee phase (gaps stay gaps); between the melee phases every row closes up and the front row is
   // filled to the combat width from the rows behind (since v108: no melee of one or two men with whole rows idle behind them)
   const placed=PLACED, frozen=x.mode===A_BATTLE && x.phase===PH_MELEE, hadSpears=x.spearRows; placed.clear();
@@ -757,6 +759,42 @@ function tidyRows(x: Army, men: Human[]){
   if (frozen && hadSpears>0 && !x.spearRows && x.rows.length){ const back=(hadSpears+1)*RANK_GAP; x.x-=x.fx*back; x.y-=x.fy*back; }   // (the spearmen are gone: the archers hold their ground, and the front is theirs)
   x.men=men.length;
 }
+/* What tidyAlready last found in order, by army (since v193): its rows (the ids, row by row), its men in their order, each man's archer's
+   mark and elite, and the counts it set. tidyAlready reads nothing else (the kind of a row is its first man's, by his archer's mark and
+   elite; the professionals first by elite; each man as the people by id have him), so with all of them the same at the next look, and each man
+   still the one of his id, it would find the rows in order again and change nothing: the look is skipped, the counts set as before. Every man of an army on the march looked up four or five times a tick by id before,
+   in tables as long as the ids (the ids of everyone ever born: far longer than the people alive). The men in the order of the rows are kept
+   too, for armyLast (the man of each place, without a look by id: the place's id checked against the one kept, as it goes). */
+interface TidySnap { ids: Int32Array; lens: Int32Array; nr: number; men: Human[]; arch: Uint8Array; elite: Int32Array; refs: Human[]; spear: number; }
+const TIDY=new WeakMap<Army, TidySnap>();
+/** The army whose rows tidyRows found in order this time (its TidySnap describes them as they stand): armyLast may take its men from it. */
+let TIDY_HIT: Army | null=null;
+/** Whether the last tidyAlready that found rows in order moved professionals to the front of them. */
+let tidyMoved=false;
+function sameAsLast(x: Army, men: Human[]){
+  const s=TIDY.get(x); if (!s) return false;
+  const R=x.rows; if (R.length!==s.nr || men.length!==s.men.length) return false;
+  const ids=s.ids, lens=s.lens; let k=0;
+  for (let r=0;r<R.length;r++){ const row=R[r]; if (row.length!==lens[r]) return false; for (let i=0;i<row.length;i++) if (row[i]!==ids[k++]) return false; }
+  const M=s.men, A=s.arch, E=s.elite;
+  for (let i=0;i<men.length;i++){ const h=men[i]; if (h!==M[i] || (h.arch ? 1 : 0)!==A[i] || h.elite!==E[i] || byId.get(h.id)!==h) return false; }   // (and each still the one of his id: a man let go of without leaving his barracks' list is not, and tidyAlready finds his row's kind without him)
+  return true;
+}
+function keepTidy(x: Army, men: Human[]){
+  const R=x.rows; let n=0; for (let r=0;r<R.length;r++) n+=R[r].length;
+  let s=TIDY.get(x);
+  if (!s){ s={ ids:new Int32Array(Math.max(16,n)), lens:new Int32Array(Math.max(4,R.length)), nr:0, men:[], arch:new Uint8Array(Math.max(16,men.length)), elite:new Int32Array(Math.max(16,men.length)), refs:[], spear:0 }; TIDY.set(x,s); }
+  if (s.ids.length<n) s.ids=new Int32Array(n*2);
+  if (s.lens.length<R.length) s.lens=new Int32Array(R.length*2);
+  if (s.arch.length<men.length){ s.arch=new Uint8Array(men.length*2); s.elite=new Int32Array(men.length*2); }
+  const ids=s.ids, refs=s.refs; let k=0;
+  for (let r=0;r<R.length;r++){ const row=R[r]; s.lens[r]=row.length; for (let i=0;i<row.length;i++){ const id=row[i]; ids[k]=id; refs[k]=byId.get(id) as Human; k++; } }   // (never missing: every id of the rows is one of its men's)
+  if (refs.length!==k) refs.length=k;
+  s.nr=R.length;
+  const M=s.men; for (let i=0;i<men.length;i++){ const h=men[i]; M[i]=h; s.arch[i]=h.arch ? 1 : 0; s.elite[i]=h.elite; }
+  if (M.length!==men.length) M.length=men.length;
+  s.spear=x.spearRows;
+}
 /** Out of a battle, are x's rows already as tidyRows leaves them: every man of them one of its men (ALIVE) and in them once, every one of its
     men in them, no gaps, the rows by kind (spearmen's, pikes', archers'), and each full but the last of its kind? Then all tidying would do
     is put its professionals first: that is done, and its counts set, and it is true (since v182: a settled formation was taken apart and put
@@ -771,8 +809,9 @@ function tidyAlready(x: Army, men: Human[]){
     if (row.length<WIDTH && r+1<R.length && rowKind(R[r+1])===rk) return false;   // (a row short of the width with another of its kind behind it)
   }
   for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (!placed.has(h.id)) return false; }
-  let spear=0;
-  for (let r=0;r<R.length;){ const rk=rowKind(R[r]); let e=r+1; while (e<R.length && rowKind(R[e])===rk) e++; elitesFirst(R,r,e); if (rk<2) spear+=e-r; r=e; }
+  let spear=0, moved=false;
+  for (let r=0;r<R.length;){ const rk=rowKind(R[r]); let e=r+1; while (e<R.length && rowKind(R[e])===rk) e++; if (elitesFirst(R,r,e)) moved=true; if (rk<2) spear+=e-r; r=e; }
+  tidyMoved=moved;
   x.spearRows=spear; x.men=men.length;
   return true;
 }
@@ -1310,10 +1349,11 @@ function armyLast(x: Army, going: boolean){
   if (besieging(x)){ for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let $i=0, $L=row; $i<$L.length; $i++){ const id=$L[$i]; const h=byId.get(id); if (h){ h.led=ledRound; if (h.cool>0) h.cool--; } } } siegeStep(x); return; }
   // the men to their places (in a battle, the men of the fighting row are moved by the fight)
   const busy=x.mode===A_BATTLE; let still=x.mode===A_HOLD;
+  const snap=TIDY_HIT===x ? TIDY.get(x) : undefined, sid=snap ? snap.ids : null, sref=snap ? snap.refs : null; let k=0;   // (the men of the places as tidyRows found them: since v193)
   for (let r=0;r<x.rows.length;r++){
     const row=x.rows[r];
-    for (let i=0;i<row.length;i++){
-      const h=row[i] ? byId.get(row[i]) : undefined; if (!h) continue;
+    for (let i=0;i<row.length;i++,k++){
+      const id=row[i], c=sid && k<sref!.length && sid[k]===id ? sref![k] : undefined, h=!id ? undefined : c ?? byId.get(id); if (!h) continue;
       h.led=ledRound;
       if (h.cool>0) h.cool--;
       if (busy && r===0) continue;

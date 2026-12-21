@@ -50,13 +50,26 @@ function halve(src: HTMLCanvasElement){
   return c;
 }
 export const SHIP_W = W>>1, SHIP_H = H>>1;
-export function resetShips(){ cache.clear(); }
+export function resetShips(){ cache.clear(); BOATS.length=0; }
 
-/** A small boat under a villager (drawn at his feet, in render pixels). */
+/** A small boat under a villager (drawn at his feet, in render pixels): stamped from one made once for each way it faces (since v193: nine
+    rectangles and a function made for each boat on the water, every frame, before; the same pixels, the wake hidden under the hull as it was). */
+const BOATS: (HTMLCanvasElement | undefined)[]=[];
+const BOAT_X=9, BOAT_Y=6;   // (the boat's own origin within its picture: the oars reach 9 to the left, the stern post 6 up)
+function boatArt(face: number){
+  const k=face>0 ? 1 : 0; let c=BOATS[k];
+  if (!c){
+    c=sprite(19,7,ctx => {
+      const R=(rx: number, ry: number, w: number, h: number, col: string) => { ctx.fillStyle=col; ctx.fillRect(BOAT_X+rx,BOAT_Y+ry,w,h); };
+      R(-6,-1,13,1,'rgba(235,245,250,.7)');
+      R(-6,-3,13,3,'#5a3d28'); R(-5,-4,11,1,'#7a5634'); R(-7,-5,2,2,'#7a5634'); R(6,-6,2,3,'#7a5634');
+      R(-5,0,9,1,'#3b2818');
+      R(face>0 ? -9 : 7,-5,3,1,'#8a6a40'); R(face>0 ? 7 : -9,-5,3,1,'#8a6a40');   // oars
+    },'');   // (no outline: drawn as it always was)
+    BOATS[k]=c;
+  }
+  return c;
+}
 export function drawBoat(ctx: CanvasRenderingContext2D, x: number, y: number, face: number, bob: number){
-  const R=(rx: number, ry: number, w: number, h: number, col: string) => { ctx.fillStyle=col; ctx.fillRect(x+rx,y+ry+bob,w,h); };
-  R(-6,-1,13,1,'rgba(235,245,250,.7)');
-  R(-6,-3,13,3,'#5a3d28'); R(-5,-4,11,1,'#7a5634'); R(-7,-5,2,2,'#7a5634'); R(6,-6,2,3,'#7a5634');
-  R(-5,0,9,1,'#3b2818');
-  R(face>0 ? -9 : 7,-5,3,1,'#8a6a40'); R(face>0 ? 7 : -9,-5,3,1,'#8a6a40');   // oars
+  ctx.drawImage(boatArt(face),x-BOAT_X,y+bob-BOAT_Y);
 }

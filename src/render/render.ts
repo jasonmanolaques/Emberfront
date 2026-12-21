@@ -77,6 +77,7 @@ const walkers = new Glide(), sailing = new Glide();
     pixels, several screen pixels each, made the glide hop again). */
 const onGrid = (v: number, c: number) => Math.round((v-c)*cam.zoom)/cam.zoom+c;
 const onGridX = (v: number) => onGrid(v,cam.x), onGridY = (v: number) => Math.floor((v-cam.y)*cam.zoom)/cam.zoom+cam.y;
+let ridingTick=-1, ridingWorld: unknown=null;   // (the tick RIDING was marked for, and its world)
 const RIDING = new StampSet();   // (the reinforcements riding up to their army, this frame: marked by id, emptied in no time; since v187 a Set made again every frame)
 let frameN = 0;   // (frames drawn: for what is worked out once a frame)
 const facing = new Map<number, boolean>();   // true = facing left
@@ -274,8 +275,11 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
   const lead = leaders();
   const step = reduceMotion ? 0 : ((now/170)|0)&1;
   // draw from the back row forward, so people nearer the bottom of the screen stand in front
-  const riding = RIDING; riding.clear();
-  { const A=W.armies; for (let i=0;i<A.length;i++){ const c=A[i].coming; for (let j=0;j<c.length;j++) riding.add(c[j]); } }   // (reinforcements ride up to their army)
+  const riding = RIDING;
+  if (ridingTick!==W.tickN || ridingWorld!==W.nations){   // (marked again once a tick, not every frame: the lists change only as the game moves; since v193)
+    riding.clear(); ridingTick=W.tickN; ridingWorld=W.nations;
+    const A=W.armies; for (let i=0;i<A.length;i++){ const c=A[i].coming; for (let j=0;j<c.length;j++) riding.add(c[j]); }   // (reinforcements ride up to their army)
+  }
   const list = VIS, H = W.humans; let nVis = 0;
   for (let i=0;i<H.length;i++){ const p=H[i]; if (p.x*K>=vx0-8 && p.y*K>=vy0-4 && p.x*K<=vx1+8 && p.y*K<=vy1+16 && !indoors(p) && !inBarracks(p)) list[nVis++]=p; }   // (on screen first: the cheaper look)
   sortByY(list,nVis);
@@ -1219,7 +1223,7 @@ export function render(now: number, dt: number){
   else if (client.selected>=0) drawSelection(now);
 
   // particles (those off screen, since v185, not drawn: smoke drifts on for seconds after its fire has scrolled away)
-  drawParticles(vx0,vy0,vx1,vy1);
+  drawParticles(vx0,vy0,vx1,vy1,zoom);
   // arrows from watchtowers and castles: a flash on the battlements, a bright bolt arcing over
   // with a fading streak behind it, and a burst where it hits
   drawShots(now,vx0,vy0,vx1,vy1);
@@ -1312,16 +1316,38 @@ function drawAtWork(now: number, vx0: number, vy0: number, vx1: number, vy1: num
   }
 }
 
-function drawParticles(vx0: number, vy0: number, vx1: number, vy1: number){
+/* The particles' colours (fire, smoke, dust, gun smoke), each by how far through its life it is: P_STYLE[pStyle(i)]. */
+const P_STYLE = ['#fff4c0','#ffc845','#ff6e2e','#a8341c', 'rgba(58,52,50,.72)','rgba(84,78,76,.5)','rgba(112,106,104,.26)', 'rgba(200,215,230,.85)','rgba(200,215,230,.4)',
+  'rgba(242,240,234,.8)','rgba(236,234,228,.5)','rgba(230,228,222,.25)', 'rgba(235,232,224,.55)','rgba(235,232,224,.25)'];
+function pStyle(i: number){
+  const f=plife[i]/pmax[i], k=pkind[i];
+  if (k===0) return f>0.7 ? 0 : f>0.45 ? 1 : f>0.22 ? 2 : 3;
+  if (k===1) return f>0.6 ? 4 : f>0.3 ? 5 : 6;
+  if (k===3) return f>0.5 ? 7 : 8;   // gate dust, soldier out
+  if (k===4) return f>0.6 ? 9 : f>0.3 ? 10 : 11;   // gun smoke
+  return f>0.5 ? 12 : 13;
+}
+const P_OF = new Uint8Array(5000), P_N = new Int32Array(14);
+function drawParticles(vx0: number, vy0: number, vx1: number, vy1: number, zoom: number){
+  if (zoom<0.6){
+    // far out, each about a pixel of the screen or less (the overview: up to thousands at once, all of them on it): one shape of each colour,
+    // filled once, in place of a fill of its own for each (since v193: those were most of the overview's drawing late in a game)
+    const n=Math.min(fx.pcount,P_OF.length); P_N.fill(0);
+    for (let i=0;i<n;i++){ const X=ppx[i], Y=ppy[i]; if (X<vx0-4 || Y<vy0-4 || X>vx1+1 || Y>vy1+1){ P_OF[i]=255; continue; } const c=pStyle(i); P_OF[i]=c; P_N[c]++; }
+    for (let c=0;c<P_STYLE.length;c++){
+      if (!P_N[c]) continue;
+      ctx.beginPath();
+      for (let i=0;i<n;i++) if (P_OF[i]===c){ const sz=c===2 && plife[i]/pmax[i]<0.4 || c===3 ? 1 : psize[i]; ctx.rect(Math.floor(ppx[i]),Math.floor(ppy[i]),sz,sz); }
+      ctx.fillStyle=P_STYLE[c]; ctx.fill();
+    }
+    ctx.beginPath();
+    return;
+  }
   for (let i=0;i<fx.pcount;i++){
     const X=ppx[i], Y=ppy[i]; if (X<vx0-4 || Y<vy0-4 || X>vx1+1 || Y>vy1+1) continue;
-    const f=plife[i]/pmax[i], k=pkind[i], s=psize[i];
-    if (k===0) ctx.fillStyle = f>0.7?'#fff4c0':f>0.45?'#ffc845':f>0.22?'#ff6e2e':'#a8341c';
-    else if (k===1) ctx.fillStyle = f>0.6?'rgba(58,52,50,.72)':f>0.3?'rgba(84,78,76,.5)':'rgba(112,106,104,.26)';
-    else if (k===3) ctx.fillStyle = f>0.5?'rgba(200,215,230,.85)':'rgba(200,215,230,.4)';   // gate dust, soldier out
-    else if (k===4) ctx.fillStyle = f>0.6?'rgba(242,240,234,.8)':f>0.3?'rgba(236,234,228,.5)':'rgba(230,228,222,.25)';   // gun smoke
-    else ctx.fillStyle = f>0.5?'rgba(235,232,224,.55)':'rgba(235,232,224,.25)';
-    const sz = k===0 && f<0.4 ? 1 : s;
+    const f=plife[i]/pmax[i], k=pkind[i];
+    ctx.fillStyle=P_STYLE[pStyle(i)];
+    const sz = k===0 && f<0.4 ? 1 : psize[i];
     ctx.fillRect(Math.floor(X),Math.floor(Y),sz,sz);
   }
 }
