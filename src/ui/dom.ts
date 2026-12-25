@@ -183,3 +183,15 @@ export function setHTML(el: HTMLElement, html: string){
 }
 /** The next setHTML of el parses afresh (for a panel some of whose nodes were changed by hand, to be as the HTML says again). */
 export const forgetHTML = (el: HTMLElement) => { shapes.delete(el); };
+/** A phone (since v194): narrow, or held on its side (short). The same query as the phone layout of style.css. */
+export const PHONE_Q = '(max-width:640px), (max-height:500px)';
+let phoneMQ: MediaQueryList | null = null;
+export const isPhone = () => typeof matchMedia==='function' && (phoneMQ ??= matchMedia(PHONE_Q)).matches;
+/** The share of its first size the interface is drawn at (--ui in style.css: 0.8, more on a phone; since v194 by the page's own rules,
+    a constant before), kept from resize to resize. */
+let uiK = 0;
+if (typeof addEventListener==='function') addEventListener('resize',() => { uiK=0; });
+export function uiScale(){
+  if (!uiK){ const v=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')); uiK=v>0 ? v : 0.8; }
+  return uiK;
+}

@@ -15,7 +15,7 @@ import { units } from '../sim/army';
 import { refreshNaval } from './naval';
 import { refreshCommand } from './command';
 import { flagCSS } from '../render/flags';
-import { $, txt, htm, hide, sty, bottomOf, setHTML } from './dom';
+import { $, txt, htm, hide, sty, bottomOf, setHTML, isPhone } from './dom';
 import { paid, incomeParts } from '../sim/sim';
 import { isTraitor } from '../sim/goods';
 import { coalitions } from '../sim/pacts';
@@ -109,7 +109,7 @@ export function updateHUD(now: number){
     hide(ui.coalHead,!wide); hide(ui.coalList,!wide);
     setHTML(ui.coalList,ch);
     // (the armies panel below the board moves down while the board is wide, on a wide screen; on a phone both sit elsewhere)
-    const cmd=$('command'), deskTop=!(NARROW ??= matchMedia('(max-width:640px)')).matches && !document.body.classList.contains('phone');
+    const cmd=$('command'), deskTop=!isPhone();
     if (wide && deskTop && !ui.board.hidden){ const top=bottomOf(ui.board)+10; sty(cmd,'top',`${top}px`); sty(cmd,'maxHeight',`calc(100% - ${top}px - 220px)`); }
     else if (cmd.style.top){ cmd.style.top=''; cmd.style.maxHeight=''; }
     let ah='';
@@ -124,7 +124,6 @@ export function updateHUD(now: number){
   }
 }
 const failed=new Set<() => void>();
-let NARROW: MediaQueryList | null=null;   // (made once: since v187 a new one every board refresh)
 
 /* ---------- the money boxes (since v141): income and expenses, each opening to a list of what it is made of, and the net ----------
    All in gold a second on the clock. The net is the kingdom's income as the treasury gets it, so income less expenses always equals it:

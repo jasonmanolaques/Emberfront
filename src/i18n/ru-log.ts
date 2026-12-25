@@ -94,7 +94,7 @@ export const RU_LOG: Record<string, string> = {
   'Choose your country first':'Сначала выберите страну', 'Pick your start · {} s {}':'Выберите начало · {0} с {1}',
   'Pick open land, away from water and mountains':'Выберите свободную землю вдали от воды и гор',
   '{} is founded! Expand fast':'{0} основан! Расширяйтесь быстрее', 'No free land on your border':'У вашей границы нет свободной земли',
-  'Not enough ducats yet':'Пока не хватает дукатов', 'Click land to send settlers by ship · Esc to cancel':'Нажмите на землю, чтобы отправить поселенцев на корабле · Esc — отмена',
+  'Not enough ducats yet':'Пока не хватает дукатов', 'Click land to send settlers by ship · Esc to cancel':'Нажмите на землю, чтобы отправить поселенцев на корабле · Esc — отмена', 'Tap land to send settlers by ship · tap here to cancel':'Коснитесь земли, чтобы отправить поселенцев на корабле · коснитесь здесь — отмена',
   // the stories (ui/story.ts)
   "Your villagers mob {}'s soldiers!":'Ваши жители набросились на солдат: {0}!', "{}'s villagers mob your soldiers":'Жители набросились на ваших солдат: {0}',
   'Mob!':'Толпа!', 'Your troops want revenge!':'Ваши войска жаждут мести!', '{} wants revenge':'{0} жаждет мести', 'Revenge!':'Месть!',

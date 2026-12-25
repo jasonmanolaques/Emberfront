@@ -10,7 +10,7 @@ import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, declareProblem, inCr
 import { RG } from '../sim/regions';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
-import { $, bottomOf, setHTML, forgetHTML, txt, tip } from './dom';
+import { $, bottomOf, setHTML, forgetHTML, txt, tip, isPhone } from './dom';
 import { refreshEmbassy, setupEmbassy, closeEmbassy } from './embassy';
 import { coalLeadOf, joinersFor, treatyProblem, cancelProblem, tradeFor, leaderOf, traitorLeft, joinEnemy, callsTo, approvalsFor, T_TRADE, T_ALLY, T_FED, TREATY_NAMES, PROPOSAL_TICKS, CALL_TICKS, APPROVE_TICKS, TRAITOR_TICKS, TRADE_SHARE } from '../sim/pacts';
 
@@ -168,12 +168,14 @@ function rows(){
 }
 let lastChips='';
 const dismissed=new Set<number>();
+const unfolded=new Set<number>();   // (the plates opened on a phone, by their first enemy: there each is a line until tapped; since v194)
 /** The window's width, kept from its resize events (since v187: read every frame, which on a phone lays the page out first). */
 let viewW=typeof innerWidth==='number' ? innerWidth : 0;
 if (typeof addEventListener==='function') addEventListener('resize',() => { viewW=innerWidth; });
 export function updateWarChips(){
   const all=rows();
   for (const o of [...dismissed]) if (!all.some(f => f.o===o)) dismissed.delete(o);
+  for (const o of [...unfolded]) if (!all.some(f => f.o===o)) unfolded.delete(o);
   const b=(o: number, act: string, label: string, title: string, cls='') => `<button class="fword ${cls}" data-o="${o}" data-act="${act}" title="${esc(title)}">${label}</button>`;
   const x=(o: number) => `<button class="x fclose" data-o="${o}" aria-label="Close this bar" title="Close">×</button>`;
   const shown=all.filter(f => !dismissed.has(f.o));
@@ -186,7 +188,7 @@ export function updateWarChips(){
       : mine ? `You declared war on <b>${esc(N.name)}</b>` : `<b>${esc(N.name)}</b> declares war on you!`;
     const sub=crisisSides(f.a,f.d);
     const acts=mine ? b(f.o,'calm','Take it back','Call off the war') : '';
-    return `<div class="front crisis${mine ? '' : ' threat'}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">Prepare your armies.</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="transform:scaleX(${(pct/100).toFixed(3)})"></i></div>${sub}${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
+    return `<div class="front crisis${mine ? '' : ' threat'}${unfolded.has(f.o) ? ' unf' : ''}" data-o="${f.o}"><div class="cbox">${flag}<div class="ctext"><div class="chead">${head}</div><div class="csub">Prepare your armies.</div></div><div class="ctime"><span class="cnum">${secs(left)}</span><span class="cunit">s to war</span></div>${x(f.o)}</div><div class="cbar"><i style="transform:scaleX(${(pct/100).toFixed(3)})"></i></div>${sub}${acts ? `<div class="fwords">${acts}</div>` : ''}</div>`;
   });
   // the wars, one plate a quarrel: everyone in it once, with their dead; then each enemy the player fights in it, with its peace
   const groups=new Map<string, { us: number[]; them: number[]; rows: Row[] }>();
@@ -221,11 +223,11 @@ export function updateWarChips(){
     }).join('');
     const offerAny=g.rows.some(f => f.theyOffer);
     const title=g.rows.some(f => risingOf(PLAYER,f.o)) ? 'Independence war with' : 'War with';
-    return `<div class="front war" data-o="${g.rows[0].o}"><div class="fhead"><span class="chip war${offerAny ? ' offer' : ''}"><i class="bigflag" style="${flagCSS(lead.code)}"></i><span>${title} <span class="wn">${names}</span></span></span><button class="x fclose" data-os="${g.rows.map(f => f.o).join(',')}" aria-label="Close this bar" title="Close">×</button></div><div class="coal">${side('Your side',g.us,g.them)}${side('Their side',g.them,g.us)}</div>${fronts}</div>`;
+    return `<div class="front war${unfolded.has(g.rows[0].o) ? ' unf' : ''}" data-o="${g.rows[0].o}"><div class="fhead"><span class="chip war${offerAny ? ' offer' : ''}"><i class="bigflag" style="${flagCSS(lead.code)}"></i><span>${title} <span class="wn">${names}</span></span></span><button class="x fclose" data-os="${g.rows.map(f => f.o).join(',')}" aria-label="Close this bar" title="Close">×</button></div><div class="coal">${side('Your side',g.us,g.them)}${side('Their side',g.them,g.us)}</div>${fronts}</div>`;
   });
   const html=crises.join('')+plates.join('');
   // (the bar stands on the left under the kingdom card, down to the log: it scrolls when it is long)
-  const me=$('me'); if (!me.hidden && viewW>1100){ const top=bottomOf(me)+12; wars.style.top=top+'px'; wars.style.maxHeight=`calc(100% - ${top+190}px)`; } else { wars.style.top=''; wars.style.maxHeight=''; }
+  const me=$('me'); if (!me.hidden && viewW>1100 && !isPhone()){ const top=bottomOf(me)+12; wars.style.top=top+'px'; wars.style.maxHeight=`calc(100% - ${top+190}px)`; } else { wars.style.top=''; wars.style.maxHeight=''; }
   const all2=asks()+html;
   if (all2!==lastChips){ lastChips=all2; setHTML(wars,all2); }
 }
@@ -303,6 +305,9 @@ export function setupDiplomacy(){
   wars.addEventListener('click',e=>{
     const x=(e.target as HTMLElement).closest('button.fclose') as HTMLButtonElement | null;
     if (x){ for (const o of (x.dataset.os ?? x.dataset.o!).split(',')) dismissed.add(+o); lastChips='\0'; forgetHTML(wars); updateWarChips(); return; }
+    // (on a phone a plate is one line, its head: a tap on it opens the plate, or folds it again)
+    const fold=isPhone() && !(e.target as HTMLElement).closest('button') ? (e.target as HTMLElement).closest('.front.war > .fhead, .front.crisis > .cbox') : null;
+    if (fold){ const o=+(fold.parentElement as HTMLElement).dataset.o!; if (unfolded.has(o)) unfolded.delete(o); else unfolded.add(o); lastChips='\0'; forgetHTML(wars); updateWarChips(); return; }
     const b=(e.target as HTMLElement).closest('button.fword') as HTMLButtonElement | null; if (!b || b.disabled) return;
     const o=+b.dataset.o!, act=b.dataset.act;
     if (act==='taccept' || act==='tdecline') queueCommand({ type:'treatyAnswer', nation:PLAYER, target:o, kind:+b.dataset.k!, accept:act==='taccept' });
@@ -315,4 +320,4 @@ export function setupDiplomacy(){
     lastChips='\0'; forgetHTML(wars); b.disabled=true;   // (made again from its HTML at the next look, the button with it: as it says, not as clicked)
   });
 }
-export function resetDiplomacy(){ dismissed.clear(); closeDiplomacy(); closeWarPreview(); closeEmbassy(); forgetHTML(wars); wars.innerHTML=''; lastChips=''; }
+export function resetDiplomacy(){ dismissed.clear(); unfolded.clear(); closeDiplomacy(); closeWarPreview(); closeEmbassy(); forgetHTML(wars); wars.innerHTML=''; lastChips=''; }

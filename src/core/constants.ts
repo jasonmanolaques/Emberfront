@@ -68,7 +68,6 @@ export const STR_VILLAGER = 0, STR_MILITIA = 100, STR_SOLDIER = [0, 100, 160, 20
 
 export let PLAYER = 1;                    // nation id of this browser's player (online, the server gives each player his: setPlayer)
 export function setPlayer(id: number){ PLAYER=id; }
-export const UI_SCALE = 0.8;             // the interface is drawn at this share of its first size (CSS zoom on every panel: see --ui in style.css)
 export const MAX_KINGDOMS = 64;           // kingdoms in one game at most, the player's included (a full game)
 export const EUROPE_KINGDOMS = 64;        // ...on the Europe map: you and 63 rivals (every country with a capital on it, then others at random places), a size the late game runs smoothly at
 /** The most kingdoms a game on that map holds. */

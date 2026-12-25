@@ -25,13 +25,14 @@ import { armyWhere } from '../render/render';
 import { armyName, renameArmy } from './armies';
 import { armyStatus } from './army';
 import { toast } from './hud';
-import { $, setHTML, txt, hide, attr } from './dom';
+import { $, setHTML, txt, hide, attr, isPhone } from './dom';
 
 const reinAll=$('cmReinAll') as HTMLButtonElement, reinSub=$('cmReinAllSub');
 const panel=$('command'), list=$('cmList'), count=$('cmCount'), fold=$('cmFold') as HTMLButtonElement, renameBtn=$('cmRename') as HTMLButtonElement, mergeBtn=$('cmMerge') as HTMLButtonElement;
 let mode: 'list' | 'pick' | 'edit' | 'merge1' | 'merge2' = 'list', editKey=-1, focusEdit=false, mergeFirst=-1, deployPick=-1;   // (deployPick: the army whose deployment waits for the enemy to be picked)
 const lastSel={ k:-1, t:0 }, DOUBLE_MS=400;   // (the row clicked last, and when: for a double click)
-let folded=typeof innerWidth==='number' && innerWidth<=640, html='';
+let folded=isPhone(), html='';
+const tab=$('armiesTab'), tabN=$('armiesTabN');   // (the Armies tab of the bottom bar: on a phone the panel opens from it as a sheet, and folds away to it; since v194)
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
 /** Our armies, by their lead barracks. */
@@ -168,9 +169,12 @@ function drawPortrait(c: HTMLCanvasElement, five: Fig[], o: number){
 export function refreshCommand(){
   const me=W.nations[PLAYER];
   const A=me ? mine() : [];
-  if (!A.length || client.state!=='play'){ hide(panel,true); return; }
-  hide(panel,false);
+  const t=tab as HTMLButtonElement;
+  if (!A.length || client.state!=='play'){ hide(panel,true); if (!t.disabled){ t.disabled=true; txt(tabN,''); attr(tab,'aria-expanded','false'); } return; }
+  hide(panel,false); if (t.disabled) t.disabled=false;
+  txt(tabN,String(A.length)); attr(tab,'aria-expanded',String(!folded));
   if (client.selected>=0 && !A.some(x => x.id===client.selected)) client.selected=-1;
+  panel.classList.toggle('folded',folded); panel.classList.toggle('picked',!folded && client.selected>=0);   // (on a phone: folded, only the tab; an army in hand, only its card, the map clear to order it)
   txt(count,String(A.length));
   // Reinforce all: how many wait at the barracks of the armies out in the field, and how many armies would send for them
   let waitAll=0, armiesAll=0; for (const x of A){ if (!armyProblem(PLAYER,x.id,'reinforce')){ waitAll+=waiting(x); armiesAll++; } }
@@ -185,7 +189,7 @@ export function refreshCommand(){
     if (mode==='edit'){
       const u=unitAt(editKey), cur=u ? armyName(me,u) : 'Army';
       next=`<div class="rename"><p class="dnote">New name for ${esc(cur)}</p><input id="cmNameIn" maxlength="20" placeholder="Army" value="${esc(cur)}" aria-label="Army name"><div class="ato2"><button class="ao" data-act="save">Save</button><button class="ao" data-act="cancel">Cancel</button></div></div>`;
-    } else if (mode==='pick') next=`<p class="dnote">Click the army to rename.</p>`+A.map(x => `<button class="ahead" data-act="pick" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
+    } else if (mode==='pick') next=`<p class="dnote">${isPhone() ? 'Tap' : 'Click'} the army to rename.</p>`+A.map(x => `<button class="ahead" data-act="pick" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else if (mode==='merge1') next=`<p class="dnote">Pick the lead army (home only).</p>`+A.filter(x => x.mode===A_HOME && groupKeys(PLAYER,x.id).length<=MAX_MERGES).map(x => `<button class="ahead" data-act="m1" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else if (mode==='merge2') next=`<p class="dnote">Pick the army to merge in.</p>`+A.filter(x => x.id!==mergeFirst && x.mode===A_HOME && groupKeys(PLAYER,x.id).length===1).map(x => `<button class="ahead" data-act="m2" data-k="${x.id}"><span class="an">${esc(rowName(x))}</span></button>`).join('');
     else next=A.map(x => { const ms=groupKeys(PLAYER,groupLead(PLAYER,x.id)), open=x.id===client.selected, occ=ms.some(k => { const u=unitAt(k); return !!u && occupiedUnit(u); });
@@ -258,7 +262,16 @@ function saveName(){
 renameBtn.addEventListener('click',() => { mode=mode==='pick' ? 'list' : 'pick'; folded=false; html=''; refreshCommand(); });
 mergeBtn.addEventListener('click',() => { mode=mode==='merge1' || mode==='merge2' ? 'list' : 'merge1'; mergeFirst=-1; folded=false; html=''; refreshCommand(); });
 list.addEventListener('keydown', e => { if ((e.target as HTMLElement).id!=='cmNameIn') return; if (e.key==='Enter'){ e.preventDefault(); saveName(); } else if (e.key==='Escape'){ e.stopPropagation(); mode='list'; html=''; refreshCommand(); } });
-fold.addEventListener('click',() => { folded=!folded; html=''; refreshCommand(); });
+fold.addEventListener('click',() => toggleArmies());
+/** Opens (true), folds (false) or flips the armies panel. On a phone, folded, the army in hand is let go: with the panel away a tap on the
+    map is a tap on the map (else a tap on a neighbour's land would send it there, with nothing on the screen to say it was in hand). */
+export function toggleArmies(open?: boolean){
+  const f=open===undefined ? !folded : !open; if (f===folded) return;
+  folded=f; if (folded && isPhone()) client.selected=-1;
+  html=''; refreshCommand();
+}
+export const armiesOpen = () => !folded && !panel.hidden;
+tab.addEventListener('click',() => toggleArmies());
 reinAll.addEventListener('click',() => { if (reinAll.disabled) return; queueCommand({ type:'reinforceAll', nation:PLAYER }); reinAll.disabled=true; toast('Reinforcements sent'); });
 
 /** The army of ours with a man near device pixel (sx,sy), if any. */

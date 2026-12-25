@@ -1,6 +1,6 @@
 import { quitMatch } from './online';
 /* ---------- input: pointer, wheel, keys, buttons, tooltip ---------- */
-import { TNAME, TMULT, PLAYER, UI_SCALE } from '../core/constants';
+import { TNAME, TMULT, PLAYER } from '../core/constants';
 import { countryByCode } from '../core/countries';
 import { fmt } from '../core/util';
 import { W, owner, occ, terr, isLand, waste } from '../sim/state';
@@ -10,7 +10,7 @@ import { client } from '../client';
 import { view, cam, clampCam, zoomAt, zoomSmooth, tileAt } from '../render/camera';
 import { hover } from '../render/render';
 import { ui, showHUD, toast } from './hud';
-import { $ } from './dom';
+import { $, uiScale } from './dom';
 import { tr } from '../core/i18n';
 import { newGame, nextMap, startGame, startTutorialGame, trySpawn, pickClick, setSoldierShare, centerHome } from '../game';
 import { openExpand, closeExpand, expandOpen } from './expand';
@@ -50,7 +50,7 @@ function updateTip(e: PointerEvent){
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
     let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
     if (x+tipR.width>gr.width-8) x=e.clientX-gr.left-tipR.width-12; if (y+tipR.height>gr.height-8) y=e.clientY-gr.top-tipR.height-12;
-    ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
+    ui.tip.style.left=x/uiScale()+'px'; ui.tip.style.top=y/uiScale()+'px';
     return;
   }
   if (hover.mouse && client.state==='play' && hover.tile>=0 && !isLand[hover.tile] && !drag?.moved && RG.sea[hover.tile]){   // (a sea region: its name; since v113)
@@ -61,7 +61,7 @@ function updateTip(e: PointerEvent){
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
     let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
     if (x+tipR.width>gr.width-8) x=e.clientX-gr.left-tipR.width-12; if (y+tipR.height>gr.height-8) y=e.clientY-gr.top-tipR.height-12;
-    ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
+    ui.tip.style.left=x/uiScale()+'px'; ui.tip.style.top=y/uiScale()+'px';
     return;
   }
   if (!hover.mouse || client.state!=='play' || hover.tile<0 || !isLand[hover.tile] || drag?.moved){ ui.tip.hidden=true; return; }
@@ -71,7 +71,7 @@ function updateTip(e: PointerEvent){
     const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect();
     let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
     if (x+tipR.width>gr.width-8) x=e.clientX-gr.left-tipR.width-12; if (y+tipR.height>gr.height-8) y=e.clientY-gr.top-tipR.height-12;
-    ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
+    ui.tip.style.left=x/uiScale()+'px'; ui.tip.style.top=y/uiScale()+'px';
     return;
   }
   const t=hover.tile, o=owner[t], tr=terr[t], landCount=W.landCount;
@@ -106,7 +106,7 @@ function updateTip(e: PointerEvent){
   const gr=$('game').getBoundingClientRect(), tipR=ui.tip.getBoundingClientRect(), tw=tipR.width, th=tipR.height;
   let x=e.clientX-gr.left+16, y=e.clientY-gr.top+16;
   if (x+tw>gr.width-8) x=e.clientX-gr.left-tw-12; if (y+th>gr.height-8) y=e.clientY-gr.top-th-12;
-  ui.tip.style.left=x/UI_SCALE+'px'; ui.tip.style.top=y/UI_SCALE+'px';
+  ui.tip.style.left=x/uiScale()+'px'; ui.tip.style.top=y/uiScale()+'px';
 }
 
 /** On a touch screen, would a tap on tile t give the army in hand an order (a region it may be sent to)? Else the tap does what it always does. */

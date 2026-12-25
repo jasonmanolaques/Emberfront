@@ -19,7 +19,7 @@ import { client } from '../client';
 import { drawIcon } from '../render/sprites';
 import { styleOf } from '../render/style';
 import { ui, toast } from './hud';
-import { $, txt, hide, attr, setHTML } from './dom';
+import { $, txt, hide, attr, setHTML, isPhone } from './dom';
 import { teamsOn } from '../sim/modes';
 
 const panel=$('buildPanel'), list=$('buildList'), tip=$('btip'), title=$('buildTitle');
@@ -173,7 +173,7 @@ function showTip(s: Structure, b: HTMLElement, four=false, elite=0){
   if (t4) t4.textContent='Need '+short;
   if (s.type===B_HOSPITAL && me && !hasMedics(me)){ t3.textContent='Research medics first'; }
   tip.hidden=false;
-  if (matchMedia('(max-width:640px)').matches){ tip.style.top=''; return; }
+  if (isPhone()){ tip.style.top=''; return; }
   tip.style.top=Math.max(0,b.offsetTop+b.offsetHeight/2-tip.offsetHeight/2)+'px';
 }
 
@@ -186,7 +186,7 @@ function pick(s: Structure, four=false, elite=0){
   if (!price.every((c,g) => me.stock[g]>=c)){ toast('Not enough resources'); return; }
   client.placing=s.type; client.block=four; client.elite=elite;
   document.body.classList.add('placing');
-  ui.banner.textContent=`Place ${s.name.toLowerCase()}${four ? ' ×4' : ''} · ${matchMedia('(max-width:640px)').matches ? 'tap it again' : 'Esc'} to stop`; ui.banner.hidden=false;
+  ui.banner.textContent=`Place ${s.name.toLowerCase()}${four ? ' ×4' : ''} · ${isPhone() ? 'tap it again' : 'Esc'} to stop`; ui.banner.hidden=false;
   refreshBuildPanel();
 }
 export function stopPlacing(){

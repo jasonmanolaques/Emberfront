@@ -1,7 +1,7 @@
 /* ---------- Ducat: boot & main loop ---------- */
 import { setOwner } from './sim/territory';
 import { annex } from './sim/war';
-import { TW, TH, RW, RH, RS, NP, TICK, UI_SCALE } from './core/constants';
+import { TW, TH, RW, RH, RS, NP, TICK } from './core/constants';
 import { RG, region, cedeRegion } from './sim/regions';
 import { W, owner, isLand, terr, road, pType, pOwner, pVar, pBurn, pTimer, pHp, pMain, pSpan } from './sim/state';
 import { findBlock, queueCommand } from './sim/sim';
@@ -36,7 +36,6 @@ import { missing as i18nMissing } from './core/i18n';
 import { pulseTick } from './ui/pulse';
 import { units, UNIT_SIZE } from './sim/army';   // (the barracks, for the stress tests: window.emberfront.units)
 
-document.documentElement.style.setProperty('--ui',String(UI_SCALE));
 let acc=0, last=performance.now(), hudAt=0;
 const STEP_BUDGET = 10;   // milliseconds of each frame the simulation may take (a frame is 16.7)
 /* A fault anywhere in a frame must not stop the game: the loop goes on, the fault is shown (once for each kind) in a bar at the foot of the screen with the

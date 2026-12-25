@@ -42,13 +42,12 @@ import { R_CASTLE } from './sim/research';
 import { TOPIC_NAME } from './sim/research';
 import { TREATY_NAMES, T_TRADE, T_FED } from './sim/pacts';
 import { settleProblem } from './sim/territory';
-import { isPhone } from './ui/phone';
 import { TUT_SEED, TUT_MAP } from './sim/tutmap';
 import { startTutorial } from './sim/tutorial';
 import { beginGuide } from './ui/tutorial';
 import { leaveLobby } from './ui/online';
 import { countryByCode } from './core/countries';
-import { $ } from './ui/dom';
+import { $, isPhone } from './ui/dom';
 
 // what the simulation does, shown on screen
 listen({
@@ -410,7 +409,7 @@ export function playerAttack(t: number, ratio=0.4){
 /** Naval settlement chosen in the settle menu: the next click on land is the coast the ship is to land on. */
 export function startNavalSettle(){
   client.settling=1;
-  ui.banner.textContent='Click land to send settlers by ship · Esc to cancel'; ui.banner.hidden=false;
+  ui.banner.textContent=isPhone() ? 'Tap land to send settlers by ship · tap here to cancel' : 'Click land to send settlers by ship · Esc to cancel'; ui.banner.hidden=false;
 }
 export function cancelNavalSettle(){ if (!client.settling) return; client.settling=0; ui.banner.hidden=true; }
 /** The land clicked for the naval settlement: if a ship can reach it, the menu asks how much of the gold it carries. */

@@ -16,11 +16,10 @@ import { ELITES } from '../sim/elite';
 import * as T from '../sim/tutorial';
 import { client } from '../client';
 import { cam, view, focusOn } from '../render/camera';
-import { isPhone } from './phone';
 import { toggleBuildPanel } from './build';
 import { deselect } from './command';
 import { tr } from '../core/i18n';
-import { txt } from './dom';
+import { txt, isPhone } from './dom';
 
 interface Step {
   title: string;
@@ -46,7 +45,9 @@ const bld = (type: number) => `#buildList .bld[data-type="${type}"]:not(.elite)`
 const eliteBtn = (e: number) => `#buildList .bld.elite[data-elite="${e}"]`;
 const orders = window.matchMedia?.('(pointer: coarse)').matches ? 'tap' : 'right-click';
 const armyProblemFree = (id: number) => armyProblem(PLAYER,id,'reinforce');   // (null when Reinforce would send someone)
-const pickArmy = () => client.selected>=0 ? [] : ['#cmFold[aria-expanded="false"]', '#cmList button.ahead[data-act="sel"]'];   // (on a phone the panel starts folded: its ▸ first)
+const ARMIES_TAB='#armiesTab[aria-expanded="false"]:not(:disabled)';   // (on a phone the armies panel is a sheet behind this tab of the bottom bar: since v194)
+const inArmies = (...s: string[]) => [...s, ARMIES_TAB];
+const pickArmy = () => client.selected>=0 ? [] : ['#cmFold[aria-expanded="false"]', '#cmList button.ahead[data-act="sel"]', ARMIES_TAB];   // (on a phone the panel starts folded: its ▸ first)
 const mine = () => W.armies.filter(x => x.o===PLAYER && !x.garrison);
 const out = () => mine().filter(x => x.mode!==A_HOME);
 const counts = () => { let levy=0, elite=0, arch=0; for (const u of units[PLAYER] ?? []){ elite+=u.elites; arch+=u.archers; levy+=u.members.length-u.elites-u.archers; } return { levy, elite, arch }; };
@@ -200,7 +201,7 @@ const STEPS: Step[] = [
     task: 'Get padded armour onto a spearman',
     enter: () => gift(B_SMITHY),
     done: () => W.humans.some(h => h.o===PLAYER && h.pad && h.hp>0),
-    glow: () => P().smithies ? (out().length ? ['#cmList button[data-act="home"]'] : []) : [cat('military'), bld(B_SMITHY)],
+    glow: () => P().smithies ? (out().length ? inArmies('#cmList button[data-act="home"]') : []) : [cat('military'), bld(B_SMITHY)],
     after: 'Better gear keeps your soldiers alive, and every man who survives is a villager you keep.',
     skip: () => { if (!P().smithies) T.autoBuild(P(),B_SMITHY,T.mainUnit()?.plots ?? []); order('return'); } },
 
@@ -299,7 +300,7 @@ const STEPS: Step[] = [
       if (story.fought && !battle && !story.lost && !out().length && (T.rivalArmy()?.men ?? 0)>0){ story.lost=true; show(); }   // (beaten: the way back is shown)
     },
     done: () => story.fought && !W.armies.some(x => x.mode===A_BATTLE) && (T.rivalArmy()?.men ?? 0)===0,
-    glow: () => W.armies.some(x => x.o===PLAYER && x.mode===A_BATTLE) ? ['#cmList button[data-act="reinforce"]'] : [],
+    glow: () => W.armies.some(x => x.o===PLAYER && x.mode===A_BATTLE) ? inArmies('#cmList button[data-act="reinforce"]') : [],
     mark: () => flagTile(T.borderRegion()),
     after: "Varn's army is beaten. Your survivors heal at home, slowly on the march, never in battle." },
 
@@ -313,7 +314,7 @@ const STEPS: Step[] = [
       if (out().some(x => x.goal===T.enemyRegion())) story.went=true;
       else if (story.went && !out().length){ story.went=false; story.failed=true; T.thinGarrison(3); show(); }   // (beaten back: the way on is shown, and the castle's garrison stays thin)
     },
-    glow: () => mine().some(x => x.mode!==A_HOME && !armyProblemFree(x.id)) ? ['#cmList button[data-act="reinforce"]'] : pickArmy(),
+    glow: () => mine().some(x => x.mode!==A_HOME && !armyProblemFree(x.id)) ? inArmies('#cmList button[data-act="reinforce"]') : pickArmy(),
     done: () => !R()?.alive,
     mark: () => R()?.capTile ?? -1,
     after: 'Varn has fallen! One lesson is left: not every neighbour is an enemy.',

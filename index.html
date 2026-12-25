@@ -67,6 +67,7 @@
       <button class="cat q-military" data-cat="military" title="Military" aria-label="Military" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M2 1h5v4H6v1H5v1H4V6H3V5H2z"/></svg><span>Military</span></button>
       <button class="cat q-resources" data-cat="resources" title="Resources" aria-label="Resource buildings" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 2h7v2H1zM1 5h3v2H1zM5 5h3v2H5z"/></svg><span>Resources</span></button>
       <button class="cat q-society" data-cat="society" title="Society" aria-label="Society advancement" aria-expanded="false" aria-controls="buildPanel"><svg viewBox="0 0 9 9"><path fill="currentColor" fill-rule="evenodd" d="M2 1h5v7H2zM3 2h3v1H3zM3 4h3v1H3zM3 6h3v1H3z"/></svg><span>Society</span></button>
+      <button type="button" class="atab q-armies" id="armiesTab" disabled aria-label="Armies" aria-expanded="false" aria-controls="command"><svg viewBox="0 0 9 9" aria-hidden="true"><path fill="currentColor" d="M1 1h2v1h1v1h1v1H4v1H3V4H2V3H1zM8 1H6v1H5v1h1v1h1V3h1zM3 5h1v1h1V5h1v1H5v1h1v1H5V7H4v1H3V7h1V6H3z"/></svg><span>Armies</span><b class="tabn" id="armiesTabN"></b></button>
     </div>
     <label for="soldiers" class="split"><span title="Share of people as soldiers">Conscription</span><button type="button" id="proLock" class="lockbtn pro" aria-pressed="false" title="Snap to what keeps only the professional barracks full, and follow it">🔓</button><button type="button" id="soldierLock" class="lockbtn" aria-pressed="false" title="Snap to what keeps every barracks full, and follow it">🔓</button><b id="soldiersVal">0%</b></label>
     <div class="sbar"><input type="range" id="soldiers" min="0" max="100" step="1" value="0"><i id="soldierBlock" aria-hidden="true"></i><i id="soldierFill" hidden></i><i id="proFill" hidden></i></div>
@@ -75,7 +76,6 @@
   </section>
 
   <div id="tools">
-    <button id="boardBtn" type="button" title="Kingdoms" aria-label="Kingdoms" aria-controls="board" aria-expanded="false">🏆</button>
     <button id="leaveMatch" title="Leave the game" aria-label="Leave the game" hidden><svg viewBox="0 0 9 9"><path fill="currentColor" d="M1 1h4v1H2v5h3v1H1zM6 3h1v1h1v1H7v1H6V5H4V4h2z"/></svg></button>
   </div>
 
