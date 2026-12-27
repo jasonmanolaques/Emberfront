@@ -194,8 +194,8 @@ describe('countries', () => {
     expect(N.slice(4).every(n => n.style===cultureOf(n.code))).toBe(true);
   });
 
-  it('fly beside 50 kingdoms of the past and of legend, each with its own flag (since v118)', () => {
-    expect(HISTORICAL.length+FANTASY.length).toBe(50);
+  it('fly beside 150 kingdoms of the past and of legend, each with its own flag (since v118; 100 more since v197)', () => {
+    expect(HISTORICAL.length+FANTASY.length).toBe(150); expect([HISTORICAL.length,FANTASY.length]).toEqual([75,75]);
     expect(HISTORICAL.every(k => k.kind==='historical' && !!k.era)).toBe(true); expect(FANTASY.every(k => k.kind==='fantasy')).toBe(true);
     expect(COUNTRIES.every(k => !k.kind)).toBe(true);
     expect(new Set(REALMS.map(k => k.code)).size).toBe(REALMS.length);   // (no code taken twice)
@@ -207,7 +207,7 @@ describe('countries', () => {
       expect(p.every(c => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
       looks.add(p.join(''));
     }
-    expect(looks.size).toBe(50);   // (every flag different)
+    expect(looks.size).toBe(150);   // (every flag different)
     expect(countryByCode.get('BYZ')!.name).toBe('Byzantine Empire');
   });
 
@@ -228,7 +228,7 @@ describe('countries', () => {
     expect(REALMS.every(k => hiDrawn(k.code))).toBe(true);
     // a symmetric design is exactly symmetric in pixels, left to right
     const mirrored=(code: string) => { const { w, h, px }=flagHi(code); for (let y=0;y<h;y++) for (let x=0;x<w;x++) if (px[y*w+x]!==px[y*w+w-1-x]) return false; return true; };
-    for (const c of ['JP','CH','CA','LB','GE','IL','MK','FRS','SUN','JER','BYZ','LIO','SAL']) expect([c,mirrored(c)]).toEqual([c,true]);
+    for (const c of ['JP','CH','CA','LB','GE','IL','MK','FRS','SUN','JER','BYZ','LIO','SAL','KRU','PIS','SPA','NAV','GRL','TWR','HRG','ECL','LOT','SVN','AXE','BLA','SAS','ASY','INC','HUN','AST','LIT','TOK']) expect([c,mirrored(c)]).toEqual([c,true]);
     // the United States: 13 stripes of 3 pixels, 50 stars
     const us=flagHi('US'); expect([us.w,us.h]).toEqual([58,39]); expect(us.px.filter((c,i) => c==='#ffffff' && (i%58)<29 && i<21*58).length).toBe(50);
     // the big flag keeps the small one's colours where they are plain: the stripes of France, the field of Japan

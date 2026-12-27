@@ -12,6 +12,16 @@ export const CULTURE: Record<string, string> = {
   ASH:'elven', DRG:'infernal', FRS:'frost', SUN:'babylon', NIG:'elven', IRN:'dwarven', EMB:'infernal', TID:'colonial', STG:'sylvan', RAV:'nordic',
   GRF:'west', SRP:'arab', STM:'nordic', ROS:'west', OBS:'infernal', WLF:'frost', AMB:'mushroom', SKY:'celestial', BLD:'zimbabwe', CRY:'crystal', THR:'sylvan',
   GLD:'tibetan', VOI:'crystal', LIO:'gothic', SAL:'maghreb',
+  POR:'med', NAV:'med', LEO:'med', BOH:'central', HUN:'central', LIT:'hansa', KRU:'orthodox', PAP:'med', FLO:'med', MIL:'med',   // (the v197 realms)
+  PIS:'med', RAG:'med', BAV:'central', SAX:'central', HNV:'hansa', BRI:'celtic', FLA:'hansa', IRL:'celtic', MAN:'celtic', NTH:'nordic',
+  ISL:'celtic', SWE:'nordic', TIM:'persian', SAF:'persian', CHO:'candi', SIA:'siam', RYU:'japanese', TOK:'japanese', INC:'inca', ETH:'gondar',
+  CAR:'maghreb', SPA:'greek', ATH:'greek', ACH:'persian', EGY:'egypt', ARM:'orthodox', WAL:'orthodox', MOL:'orthodox', ALM:'maghreb', NAS:'maghreb',
+  MAM:'arab', HAW:'colonial', BER:'central', LOR:'gothic', DAC:'west', GAU:'celtic', SAS:'persian', ASY:'ziggurat', MNG:'chinese', AST:'med',
+  KRK:'nordic', PHX:'infernal', HYD:'sylvan', UNI:'elven', BEA:'nordic', TSK:'steppe', SWN:'elven', FOX:'sylvan', SCR:'egypt', SCP:'arab',
+  SPI:'infernal', BNE:'infernal', SPR:'mushroom', ANV:'dwarven', TRE:'sylvan', HRG:'celestial', THS:'celtic', LHT:'hansa', CMP:'colonial', WHT:'west',
+  BEE:'sylvan', HRS:'steppe', BLA:'gothic', AXE:'dwarven', BOW:'elven', GRL:'crusader', RUN:'nordic', TRI:'celtic', SVN:'greek', MTN:'frost',
+  VOL:'infernal', CMT:'celestial', LOT:'chinese', TGR:'mughal', FTH:'celestial', WHL:'frost', FSH:'med', CRL:'candi', ELM:'crystal', DUN:'maghreb',
+  RKH:'gothic', SCL:'roman', OAK:'sylvan', ECL:'babylon', GLS:'gothic', TWR:'crystal', BAT:'gothic', MSK:'med', TRT:'siam', VIN:'med',
   GB:'parliament', FR:'gothic', DE:'west', BE:'hansa', LU:'central', IE:'celtic', CH:'central',   // (since v121 each its own: Westminster, Notre-Dame, Flemish gables, Irish round towers, Alpine baroque)
   AT:'central', CZ:'central', SK:'central', HU:'central', PL:'central', SI:'central', HR:'central',
   NL:'hansa', EE:'hansa', LV:'hansa', LT:'hansa', LI:'central',

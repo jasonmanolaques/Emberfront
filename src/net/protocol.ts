@@ -4,7 +4,7 @@
    browser plays every turn's TICKS_PER_TURN steps after putting the turn's commands in the queue, so all of them compute the same game.
    Shared by the server and the browser: plain types and numbers only. */
 
-export const PROTOCOL = 14;              // bumped when the messages change: a browser and a server of different versions don't play together
+export const PROTOCOL = 15;              // bumped when the messages change: a browser and a server of different versions don't play together
 export const TURN_MS = 100;             // a turn every 100 ms...
 export const TICKS_PER_TURN = 2;        // ...of two steps (the game runs 20 steps a second on the clock)
 export const LOBBY_MS = 60_000;         // a Grand Ducat lobby is open 60 s (the other modes' times are in QUEUE, in step with it)
@@ -34,7 +34,9 @@ export const HASH_EVERY = 50;           // every 50 turns (5 s) each browser sen
 
 /** The flags and building styles only a logged-in player may use (since v147; core/countries.ts and core/cultures.ts mark them fantasy:
     tests/accounts.test.ts checks the lists agree). Where accounts are off (no server, or one without a database) everyone may. */
-export const FANTASY_FLAGS = ['ASH','DRG','FRS','SUN','NIG','IRN','EMB','TID','STG','RAV','GRF','SRP','STM','ROS','OBS','WLF','AMB','SKY','BLD','CRY','THR','GLD','VOI','LIO','SAL'];
+export const FANTASY_FLAGS = ['ASH','DRG','FRS','SUN','NIG','IRN','EMB','TID','STG','RAV','GRF','SRP','STM','ROS','OBS','WLF','AMB','SKY','BLD','CRY','THR','GLD','VOI','LIO','SAL',
+  'KRK','PHX','HYD','UNI','BEA','TSK','SWN','FOX','SCR','SCP','SPI','BNE','SPR','ANV','TRE','HRG','THS','LHT','CMP','WHT','BEE','HRS','BLA','AXE','BOW',
+  'GRL','RUN','TRI','SVN','MTN','VOL','CMT','LOT','TGR','FTH','WHL','FSH','CRL','ELM','DUN','RKH','SCL','OAK','ECL','GLS','TWR','BAT','MSK','TRT','VIN'];   // (the second line on: since v197)
 export const FANTASY_STYLES = ['elven','dwarven','crystal','infernal','frost','mushroom','sylvan','celestial'];
 
 /** Levels (since v147): level L needs 50·L·(L-1) XP in all (level 2 at 100, 5 at 1000, 10 at 4500, 20 at 19 000). */
