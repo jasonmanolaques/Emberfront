@@ -246,7 +246,7 @@ const STEPS: Step[] = [
 
   { title: 'How an army forms up',
     text: () => `<p>In battle an army lines up by <b>priority</b>, front to back:</p>
-      <ol class="tgList"><li><b>Spearmen</b> hold the front</li><li><b>Pikes</b> stand behind them</li><li><i>(kept for units to come)</i></li><li><b>Archers</b> at the back</li><li>a capital's <b>castle</b> is fought last</li></ol>
+      <ol class="tgList"><li><b>Spearmen</b> hold the front</li><li><b>Pikes</b> stand right behind the front row and strike over it</li><li><i>(kept for units to come)</i></li><li><b>Archers</b> at the back</li><li>a capital's <b>castle</b> is fought last</li></ol>
       <p>Within each line the <b>professionals</b> take the highest priority: your ${hoplites()} stand in the front ranks and are usually the first to fight, with the levy behind them.</p>
       <p>Rows are 10 men wide. The two archer rows nearest the front shoot over the fight. The formation is automatic: you choose what your army is made of.</p>` },
 

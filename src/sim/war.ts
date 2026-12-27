@@ -219,6 +219,9 @@ class PeopleById {
   private a: (Human | undefined)[]=[]; private gen=1; private base=2;
   get(id: number){ if (id<0 || id>=this.a.length) return undefined; const h=this.a[id]; return h!==undefined && h.idg===this.gen*2+1 ? h : undefined; }
   has(id: number){ return this.get(id)!==undefined; }
+  /** Is h listed this round (get(h.id)===h, without the look into the list by id: a read far from the last, for every man of every army,
+      every tick; since v195)? Ids are never given twice, and a man is listed under his own id only. */
+  live(h: Human){ return h.idg===this.gen*2+1; }
   set(id: number, h: Human){   // (id is h's own)
     if (!(h.idg>=this.base)){ const a=this.a; if (id>=a.length) for (let k=a.length;k<=id;k++) a.push(undefined); a[id]=h; }   // (new to it since it was wiped: listed)
     h.idg=this.gen*2+1; return this;
@@ -687,47 +690,77 @@ const fit = (h: Human) => h.hp>0 && !indoors(h) && !switching(h) && h.boat<0;
 export const lineOf = (h: Human) => h.arch ? LINE_ARCHER : isPike(h) ? LINE_PIKE : LINE_SPEAR;
 /** The kind of rows a man stands in: 0 the spearmen's, 1 the pikes', 2 the archers'. */
 const kindOf = (h: Human) => h.arch ? 2 : isPike(h) ? 1 : 0;
-/** The kind of a row (by its first man). */
+/** The kind of a row: its men's (every row holds men of one kind, tidyRows sees to it: since v195; it went by its first man before, and a man
+    whose kind changed in the ranks stayed in his row, so spearmen could stand among the archers, an archer in the front line). */
 function rowKind(row: number[]){ for (let $i=0, $L=row; $i<$L.length; $i++) { const id=$L[$i]; if (id){ const h=byId.get(id); return h ? kindOf(h) : 0; } } return 0; }
-/** Is this row an archers' row (by its first man)? */
-const archerRow = (row: number[]) => rowKind(row)===2;
-/** Keeps x's rows to its men. A formation is rows of at most WIDTH men: the spearmen's rows first (line 1), then one empty row (kept for line 3),
-    then the archers' rows (line 4). Rows are kept full from the back: a gap in a row is filled by the nearest man of the last row of his kind
-    (he steps forward), and the last row closes up; newcomers join the last row. In a battle the front row is the fighting row and is left as
-    it is: its fallen leave gaps, and only when every man of it is down does the next row move up into the fighting zone. When the last
-    spearmen's row falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
-/** Moves the professionals (elites) of a line's rows to its front, the levy behind them, keeping each row's length and every man's order
-    otherwise (since v162: the professionals are the first to fight). Does nothing when no elite stands behind a levy man. */
-function elitesFirst(rows: number[][], from: number, to: number): boolean {   // (rows from..to-1 of rows; since v186 no lists made: a list kept, and no copy of the rows)   // (whether it moved anyone)
+/** Keeps x's rows to its men. A formation is rows of at most WIDTH men, each row of one kind, in the order of the priority lines:
+    the front line, a row of spearmen (line 1); right behind it the pikes' rows (line 2: a pike strikes from the second row, over the front
+    line's shoulders); then the rest of the spearmen's rows, the front line's reserve; then one empty row (kept for line 3), then the archers'
+    rows (line 4). (Since v195 the pikes stand second: they stood behind every spearmen's row, and with more than ten spearmen they stood in
+    the fourth row or further back, where no pike reaches the enemy.) An army without spearmen has its pikes in front, one without either
+    its archers. Rows are kept full from the back: a gap in a row is filled by the nearest man of the last row of his kind (he steps forward),
+    and the last row closes up; newcomers join the last row of their kind. In a battle the front row is the fighting row and is left as it is
+    in a melee phase: its fallen leave gaps, and only when every man of it is down does the next row move up into the fighting zone. When the
+    last row of spearmen and pikes falls the archers stay where they are (the enemy comes to them): the army's front falls back to their row. */
+/** Moves the professionals (elites) of a line's rows (the rows of one kind, in their order) to its front, the levy behind them, keeping
+    each row's length and every man's order otherwise (since v162: the professionals are the first to fight). Does nothing when no elite
+    stands behind a levy man. Whether it moved anyone. */
+function elitesFirst(rows: number[][]): boolean {   // (since v186 no lists made: a list kept, and no copy of the rows)
   let levy=false, due=false;
-  for (let r=from;r<to && !due;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; const e=(byId.get(id)?.elite ?? 0)>0; if (!e) levy=true; else if (levy){ due=true; break; } } }
+  for (let r=0;r<rows.length && !due;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; const e=(byId.get(id)?.elite ?? 0)>0; if (!e) levy=true; else if (levy){ due=true; break; } } }
   if (!due) return false;
   const all=EIDS; let n=0;   // (the professionals in their order, then the rest in theirs)
-  for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && (byId.get(id)?.elite ?? 0)>0) all[n++]=id; } }
-  for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && !((byId.get(id)?.elite ?? 0)>0)) all[n++]=id; } }
-  let j=0; for (let r=from;r<to;r++){ const row=rows[r]; for (let i=0;i<row.length;i++) if (row[i]) row[i]=all[j++]; }
+  for (let r=0;r<rows.length;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && (byId.get(id)?.elite ?? 0)>0) all[n++]=id; } }
+  for (let r=0;r<rows.length;r++){ const row=rows[r]; for (let i=0;i<row.length;i++){ const id=row[i]; if (id && !((byId.get(id)?.elite ?? 0)>0)) all[n++]=id; } }
+  let j=0; for (let r=0;r<rows.length;r++){ const row=rows[r]; for (let i=0;i<row.length;i++) if (row[i]) row[i]=all[j++]; }
   return true;
 }
+/** Rows by kind (S the spearmen's, P the pikes', A the archers', each in its order) into R in the order of the lines, front (a fighting row
+    kept in its place: a spearmen's or pikes' row leads, an archers' row stays at the head of the archers) first: the front line, the pikes,
+    the spearmen behind them, the archers. How many melee rows (spearmen's and pikes') that makes. */
+function lineUp(R: number[][], front: number[] | null, fk: number, S: number[][], P: number[][], A: number[][]){
+  let n=0, s0=0;
+  if (front && fk<2) R[n++]=front;   // (the fighting row, as it stands)
+  else if (S.length){ R[n++]=S[0]; s0=1; }   // (the front line)
+  for (let r=0;r<P.length;r++) R[n++]=P[r];
+  for (let r=s0;r<S.length;r++) R[n++]=S[r];
+  const melee=n;
+  if (front && fk===2) R[n++]=front;
+  for (let r=0;r<A.length;r++) R[n++]=A[r];
+  if (n<R.length) R.length=n;
+  return melee;
+}
+const KROW: number[]=[];   // (the kind of each man of a row, as tidyRows goes)
 const EIDS: number[]=[];
 /** Is any man in row (a place not 0)? */
 function anyMan(row: number[]){ for (let i=0;i<row.length;i++) if (row[i]) return true; return false; }
 /** Row closed up in place: its men in their order, the empty places gone (as row.filter(id => id), but no new list). */
 function closeUp(row: number[]){ let j=0; for (let i=0;i<row.length;i++){ const id=row[i]; if (id) row[j++]=id; } if (j<row.length) row.length=j; }
 const KINDS: number[][][]=[[],[],[]], LOOSE: number[][]=[[],[],[]];   // (tidyRows's lists, reused every call)
-const ALIVE=new StampSet(), PLACED=new StampSet();   // (reused every call: no garbage; since v112; StampSets since v152)
+const ALIVE=new StampSet(), PLACED=new StampSet(), LEFT=new StampSet();   // (LEFT: men taken out of a row not of their kind, since v195)   // (reused every call: no garbage; since v112; StampSets since v152)
 function tidyRows(x: Army, men: Human[]){
   TIDY_HIT=null;
   if (x.mode!==A_BATTLE && sameAsLast(x,men)){ x.spearRows=TIDY.get(x)!.spear; x.men=men.length; TIDY_HIT=x; return; }   // (as tidyAlready found it last: it would find the same)
   const alive=ALIVE; alive.clear(); for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; alive.add(h.id); }
-  if (x.mode!==A_BATTLE && tidyAlready(x,men)){ if (tidyMoved) TIDY.delete(x); else { keepTidy(x,men); TIDY_HIT=x; } return; }   // (rows it changed are not kept: a professional put at the head of a row can change the row's kind, and the next look find them out of order)
+  if (x.mode!==A_BATTLE && tidyAlready(x,men)){ keepTidy(x,men); TIDY_HIT=x; return; }   // (as they stand, its professionals put first: each row is of one kind, so that changes no row's kind; since v195 kept at once, as rows it changed were not before)
   // the fighting row holds its men through a melee phase (gaps stay gaps); between the melee phases every row closes up and the front row is
   // filled to the combat width from the rows behind (since v108: no melee of one or two men with whole rows idle behind them)
   const placed=PLACED, frozen=x.mode===A_BATTLE && x.phase===PH_MELEE, hadSpears=x.spearRows; placed.clear();
-  for (let $i=0, $L=x.rows; $i<$L.length; $i++) { const row=$L[$i]; for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; if (!alive.has(id) || placed.has(id)) row[i]=0; else placed.add(id); } }
+  // each man of the rows one of its men, in them once, and of his row's kind: the kind most of its men are (ties to the line nearer the
+  // front); one of another kind (a soldier placed anew as an archer, say) leaves it, to join his own kind's rows as a newcomer (since v195)
+  const KR=KROW;
+  for (let $i=0, $L=x.rows; $i<$L.length; $i++){ const row=$L[$i];
+    let c0=0, c1=0, c2=0;
+    for (let i=0;i<row.length;i++){ const id=row[i]; if (!id) continue; if (!alive.has(id) || placed.has(id)){ row[i]=0; continue; } const h=byId.get(id), k=h ? kindOf(h) : 0; KR[i]=k; if (k===0) c0++; else if (k===1) c1++; else c2++; placed.add(id); }
+    if ((c0>0 ? 1 : 0)+(c1>0 ? 1 : 0)+(c2>0 ? 1 : 0)<2) continue;
+    const rk=c0>=c1 && c0>=c2 ? 0 : c1>=c2 ? 1 : 2;
+    for (let i=0;i<row.length;i++) if (row[i] && KR[i]!==rk){ LEFT.add(row[i]); row[i]=0; }
+  }
   const front=frozen && x.rows.length && anyMan(x.rows[0]) ? x.rows[0] : null;   // the fighting row, while a man of it stands
   const kinds=KINDS; kinds[0].length=0; kinds[1].length=0; kinds[2].length=0;   // the rows behind it: spearmen's, pikes', archers'
   for (let $i=0, $L=x.rows; $i<$L.length; $i++){ const row=$L[$i]; if (row===front) continue; if (anyMan(row)) kinds[rowKind(row)].push(row); }
-  const loose=LOOSE; loose[0].length=0; loose[1].length=0; loose[2].length=0; for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (!placed.has(h.id)) loose[kindOf(h)].push(h.id); }
+  const loose=LOOSE; loose[0].length=0; loose[1].length=0; loose[2].length=0; for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (!placed.has(h.id) || LEFT.has(h.id)) loose[kindOf(h)].push(h.id); }
+  LEFT.clear();
   for (let k=0;k<3;k++){
     const rows=kinds[k];
     // gaps are filled from the last row, by its man nearest across; the last row closes up
@@ -747,16 +780,12 @@ function tidyRows(x: Army, men: Human[]){
     for (let r=0;r<rows.length-1;r++) if (rows[r].length<WIDTH){ closeUp(rows[r]); while (rows[r].length<WIDTH && rows[rows.length-1].length && rows.length-1>r){ rows[r].push(rows[rows.length-1].pop()!); if (!rows[rows.length-1].length) rows.pop(); } }
     for (let $i=0, $L=loose[k]; $i<$L.length; $i++){ const id=$L[$i]; if (!rows.length || rows[rows.length-1].length>=WIDTH) rows.push([]); rows[rows.length-1].push(id); }
   }
-  if (x.mode!==A_BATTLE) for (let k=0;k<3;k++) elitesFirst(kinds[k],0,kinds[k].length);   // (since v162: outside a battle the professionals take the front of their line)
-  const frontArch=front ? archerRow(front) : false;
-  const R=x.rows; let n=0;   // (x.rows set afresh in place: all its rows are in kinds or front by now)
-  if (front && !frontArch) R[n++]=front;
-  for (let k=0;k<2;k++){ const K=kinds[k]; for (let r=0;r<K.length;r++) R[n++]=K[r]; }
-  if (front && frontArch) R[n++]=front;
-  { const K=kinds[2]; for (let r=0;r<K.length;r++) R[n++]=K[r]; }
-  if (n<R.length) R.length=n;
-  x.spearRows=(front && !frontArch ? 1 : 0)+kinds[0].length+kinds[1].length;   // (the melee rows: spearmen's and pikes')
-  if (frozen && hadSpears>0 && !x.spearRows && x.rows.length){ const back=(hadSpears+1)*RANK_GAP; x.x-=x.fx*back; x.y-=x.fy*back; }   // (the spearmen are gone: the archers hold their ground, and the front is theirs)
+  if (x.mode!==A_BATTLE) for (let k=0;k<3;k++) elitesFirst(kinds[k]);   // (since v162: outside a battle the professionals take the front of their line)
+  // (x.rows set afresh in place, in the order of the lines: all its rows are in kinds or front by now)
+  x.spearRows=lineUp(x.rows,front,front ? rowKind(front) : -1,kinds[0],kinds[1],kinds[2]);   // (the melee rows: spearmen's and pikes')
+  // the spearmen and pikes are gone: the archers hold their ground, and the front is theirs (in any phase of the battle: since v195; when
+  // the last of them fell between the melees, to arrows, the archers walked up to where they had stood, into the enemy)
+  if (x.mode===A_BATTLE && hadSpears>0 && !x.spearRows && x.rows.length){ const back=(hadSpears+1)*RANK_GAP; x.x-=x.fx*back; x.y-=x.fy*back; }
   x.men=men.length;
 }
 /* What tidyAlready last found in order, by army (since v193): its rows (the ids, row by row), its men in their order, each man's archer's
@@ -769,15 +798,13 @@ interface TidySnap { ids: Int32Array; lens: Int32Array; nr: number; men: Human[]
 const TIDY=new WeakMap<Army, TidySnap>();
 /** The army whose rows tidyRows found in order this time (its TidySnap describes them as they stand): armyLast may take its men from it. */
 let TIDY_HIT: Army | null=null;
-/** Whether the last tidyAlready that found rows in order moved professionals to the front of them. */
-let tidyMoved=false;
 function sameAsLast(x: Army, men: Human[]){
   const s=TIDY.get(x); if (!s) return false;
   const R=x.rows; if (R.length!==s.nr || men.length!==s.men.length) return false;
   const ids=s.ids, lens=s.lens; let k=0;
   for (let r=0;r<R.length;r++){ const row=R[r]; if (row.length!==lens[r]) return false; for (let i=0;i<row.length;i++) if (row[i]!==ids[k++]) return false; }
   const M=s.men, A=s.arch, E=s.elite;
-  for (let i=0;i<men.length;i++){ const h=men[i]; if (h!==M[i] || (h.arch ? 1 : 0)!==A[i] || h.elite!==E[i] || byId.get(h.id)!==h) return false; }   // (and each still the one of his id: a man let go of without leaving his barracks' list is not, and tidyAlready finds his row's kind without him)
+  for (let i=0;i<men.length;i++){ const h=men[i]; if (h!==M[i] || (h.arch ? 1 : 0)!==A[i] || h.elite!==E[i] || !byId.live(h)) return false; }   // (and each still the one of his id: a man let go of without leaving his barracks' list is not, and tidyAlready finds his row's kind without him)
   return true;
 }
 function keepTidy(x: Army, men: Human[]){
@@ -796,23 +823,31 @@ function keepTidy(x: Army, men: Human[]){
   s.spear=x.spearRows;
 }
 /** Out of a battle, are x's rows already as tidyRows leaves them: every man of them one of its men (ALIVE) and in them once, every one of its
-    men in them, no gaps, the rows by kind (spearmen's, pikes', archers'), and each full but the last of its kind? Then all tidying would do
-    is put its professionals first: that is done, and its counts set, and it is true (since v182: a settled formation was taken apart and put
-    together again every tick). */
+    men in them, no gaps, each row of one kind, the rows in the order of the lines (lineUp), and each full but the last of its kind? Then all
+    tidying would do is put its professionals first: that is done, and its counts set, and it is true (since v182: a settled formation was
+    taken apart and put together again every tick). */
 function tidyAlready(x: Army, men: Human[]){
   const placed=PLACED; placed.clear();
-  const R=x.rows; let k=-1;
+  const R=x.rows, K=KINDS; K[0].length=0; K[1].length=0; K[2].length=0;
   for (let r=0;r<R.length;r++){
-    const row=R[r]; if (!row.length) return false;
-    for (let i=0;i<row.length;i++){ const id=row[i]; if (!id || !ALIVE.has(id) || placed.has(id)) return false; placed.add(id); }
-    const rk=rowKind(row); if (rk<k) return false; k=rk;
-    if (row.length<WIDTH && r+1<R.length && rowKind(R[r+1])===rk) return false;   // (a row short of the width with another of its kind behind it)
+    const row=R[r]; if (!row.length || row.length>WIDTH) return false;
+    let rk=-1;
+    for (let i=0;i<row.length;i++){
+      const id=row[i]; if (!id || !ALIVE.has(id) || placed.has(id)) return false; placed.add(id);
+      const h=byId.get(id), k=h ? kindOf(h) : 0; if (rk<0) rk=k; else if (k!==rk) return false;   // (a row of two kinds)
+    }
+    const L=K[rk]; if (L.length && L[L.length-1].length<WIDTH) return false;   // (a row short of the width with another of its kind behind it)
+    L.push(row);
   }
   for (let $i=0, $L=men; $i<$L.length; $i++) { const h=$L[$i]; if (!placed.has(h.id)) return false; }
-  let spear=0, moved=false;
-  for (let r=0;r<R.length;){ const rk=rowKind(R[r]); let e=r+1; while (e<R.length && rowKind(R[e])===rk) e++; if (elitesFirst(R,r,e)) moved=true; if (rk<2) spear+=e-r; r=e; }
-  tidyMoved=moved;
-  x.spearRows=spear; x.men=men.length;
+  // the order of the lines: the front line (the spearmen's first row), the pikes, the rest of the spearmen, the archers
+  const S=K[0], P=K[1], A=K[2]; let r=0;
+  if (S.length && R[r++]!==S[0]) return false;
+  for (let j=0;j<P.length;j++) if (R[r++]!==P[j]) return false;
+  for (let j=1;j<S.length;j++) if (R[r++]!==S[j]) return false;
+  for (let j=0;j<A.length;j++) if (R[r++]!==A[j]) return false;
+  for (let k=0;k<3;k++) elitesFirst(K[k]);
+  x.spearRows=S.length+P.length; x.men=men.length;
   return true;
 }
 /** How many rows behind the front row r of x stands: the archers' rows stand one empty row behind the spearmen's. */
@@ -1228,11 +1263,18 @@ function occupying(x: Army){
 }
 /** A tick of an army at home between its countings: its men (those still fit and at home) go on to their places and heal; who is in it is
     looked at again at the next counting. */
+/** The man of id, place k of an army's rows: the one the last tidying of them listed there (sid, sref: its TidySnap's ids and men) if he
+    still is listed (byId.live), as byId.get(id) would find him without a look by id (since v195: ids are never given twice). */
+function manAt(sid: Int32Array | null, sref: Human[] | null, k: number, id: number): Human | undefined {
+  if (sid && k<sref!.length && sid[k]===id){ const h=sref![k]; if (h) return byId.live(h) ? h : undefined; }
+  return byId.get(id);
+}
 function homeStep(x: Army){
+  const snap=TIDY.get(x), sid=snap ? snap.ids : null, sref=snap ? snap.refs : null; let k=0;   // (each man as the last tidying had him: since v195)
   for (let r=0;r<x.rows.length;r++){
     const row=x.rows[r];
-    for (let i=0;i<row.length;i++){
-      const h=row[i] ? byId.get(row[i]) : undefined; if (!h || h.o!==x.o || h.war>=0 || !fit(h)) continue;
+    for (let i=0;i<row.length;i++,k++){
+      const h=row[i] ? manAt(sid,sref,k,row[i]) : undefined; if (!h || h.o!==x.o || h.war>=0 || !fit(h)) continue;
       h.led=ledRound;
       if (h.cool>0) h.cool--;
       if (h.hp<maxHp(h)) h.hp=Math.min(maxHp(h),h.hp+healOf(h,true));
@@ -1408,7 +1450,8 @@ const settled=new Set<number>();
 const HOLDING: Human[]=[];
 function holdStep(x: Army){
   const men=HOLDING; let nm=0;   // (each man looked up once: since v183, twice; the list written over in place, since v185: emptied, it let go of its room)
-  for (let r=0;r<x.rows.length;r++){ const row=x.rows[r]; for (let i=0;i<row.length;i++){ const id=row[i], h=id ? byId.get(id) : undefined; if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; men[nm++]=h; } }   // (one fallen, gone in, or now another army's: looked at in full this tick)
+  const snap=TIDY.get(x), sid=snap ? snap.ids : null, sref=snap ? snap.refs : null; let k=0;   // (each man as the last tidying of its rows had him, if still listed: since v195)
+  for (let r=0;r<x.rows.length;r++){ const row=x.rows[r]; for (let i=0;i<row.length;i++,k++){ const id=row[i], h=!id ? undefined : manAt(sid,sref,k,id); if (!h || h.war!==x.id || h.hp<=0 || indoors(h)) return false; men[nm++]=h; } }   // (one fallen, gone in, or now another army's: looked at in full this tick)
   // (its first nm, the rest left as they are: cut down to each army's size, the list was grown again for the next, anew every army, every tick)
   const heal=!occupying(x), forage=!!x.pkForage;
   for (let i=0;i<nm;i++){ const h=men[i];
@@ -1817,7 +1860,7 @@ function fight(x: Army, y: Army){
     for (let r=1;r<Math.min(3,m.spearRows);r++){ const R=m.rows[r]; for (let j=0;j<R.length;j++){ const id=R[j];   // (the third row: a sarissa's, since v181)
       const h=id ? byId.get(id) : undefined; if (!h || h.hp<=0 || !isPike(h) || (r===2 && !PERKS[h.elite].pike3)) continue;
       const s2=(h.x-mx)*rx+(h.y-my)*ry; let e: Fighter | undefined, bd=Infinity; for (let i=0;i<nRow;i++){ const f=foeRow[i]; const dd=Math.abs(f.s-s2); if (dd<bd){ bd=dd; e=f; } }
-      if (e && bd<=FILE_GAP*1.6){ const k=blow(h,e.h,m,foe); if (k) deal(e.h,k,h.o,foe,h); }
+      if (e && bd<=FILE_GAP*1.6 && (e.h.x-h.x)*m.fx+(e.h.y-h.y)*m.fy<=REACH+r*RANK_GAP){ const k=blow(h,e.h,m,foe); if (k) deal(e.h,k,h.o,foe,h); }   // (in his place: since v195 no pike strikes from further back, on his way up to it)
     } }
   }
   // the archers: one arrow a tick each in a fire phase, but for those in the melee (skirmishers shoot in the melee phases too; a volley of
