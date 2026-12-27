@@ -21,7 +21,7 @@ import { armyOpen, closeArmy } from './army';
 import { navalOpen, closeNaval } from './naval';
 import { hasLandOn } from '../sim/naval';
 import { navalSettleAt, cancelNavalSettle } from '../game';
-import { rightClick, deselect, armyAt, selectArmy, selectedArmy } from './command';
+import { rightClick, deselect, armyAt, selectArmy, selectedArmy, toggleTactical } from './command';
 import { nationsOpen, closeNations } from './nations';
 import { region, regionName, RG } from '../sim/regions';
 const regionLand = (r: number) => RG.land[r];
@@ -203,6 +203,7 @@ export function bindInput(){
     if (expandOpen() && e.key>='1' && e.key<='4'){ (document.querySelectorAll<HTMLButtonElement>('#expand button')[+e.key-1])?.click(); }   // 1-4: 25% to 100%
     else if (e.key===' ' && client.state==='play'){ e.preventDefault(); centerHome(); }
     else if (e.key==='b' || e.key==='B'){ if (client.state==='play') toggleBuildPanel(); }
+    else if (e.key==='t' || e.key==='T'){ if (client.state==='play') toggleTactical(); }
     else if (e.key==='Escape' && client.settling) cancelNavalSettle();
     else if (e.key==='Escape' && nationsOpen()) closeNations();
     else if (e.key==='Escape' && client.coalView) client.coalView=0;   // (the coalition shown on the map let go: since v125)

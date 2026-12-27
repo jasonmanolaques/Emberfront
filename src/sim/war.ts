@@ -523,8 +523,8 @@ export function allyAnswer(a: number, b: number): string | null {
 /** How long the winners of a war that broke a kingdom's castle hold their rightful claim to its unoccupied land: a real minute (since v123). */
 export const CLAIM_TICKS=60*GAME_SPEED*10;
 /** Kingdom `loser`'s castle is broken by `winner` (since v123): every kingdom at war with it wins with it. Each takes at once the regions it
-    occupies (the winner its castle's region too); the rest of its land goes free (its buildings there burn), and for CLAIM_TICKS the winners
-    hold a rightful claim to it: half price to settle. Its people on a winner's ground are that winner's; the rest are gone. */
+    occupies (the winner its castle's region too); the rest of its land goes free (its buildings there burn), and for CLAIM_TICKS the winning
+    side (the winner and its allies at war with the loser: since v196) holds a rightful claim to it: half price to settle. Its people on a winner's ground are that winner's; the rest are gone. */
 export function annex(loser: number, winner: number){
   const L=W.nations[loser], M=W.M, cap=L.capTile>=0 ? L.capPlot : -1, capR=L.capTile>=0 ? region[L.capTile] : 0;
   const winners=[winner]; for (let o=1;o<M;o++) if (o!==winner && W.nations[o]?.alive && (W.wars[loser*M+o] || W.wars[o*M+loser])) winners.push(o);
@@ -558,8 +558,10 @@ export function annex(loser: number, winner: number){
   if (L.alive){ L.alive=false; for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (A.att===loser) A.done=true; } on.eliminated(loser,winner); }
   const freed=new Set<number>();
   for (let t=0;t<NT;t++) if (owner[t]===loser){ if (region[t]) freed.add(region[t]); setOwner(t,0); }
-  const until=W.tickN+CLAIM_TICKS;
-  for (const r of freed) if (!held.has(r)) for (let $i=0, $L=winners; $i<$L.length; $i++) { const w=$L[$i]; W.rRight[r*M+w]=until; }
+  // the rightful claim (half price, shown green) is the winning side's alone (since v196): the castle's stormer, and its allies in the war. A
+  // kingdom at war with the loser on its own, in another war, takes what it occupies (above), but has no claim to the rest
+  const until=W.tickN+CLAIM_TICKS, side=winners.filter(o => o===winner || allied(o,winner));
+  for (const r of freed) if (!held.has(r)) for (let $i=0, $L=side; $i<$L.length; $i++) { const w=$L[$i]; W.rRight[r*M+w]=until; }
   for (let o=1;o<M;o++){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
   census();
   on.annexed(loser,winner);
@@ -1006,7 +1008,9 @@ export function armyProblem(o: number, id: number, order: string, r=0, tile=-1):
   if (!r || r>=RG.n) return 'Pick a region';
   const M=W.M, d=W.rOwner[r];
   if (order==='attack'){
-    if (!d && contested(r) && (W.rOcc[r] ? W.rOcc[r]!==o && W.wars[o*M+W.rOcc[r]] : enemyIn(r,o))) return null;   // (a contested region with an enemy's land in it, since v107)
+    if (!d && contested(r) && (W.rOcc[r] ? W.rOcc[r]!==o && W.wars[o*M+W.rOcc[r]] : enemyIn(r,o))){   // (a contested region with an enemy's land in it, since v107: any of it)
+      const k=neutralIn(r,o); return k ? `${W.nations[k].name} has land there` : null;   // (but none of a neutral's, since v196)
+    }
     if (!d || d===o || !W.wars[o*M+d]) return 'Not at war with them';
     if (W.rOcc[r]===o) return 'Already yours';
     { const k=W.rOcc[r]; if (k && !W.atWar[o*M+k]) return `Held by ${W.nations[k].name}`; }   // (since v105)
@@ -1027,7 +1031,7 @@ const party = (o: number, k: number) => k===o || allied(o,k) || !!W.atWar[o*W.M+
     land of its in a contested one, or an enemy holding it), else it is stationed there (its own, an ally's, or ground it occupies). */
 export function orderFor(o: number, id: number, r: number): 'attack' | 'station' {
   const M=W.M, d=W.rOwner[r], k=W.rOcc[r];
-  const foe=k ? k!==o && !!W.atWar[o*M+k] && d!==o : d ? d!==o && !!W.wars[o*M+d] : contested(r) && !!enemyIn(r,o);
+  const foe=k ? k!==o && !!W.atWar[o*M+k] && d!==o : d ? d!==o && !!W.wars[o*M+d] : contested(r) && !!enemyIn(r,o) && !neutralIn(r,o);
   return foe && !armyProblem(o,id,'attack',r) ? 'attack' : 'station';
 }
 /** Gives army `id` of kingdom o an order (see the top of this file), at once. */
@@ -1923,6 +1927,9 @@ function duelStep(h: Human, e: Human, both=true){
 /* ---------- the flags ---------- */
 /** Is region r contested: nobody controls it, and kingdoms hold land in it (since v107)? */
 export function contested(r: number){ if (W.rOwner[r] || capitalIn(r)) return false; const M=W.M; for (let o=1;o<M;o++) if (W.rCount[r*M+o]>0) return true; return false; }
+/** A kingdom with land in region r that is neither a nor at war with a (a neutral, or an ally), or 0 (since v196). A contested region with one
+    is not a's to occupy: in a peace an occupied contested region goes whole to its occupier, their land with it. */
+export function neutralIn(r: number, a: number){ const M=W.M; for (let o=1;o<M;o++) if (o!==a && W.rCount[r*M+o]>0 && !W.atWar[a*M+o]) return o; return 0; }
 /** Does a kingdom at war with a hold land in region r? */
 function enemyGround(r: number, a: number){ const M=W.M; for (let o=1;o<M;o++) if (o!==a && W.rCount[r*M+o]>0 && W.atWar[a*M+o]) return true; return false; }
 /** The kingdom at war with o holding the most land in region r, or 0. */
@@ -1948,6 +1955,7 @@ function flags(){
       if (list.some(x => list.some(y => W.atWar[x.o*W.M+y.o]))) continue;   // (enemies both there: a fight, not a capture)
       const a=list[0].o, held=W.rOcc[r]; if (held===a) continue;
       if (held ? !W.atWar[a*W.M+held] : !enemyGround(r,a)) continue;   // (nothing of an enemy's to take)
+      if (neutralIn(r,a)) continue;   // (a neutral's land there, or an ally's: not a's to occupy, since v196)
       let men=0; for (let $i=0, $L=list; $i<$L.length; $i++) { const x=$L[$i]; if (x.o===a) men+=x.men; }
       const k=5/CAPTURE_TICKS*takeK(list,a,false); taking.add(r); W.rTake[r]+=k; W.rFlagV[r]=-k/5;
       if (W.rTake[r]>=1){ W.rTake[r]=0; occupy(r,a); on.regionTaken(r,a,held); }

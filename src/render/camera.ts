@@ -62,6 +62,15 @@ export function stepCamAnim(now: number){
   cam.zoom=a.z0*Math.pow(a.z1/a.z0,e); cam.x=c0x+(c1x-c0x)*e-w/cam.zoom/2; cam.y=c0y+(c1y-c0y)*e-h/cam.zoom/2;
   if (k>=1) cam.anim=null;
 }
+/* Is the camera on the move (since v196)? A zoom or a glide under way, or the view moved in the last CAM_REST_MS: while it is, a frame gives
+   the drawing the time first (main.ts: the simulation's share of it smaller; render.ts: no work ahead of the view), so a zoom or a pan
+   stays smooth on a slow machine, and the game's clock catches up once the camera rests. */
+const CAM_REST_MS = 250;
+let seenZ=NaN, seenX=NaN, seenY=NaN, movedAt=-1e9;
+export function camMoving(now: number){
+  if (cam.zoom!==seenZ || cam.x!==seenX || cam.y!==seenY){ seenZ=cam.zoom; seenX=cam.x; seenY=cam.y; movedAt=now; }
+  return !!cam.zt || !!cam.anim || now-movedAt<CAM_REST_MS;
+}
 export function resize(){
   const oldW=view.width, oldH=view.height;
   cam.dpr=Math.min(2,window.devicePixelRatio||1);

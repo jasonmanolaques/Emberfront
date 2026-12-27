@@ -20,6 +20,7 @@ export const client = {
   photo: false,          // photo mode (the title's scenes are shot in it): the world only, no names, numbers, flags or stripes over it (since v137)
   barracks: -1,          // a plot of the barracks whose panel is open (-1 none): lines to its blacksmiths are drawn (since v133)
   coalView: 0,           // the coalition shown on the overview map (its key: its oldest member's id; 0 none): the map grey, its members blue (since v125)
+  tactical: false,       // the tactical view (the Armies panel's button, or T): the map plain grey, no buildings, only the armies, ours green, allies' blue, enemies' red (since v196)
   overview: 0,           // how far the map is into its overview (0 close up .. 1 the overview), as last drawn (since v125)
   settling: 0,           // a naval settlement is chosen (1; 0 when not choosing): the next click on land picks where the ship lands
   mapIndex: 0,           // which of MAPS (game.ts) is being played

@@ -8,7 +8,7 @@
 import { K, PLAYER } from '../core/constants';
 import { W, isLand, type Army } from '../sim/state';
 import { queueCommand } from '../sim/sim';
-import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById, crisisFoes, deployTarget, orderFor } from '../sim/war';
+import { armyProblem, armyOf, waiting, A_HOME, A_BATTLE, humanById, crisisFoes, deployTarget, orderFor, neutralIn, enemyIn, contested } from '../sim/war';
 import { flagCSS } from '../render/flags';
 import { region, regionName, RG } from '../sim/regions';
 import { tileOf, inBarracks } from '../sim/population';
@@ -28,6 +28,7 @@ import { toast } from './hud';
 import { $, setHTML, txt, hide, attr, isPhone } from './dom';
 
 const reinAll=$('cmReinAll') as HTMLButtonElement, reinSub=$('cmReinAllSub');
+const tacBtn=$('cmTac') as HTMLButtonElement;
 const panel=$('command'), list=$('cmList'), count=$('cmCount'), fold=$('cmFold') as HTMLButtonElement, renameBtn=$('cmRename') as HTMLButtonElement, mergeBtn=$('cmMerge') as HTMLButtonElement;
 let mode: 'list' | 'pick' | 'edit' | 'merge1' | 'merge2' = 'list', editKey=-1, focusEdit=false, mergeFirst=-1, deployPick=-1;   // (deployPick: the army whose deployment waits for the enemy to be picked)
 const lastSel={ k:-1, t:0 }, DOUBLE_MS=400;   // (the row clicked last, and when: for a double click)
@@ -167,6 +168,7 @@ function drawPortrait(c: HTMLCanvasElement, five: Fig[], o: number){
 }
 
 export function refreshCommand(){
+  attr(tacBtn,'aria-pressed',String(client.tactical));   // (a new game turns it off)
   const me=W.nations[PLAYER];
   const A=me ? mine() : [];
   const t=tab as HTMLButtonElement;
@@ -259,6 +261,12 @@ function saveName(){
   if (inp && u) renameArmy(u,inp.value);
   mode='list'; html=''; refreshCommand();
 }
+/** The tactical view on or off (since v196: the button in the panel's head, or T): the map plain grey, no buildings, only the armies. */
+export function toggleTactical(on=!client.tactical){
+  client.tactical=on; tacBtn.setAttribute('aria-pressed',String(on)); document.body.classList.toggle('tactical',on);
+  toast(on ? 'Tactical view: your armies green, allies blue, enemies red' : 'Tactical view off');
+}
+tacBtn.addEventListener('click',() => toggleTactical());
 renameBtn.addEventListener('click',() => { mode=mode==='pick' ? 'list' : 'pick'; folded=false; html=''; refreshCommand(); });
 mergeBtn.addEventListener('click',() => { mode=mode==='merge1' || mode==='merge2' ? 'list' : 'merge1'; mergeFirst=-1; folded=false; html=''; refreshCommand(); });
 list.addEventListener('keydown', e => { if ((e.target as HTMLElement).id!=='cmNameIn') return; if (e.key==='Enter'){ e.preventDefault(); saveName(); } else if (e.key==='Escape'){ e.stopPropagation(); mode='list'; html=''; refreshCommand(); } });
@@ -300,5 +308,7 @@ export function rightClick(sx: number, sy: number){
   if (why){ const y=armyAt(sx,sy); if (y && y!==x){ selectArmy(y.id); return; } toast(why); return; }
   queueCommand({ type:'army', nation:PLAYER, army:x.id, order, region:r });
   const fighting=W.armies.some(y => y!==x && y.o===PLAYER && region[tileOf(y.x,y.y)]===r && y.mode===A_BATTLE);
-  toast(fighting ? `${rowName(x)} → ${regionName(r)}` : `${rowName(x)} → ${regionName(r)}`);
+  // (sent into a contested region it may not occupy, an enemy's land there beside a neutral's: why it only holds there; since v196)
+  const nb=order==='station' && !W.rOwner[r] && contested(r) && enemyIn(r,PLAYER) ? neutralIn(r,PLAYER) : 0;
+  toast(nb ? `${rowName(x)} → ${regionName(r)} (no occupation: ${W.nations[nb].name} has land there)` : `${rowName(x)} → ${regionName(r)}`);
 }

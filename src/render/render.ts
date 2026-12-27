@@ -11,11 +11,11 @@ import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims, dimsInto, DIMS } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
-import { view, ctx, cam, stepCamAnim } from './camera';
-import { ovC, flushWorld, flushRepaints, SEA } from './terrain';
+import { view, ctx, cam, stepCamAnim, camMoving } from './camera';
+import { ovC, flushWorld, flushRepaints, SEA, tacticalMap } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG, flushPlots } from './sprites';
 import './nature';   // (it paints the trees into the picture's tiles)
-import { CH, tileAt, startTile, buildTile, isReady, nextFrame, tileCols, tileRows, frame, setTileCap, tileCap, tileCount, FC, farAt, buildFar, farIsStale, seeFar, setFarCap, farCap, farCount_, type Tile, type Far } from './tiles';
+import { CH, tileAt, startTile, buildTile, isReady, nextFrame, tileCols, tileRows, frame, setTileCap, tileCap, tileCount, FC, farAt, buildFar, refreshFar, farIsStale, seeFar, setFarCap, farCap, farCount_, type Tile, type Far } from './tiles';
 import { styleOf } from './style';
 import { eliteSprite, personSprite, corpseSprite, woundStage, horseSprite, HORSE_BACK, BODY_X, FEET_Y, spriteTier } from './people';
 import { hiresSprite, hiresKey, corpseHires, horseHires, HI_TOP, HI_SEAT, HI_CORPSE_X, HI_CORPSE_Y, HI_OX, HI_OY, HCW, hiX } from './hires';
@@ -26,7 +26,7 @@ import { H_SOLDIER, TASK_HOME_GO, TASK_HOME_BUILD, TASK_FIX_GO, TASK_FIX, TASK_F
 import { units, unitLabel, occupiedUnit, smithsOf, upgradesWaiting, type Unit } from '../sim/army';
 import { chatter, drawSpeech } from './speech';
 import { paintSmallFlag, flagImage, drawFlag } from './flags';
-import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, PH_FIRE, PHASE_TICKS, BATTLE_TICK } from '../sim/war';
+import { humanById, allied, atWar, inCrisis, HIT_TICKS, armyOf, A_HOME, A_BATTLE, PH_FIRE, PHASE_TICKS, BATTLE_TICK } from '../sim/war';
 import { isTraitor } from '../sim/goods';
 import { settleProblem, bids } from '../sim/territory';
 import { ELITES } from '../sim/elite';
@@ -192,10 +192,100 @@ function drawSelection(now: number){
     ctx.fillStyle=pulse ? '#ffe27a' : '#ffd23f'; ctx.fillRect(px-w,py-1,w*2+1,1); ctx.fillRect(px-w,py+1,w*2+1,1); ctx.fillRect(px-w,py,1,1); ctx.fillRect(px+w,py,1,1);
   }
   if (x.path.length){
-    ctx.strokeStyle='rgba(255,226,122,.85)'; ctx.lineWidth=2; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(x.x*K,x.y*K);
+    const lw=wayWidth(), d=Math.max(4,lw*2);   // (as thick as before close up; zoomed out, never thinner than a screen pixel and a half: since v196)
+    ctx.strokeStyle='rgba(255,226,122,.85)'; ctx.lineWidth=lw; ctx.setLineDash([d,d]); ctx.beginPath(); ctx.moveTo(x.x*K,x.y*K);
     for (let i=0;i<x.path.length;i+=2) ctx.lineTo(x.path[i]*K,x.path[i+1]*K);
     ctx.stroke(); ctx.setLineDash([]);
   }
+}
+/** A way's line width (render pixels): 2 close up, at least 2.4 screen pixels zoomed out. */
+const wayWidth = () => Math.max(2,2.4*cam.dpr/cam.zoom);
+/* ---------- the armies' ways, and the tactical view (since v196) ---------- */
+const SIDE_COL = ['#46e070','#4fa9ff','#ff4b3e','#bdbdb6'];                                                  // ours, an ally's, an enemy's, anyone else's
+const SIDE_WAY = ['rgba(70,224,112,.85)','rgba(79,169,255,.85)','rgba(255,92,72,.9)','rgba(200,200,192,.5)'];
+/** An army's side for the player: 0 ours, 1 an ally's, 2 an enemy's (at war with us, or in a crisis with us), 3 anyone else's. */
+const sideOf = (o: number) => { const k=flagKind(o); return k<0 ? 3 : k; };
+/** Where the armies of the sides in `mask` (bit 1<<side) are going: a dashed line along the way each has still to go, as the army in
+    hand's (drawSelection), in its side's colour, a ring at its end. Enemies' in the plain view too: where one is headed is seen, not guessed. */
+function drawWays(mask: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  const A=W.armies, lw=wayWidth(), d=Math.max(4,lw*2), m=40*K;
+  for (let side=0;side<4;side++){
+    if (!((mask>>side)&1)) continue;
+    let any=false;
+    for (let j=0;j<A.length;j++){
+      const x=A[j]; if (x.mode===A_HOME || x.host>=0 || x.id===client.selected) continue;
+      const P=x.path, G=x.pend; if (!P.length && G.length<2) continue;
+      if (sideOf(x.o)!==side) continue;
+      const ex=(P.length ? P[P.length-2] : G[0])*K, ey=(P.length ? P[P.length-1] : G[1])*K, sx=x.x*K, sy=x.y*K;
+      if (Math.max(sx,ex)<vx0-m || Math.min(sx,ex)>vx1+m || Math.max(sy,ey)<vy0-m || Math.min(sy,ey)>vy1+m){   // (both ends off one side: the middle too, nearly always)
+        let seen=false; for (let i=0;i<P.length && !seen;i+=2){ const px=P[i]*K, py=P[i+1]*K; seen=px>=vx0-m && px<=vx1+m && py>=vy0-m && py<=vy1+m; }
+        if (!seen) continue;
+      }
+      if (!any){ ctx.beginPath(); any=true; }
+      ctx.moveTo(sx,sy);
+      if (P.length) for (let i=0;i<P.length;i+=2) ctx.lineTo(P[i]*K,P[i+1]*K); else ctx.lineTo(ex,ey);
+      ctx.moveTo(ex+lw*2.2,ey); ctx.arc(ex,ey,lw*2.2,0,Math.PI*2);   // (where it is going)
+    }
+    if (!any) continue;
+    ctx.setLineDash([]); ctx.strokeStyle='rgba(10,12,16,.6)'; ctx.lineWidth=lw*2.2; ctx.stroke();   // (a dark edge under it, to be seen on any ground)
+    ctx.setLineDash([d,d]); ctx.strokeStyle=SIDE_WAY[side]; ctx.lineWidth=lw; ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+/** The tactical view's men (render pixels), close enough to tell them apart: each a square in its side's colour on a dark edge, one shape a
+    side (their places worked out once, into TM). */
+let TM=new Float32Array(2048);
+function drawTacMen(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
+  const A=W.armies, m=60*K;
+  for (let side=0;side<4;side++){
+    let n=0;
+    for (let j=0;j<A.length;j++){
+      const x=A[j]; if (x.mode===A_HOME || x.x*K<vx0-m || x.y*K<vy0-m || x.x*K>vx1+m || x.y*K>vy1+m || sideOf(x.o)!==side) continue;
+      const R=x.rows;
+      for (let r=0;r<R.length;r++){ const row=R[r]; for (let i=0;i<row.length;i++){
+        const id=row[i]; if (!id) continue;
+        const p=humanById(id); if (!p || p.hp<=0 || indoors(p) || inBarracks(p)) continue;
+        walkers.at(p.id,p.x,p.y,now); const px=walkers.x*K, py=walkers.y*K;
+        if (px<vx0-4 || py<vy0-6 || px>vx1+4 || py>vy1+4) continue;
+        if (n+2>TM.length){ const g=new Float32Array(TM.length*2); g.set(TM); TM=g; }
+        TM[n++]=px; TM[n++]=py;
+      } }
+    }
+    if (!n) continue;
+    ctx.beginPath(); for (let i=0;i<n;i+=2) ctx.rect(TM[i]-2.5,TM[i+1]-5,5,5);
+    ctx.fillStyle='rgba(10,12,16,.75)'; ctx.fill();
+    ctx.beginPath(); for (let i=0;i<n;i+=2) ctx.rect(TM[i]-1.5,TM[i+1]-4,3,3);
+    ctx.fillStyle=SIDE_COL[side]; ctx.fill();
+  }
+}
+const tacText=new LabelCache();
+/** The tactical view's armies (screen pixels): each one in the field a disc in its side's colour, as big as it is strong, with its men's
+    number; one at home a ring at its barracks; close up (men) only the number, over it. The one in hand ringed in gold; one fighting, in white. */
+function drawTacArmies(now: number, close: boolean){
+  const A=W.armies, w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, fs=Math.round(12*dpr);
+  ctx.font=armyFlagFont[fs] ??= `700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.lineJoin='round';
+  const blink=reduceMotion ? 1 : ((now/250)|0)&1;
+  for (let pass=0;pass<2;pass++) for (let j=0;j<A.length;j++){   // (those at home first, under those in the field)
+    const x=A[j]; if (x.host>=0 || (x.mode===A_HOME ? 0 : 1)!==pass) continue;
+    const side=sideOf(x.o); if (side===3 && x.mode===A_HOME) continue;   // (others' at home: not ours to see)
+    let men=x.men;
+    if (x.mode===A_HOME){ men=0; const P=x.plots; for (let k=0;k<P.length;k++){ const u=unitAt(P[k]); if (u){ const M=u.members; for (let q=0;q<M.length;q++){ const mm=M[q]; if (mm.hp>0 && mm.war<0) men++; } } } }
+    if (men<=0) continue;
+    armyWhereInto(x); const sx=(AWX*K-camX)*zoom, sy=(AWY*K-camY)*zoom;
+    if (sx<-60*dpr || sy<-60*dpr || sx>w+60*dpr || sy>h+60*dpr) continue;
+    const col=SIDE_COL[side], r=Math.min(22,4+Math.sqrt(men)*0.9)*dpr, sel=x.id===client.selected;
+    if (!close || x.mode===A_HOME){
+      ctx.beginPath(); ctx.arc(sx,sy,r,0,Math.PI*2);
+      if (x.mode===A_HOME){ ctx.fillStyle='rgba(10,12,16,.55)'; ctx.fill(); ctx.lineWidth=2.5*dpr; ctx.strokeStyle=col; ctx.stroke(); }
+      else { ctx.fillStyle=col; ctx.globalAlpha=side===3 ? 0.6 : 0.9; ctx.fill(); ctx.globalAlpha=1; ctx.lineWidth=1.5*dpr; ctx.strokeStyle='rgba(10,12,16,.85)'; ctx.stroke(); }
+    }
+    if (sel || (x.mode===A_BATTLE && blink)){ ctx.beginPath(); ctx.arc(sx,sy,r+3.5*dpr,0,Math.PI*2); ctx.lineWidth=2*dpr; ctx.strokeStyle=sel ? '#ffe27a' : '#ffffff'; ctx.stroke(); }
+    const t=tacText.get(men) ?? tacText.set(men,String(men)), tx=sx+r+4*dpr, ty=close && x.mode!==A_HOME ? sy-12*dpr : sy;
+    ctx.lineWidth=Math.max(2,fs*0.28); ctx.strokeStyle='rgba(8,10,14,.92)'; ctx.fillStyle=side===3 ? '#d8d8d0' : col;
+    ctx.strokeText(t,tx,ty); ctx.fillText(t,tx,ty);
+  }
+  ctx.textAlign='center';
 }
 
 let spKey=-2, sp: SettlePlan | string | null=null;
@@ -512,12 +602,48 @@ function edgeOf(r: number){
 }
 /** Lights the edge of region r: a dark rim and a coloured line. */
 function lightRegion(r: number, col: string, alpha: number, vx0: number, vy0: number, vx1: number, vy1: number){
-  const e=edgeOf(r);
-  ctx.fillStyle='rgba(14,10,8,0.55)'; ctx.globalAlpha=alpha;
-  for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x-1,y-1,RS+2,RS+2); }
-  ctx.fillStyle=col;
-  for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x,y,RS,RS); }
+  // (each a shape of all its squares, filled once: since v196; a drawing call a square before, two for every tile of the edge)
+  const e=edgeOf(r); let n=0;
+  ctx.beginPath();
+  for (let i=0;i<e.length;i++){ const t=e[i], x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.rect(x-1,y-1,RS+2,RS+2); n++; }
+  if (!n) return;
+  ctx.globalAlpha=alpha; ctx.fillStyle='rgba(14,10,8,0.7)'; ctx.fill();   // (a little darker than each square's was: overlapping, they darkened each other)
+  ctx.beginPath();
+  for (let i=0;i<e.length;i++){ const t=e[i], x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.rect(x,y,RS,RS); }
+  ctx.fillStyle=col; ctx.fill();
   ctx.globalAlpha=1;
+}
+/* The player's rightful claims (since v123: the free land of a kingdom whose castle his side broke, half price to settle for a minute), as one
+   picture, one pixel a map tile, over the claimed regions only: their free land dark green, their edges green (since v196). It is made again
+   only when land changes hands, at most every CLAIM_REDRAW_MS, and drawn as one image. Before, a square was drawn for every free tile of every
+   claimed region and two for every tile of its edge, every frame: after a big kingdom fell, tens of thousands of calls a frame, for the whole
+   minute, the most of each frame's time. */
+const CLAIM_REDRAW_MS = 300;
+let clC: HTMLCanvasElement | null=null, clG: CanvasRenderingContext2D | null=null, clKey=0, clVer=-1, clAt=-1e9, clX0=0, clY0=0, clW=0, clH=0;
+const CL_FREE=(107<<24)|(0x2e<<16)|(0x6b<<8)|0x1f, CL_EDGE=(230<<24)|(0x3e<<16)|(0x8b<<8)|0x2e;   // (pixels as the canvas keeps them, alpha blue green red: #1f6b2e at .42, #2e8b3e at .9)
+function claimLayer(now: number): boolean {
+  if (W.rRight.length<=1) return false;
+  const M=W.M; let key=0, n=0;
+  for (let r=1;r<RG.n;r++) if (W.rRight[r*M+PLAYER]>W.tickN){ key=(key*31+r)|0; n++; }
+  if (!n) return false;
+  let ver=0; for (let o=1;o<M;o++) ver+=landVer[o];
+  if (clC && key===clKey && (ver===clVer || now-clAt<CLAIM_REDRAW_MS)) return true;
+  clKey=key; clVer=ver; clAt=now;
+  let x0=TW, y0=TH, x1=-1, y1=-1;
+  for (let r=1;r<RG.n;r++){ if (W.rRight[r*M+PLAYER]<=W.tickN) continue; for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], x=t%TW, y=(t/TW)|0; if (x<x0) x0=x; if (x>x1) x1=x; if (y<y0) y0=y; if (y>y1) y1=y; } }
+  if (x1<x0) return false;
+  clX0=x0; clY0=y0; clW=x1-x0+1; clH=y1-y0+1;
+  if (!clC){ clC=document.createElement('canvas'); }
+  if (clC.width<clW || clC.height<clH){ clC.width=Math.max(clC.width,clW); clC.height=Math.max(clC.height,clH); clG=null; }
+  clG??=clC.getContext('2d')!;
+  const img=clG.createImageData(clW,clH), b=new Uint32Array(img.data.buffer);
+  for (let r=1;r<RG.n;r++){
+    if (W.rRight[r*M+PLAYER]<=W.tickN) continue;
+    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (!owner[t] && isLand[t]) b[(((t/TW)|0)-y0)*clW+(t%TW)-x0]=CL_FREE; }
+    const e=edgeOf(r); for (let i=0;i<e.length;i++){ const t=e[i]; b[(((t/TW)|0)-y0)*clW+(t%TW)-x0]=CL_EDGE; }
+  }
+  clG.clearRect(0,0,clC.width,clC.height); clG.putImageData(img,0,0);
+  return true;
 }
 /** The regions the player has a stake in, lit: in its wars, its regions occupied by the enemy (red, pulsing) and the enemy's it occupies (gold);
     and, pointing at free land, the region a click would settle (white if it can be settled, faint red if it can't). */
@@ -528,13 +654,10 @@ function drawStakes(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     if (w===PLAYER && W.wars[PLAYER*M+o]) lightRegion(r,'#ff5a46',pulse,vx0,vy0,vx1,vy1);
     else if (o===PLAYER) lightRegion(r,W.rLegal[r] ? '#ffd23f' : '#c9c9c9',0.7,vx0,vy0,vx1,vy1);
   }
-  // the player's rightful claims (since v123): the free land of a kingdom whose castle it broke, dark green while it is half price to settle
-  if (W.rRight.length>1) for (let r=1;r<RG.n;r++){
-    if (W.rRight[r*M+PLAYER]<=W.tickN) continue;
-    ctx.fillStyle='#1f6b2e'; ctx.globalAlpha=0.42;
-    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]) continue; const x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.fillRect(x,y,RS,RS); }
-    ctx.globalAlpha=1;
-    lightRegion(r,'#2e8b3e',0.9,vx0,vy0,vx1,vy1);
+  // the player's rightful claims (since v123): the free land of a kingdom whose castle his side broke, dark green while it is half price to settle
+  if (claimLayer(now) && clC){
+    const ix0=Math.max(clX0,Math.floor(vx0/RS)-1), iy0=Math.max(clY0,Math.floor(vy0/RS)-1), ix1=Math.min(clX0+clW,Math.ceil(vx1/RS)+1), iy1=Math.min(clY0+clH,Math.ceil(vy1/RS)+1);
+    if (ix1>ix0 && iy1>iy0) ctx.drawImage(clC,ix0-clX0,iy0-clY0,ix1-ix0,iy1-iy0,ix0*RS,iy0*RS,(ix1-ix0)*RS,(iy1-iy0)*RS);
   }
   const t=hover.tile; if (t<0 || owner[t] || !isLand[t] || client.settling || client.placing) return;
   const r=region[t]; if (!r) return;
@@ -900,7 +1023,7 @@ const FAR_CSS = 2;
     steps of a millisecond or less (render/tiles.ts), over as many frames as it takes, what is under it shown meanwhile: before, a tile was
     made whole, 3 to 20 ms (four times that on a slow machine), and the first one missing was always made, the frame late however long it
     took. AHEAD_MS: what a frame on time may spend on tiles ahead of the view, none of them on screen. */
-const TILE_MS = 5, AHEAD_MS = 3;
+const TILE_MS = 5, AHEAD_MS = 3, TILE_MOVING_MS = 3, AHEAD_MOVING_MS = 1.5;   // (the MOVING ones: while the camera moves, since v196)
 let lastRenderAt = 0, workUntil = 0, built = false;   // (when the last frame was drawn; the time this frame's tile work must end by; a tile got made this frame)
 /** The tiles of the picture on screen, made if need be (nearest the middle first, until workUntil), into SH_CX/SH_CY/SH_T (nShown of
     them; SH_T undefined where one isn't ready yet), and shownAll: none missing. (Kept from frame to frame since v188: a list of pairs and of
@@ -950,7 +1073,9 @@ function farOnScreen(vx0: number, vy0: number, vx1: number, vy1: number){
     if (f) seeFar(f); else all=false;
     FA_T[k]=f;
   }
-  for (let k=0;k<n && performance.now()<workUntil;k++) if (FA_T[k] && farIsStale(SH_CX[k],SH_CY[k])) buildFar(SH_CX[k],SH_CY[k],workUntil);   // (the stale ones, nearest first)
+  // the stale ones, nearest first, each only where it changed and at most once a second (since v196: each made again whole before, frame
+  // after frame, late in a game the biggest part of the far picture's cost)
+  for (let k=0;k<n && performance.now()<workUntil;k++) if (FA_T[k] && farIsStale(SH_CX[k],SH_CY[k])) refreshFar(SH_CX[k],SH_CY[k],workUntil);
   for (let k=n;k<nFar;k++) FA_T[k]=undefined;
   nFar=n; farAll=all;
 }
@@ -963,7 +1088,7 @@ function farFromShown(){
     const f=farAt(t.cx,t.cy);
     if (f && !farIsStale(t.cx,t.cy)){ seeFar(f); continue; }
     if (performance.now()>=until) break;
-    buildFar(t.cx,t.cy,until);
+    if (f){ refreshFar(t.cx,t.cy,until); seeFar(f); } else buildFar(t.cx,t.cy,until);   // (stale: the part that changed copied, since v196)
   }
 }
 /** The rectangle (render pixels) work ahead is done in, and the point it is done nearest first from: close up (or over the far picture),
@@ -987,7 +1112,7 @@ function nearestAhead(want: (cx: number, cy: number) => boolean){
   for (let cy=cy0;cy<=cy1;cy++) for (let cx=cx0;cx<=cx1;cx++){ if (!want(cx,cy)) continue; const d=((cx+0.5)*CH-AFX)**2+((cy+0.5)*CH-AFY)**2; if (d<bd){ bd=d; best=cy*tileCols()+cx; } }
   return best;
 }
-const farWanted = (cx: number, cy: number) => !farAt(cx,cy) || farIsStale(cx,cy);
+const farWanted = (cx: number, cy: number) => !farAt(cx,cy);   // (missing only, since v196: a stale one is brought up to date once it is on screen)
 const tileWanted = (cx: number, cy: number) => { const t=tileAt(cx,cy); return !t || !isReady(t); };
 /** Far tiles ahead (since v193), until `until`: over the overview those on screen once the far picture begins; over the far picture a ring
     round the view. Kept within three quarters of the far tiles kept. */
@@ -1252,6 +1377,8 @@ export function render(now: number, dt: number){
   if (client.state!=='intro') updateNames();
   client.overview=ov;
   if (near && client.coalView) client.coalView=0;   // (zoomed in to the map close up: the coalition view is let go; since v125)
+  const tac=client.tactical && client.state==='play' && !client.photo;   // the tactical view (since v196): the plain grey map and the armies, nothing else
+  const tacMap=tacticalMap(tac);
 
   ctx.setTransform(1,0,0,1,0,0);
   drawSeaRound(w,h,camX,camY,zoom);
@@ -1260,15 +1387,16 @@ export function render(now: number, dt: number){
   { const zd=DETAIL_CSS*dpr/RS; setTileCap((Math.ceil(w/zd/CH)+3)*(Math.ceil(h/zd/CH)+3)*1.4); }   // (what the screen shows at the switch, and a ring round it)
   { const zf=FAR_CSS*dpr/RS; setFarCap((Math.ceil(w/zf/CH)+3)*(Math.ceil(h/zf/CH)+3)*1.4); }   // (the same for the far picture, at its switch)
   nextFrame();   // (every frame since v193: it moved only close up before, and over the overview the work ahead stopped after its first tile)
-  const t0=performance.now(); workUntil=t0+TILE_MS; built=false;
-  if (detail) tilesOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nShown;k++) SH_T[k]=undefined; nShown=0; shownAll=true; }
-  if (near && !detail) farOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nFar;k++) FA_T[k]=undefined; nFar=0; farAll=true; }
+  const t0=performance.now(), moving=camMoving(now); workUntil=t0+(moving ? TILE_MOVING_MS : TILE_MS); built=false;   // (less while the camera moves: since v196; what isn't made yet shows its far copy, or the overview, meanwhile)
+  if (detail && !tacMap) tilesOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nShown;k++) SH_T[k]=undefined; nShown=0; shownAll=true; }
+  if (near && !detail && !tacMap) farOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nFar;k++) FA_T[k]=undefined; nFar=0; farAll=true; }
   const gap=now-lastRenderAt; lastRenderAt=now;
+  if (tacMap){ ovPart(tacMap,vx0,vy0,vx1,vy1); drawTactical(now,dt,zs,detail,vx0,vy0,vx1,vy1,w,h,zoom,camX,camY,dpr,nameA); return; }   // (none of the map's picture made or drawn meanwhile)
   if (gap<18){   // (work ahead only in a frame on time, and in what is left of its tile time: one running late is not made later still)
-    const until=Math.min(workUntil,performance.now()+AHEAD_MS);
+    const until=Math.min(workUntil,performance.now()+(moving ? AHEAD_MOVING_MS : AHEAD_MS));
     if (detail){ if (shownAll){ if (css<DETAIL_CSS*2) farFromShown(); tilesAhead(true,w,h,zoom,dpr,until); } }
     else if (near){ if (farAll){ if (css>=(FAR_CSS+DETAIL_CSS)/2){ tilesAhead(false,w,h,zoom,dpr,until); farAhead(true,w,h,zoom,dpr,until); } else { farAhead(true,w,h,zoom,dpr,until); tilesAhead(false,w,h,zoom,dpr,until); } } }   // (the switch nearer first)
-    else farAhead(false,w,h,zoom,dpr,until);
+    else if (css>=FAR_CSS*0.55 || cam.zt>cam.zoom) farAhead(false,w,h,zoom,dpr,until);   // (over the overview only near the far picture, or zooming toward it: since v196 always, a far tile or more made every frame for nobody to see)
   }
   if (built) flushWorld();   // (a tile made this frame: its ground goes up at once)
   if (!near){
@@ -1317,6 +1445,7 @@ export function render(now: number, dt: number){
   if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
   if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
+  if (client.state==='play') drawWays(1<<2,vx0,vy0,vx1,vy1);   // where the enemies' armies are going (since v196)
 
   // particles (those off screen, since v185, not drawn: smoke drifts on for seconds after its fire has scrolled away)
   drawParticles(vx0,vy0,vx1,vy1,zoom);
@@ -1339,7 +1468,8 @@ export function render(now: number, dt: number){
   if (nameA>0) drawLandNames(nameA,now);
   { const fa=clamp((DETAIL_CSS+ARMY_FADE-css)/ARMY_FADE,0,1); if (fa>0 && client.state==='play') drawArmyFlags(fa); }   // (the armies' flags: from a little above the picture close up all the way out, as before v193; the far picture between shows no men)
   // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
-  // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side)
+  // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side; since v196
+  // only the pushes he is in: his, and those into his ground)
   if (client.state==='play') drawBids(now,w,h,zoom,camX,camY,dpr,zs);
   // each barracks' army over its roof: soldiers there over its room, and the army by tier
   if (zs>=1.5) drawUnitLabels(w,h,zoom,camX,camY,dpr,zs);
@@ -1352,6 +1482,24 @@ export function render(now: number, dt: number){
   // people talking, once close enough to see who
   if (zs>=1.5){ chatter(now); drawSpeech(ctx,now,camX,camY,zoom,dpr,w,h); }
   drawFloats(now,zoom,camX,camY,dpr);
+  ctx.globalAlpha=1;
+}
+/** The rest of a frame of the tactical view (since v196), over its map: every side's ways, the men close up, the fights' sparks, the
+    pointer, then the kingdoms' and regions' names and the armies. */
+function drawTactical(now: number, dt: number, zs: number, detail: boolean, vx0: number, vy0: number, vx1: number, vy1: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, nameA: number){
+  const close=zs>=1.2 && detail;
+  if (client.selected>=0) drawSelection(now);
+  drawWays(15,vx0,vy0,vx1,vy1);
+  if (close) drawTacMen(now,vx0,vy0,vx1,vy1);
+  drawHits(now,vx0,vy0,vx1,vy1);
+  if (hover.tile>=0 && hover.mouse) drawHover(zoom,dpr);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
+  drawKingdomNames(now,dt,w,h,zoom,camX,camY,dpr,nameA);
+  ctx.globalAlpha=1;
+  if (nameA>0) drawLandNames(nameA*0.55,now);   // (fainter: the armies are what this view is for)
+  if (zs>=0.35) drawRegionNames(w,h,zoom,camX,camY,dpr,zs);
+  drawTacArmies(now,close);
   ctx.globalAlpha=1;
 }
 /** (render, since v187 in parts: in one piece it was too big for the browser's optimising compiler, and ran unoptimised) */
@@ -1630,7 +1778,7 @@ function drawBids(now: number, w: number, h: number, zoom: number, camX: number,
   {
     const fs=Math.round(Math.min(18,Math.max(12,zs*3.2))*dpr);
     ctx.lineWidth=Math.max(2,fs*0.22);
-    const live=bids(); let set=false;
+    const live=bids(PLAYER); let set=false;   // (since v196 only those the player is in: his own pushes, and those into his ground; every push on the map before)
     if (bidAt.size) for (const r of bidAt.keys()){ let on=false; for (let i=0;i<live.length;i++) if (live[i].r===r){ on=true; break; } if (!on) bidAt.delete(r); }
     for (let bi=0;bi<live.length;bi++){ const b=live[bi];
       // (since v124 it keeps its place, moving to the border's new middle only every 3 seconds, with a short glide: not with every tile bought)

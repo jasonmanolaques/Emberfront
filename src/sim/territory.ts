@@ -200,10 +200,11 @@ export function stepBids(){
 }
 /** The pushes into another kingdom's ground under way (since v122): who pushes, the gold it has left, and the middle of its front (tiles),
     for the counter the map shows over each. */
-export function bids(){
+export function bids(viewer=0){
   const out: { o: number; gold: number; x: number; y: number; r: number }[]=[];
   for (let $i=0, $L=W.attacks; $i<$L.length; $i++){ const A=$L[$i];
     if (A.done || !A.reg || !A.eat || !A.front.length || W.rOwner[A.reg]) continue;
+    if (viewer && A.att!==viewer && !pushesOn(A,viewer)) continue;   // (for one kingdom's eyes, since v196: only the pushes it makes, or that eat into its own ground)
     let sx=0, sy=0; for (let $i=0, $L=A.front; $i<$L.length; $i++){ const t=$L[$i]; sx+=t%TW; sy+=(t/TW)|0; }
     out.push({ o:A.att, gold:A.gold, x:sx/A.front.length, y:sy/A.front.length, r:A.reg });
   }

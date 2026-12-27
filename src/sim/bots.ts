@@ -7,7 +7,7 @@ import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS,
 import { UNIT_SIZE, units, type Unit } from './army';
 import { eliteStructure, GATHERERS, dimsInto, DIMS, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortSlots, towersOf, towerProblem, buildTower, capitalIn, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
-import { waiting, FORT_UPKEEP, contested } from './war';
+import { waiting, FORT_UPKEEP, contested, neutralIn } from './war';
 import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeaceSteps, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrderSteps, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
 import { tileOf } from './population';
@@ -521,7 +521,7 @@ const taken = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (
 function targetsOf(n: Nation, d: number){
   const id=n.id, D=W.nations[d], cap=D.capTile>=0 ? region[D.capTile] : -1;
   const all: number[]=[]; let regs=0;
-  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d && !(contested(r) && W.rCount[r*W.M+d]>0)) continue; regs++; const k=W.rOcc[r]; if (k!==id && (!k || atWar(id,k)) && RG.flag[r]>=0) all.push(r); }   // (what a co-belligerent holds is left to it: take what else there is)   // (its regions, and contested ones it has land in: since v107)
+  for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d && !(contested(r) && W.rCount[r*W.M+d]>0 && !neutralIn(r,id))) continue; regs++; const k=W.rOcc[r]; if (k!==id && (!k || atWar(id,k)) && RG.flag[r]>=0) all.push(r); }   // (what a co-belligerent holds is left to it: take what else there is)   // (its regions, and contested ones it has land in: since v107)
   const rest=all.filter(r => r!==cap), near=rest.filter(r => besideHeld(id,r));
   if (near.length) return near;
   if (all.includes(cap) && (regs<=1 || outlook(n,d)>0.2)) return [cap];   // (its castle once there is nothing else near to take)

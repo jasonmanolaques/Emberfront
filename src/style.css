@@ -300,6 +300,8 @@ button.pick #pcName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;wh
 #command .x{width:26px;height:26px;padding:0;font-size:15px;line-height:1}
 #cmRename{font-size:13px!important}
 #cmRename[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#cmTac svg{display:block;margin:auto}
+#cmTac[aria-pressed=true]{border-color:#46e070;color:#46e070;box-shadow:0 0 0 2px rgba(70,224,112,.35)}
 #cmList{display:grid;gap:5px;overflow-y:auto;align-content:start}
 #cmList .arow{display:grid;gap:4px}
 #cmList .ahead{display:grid;gap:1px;text-align:left;padding:5px 8px;font-size:13px;width:100%;background-image:linear-gradient(90deg,rgba(143,192,255,.26) var(--full,0%),transparent var(--full,0%));transition:background-size .3s}

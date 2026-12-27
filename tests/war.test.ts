@@ -963,6 +963,29 @@ describe('occupations shared (since v105)', () => {
     makePeace(1,2);
     expect(W.rOwner[r]).toBe(1);   // (the whole region his)
   });
+  it('a contested region with any of the enemy\'s land in it is occupied whatever their shares; one with a neutral\'s land too is not (since v196)', () => {
+    world(2); const { home }=lands(0);
+    const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+1,by); if (region[N(2).capTile]===r || region[N(3).capTile]===r) return;
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    // a tenth each to us and the enemy, the rest free: both of us can take it, and at the peace it is the taker's, whole
+    tiles.forEach((t,i) => setOwner(t,i%10===0 ? 1 : i%10===1 ? 2 : 0)); census(); updateRegions();
+    expect(W.rOwner[r]).toBe(0); expect(contested(r)).toBe(true);
+    const a=army(1,10,home); war(1,2);
+    expect(orderFor(1,a.id,r)).toBe('attack'); expect(armyProblem(1,a.id,'attack',r)).toBeNull();
+    // a neutral's land there as well: not ours to occupy (in the peace it would go whole to us, theirs with it); sent, the army only holds there
+    const nt=tiles.find(t => !owner[t])!; setOwner(nt,3); census(); updateRegions();
+    expect(armyProblem(1,a.id,'attack',r)).toMatch(/has land there/);
+    expect(orderFor(1,a.id,r)).toBe('station');
+    expect(armyOrder(1,a.id,'station',r)).toBe(true);
+    until(() => a.mode===A_HOLD, 6000); run(CAPTURE_TICKS*3);
+    expect(W.rOcc[r]).toBe(0);
+    // the neutral gone from it: it is taken, and goes whole to us at the peace
+    setOwner(nt,0); census(); updateRegions();
+    expect(armyProblem(1,a.id,'attack',r)).toBeNull();
+    until(() => W.rOcc[r]===1, CAPTURE_TICKS*4);
+    makePeace(1,2);
+    expect(W.rOwner[r]).toBe(1); expect(tiles.every(t => owner[t]===1)).toBe(true);
+  });
   it('a capital on the shore is held from dry ground of its region, never from the sea', () => {
     newWorld(5,'europe-s'); 
     for (const n of W.nations.slice(1)){ if (n.capTile<0) continue; const r=region[n.capTile], [x,y]=siteOf(r), t=((y/2)|0)*TW+((x/2)|0); expect(isLand[t]).toBe(1); expect(region[t]).toBe(r); }
@@ -1471,6 +1494,17 @@ describe('v123', () => {
     expect(CLAIM_TICKS).toBe(60*GAME_SPEED*10);
     run(CLAIM_TICKS);
     expect(tileCost(1,0,t)).toBeCloseTo(GOLD_PER_TILE);
+  });
+  it('the claim is the winning side\'s alone (since v196): the castle\'s stormer and its allies at war, not a kingdom at war with the loser on its own', () => {
+    world(3); const { theirs }=lands(2); expect(W.nations[4]?.alive).toBe(true);
+    const M_=M(), at=(a: number, b: number) => { for (const i of [a*M_+b, b*M_+a]){ W.atWar[i]=1; W.wars[i]=1; } };
+    at(1,2); at(3,2); at(4,2); W.ally[1*M_+3]=W.ally[3*M_+1]=1;   // (3 our ally in the war; 4 at war with 2 apart from us)
+    annex(2,1); run(2);
+    const r=theirs[0], t=RG.tiles[RG.start[r]];
+    expect(owner[t]).toBe(0);
+    expect(tileCost(1,0,t)).toBeCloseTo(GOLD_PER_TILE/2);
+    expect(tileCost(3,0,t)).toBeCloseTo(GOLD_PER_TILE/2);   // (the ally that fought beside us)
+    expect(tileCost(4,0,t)).toBeCloseTo(GOLD_PER_TILE);     // (at war with the loser, but not on our side)
   });
 });
 

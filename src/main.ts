@@ -7,14 +7,14 @@ import { W, owner, isLand, terr, road, pType, pOwner, pVar, pBurn, pTimer, pHp, 
 import { findBlock, queueCommand } from './sim/sim';
 import { plotProblem, navalSite } from './sim/buildings';
 import { client } from './client';
-import { view, resize, cam } from './render/camera';
+import { view, camMoving, resize, cam } from './render/camera';
 import { ovBuf, recoverTerrain } from './render/terrain';
 import { drawPlotAndNeighbours } from './render/sprites';
 import { render, resetGhosts, noteSplat, drawnPerson } from './render/render';
 import { on as simOn } from './sim/events';
 import { resetPeople } from './render/people';
 import { shots, fx } from './render/effects';
-import { tileStats } from './render/tiles';
+import { tileStats, resetTiles, makeTile, CH } from './render/tiles';
 import { updateHUD } from './ui/hud';
 import { updateTutorial, tutorialFrame } from './ui/tutorial';
 import { setupTitle } from './ui/title';
@@ -53,15 +53,23 @@ $('crashCopy').addEventListener('click',() => { try { navigator.clipboard.writeT
 $('crashX').addEventListener('click',() => { crash.hidden=true; });
 window.addEventListener('error',e => fault('script',e.error ?? e.message));
 window.addEventListener('unhandledrejection',e => fault('promise',e.reason));
+/* While the camera moves (a zoom, a glide, a pan: camera.ts camMoving), the simulation's slices in a frame are held to what the frame has
+   left after drawing it (drawMs: the drawing's own time, smoothed), CAM_FRAME_MS in all, MOVE_SIM_MIN at least (since v196): zooming on a
+   slow machine was a frame of up to 12 ms of the game's ticks, then the drawing on top, two or three times the 16.7 a frame has. Alone, the
+   game's clock runs that much slower while the camera moves; online, the turns pile up meanwhile and are caught up once it rests (behind
+   by more than ONLINE_BEHIND turns, they go at their own pace whatever the camera does). */
+const CAM_FRAME_MS = 13, MOVE_SIM_MIN = 2, ONLINE_BEHIND = 8;
+let drawMs = 6;
 function frame(now: number){
   requestAnimationFrame(frame);   // (first: whatever fails below, the next frame comes)
   const dt=Math.min(0.25,(now-last)/1000); last=now;
   const running = client.state==='play';
+  const simCap = camMoving(now) ? Math.max(MOVE_SIM_MIN,CAM_FRAME_MS-drawMs) : Infinity;
   let ran=0;   // (ticks this frame: the panels are brought up to date on a frame without one, when they can wait; since v182)
   if (client.online){
     // online: the game moves only by the server's turns (ui/online.ts), a tick at a time in slices like the game alone (below): each frame
     // the share of the turns' ticks its own time calls for (20 a second), more when turns pile up, much more when far behind
-    try { const q=behind(); ran=playTurns(q>20 ? 40 : sliceBudget(dt*20+Math.max(0,q-1)*net.ticksPerTurn*0.5)); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
+    try { const q=behind(); ran=playTurns(q>20 ? 40 : Math.min(sliceBudget(dt*20+Math.max(0,q-1)*net.ticksPerTurn*0.5),q>ONLINE_BEHIND ? Infinity : simCap)); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
   } else if (running){
     acc+=dt*client.speed;
     if (client.tutorial){
@@ -74,7 +82,7 @@ function frame(now: number){
       // (game.ts stepSlices, since v184): a frame gets the share of a tick its own time calls for, a little more to catch up when behind (12 ms
       // at most); a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture
       const due=dt*client.speed/TICK+Math.max(0,acc/TICK-1)*0.5;
-      try { ran=stepSlices(performance.now()+sliceBudget(due),() => { if (acc>=TICK){ acc-=TICK; return true; } return false; }); } catch (e){ acc=0; fault('simulation',e); }
+      try { ran=stepSlices(performance.now()+Math.min(sliceBudget(due),simCap),() => { if (acc>=TICK){ acc-=TICK; return true; } return false; }); } catch (e){ acc=0; fault('simulation',e); }
     }
     if (acc>=TICK*2) acc=TICK*2;
   } else if (client.state==='pick'){
@@ -82,7 +90,9 @@ function frame(now: number){
     acc+=dt*client.speed;
     try { while (acc>=TICK){ acc-=TICK; if (advance()){ acc=0; finishPick(); break; } } pickBanner(); } catch (e){ acc=0; fault('choosing',e); }
   }
-  try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
+  { const t0=performance.now();
+    try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
+    drawMs+=(Math.min(40,performance.now()-t0)-drawMs)*0.1; }
   if (client.tutorial) tutorialFrame();
   pulseTick(now);
   // (a frame that ran the simulation leaves the panels to the next, up to 150 ms late: since v182)
@@ -108,6 +118,14 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   run:(n: number)=>{ for (let i=0;i<n;i++) step(); }, attack:(t: number, r?: number)=>playerAttack(t,r), setSoldierShare, command:(c: unknown)=>queueCommand(c as never), get humans(){return W.humans;}, get cam(){return cam;},
   get armies(){return W.armies;}, get units(){return units;}, UNIT_SIZE, get W(){return W;}, i18nMissing, get RG(){return RG;}, get region(){return region;}, cede:(r: number, o: number)=>{ finishTick(); cedeRegion(r,o); }, own:(t: number, o: number)=>{ finishTick(); setOwner(t,o); }, annex:(l: number, w: number)=>{ finishTick(); annex(l,w); },   // (a tick half done finished first: these change the world)
   get shots(){return shots;}, get particles(){return fx.pcount;}, get tileStats(){return tileStats;},
+  /** (the zoom benchmark) Every tile of the picture let go, then n made afresh round the middle of the player's land, all at once: the
+      milliseconds that took, for the ground, the nature and the buildings. */
+  collapseBench:(o: number, w: number)=>{ const t0=performance.now(); annex(o,w); return +(performance.now()-t0).toFixed(1); },
+  tileBench:(n: number)=>{ const me=W.nations[1], cx=Math.floor((me ? me.sumX/Math.max(1,me.tiles) : TW/2)*RS/CH), cy=Math.floor((me ? me.sumY/Math.max(1,me.tiles) : TH/2)*RS/CH);
+    resetTiles(); const s0={ ...tileStats }, t0=performance.now(); let k=0;
+    for (let r=0;k<n && r<8;r++) for (let y=cy-r;y<=cy+r && k<n;y++) for (let x=cx-r;x<=cx+r && k<n;x++){ if (Math.max(Math.abs(x-cx),Math.abs(y-cy))!==r || x<0 || y<0 || x>=Math.ceil(TW*RS/CH) || y>=Math.ceil(TH*RS/CH)) continue; makeTile(x,y); k++; }
+    const ms=performance.now()-t0; resetTiles();
+    return { tiles:k, ms:+ms.toFixed(1), ground:+(tileStats.ground-s0.ground).toFixed(1), nature:+(tileStats.nature-s0.nature).toFixed(1), objects:+(tileStats.objects-s0.objects).toFixed(1) }; },
   setHp:(q: number, v: number)=>{ pHp[q]=v; }, redraw:(q: number)=>drawPlotAndNeighbours(q), openArmy, openDiplomacy,
   splat:noteSplat, get on(){ return simOn; }, renderMs:(n: number)=>{ const t=performance.now(); for (let i=0;i<n;i++) render(performance.now(),0); return (performance.now()-t)/n; },
   eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=Math.ceil((ELITES.length-1)/cols)*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);

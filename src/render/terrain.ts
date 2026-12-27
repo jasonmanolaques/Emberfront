@@ -6,7 +6,7 @@
    pixel a map tile, shows the whole map when it is zoomed too far out for the detail: the ground's
    colours, the kingdoms and their borders, occupied land, roads and towns. */
 import { client } from '../client';
-import { TW, TH, NT, RS, PW, T_DEEP, T_WATER, T_SHALLOW, T_GRASS, T_DRY, T_FOREST, T_DESERT, T_HILLS, T_MOUNT, T_BEACH, T_SNOW, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_PART, B_SITE, B_WORKS } from '../core/constants';
+import { TW, TH, NT, RS, PW, PLAYER, T_DEEP, T_WATER, T_SHALLOW, T_GRASS, T_DRY, T_FOREST, T_DESERT, T_HILLS, T_MOUNT, T_BEACH, T_SNOW, B_EMPTY, B_HOUSE, B_FARM, B_TOWER, B_CASTLE, B_CPART, B_RUINS, B_PART, B_SITE, B_WORKS } from '../core/constants';
 import { clamp, hexRGB, mixc, pack, type RGB } from '../core/util';
 import { W, owner, occ, terr, isLand, waste, elev, road, pType, pMain, pOwner, pCenter } from '../sim/state';
 import { styleOf } from './style';
@@ -48,14 +48,40 @@ const dirtyTiles = new Set<Tile>();    // tiles of the picture whose ground is s
 /** The browser lost the drawing surface (a graphics reset: the canvases came back blank): the tiles are let go, to be painted again from the map, and the whole overview is uploaded again. */
 export function recoverTerrain(){
   resetTiles(); dirtyTiles.clear();
-  ovAll=true;
+  ovAll=true; tacLive=false;
 }
 /** A new map: lets the picture's tiles go, and fits the overview to the map's size. */
 export function sizeTerrain(){
-  resetTiles(); dirtyTiles.clear();
+  resetTiles(); dirtyTiles.clear(); tacLive=false;
   if (ovC.width===TW && ovC.height===TH) return;
   ovC.width=TW; ovC.height=TH;
   ovImg=ovctx.createImageData(TW,TH); ovBuf=new Uint32Array(ovImg.data.buffer); ovBase=new Uint32Array(NT);
+}
+/* ---------- the tactical map (since v196) ----------
+   The Armies panel's tactical view: the map plain grey, one pixel a map tile, the player's own land a shade lighter, every kingdom's border
+   darker, the regions' lines faint, and nothing on it but the armies (render.ts). Kept up to date only while it is shown: painted whole
+   when it is turned on (tacticalMap), then tile by tile as the overview is (ovPaint), and uploaded with it (flushWorld). */
+export const tacC = document.createElement('canvas'); tacC.width = 1; tacC.height = 1;
+const tacctx = tacC.getContext('2d') as CanvasRenderingContext2D;
+let tacImg: ImageData | null = null, tacBuf = new Uint32Array(0), tacLive = false;
+const TAC_SEA=pack(38,43,50), TAC_FREE=pack(150,150,146), TAC_HELD=pack(124,125,123), TAC_MINE=pack(158,162,156), TAC_EDGE=pack(70,72,74), TAC_LINE=pack(96,98,98);
+function tacPaint(t: number){
+  if (!isLand[t]){ tacBuf[t]=TAC_SEA; return; }
+  const x=t%TW, y=(t/TW)|0, o=owner[t];
+  let c=!o ? TAC_FREE : o===PLAYER ? TAC_MINE : TAC_HELD;
+  if (o){ const edge=(xx: number, yy: number) => xx<0 || yy<0 || xx>=TW || yy>=TH || owner[yy*TW+xx]!==o; if (edge(x-1,y) || edge(x+1,y) || edge(x,y-1) || edge(x,y+1)) c=TAC_EDGE; }
+  if (c!==TAC_EDGE){ const rg=region[t]; if (rg && ((x>0 && isLand[t-1] && region[t-1]!==rg) || (y>0 && isLand[t-TW] && region[t-TW]!==rg))) c=mixP(c,TAC_LINE,0.6); }
+  tacBuf[t]=c;
+}
+/** The tactical map, kept up to date from now on (on), or no longer (off: it is painted whole again the next time it is wanted). */
+export function tacticalMap(on: boolean): HTMLCanvasElement | null {
+  if (!on){ tacLive=false; return null; }
+  if (!tacLive){
+    if (tacC.width!==TW || tacC.height!==TH || !tacImg){ tacC.width=TW; tacC.height=TH; tacImg=tacctx.createImageData(TW,TH); tacBuf=new Uint32Array(tacImg.data.buffer); }
+    for (let t=0;t<NT;t++) tacPaint(t);
+    tacctx.putImageData(tacImg,0,0); tacLive=true;
+  }
+  return tacC;
 }
 
 /** Stable per-pixel hash for the current map (texture variation, tree placement). */
@@ -221,6 +247,7 @@ function ovPaint(t: number){
   const rg=client.photo ? 0 : region[t]; if (rg && ((x>0 && isLand[t-1] && region[t-1]!==rg) || (y>0 && isLand[t-TW] && region[t-TW]!==rg))) c=mixP(c,REGION_LINE,0.28);   // (the regions' lines, faint)
   const sz=RG.sea.length && !client.photo ? RG.sea[t] : 0; if (sz && ((x>0 && RG.sea[t-1] && RG.sea[t-1]!==sz) || (y>0 && RG.sea[t-TW] && RG.sea[t-TW]!==sz))) c=mixP(c,SEA_LINE,0.18);   // (and where one sea ends and the next begins, fainter)
   ovBuf[t]=c;
+  if (tacLive) tacPaint(t);
   ovDirty(x,y);
   markFar(x*RS,y*RS,x*RS+RS-1,y*RS+RS-1);   // (every change to the ground comes this way: the far picture over it is stale; since v193)
 }
@@ -305,8 +332,12 @@ export function flushWorld(){
     if (ovAll){ x0=0; y0=0; x1=TW-1; y1=TH-1; }
     else for (const b of obDirty){ if (obX0[b]<x0) x0=obX0[b]; if (obY0[b]<y0) y0=obY0[b]; if (obX1[b]>x1) x1=obX1[b]; if (obY1[b]>y1) y1=obY1[b]; }
     ovctx.putImageData(ovImg,0,0,x0,y0,x1-x0+1,y1-y0+1);
+    if (tacLive && tacImg) tacctx.putImageData(tacImg,0,0,x0,y0,x1-x0+1,y1-y0+1);
   }
-  else for (const b of obDirty) ovctx.putImageData(ovImg,0,0,obX0[b],obY0[b],obX1[b]-obX0[b]+1,obY1[b]-obY0[b]+1);
+  else for (const b of obDirty){
+    ovctx.putImageData(ovImg,0,0,obX0[b],obY0[b],obX1[b]-obX0[b]+1,obY1[b]-obY0[b]+1);
+    if (tacLive && tacImg) tacctx.putImageData(tacImg,0,0,obX0[b],obY0[b],obX1[b]-obX0[b]+1,obY1[b]-obY0[b]+1);
+  }
   for (const b of obDirty) obX1[b]=-1;
   obDirty.length=0; ovAll=false;
   for (const c of dirtyTiles){
