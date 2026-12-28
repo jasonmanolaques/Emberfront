@@ -8,6 +8,7 @@ import { client } from '../client';
 import { queueCommand } from '../sim/sim';
 import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, declareProblem, inCrisis, crisisWait, occupiedBy, goalsOpen, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
 import { RG } from '../sim/regions';
+import { smallRules } from '../sim/modes';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
 import { $, bottomOf, setHTML, forgetHTML, txt, tip, isPhone } from './dom';
@@ -48,10 +49,11 @@ export function refreshDiplomacy(){
   rel.textContent+=leaderOf(target)===PLAYER ? ' · your protectorate' : leaderOf(PLAYER)===target ? ' · your federation leader' : '';
   if (traitorLeft(target)) rel.textContent+=' · faction traitor';
   refreshTreaties();
-  const warBtn=$('dWar') as HTMLButtonElement, why=declareProblem(PLAYER,target);
+  const warBtn=$('dWar') as HTMLButtonElement, why=declareProblem(PLAYER,target), locked=smallRules();
   warBtn.textContent = '⚔ Declare war';
+  warBtn.hidden=locked;   // (a 1v1 or 2v2 is one war from start to end: nothing to declare, since v199)
   warBtn.disabled=!!why; tip(warBtn,why ?? `War in ${secs(CRISIS_TICKS)} s`);
-  txt($('dNote'),why && why!=='You are already at war' ? why : '');
+  txt($('dNote'),locked ? (war ? 'At war to the end: provinces you take are yours at once' : '') : why && why!=='You are already at war' ? why : '');
 }
 
 /* ---------- the war's preview: before war is declared, the strength of both sides, with the allies each may call ---------- */
@@ -218,6 +220,10 @@ export function updateWarChips(){
         const offered=f.iOffer ? `<button class="fword" disabled>${f.myGoals ? 'War goals demanded…' : 'White peace offered…'}</button>` : '';
         const open=goalsOpen(PLAYER,f.o), demand=open ? b(f.o,'goals','Demand war goals',`Peace with ${N.name}: ${goals}`) : `<button class="fword" disabled title="Occupy something first">Demand war goals</button>`;
         acts=offer+(offered || (demand+b(f.o,'white','White peace','Peace, borders as before')));
+      }
+      if (smallRules()){   // (a 1v1 or 2v2: no peace, nothing occupied; what is taken is kept at once. The regions each side has: since v199)
+        let a=0, z=0; for (let r=1;r<RG.n;r++){ if (W.rOwner[r]===PLAYER) a++; else if (W.rOwner[r]===f.o) z++; }
+        return `<div class="wfront"><span class="wfl"><i class="flag" style="${flagCSS(N.code)}"></i><span class="wn">${esc(N.name)}</span> · regions ${a} : ${z}</span></div>`;
       }
       return `<div class="wfront"><span class="wfl"><i class="flag" style="${flagCSS(N.code)}"></i><span class="wn">${esc(N.name)}</span> · held ${sum(mine)} : ${sum(theirs)}</span><div class="fwords">${acts}</div></div>`;
     }).join('');

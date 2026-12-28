@@ -489,6 +489,17 @@ export function cedeRegion(r: number, o: number){
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]!==o) setOwnerHook(t,o,true); }
   on.regionChanged(r,o,prev);
 }
+/** Kingdom a takes region r in a war of a 1v1 or 2v2 (since v199: nothing is occupied there): a controlled region goes over to it whole, its
+    buildings, works and towers with it (cedeRegion); in a contested one (nobody controls it) the ground of each kingdom a is at war with is
+    a's, with what stands on it, and the region is a's as soon as a holds it all (as when settling). */
+export function conquerRegion(r: number, a: number){
+  if (W.rOwner[r]){ cedeRegion(r,a); return; }
+  freeRegion(r);
+  for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], o=owner[t]; if (o && o!==a && W.atWar[o*W.M+a]) setOwnerHook(t,a,true); }
+  check(r);
+  W.rFlag[r]=W.rOwner[r]===a ? 1 : 0;
+  on.regionChanged(r,W.rOwner[r],0);
+}
 /** Region r is occupied by a: its owner's ground there is held by a (it pays its owner no tax). */
 export function occupyRegion(r: number, a: number){
   const d=W.rOwner[r];

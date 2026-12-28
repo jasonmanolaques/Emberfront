@@ -840,6 +840,36 @@ describe('watchtowers of an occupied region', () => {
   });
 });
 
+describe('1v1 and 2v2: one war, and a region taken is the taker\'s at once (v199)', () => {
+  it('a region an army takes in a 1v1 is its kingdom\'s there and then, whole: nothing occupied, nothing burnt, its works and barracks with it', () => {
+    world(); const { home, theirs }=lands(1);
+    const D=N(2); D.gold=1e6;
+    let pq=-1, bq=-1;
+    for (let q=0;q<NP && (pq<0 || bq<0);q++){ if (region[pCenter[q]]!==theirs[0]) continue; D.stock=[100,100,100];
+      if (pq<0 && !placeProblem(D,q,B_PLANTATION) && build(D,q,B_PLANTATION)) pq=q; else if (bq<0 && !placeProblem(D,q,B_BARRACKS) && build(D,q,B_BARRACKS)) bq=q; }
+    expect(pq).toBeGreaterThanOrEqual(0); expect(bq).toBeGreaterThanOrEqual(0);
+    const a=army(1,10,home);
+    war(1,2,theirs); W.mode='duel';
+    armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => W.rOwner[theirs[0]]===1, CAPTURE_TICKS*4);
+    expect(W.rOcc[theirs[0]]).toBe(0); expect(W.rFlag[theirs[0]]).toBe(1);
+    expect(pOwner[pq]).toBe(1); expect(pType[pq]).toBe(B_PLANTATION); expect(pBurn[pq]).toBeLessThanOrEqual(0);
+    expect(pOwner[bq]).toBe(1); expect(pType[bq]).toBe(B_BARRACKS); expect(pBurn[bq]).toBeLessThanOrEqual(0);   // (the barracks too: empty, for its new owner)
+    run(5); expect(W.armies.some(x => x.o===1 && x.plots.includes(bq))).toBe(true);
+  });
+
+  it('an army at home in the barracks of a region an enemy is taking comes out to fight for it, before it is lost', () => {
+    world(); const { home, theirs }=lands(1);
+    const b=army(2,5,theirs[0]);
+    const a=army(1,15,home);
+    war(1,2,theirs); W.mode='duel';
+    armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => b.mode!==A_HOME || W.rOwner[theirs[0]]===1, CAPTURE_TICKS*4);
+    expect(W.rOwner[theirs[0]]).toBe(2);
+    expect(b.mode).not.toBe(A_HOME);
+  });
+});
+
 describe('taking regions', () => {
   it('a region occupied loses nothing (since v102): its barracks stand and keep their army for the owner, but no recruit trains there; what it makes goes to the occupier', () => {
     world(); const { home, theirs }=lands(1);

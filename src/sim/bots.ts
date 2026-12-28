@@ -4,14 +4,14 @@ import { W, owner, isle, pType, pOwner, pAband, pMain, type Nation, pElite } fro
 import { settleRegion, freeIn, settleProblem, touchesOpen } from './territory';
 import { grossIncome, incomeParts } from './sim';
 import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS, TOPICS, MAX_TIER, setStudy, maxed, hasMedics } from './research';
-import { UNIT_SIZE, units, type Unit } from './army';
+import { UNIT_SIZE, units, maxHp, type Unit } from './army';
 import { eliteStructure, GATHERERS, dimsInto, DIMS, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortSlots, towersOf, towerProblem, buildTower, capitalIn, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
-import { waiting, FORT_UPKEEP, contested, neutralIn } from './war';
+import { waiting, FORT_UPKEEP, contested, neutralIn, blowOf, arrowOf, garrisonOf, humanById, O_RETURN, enemyIn } from './war';
 import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeaceSteps, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrderSteps, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
-import { tileOf } from './population';
-import type { Army } from './state';
+import { tileOf, H_SOLDIER } from './population';
+import type { Army, Human } from './state';
 
 const WALL = -1;   // a tower of the town wall, in a wishlist
 const STALE = 1800;   // ticks a war's border may stand still (3 minutes) before a bot thinks of ending it
@@ -395,6 +395,14 @@ const cramped = (n: Nation) => n.homeless>2 || beggarProblem(n) || houseBound(n)
 /** What stands against an army: soldiers (some of them away or elsewhere), and watchtowers that shoot. */
 const defence = (D: Nation) => 0.7*D.soldiers + 2*D.towers + 2;
 
+/** In a 1v1 or 2v2 (since v199: at war from the start), does bot n go for o's land? When it would declare war in Grand Ducat, more or less:
+    out of room to grow by settling (or stuck, or with gold piling up that it can't spend on land), with an army ready; or with an army far
+    stronger than o's. Until then it grows, and defends. */
+function offensive(n: Nation, o: number){
+  const D=W.nations[o]; if (!D?.alive) return false;
+  if (n.soldiers>1.6*D.soldiers+8) return true;
+  return n.soldiers>=8 && (stuck(n) || !roomy(n) || n.gold>Math.max(1500,2*warChest(n)));   // (its armies at home or out: in a war from the start they are mostly out)   // (gold piling up it does not spend on land: the land left is out of its reach)
+}
 /** The share of its people a bot wants under arms: few in peace, so it grows; more with a much
     stronger army next door; many at war, and nearly everyone when an enemy far outnumbers it. */
 function armyShare(n: Nation){ const want=wantedShare(n); return Math.min(want, affordable(n, want>=0.45)); }
@@ -426,8 +434,8 @@ function affordable(n: Nation, war: boolean){
 function wantedShare(n: Nation){
   const M=W.M, id=n.id, peace=0.12+(n.attackAt-0.5)*0.5;   // 12% to 27% by temper
   let enemies=0, war=false, incoming=0;
-  for (let o=1;o<M;o++) if (o!==id && (atWar(id,o) || W.aggr[id*M+o] || W.aggr[o*M+id]) && W.nations[o].alive){ war=true; enemies+=W.nations[o].soldiers; }   // (a crisis counts)
   for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.enemy===id && x.mode!==A_HOME) incoming+=x.men; }
+  for (let o=1;o<M;o++) if (o!==id && (atWar(id,o) || W.aggr[id*M+o] || W.aggr[o*M+id]) && W.nations[o].alive && (!smallRules() || incoming>0 || offensive(n,o))){ war=true; enemies+=W.nations[o].soldiers; }   // (a crisis counts)   // (a 1v1 or 2v2 is a war from the start: there, only once an enemy army comes or it means to attack, since v199)
   if (!war){
     let worst=0; for (let o=1;o<M;o++) if (o!==id && W.contact[id*M+o] && !allied(id,o) && W.nations[o].alive) worst=Math.max(worst,W.nations[o].soldiers);
     const rich=n.gold>warChest(n)*2 ? 0.1 : 0;   // (a treasury to spare: a bigger army in peace too)
@@ -450,7 +458,15 @@ const homeMen = (x: Army) => armyMembers(x).filter(h => h.war<0 && h.hp>0).lengt
 /** An army of n's free for an order: at home with enough men, or holding in the field with nothing to do. */
 function idle(x: Army){
   if (x.mode===A_HOME) return homeMen(x)>=MIN_ARMY;
-  return x.mode===A_HOLD && (x.order===O_NONE || (x.order===O_ATTACK && (W.rOcc[x.goal]===x.o || (!!W.rOcc[x.goal] && !atWar(x.o,W.rOcc[x.goal])))) || (x.order===O_DEFEND && !x.enemy));   // (stationed in a region of its own, with no war to defend it in)   // (its goal taken by a friend meanwhile: free for another)
+  return x.mode===A_HOLD && (x.order===O_NONE || (x.order===O_ATTACK && goalDone(x)) || (x.order===O_DEFEND && !x.enemy));   // (stationed in a region of its own, with no war to defend it in)
+}
+/** Has army x (attacking) done with its goal: occupied it, or a friend did meanwhile; or (a 1v1 or 2v2, where a region taken is the taker's at
+    once: since v199) it is its kingdom's now, or no enemy holds ground there any more (a contested region, whose enemy ground it took)? */
+function goalDone(x: Army){
+  const r=x.goal, k=W.rOcc[r];
+  if (k===x.o || (k && !atWar(x.o,k))) return true;
+  if (!smallRules()) return false;
+  return W.rOwner[r]===x.o || (!W.rOwner[r] && !enemyIn(r,x.o));
 }
 const distTo = (x: Army, r: number) => { const [fx,fy]=flagXY(r); return hypot(fx-x.x,fy-x.y); };
 /** Ticks for army x's men waiting at its barracks to ride up to it (from the nearest of them; riders go 1.8 times the march's pace), or
@@ -527,23 +543,53 @@ function targetsOf(n: Nation, d: number){
   if (all.includes(cap) && (regs<=1 || outlook(n,d)>0.2)) return [cap];   // (its castle once there is nothing else near to take)
   return rest;
 }
-/** Attacking d: every free army goes for the best region of d's that has no army of ours sent to it (nearest first, a region whose works make
-    the good it is short of counting as nearer). A defender striking back (`counter`) also sends the armies holding its regions while none of
-    d's is in the field against it. */
-function* attackOrders(n: Nation, d: number, counter=false): Generator<void, void, void> {
+/** Attacking d: the bot's free armies go for d's regions, the best first (the nearest, a region whose works make the good it is short of, an
+    elite's key province, and one an enemy army it can beat holds, counting as nearer), one army a region. A defender striking back (`counter`)
+    also sends the armies holding its regions while none of d's is in the field against it. Since v199 it weighs what it would meet, and
+    sends as many armies together as it takes (those near enough, the nearest first; one much nearer than the rest waits for them): to beat
+    an enemy army holding the region, to keep it against one near enough to take it back at once (the armies already on their way there
+    counting), to storm d's castle. With none enough, it goes elsewhere. An army holding a region it took, with an enemy army near that it can
+    beat, stays to fight for it. With an enemy army it can't face on its own land (`raid`), up to half its free armies go for d's regions that
+    army is not near, the enemy armies on its land not counting as near (to take them back they must leave it). */
+function* attackOrders(n: Nation, d: number, counter=false, raid=false): Generator<void, void, void> {
   const id=n.id, regs=targetsOf(n,d); if (!regs.length) return;
-  const low=n.stock.indexOf(Math.min(...n.stock));
+  const low=n.stock.indexOf(Math.min(...n.stock)), D=W.nations[d], cap=D.capTile>=0 ? region[D.capTile] : -1;
   const quiet=counter && !W.armies.some(y => y.o===d && y.mode!==A_HOME && y.men>0 && y.enemy===id);
+  const free: Army[]=[];
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
-    if (x.o!==id || !(idle(x) || (quiet && x.mode===A_HOLD && x.order===O_DEFEND && x.enemy===d))) continue;
+    if (x.o!==id || committed.has(x.id) || !(idle(x) || (quiet && x.mode===A_HOLD && x.order===O_DEFEND && x.enemy===d))) continue;
     if (x.mode!==A_HOME && strengthOf(x)<0.35) continue;
-    let best=0, bd=Infinity;
-    for (let $i=0, $L=regs; $i<$L.length; $i++){ const r=$L[$i];
-      if (armyProblem(id,x.id,'attack',r)) continue;
-      if (W.armies.some(y => y!==x && y.o===id && y.goal===r && y.order===O_ATTACK && y.men>0 && y.mode!==A_BATTLE)) continue;   // (one army a region, unless the one there is fighting: then it goes to help)
-      const dd=distTo(x,r)*(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.45 : 1); if (dd<bd){ bd=dd; best=r; }   // (an elite's key province first)
+    const here=hereOf(x);
+    if (x.mode===A_HOLD && ours(id,here) && (W.rOcc[here]===id || smallRules())){ const p=powerOf(x), dg=menace(here); if (dg>=0.5*p && dg*EDGE_MEET<=p) continue; }   // (it holds what it took against an enemy near that it can beat)
+    free.push(x);
+  }
+  if (!free.length) return;
+  const limit=raid ? Math.max(1,free.length>>1) : free.length;
+  // the targets, best first: by the weighed distance of the nearest free army
+  const score=new Map<number, number>();
+  for (let $i=0, $L=regs; $i<$L.length; $i++){ const r=$L[$i]; if (noGo.has(r)) continue;
+    const w=(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.45 : 1)*(foePower[r] ? 0.5 : 1);
+    let bd=Infinity; for (let i=0;i<free.length;i++){ const dd=distTo(free[i],r); if (dd<bd) bd=dd; }
+    score.set(r,bd*w);
+  }
+  const order=[...score.keys()].sort((p,q) => score.get(p)!-score.get(q)! || p-q);
+  let sent=0;
+  for (let $i=0;$i<order.length && sent<limit;$i++){ const r=order[$i];
+    let bound=0, any=false, fight=false;
+    for (let j=0;j<W.armies.length;j++){ const y=W.armies[j]; if (y.o!==id || y.goal!==r || y.order!==O_ATTACK || y.men<=0 || free.includes(y)) continue; any=true; bound+=powerOf(y); if (y.mode===A_BATTLE) fight=true; }
+    const fp=foePower[r], need=Math.max(fp*EDGE_HOLD, menace(r,raid ? id : 0)/1.1, r===cap ? stormPower(d) : 0);
+    if (any && !fight && bound>=need) continue;   // (enough on their way there: one army a region, unless more are needed)
+    const cand: Army[]=[]; for (let i=0;i<free.length;i++){ const x=free[i]; if (!committed.has(x.id) && !armyProblem(id,x.id,'attack',r)) cand.push(x); }
+    if (!cand.length) continue;
+    cand.sort((a,b) => distTo(a,r)-distTo(b,r) || a.id-b.id);
+    const go: Army[]=[]; let sum=bound;
+    for (let i=0;i<cand.length && (sum<need || !go.length) && sent+go.length<limit;i++){ if (go.length && distTo(cand[i],r)>REACH) break; go.push(cand[i]); sum+=powerOf(cand[i]); }
+    if (sum<need) continue;   // (all of them together could not: elsewhere)
+    const far=distTo(go[go.length-1],r);
+    for (let i=0;i<go.length;i++){ const x=go[i]; committed.add(x.id); sent++;
+      if (go.length>1 && far-distTo(x,r)>RALLY_GAP && (x.mode===A_HOME || x.mode===A_HOLD)) continue;   // (it waits where it is for the others)
+      yield* armyOrderSteps(id,x.id,'attack',r);
     }
-    if (best) yield* armyOrderSteps(id,x.id,'attack',best);
   }
 }
 /** The regions of kingdom k's that a threatens: occupied by a, an army of a's marching on them, or beside ground a holds (the most threatened
@@ -567,17 +613,147 @@ function threatened(k: number, a: number){
   for (let i=0;i<n1;i++) out[j++]=T1[i];
   return out;
 }
-/** Defending against a: one army in each threatened region (`regsIn`, or n's own), the ones under attack or taken first. */
+/** Defending against a: one army in each threatened region (`regsIn`, or n's own), the ones under attack or taken first. Since v199 a region
+    with an enemy army on it or coming is the general's (generalship), and a region taken from n is won back only where no stronger enemy army
+    is near to take it again; a quiet border region gets an army from home, never one holding another (a lone army went back and forth
+    between two); an ally's region with an enemy army on it, only one that can beat it. */
 function* defendOrders(n: Nation, a: number, regsIn?: number[]): Generator<void, void, void> {
   const id=n.id, order=(regsIn ?? threatened(id,a)).slice(0,8);
   for (let $i=0, $L=order; $i<$L.length; $i++){ const r=$L[$i];
+    if (noGo.has(r) || (ours(id,r) && foePower[r]>0)) continue;
     if (W.armies.some(x => x.o===id && x.goal===r && x.order===O_DEFEND && (x.men>0 || x.mode!==A_HOME))) continue;
+    const taken=!!W.rOcc[r] && W.rOcc[r]!==id, quiet=!taken && !foePower[r];
     let best: Army | undefined, bd=Infinity;
     for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
-      if (x.o!==id || !idle(x) || armyProblem(id,x.id,'defend',r)) continue;
+      if (x.o!==id || committed.has(x.id) || !idle(x) || armyProblem(id,x.id,'defend',r)) continue;
+      if (quiet && x.mode!==A_HOME) continue;
+      if (foePower[r]>0 && powerOf(x)<foePower[r]*EDGE_HOLD) continue;
+      if (taken && menace(r)>powerOf(x)*1.1) continue;
       const dd=distTo(x,r); if (dd<bd){ bd=dd; best=x; }
     }
-    if (best) yield* armyOrderSteps(id,best.id,'defend',r);
+    if (best){ committed.add(best.id); yield* armyOrderSteps(id,best.id,'defend',r); }
+  }
+}
+
+/* ---------- generalship (since v199) ----------
+   A bot weighs the armies on both sides before it sends one. Before v199 it sent its armies to regions, one army a region, and never looked
+   at the enemy's: it fed them one at a time into a bigger one, marched a lone army back and forth between two quiet border regions it was told
+   to hold in turn (so it never struck back), attacked an army as strong as its own where that one held its ground, and left each conquest as
+   soon as it had it, so the two sides took the same regions from each other over and over. Now, each time it thinks, every enemy army in the
+   field on its ground (its own regions and those it occupies) is answered: by as many of its armies as it takes to beat it, gathered so they
+   come up together; by none if all of them together could not (those in its way get out of it, and the bot hits back elsewhere). An army
+   holding a conquest stays to fight an enemy that comes to take it back, if it can win; and a bot attacks no region an enemy army it can't
+   beat holds, or stands near enough to take back at once, and goes first for the enemy armies it can beat. */
+const EDGE_HOLD = 1.25;          // the power a bot wants over an enemy army holding its ground (or there first) to go at it
+const EDGE_HOME = 1.1;           // ...holding a region of its own: it wants it back, and takes a closer fight for it
+const EDGE_MEET = 0.9;           // ...over one coming to a region it holds, or will hold first: it stands and fights an even fight there
+const FLEE = 0.8;                // an army holding a region an enemy it can't answer is coming to gets out of its way, unless it has this much of its power
+const HURT = 0.75;               // ...home to heal, with less than this share of its men's full health left (else to the nearest safe region)
+const REACH = ARMY_SP*120;       // pixels: a bot's armies this near (two minutes' march on the clock) go to meet a threat
+const RALLY_GAP = ARMY_SP*8;     // pixels: armies going for an enemy together set out so they get there within 8 s of one another
+const DANGER_R = ARMY_SP*30;     // pixels: an enemy army this near a region would come and take it back (half a minute's march)
+const WAIT_K = 0.7;              // a man waiting at an army's barracks counts for this much of one in the field (he rides up when sent for)
+const committed=new Set<number>();   // the thinking bot's armies its general gave a task this think: the other orders leave them be
+const noGo=new Set<number>();        // regions an enemy army too strong for it holds or makes for: it sends no army there
+let foePower=new Float64Array(0);    // the power of its enemies' armies holding each region or making for it, this think
+let foeHold=new Uint8Array(0);       // ...1 where one of them holds its ground (or fights) in the region
+const enemyArmies: Army[]=[];        // its enemies' armies in the field, this think
+const POWER=new Map<number, number>();   // army id → power, this think
+/** What a man is worth in a fight, in tier-I spearmen at full health (100 hit points, a blow of 20): his hit points left times his blow, an
+    archer's arrow counting as his blow. */
+const manPower = (h: Human) => Math.max(0,h.hp)*(h.kind===H_SOLDIER && h.arch && !h.militia ? arrowOf(h) : blowOf(h))/2000;
+/** What army x is worth in a fight: its men in the field (with those lent to its battle by the armies that joined it), and WAIT_K of each
+    man waiting at its barracks; an army at home, all its men. */
+export function powerOf(x: Army){
+  const k=POWER.get(x.id); if (k!==undefined) return k;
+  let p=0; const L=armyMembers(x);
+  for (let i=0;i<L.length;i++){ const h=L[i]; if (h.hp<=0) continue; if (x.mode===A_HOME ? h.war<0 : h.war===x.id) p+=manPower(h); else if (h.war<0) p+=WAIT_K*manPower(h); }
+  for (let g=0;g<x.guests.length;g++){ const G=armyOf(x.guests[g]); if (!G) continue; for (let i=0;i<G.lent.length;i++){ const h=humanById(G.lent[i]); if (h && h.hp>0 && h.war===x.id) p+=manPower(h); } }
+  POWER.set(x.id,p); return p;
+}
+/** The share of their full health its men in the field have left (1 at home). */
+function health(x: Army){
+  if (x.mode===A_HOME) return 1;
+  let hp=0, full=0; const L=armyMembers(x);
+  for (let i=0;i<L.length;i++){ const h=L[i]; if (h.hp<=0 || h.war!==x.id) continue; hp+=h.hp; full+=maxHp(h); }
+  return full ? hp/full : 1;
+}
+/** Bot n looks over the field before it gives its orders: its enemies' armies out, and the power holding or making for each region. */
+function survey(n: Nation){
+  const id=n.id, M=W.M;
+  committed.clear(); noGo.clear(); POWER.clear(); enemyArmies.length=0;
+  if (foePower.length<RG.n){ foePower=new Float64Array(RG.n); foeHold=new Uint8Array(RG.n); } else { foePower.fill(0); foeHold.fill(0); }
+  for (let i=0;i<W.armies.length;i++){ const E=W.armies[i];
+    if (E.o===id || !W.atWar[id*M+E.o] || E.mode===A_HOME || E.men<=0 || E.garrison || E.host>=0) continue;
+    enemyArmies.push(E);
+    const here=region[tileOf(E.x,E.y)], p=powerOf(E);
+    if (here && (E.mode===A_HOLD || E.mode===A_BATTLE)){ foePower[here]+=p; foeHold[here]=1; }
+    else if (E.goal>0 && E.goal<RG.n) foePower[E.goal]+=p;
+  }
+}
+/** The menace to region r: the power of the thinking bot's enemies' armies in the field within DANGER_R of region r's flag: they would come and take it back. */
+function menace(r: number, but=0){
+  if (!enemyArmies.length) return 0;
+  const [fx,fy]=flagXY(r); let p=0;
+  for (let i=0;i<enemyArmies.length;i++){ const E=enemyArmies[i]; if (but && ours(but,hereOf(E))) continue; if (hypot(E.x-fx,E.y-fy)<=DANGER_R) p+=powerOf(E); }
+  return p;
+}
+/** Region r is kingdom id's own, or one it occupies. */
+const ours = (id: number, r: number) => r>0 && (W.rOwner[r]===id || W.rOcc[r]===id);
+const hereOf = (x: Army) => region[tileOf(x.x,x.y)];
+/** May army x be sent to meet a threat: not fighting, nor in another's battle, nor a garrison, nor going home to heal, nor given a task this
+    think; at home with enough men, or out and not worn down. */
+const fieldable = (x: Army) => !x.garrison && x.host<0 && x.mode!==A_BATTLE && x.order!==O_RETURN && x.order!==O_RETREAT && !committed.has(x.id) && (x.mode===A_HOME ? homeMen(x)>=MIN_ARMY : strengthOf(x)>=0.35);
+/** The nearest region of id's own a threatened army x can get out of the way to: held, no enemy on it or near it stronger than x; 0 if none. */
+function refuge(id: number, x: Army){
+  const here=hereOf(x); let best=0, bd=Infinity;
+  for (let r=1;r<RG.n;r++){
+    if (W.rOwner[r]!==id || W.rOcc[r] || r===here || RG.flag[r]<0 || foePower[r]>0) continue;
+    const d=distTo(x,r); if (d>=bd || menace(r)>powerOf(x)) continue;
+    bd=d; best=r;
+  }
+  return best;
+}
+/** The power it takes to storm kingdom d's castle: its garrison, and its archers on the walls. */
+const stormPower = (d: number) => 4+1.5*garrisonOf(d).men;
+/** Bot n answers each enemy army on its ground (its castle's region first, then its own regions, then what it occupies; where the enemy holds
+    already, then where it is coming): with its armies within reach, the nearest first, as many as it takes to beat it (EDGE_MEET of its power
+    where they will hold first, EDGE_HOLD where it does); those that would get there well before the rest wait where they are, so they all come
+    up together. If all of them could not, none goes (the region is noGo), and its armies holding there get out of the way before it comes. */
+function* generalship(n: Nation): Generator<void, void, void> {
+  const id=n.id; if (!enemyArmies.length) return;
+  const cap=n.capTile>=0 ? region[n.capTile] : 0;
+  const stakes: number[]=[];
+  for (let r=1;r<RG.n;r++) if (foePower[r]>0 && ours(id,r)) stakes.push(r);
+  if (!stakes.length) return;
+  const rank=(r: number) => (r===cap ? 0 : 4)+(W.rOwner[r]===id ? 0 : 2)+(foeHold[r] ? 0 : 1);
+  stakes.sort((p,q) => rank(p)-rank(q) || foePower[q]-foePower[p] || p-q);
+  const mine: Army[]=[]; for (let i=0;i<W.armies.length;i++){ const x=W.armies[i]; if (x.o===id) mine.push(x); }
+  for (let $i=0;$i<stakes.length;$i++){ const s=stakes[$i];
+    // its armies there already, holding it or fighting for it
+    let have=0; const there: Army[]=[];
+    for (let i=0;i<mine.length;i++){ const y=mine[i]; if (y.garrison || y.host>=0 || !y.men || (y.mode!==A_HOLD && y.mode!==A_BATTLE) || hereOf(y)!==s) continue; have+=powerOf(y); there.push(y); committed.add(y.id); }
+    let eta=Infinity; if (!foeHold[s]) for (let i=0;i<enemyArmies.length;i++){ const E=enemyArmies[i]; if (E.goal===s) eta=Math.min(eta,distTo(E,s)); }
+    const near: Army[]=[]; for (let i=0;i<mine.length;i++){ const x=mine[i]; if (fieldable(x) && distTo(x,s)<=REACH) near.push(x); }
+    near.sort((a,b) => distTo(a,s)-distTo(b,s) || a.id-b.id);
+    const first=have>0 || (near.length>0 && distTo(near[0],s)<eta);
+    const need=foePower[s]*(foeHold[s] || !first ? (W.rOwner[s]===id ? EDGE_HOME : EDGE_HOLD) : EDGE_MEET);
+    const go: Army[]=[]; let sum=have;
+    for (let i=0;i<near.length && sum<need;i++){ go.push(near[i]); sum+=powerOf(near[i]); }
+    if (sum<need){
+      noGo.add(s);
+      // too strong to face: those of its there get out of the way before it comes (not from a fight: there is no retreat from one)
+      if (!foeHold[s] && have<foePower[s]*FLEE && s!==cap) for (let i=0;i<there.length;i++){ const y=there[i]; if (y.mode!==A_HOLD) continue; const to=health(y)<HURT ? 0 : refuge(id,y); yield* (to ? armyOrderSteps(id,y.id,'station',to) : armyOrderSteps(id,y.id,'return')); }
+      continue;
+    }
+    for (let i=0;i<go.length;i++) committed.add(go[i].id);
+    const far=go.length ? distTo(go[go.length-1],s) : 0, order=W.rOwner[s]===id ? 'defend' : 'station';
+    for (let i=0;i<go.length;i++){ const x=go[i];
+      if (foeHold[s] && !have && far-distTo(x,s)>RALLY_GAP && (x.mode===A_HOME || (x.mode===A_HOLD && !foePower[hereOf(x)]))) continue;   // (it waits where it is for the others)
+      if (x.goal===s && x.mode!==A_HOME && x.mode!==A_HOLD) continue;   // (on its way there already)
+      if (x.goal===s && x.mode===A_HOLD && hereOf(x)===s) continue;
+      if (!armyProblem(id,x.id,order,s)) yield* armyOrderSteps(id,x.id,order,s);
+    }
   }
 }
 
@@ -616,6 +792,8 @@ function* botWar(n: Nation): Generator<void, void, void> {
   yield* husband(id);
   yield* deploy(n);
   fortify(n);
+  survey(n);
+  yield* generalship(n);   // (the enemy armies on its ground answered first: since v199)
   let busy=false;
   const foes: number[]=[];
   for (let o=1;o<M;o++){
@@ -635,8 +813,9 @@ function* botWar(n: Nation): Generator<void, void, void> {
   // holds (an elite's key province counting double), the more for an enemy busy with another war, the less for one well armed
   foes.sort((p,q) => warInterest(id,q)-warInterest(id,p) || p-q);
   for (let $i=0, $L=foes; $i<$L.length; $i++){ const o=$L[$i];
+    if (smallRules() && !offensive(n,o)){ if ([...noGo].some(r => W.rOwner[r]===id)) yield* attackOrders(n,o,true,true); continue; }   // (a 1v1 or 2v2 before it means to attack: it defends, and hits back)
     if (began(id,o)) yield* attackOrders(n,o);
-    else if (outlook(n,o)>-0.1 || !threatened(id,o).length) yield* attackOrders(n,o,true);
+    else { const raid=[...noGo].some(r => W.rOwner[r]===id); if (raid || outlook(n,o)>-0.1 || !threatened(id,o).length) yield* attackOrders(n,o,true,raid); }   // (an enemy army it can't face on its land: it hits back elsewhere, since v199)
   }
   // ending a war (at most every 30 s): a side that keeps enough of what it took demands the war goals; one losing badly gives them; a long
   // war going nowhere is offered white peace
@@ -735,7 +914,7 @@ import { atOnce } from './steps';
 import { ELITES, regionsOf, unlocked, eliteOfRegion } from './elite';
 import { hypot } from '../core/dmath';
 import { freeEmbassy, joinersFor } from './pacts';
-import { teamsOn } from './modes';
+import { teamsOn, smallRules } from './modes';
 /** What an elite's key province is worth to kingdom o when settling (since v129): twice another, three times when o already holds (owns) the
     rest of its elite's set, so it would unlock the elite. */
 export function keyWorth(o: number, r: number){

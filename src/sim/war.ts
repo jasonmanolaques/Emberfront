@@ -24,7 +24,7 @@ import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitsGen, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
-import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, freeRegion, flagXY, CONTROL } from './regions';
+import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, conquerRegion, freeRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
 import { findWay, findWaySteps, rideWaySteps, resetWays } from './roads';
 import { atOnce } from './steps';
@@ -37,7 +37,7 @@ import { PERKS, G_WATER, C_A, C_HORSE, C_FOOT, C_SHOT, C_PRO, C_LEVY, C_MIL, C_S
   hasAura, type Rule } from './perks';
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
-import { wageScale } from './modes';
+import { wageScale, smallRules, teammates } from './modes';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
@@ -332,6 +332,7 @@ export function bordering(a: number, d: number){
 export function declareProblem(a: number, d: number): string | null {
   const A=W.nations[a], D=W.nations[d], M=W.M;
   if (!A?.alive || !D?.alive || !d || a===d) return 'That kingdom is gone';
+  if (smallRules()) return 'No declarations in this mode';   // (a 1v1 or 2v2 is at war from the start: since v199)
   if (allied(a,d)) return 'You are allies';
   if (W.approvals.some(q => q.p===a)) return 'Waiting for your overlord';
   if (W.wars[a*M+d] || W.wars[d*M+a]) return 'You are already at war';
@@ -399,6 +400,16 @@ function startWar(a: number, d: number){
   warring[a]=warring[d]=1;
   on.escalated(a,d);
 }
+/** A 1v1 or 2v2 (since v199) is one war from its first second to its last: when the kingdoms have their regions, every one is at war with every
+    one not on its team, and each side counts as having begun it (no crisis first, nothing to declare, no peace to make; sim/modes.ts). */
+export function lockWars(){
+  if (!smallRules()) return;
+  const M=W.M, N=W.nations;
+  for (let a=1;a<M;a++) for (let d=a+1;d<M;d++){
+    if (!N[a]?.alive || !N[d]?.alive || teammates(a,d) || allied(a,d) || W.wars[a*M+d]) continue;
+    startWar(a,d); W.began[d*M+a]=1;
+  }
+}
 
 /* ---------- occupation, and what a peace hands over ---------- */
 /** The regions of d's that a occupies. */
@@ -429,7 +440,7 @@ export const transferable = (r: number) => !!W.rOcc[r] && W.rLegal[r]===1;
 /** Kingdom `from` offers `to` peace: white peace (P_WHITE: every occupied region back to its owner), or the war goals (P_GOALS: each side gets
     the regions of the other's it occupies, but those cut off from it). Bots answer when they next think; the player from the war bar. */
 export function offerPeace(from: number, to: number, kind=P_WHITE){
-  const M=W.M; if (!W.wars[from*M+to]) return;
+  const M=W.M; if (!W.wars[from*M+to] || smallRules()) return;   // (no peace in a 1v1 or 2v2: since v199)
   const p=risingOf(from,to);
   if (kind!==P_WHITE) kind=p ? (from===p ? P_INDEP : P_SUBJ) : P_GOALS;   // (a rising's terms: independence for the protectorate, subjugation for the overlord)
   if (kind===P_GOALS && !goalsOpen(from,to)) kind=P_WHITE;   // (nothing occupied on either side yet: the war goals would hand over nothing; since v122)
@@ -439,7 +450,7 @@ export function offerPeace(from: number, to: number, kind=P_WHITE){
 export function refusePeace(from: number, to: number){ W.offers[from*W.M+to]=0; W.offerKind[from*W.M+to]=0; on.peaceRefused(from,to); }
 /** `to` accepts the peace `from` offered (white peace, or the war goals). */
 export function acceptPeace(to: number, from: number){
-  const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to]) return false;
+  const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to] || smallRules()) return false;
   atOnce(acceptPeaceSteps(to,from));
   return true;
 }
@@ -1720,12 +1731,19 @@ export function garrisonOf(c: number): { men: number; cap: number; next: number 
 /** An army at home stays in its barracks (since v125), its new recruits too, whatever enemy comes near (they came out one by one and were cut
     down): it comes out only when ordered, or when the region of its barracks is occupied by an enemy, which forces it out to fight for it. */
 function homeDefence(){
-  const M=W.M;
+  const M=W.M, small=smallRules();
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode!==A_HOME || x.garrison || x.host>=0 || !membersOf(x).some(h => fit(h) && h.war<0)) continue;
-    const r=region[tileOf(x.x,x.y)], k=r ? W.rOcc[r] : 0; if (!k || !W.atWar[x.o*M+k]) continue;
+    const r=region[tileOf(x.x,x.y)], k=r ? (small ? takerOf(r,x.o) : W.rOcc[r]) : 0; if (!k || !W.atWar[x.o*M+k]) continue;
     sendOut(x,r,O_DEFEND,k); x.mode=A_HOLD; x.path=[]; on.armyOrdered(x.o,x.id,'defend',r);
   }
+}
+/** In a 1v1 or 2v2, where a region taken is lost at once (since v199): the kingdom an army of which is taking region r from o (holding there,
+    o's flag going down), or 0. The army at home in its barracks there comes out to fight for it before it is lost. */
+function takerOf(r: number, o: number){
+  if (W.rOwner[r]!==o || W.rFlag[r]>=1) return 0;
+  for (let i=0;i<W.armies.length;i++){ const y=W.armies[i]; if (y.o!==o && y.mode===A_HOLD && y.men>0 && W.atWar[y.o*W.M+o] && region[tileOf(y.x,y.y)]===r) return y.o; }
+  return 0;
 }
 /** Hostile armies close enough take each other on (one fight each: an army already fighting is left to it). */
 /** A garrison that takes no part in a fight: on its way back in, or with an army of its kingdom's before the castle (a field battle is the
@@ -2023,8 +2041,10 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
     }
   }
 }
-/** Kingdom a occupies region r: every watchtower there not of a's (or an ally's) is torn down (since v132: an occupied region loses its towers). */
+/** Kingdom a occupies region r: every watchtower there not of a's (or an ally's) is torn down (since v132: an occupied region loses its towers).
+    In a 1v1 or 2v2 (since v199) nothing is occupied: a region taken is the taker's there and then, whole, with everything built on it. */
 function occupy(r: number, a: number){
+  if (smallRules()){ conquerRegion(r,a); return; }
   occupyRegion(r,a);
   for (let $i=0, $L=fortSlots(r); $i<$L.length; $i++) { const q=$L[$i]; if (q>=0 && pType[q]===B_TOWER && pOwner[q]!==a && !allied(pOwner[q],a)) toRuins(q); }
 }

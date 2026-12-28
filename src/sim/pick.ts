@@ -18,7 +18,7 @@ import { styleFor } from '../core/cultures';
 import { setOwner } from './territory';
 import { RG, region, resetRegions, cedeRegion } from './regions';
 import { makeNation, tellApart, placeCastle } from './sim';
-import { resetWar } from './war';
+import { resetWar, lockWars } from './war';
 import { resetStories } from './story';
 import { allocIsles } from './naval';
 import { scanContacts, census } from './census';
@@ -166,6 +166,7 @@ export function endPick(){
   }
   picking=null;
   scanContacts(true); census();
+  lockWars();   // (a 1v1 or 2v2: at war from now to the end, since v199)
 }
 /** Drops a choosing under way (a new map). */
 export const cancelPick = () => { picking=null; };

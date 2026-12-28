@@ -8,7 +8,7 @@ import { newWorld, startMatch, tick, queueCommand } from '../src/sim/sim';
 import { labelWorld, allocIsles } from '../src/sim/naval';
 import { census } from '../src/sim/census';
 import { RG, region, setRegions, cedeRegion } from '../src/sim/regions';
-import { offerPeace, acceptPeace, risingOf, P_WHITE, P_INDEP, P_SUBJ, declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS } from '../src/sim/war';
+import { offerPeace, acceptPeace, risingOf, P_WHITE, P_INDEP, P_SUBJ, declareWar, declareProblem, inCrisis, crisisWait, makePeace, allied, armyProblem, dmgMul, occupiedBy, CRISIS_TICKS, P_GOALS, lockWars } from '../src/sim/war';
 import { occupyRegion } from '../src/sim/regions';
 import { deliver, isTraitor, PROTECT_GOODS, PROTECT_GOLD } from '../src/sim/goods';
 import { embassiesOf, embassyFor, embassyOf, freeEmbassy, cutTies, cutProblem, cutLeft, CUT_TICKS, proposeTreaty, treatyProblem, treatyAnswer, answerTreaty, cancelTreaty, cancelProblem, tradeOf, tradeFor, answerCall, approveWar, leaderOf, callsTo,
@@ -391,7 +391,7 @@ describe('v100: embassies taken, and the independence war', () => {
 });
 
 describe('2v2 teams (v172)', () => {
-  it('teammates are allies from the start, in one coalition, for good; a war on one is joined by the other at once; no treaties, no embassies', () => {
+  it('teammates are allies from the start, in one coalition, for good; at war with the other team from the start, nothing to declare (v199); no treaties, no embassies', () => {
     world();
     setMode('skirmish',[0,1,1,2,2]);
     expect(teamsOn()).toBe(true);
@@ -405,10 +405,11 @@ describe('2v2 teams (v172)', () => {
     expect(treatyProblem(1,3,T_TRADE)).toMatch(/team match/);
     expect(placeProblem(N(1),0,B_EMBASSY)).toMatch(/embassies/);
     run(SEC*3); expect(allied(1,2)).toBe(true);   // (no embassy holds it: it stands all the same)
-    border(3,2,0);
-    expect(declareWar(3,2)).toBe(true);
-    run(2);
-    expect(callsTo(1).length).toBe(0);   // (answered at once: the player is not asked)
-    expect(W.joins.some(j => j.who===1 && j.side===2)).toBe(true);
+    lockWars();   // (as when the kingdoms have their regions: sim/pick.ts endPick)
+    const M=W.M, at=(a: number, b: number) => W.wars[a*M+b]===1 && W.wars[b*M+a]===1;
+    expect(at(1,3) && at(1,4) && at(2,3) && at(2,4)).toBe(true);
+    expect(W.wars[1*M+2] || W.wars[3*M+4]).toBe(0);   // (teammates: allies to the end)
+    expect(declareWar(3,2)).toBe(false); expect(callsTo(1).length).toBe(0);
+    run(SEC); expect(at(1,3)).toBe(true);
   });
 });

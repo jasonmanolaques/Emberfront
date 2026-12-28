@@ -143,7 +143,7 @@ export const RU_UI: Record<string, string> = {
   'They go free':'Они свободны', 'Accept: submit':'Принять: подчиниться', 'You submit; they keep {}':'Вы подчиняетесь; они сохраняют {0}',
   'Accept: white peace':'Принять: белый мир', 'Back as it was':'Всё как было', 'Demand independence':'Требовать независимости', 'Subjugate':'Подчинить',
   'White peace':'Белый мир', 'Accept: war goals':'Принять: цели войны', 'Peace: {}':'Мир: {0}', 'Peace, borders as before':'Мир, границы как прежде',
-  'Demand war goals':'Требовать цели войны', 'Peace with {}: {}':'Мир: {0}: {1}', 'held {}':'удержано {0}', 'Independence war with':'Война за независимость:', 'War with':'Война:',
+  'Demand war goals':'Требовать цели войны', 'Peace with {}: {}':'Мир: {0}: {1}', 'held {}':'удержано {0}', 'regions {} : {}':'регионы {0} : {1}', 'At war to the end: provinces you take are yours at once':'Война до конца: взятые провинции сразу ваши', 'No declarations in this mode':'В этом режиме объявлений нет', 'Independence war with':'Война за независимость:', 'War with':'Война:',
   'Traitor · {} s':'Предатель · {0} с', '{} offers to protect you':'{0} предлагает вам защиту', '{}: trade':'{0}: торговля', '{}: non-aggression pact (3 min)':'{0}: пакт о ненападении (3 мин)',
   '{}: alliance':'{0}: союз', 'Accept':'Принять', 'Accept the treaty':'Принять договор', 'Decline':'Отклонить', 'Decline it':'Отклонить его',
   '{} needs help vs {} · {} s':'{0} просит помощи против {1} · {2} с', '{} calls you vs {} · {} s':'{0} зовёт вас против {1} · {2} с', 'Join the war':'Вступить в войну',

@@ -5,6 +5,7 @@ import { on } from './events';
 import { ignite, captureBuilding } from './buildings';
 import { hypot } from '../core/dmath';
 import { regionTile, regionHooks, region, RG } from './regions';
+import { smallRules } from './modes';
 
 export function touches(t: number, a: number){ const x=t%TW; return (x>0&&owner[t-1]===a)||(x<TW-1&&owner[t+1]===a)||(t>=TW&&owner[t-TW]===a)||(t<NT-TW&&owner[t+TW]===a); }
 function nCount(t: number, a: number){ const x=t%TW; return +(x>0&&owner[t-1]===a)+ +(x<TW-1&&owner[t+1]===a)+ +(t>=TW&&owner[t-TW]===a)+ +(t<NT-TW&&owner[t+TW]===a); }
@@ -56,7 +57,7 @@ export function setOwner(t: number, o: number, keep=false){
   on.tileChanged(t,o);
   if ((x&3)===2 && (y&3)===2){
     const q=(y>>2)*PW+(x>>2), ty=pType[q];
-    if (isStructure(ty) && pOwner[q]!==o && pBurn[q]<=0){ if (keep && o && ty!==B_BARRACKS) captureBuilding(q,o); else ignite(q); }   // (barracks never change hands: they burn, so a kingdom's army is only what its own barracks raise)
+    if (isStructure(ty) && pOwner[q]!==o && pBurn[q]<=0){ if (keep && o && (ty!==B_BARRACKS || smallRules())) captureBuilding(q,o); else ignite(q); }   // (barracks never change hands: they burn, so a kingdom's army is only what its own barracks raise; but in a 1v1 or 2v2, where a region is taken whole with all it holds, since v199, they do, empty: their men find room at their kingdom's other barracks)
   }
   if (prev){ const Pn=W.nations[prev]; if (t===Pn.capTile) capitalFalls(prev,o); if (Pn.tiles<=0 && Pn.alive) eliminate(prev,o); }
 }
