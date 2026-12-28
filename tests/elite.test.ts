@@ -15,9 +15,11 @@ import { build, placeProblem, structureOf, eliteStructure, costFor } from '../sr
 import { ELITES, regionsOf, unlocked, unlockedOf, ELITE_TRAIN_TICKS, MAP_KEYS } from '../src/sim/elite';
 import { artGaps, artKeys } from '../src/render/hires';
 import { maxHp, units } from '../src/sim/army';
-import { blowOf, arrowOf, meleeMul, arrowMul, perkMul, fastPace, wageOf, lineOf, LINE_SPEAR, LINE_PIKE, LINE_ARCHER, HIT_CHANCE } from '../src/sim/war';
+import { blowOf, arrowOf, meleeMul, arrowMul, perkMul, fastPace, wageOf, lineOf, LINE_SPEAR, LINE_PIKE, LINE_ARCHER, HIT_CHANCE, PIKE_BACK, O_RETREAT } from '../src/sim/war';
 import { TRAIT_INFO, TRAIT_NAMES } from '../src/sim/elite';
-import { PERKS } from '../src/sim/perks';
+import { PERKS, hasAura } from '../src/sim/perks';
+import { isLand, terr } from '../src/sim/state';
+import { T_BEACH } from '../src/core/constants';
 import type { Human, Army } from '../src/sim/state';
 import { H_SOLDIER } from '../src/sim/population';
 
@@ -224,10 +226,10 @@ describe('v181', () => {
     expect(arrowMul(el('Genoese Crossbowmen'),el('Roman Legionaries'))).toBe(1);   // (bolts through the testudo)
     expect(meleeMul(el('Swiss Pikemen'),el('Winged Hussars'),null)).toBeCloseTo(1.8,9); expect(meleeMul(el('Swiss Pikemen'),plain,null)).toBe(1);
     expect(meleeMul(el('Berserkers',{ hp:70 }),plain,null)).toBeCloseTo(1.6,9); expect(meleeMul(el('Berserkers'),plain,null)).toBe(1);
-    expect(meleeMul(el('Gallowglass'),el('Hoplites'),null)).toBeCloseTo(1.35*0.75,9);   // (both traits at once)
+    expect(meleeMul(el('Gallowglass'),el('Hoplites'),null)).toBeCloseTo(1.8*0.75,9);   // (both traits at once)
     expect(meleeMul(el('Streltsy'),plain,null)).toBeCloseTo(1.6,9); expect(arrowMul(el('Streltsy'),plain)).toBe(1);   // (the berdysh: blows only)
     expect(perkMul(null,el('Transbaikal Cossacks'),true)).toBeCloseTo(0.4,9); expect(arrowMul(archer,el('Transbaikal Cossacks'))).toBe(1);   // (towers only)
-    expect(meleeMul(el('Saika Gunners'),fake({ lead:1 }),null)).toBe(4); expect(arrowMul(el('Saika Gunners'),plain)).toBe(1);
+    expect(arrowMul(el('Saika Gunners'),el('Hoplites'))).toBeCloseTo(1.5,9); expect(arrowMul(el('Saika Gunners'),plain)).toBe(1);   // (against professionals: since v198, leaders before)
     newWorld(5,'europe-s');
     const line={ clash:-1, mode:3, since:W.tickN, stand:false, guests:[], host:-1, leader:-1 } as unknown as Army, hussar=el('Winged Hussars');
     expect(meleeMul(hussar,plain,line)).toBe(1);   // (the lines haven't met yet)
@@ -246,10 +248,72 @@ describe('v181', () => {
   });
 
   it('upkeep, volleys and training by trait: a timar at home, the Black Guard, Oda\'s volley, one set of armour', () => {
-    expect(wageOf(el('Sipahi'))).toBeCloseTo(0.35*0.3,9); expect(wageOf(el('Sipahi',{ war:7 }))).toBeCloseTo(0.35,9);   // (home: not on campaign)
+    expect(wageOf(el('Sipahi'))).toBeCloseTo(0.35*0.1,9); expect(wageOf(el('Sipahi',{ war:7 }))).toBeCloseTo(0.35,9);   // (home: not on campaign)
     expect(arrowOf(el('Oda Arquebusiers'))).toBe(17*3);
     expect(PERKS[by('Ichiryō Gusoku')].train).toBe(0.4);
     expect(PERKS[by('English Longbowmen')].deep).toBe(true); expect(PERKS[by('Cretan Archers')].hit).toBe(0.8);
+  });
+});
+
+describe('v198', () => {
+  const by = (name: string) => ELITES.findIndex(E => E.name===name);
+  const fake = (o: Partial<Human>) => ({ kind:1, militia:false, arch:false, elite:0, tier:1, pad:false, hp:100, war:-1, x:0, y:0, lead:0, o:1, ...o }) as Human;
+  const el = (name: string, o: Partial<Human>={}) => { const e=by(name); return fake({ elite:e, arch:ELITES[e].ranged, hp:ELITES[e].hp, ...o }); };
+  const battleLine = (o: Partial<Army>={}) => ({ clash:-1, mode:3, since:W.tickN, stand:false, pkHold:false, pkFew:false, guests:[], host:-1, leader:-1, ...o }) as unknown as Army;
+
+  it('a pike striking from behind the front line does half a blow (in the front line a full one)', () => {
+    expect(PIKE_BACK).toBe(0.5);
+  });
+
+  it('holding their ground: their army stood holding, or was defending the region it is in, as the battle began', () => {
+    newWorld(5,'europe-s');
+    const plain=fake({}), archer=fake({ arch:true });
+    expect(perkMul(plain,el('Hussite Handgunners'),false,undefined,battleLine())).toBe(1);
+    expect(perkMul(plain,el('Hussite Handgunners'),false,undefined,battleLine({ pkHold:true }))).toBeCloseTo(0.65,9);
+    expect(perkMul(archer,el('Immortals'),true,undefined,battleLine({ pkHold:true }))).toBeCloseTo(0.5,9);
+    expect(meleeMul(el('Evzones'),plain,battleLine({ pkHold:true }))).toBeCloseTo(1.3,9); expect(meleeMul(el('Evzones'),plain,battleLine())).toBe(1);
+  });
+
+  it('no trait asks for an army leader (armies have none): Kosovo oath when outnumbered, Prince\'s retinue guards the army, Sniper against professionals', () => {
+    newWorld(5,'europe-s');
+    expect(PERKS.some(p => /LEADER|VLEAD/.test(p.code))).toBe(false);
+    const plain=fake({});
+    expect(meleeMul(el('Serbian Knights'),plain,battleLine())).toBe(1); expect(meleeMul(el('Serbian Knights'),plain,battleLine({ pkFew:true }))).toBeCloseTo(2.5,9);
+    const P=PERKS[by('Druzhina')]; expect(hasAura(P)).toBe(true); expect(P.aTake).toBeCloseTo(0.91,9);
+    expect(arrowMul(el('Saika Gunners'),el('Roman Legionaries'))).toBeCloseTo(1.5*0.4,9);   // (+50% on a professional, through his testudo)
+  });
+
+  it('boosted traits do what they say: arrow storm, daredevils, the anti-professional ones, pursuit, league, coastal raids', () => {
+    newWorld(5,'europe-s');
+    const plain=fake({}), archer=fake({ arch:true }), pro=el('Hoplites');
+    expect(arrowMul(el('English Longbowmen'),plain)).toBeCloseTo(1.15,9); expect(meleeMul(el('English Longbowmen'),plain,null)).toBe(1);   // (missiles only)
+    expect(PERKS[by('English Longbowmen')].deep).toBe(true);
+    expect(meleeMul(el('Delis'),plain,null)).toBeCloseTo(1.5,9); expect(meleeMul(plain,el('Delis'),null)).toBeCloseTo(1.2,9);
+    expect(meleeMul(plain,el('Circassian Horsemen'),null)).toBe(1); expect(meleeMul(pro,el('Circassian Horsemen'),null)).toBeCloseTo(0.6,9);
+    expect(meleeMul(el('Gallowglass'),plain,null)).toBe(1);
+    expect(perkMul(el('Don Cossacks'),plain,false,battleLine(),battleLine({ order:O_RETREAT }))).toBeCloseTo(3,9);
+    expect(meleeMul(el('Ikkō-ikki'),plain,battleLine({ guests:[1] }))).toBeCloseTo(1.6,9); expect(meleeMul(el('Ikkō-ikki'),plain,battleLine())).toBe(1);
+    expect(meleeMul(el('Wakō Pirates'),fake({ militia:true }),null)).toBeCloseTo(2,9); expect(meleeMul(el('Wakō Pirates'),plain,null)).toBe(1);
+    expect(meleeMul(el('Landsknechts'),plain,battleLine({ pkMany:true }))).toBeCloseTo(1.5,9);
+    expect(perkMul(plain,el('Huscarls'),false,undefined,battleLine({ pkFew:true }))).toBeCloseTo(0.6,9);
+    expect(perkMul(archer,el('Highlanders'),true,undefined,battleLine())).toBeCloseTo(0.3,9);   // (the lines haven't met)
+    expect(perkMul(plain,el('Yari Ashigaru'),false)).toBeCloseTo(0.6,9);
+    expect(PERKS[by('Mamluks')].strike).toBe(1);
+    expect(PERKS[by('Hatamoto Samurai')].aBlow).toBeCloseTo(1.15,9); expect(PERKS[by('Tercios')].aShot).toBeCloseTo(1.25,9);
+  });
+
+  it('boosted traits off the battlefield work and stay sound: upkeep cut at home and away (never below nothing), blackmail, river boats', () => {
+    newWorld(5,'europe-s');
+    let mine=-1, theirs=-1, water=-1;
+    for (let t=0;t<isLand.length && (mine<0 || theirs<0 || water<0);t++){ if (!isLand[t]){ if (water<0) water=t; continue; } if (mine<0 && terr[t]!==T_BEACH){ mine=t; owner[t]=1; } else if (theirs<0 && t!==mine && mine>=0){ theirs=t; owner[t]=2; } }
+    const at=(t: number) => ({ x:(t%TW)*2+1, y:((t/TW)|0)*2+1 });
+    const base=wageOf(el('Hoplites',{ war:7, ...at(mine) }));   // (a professional of no upkeep trait, on campaign in his own land)
+    expect(base).toBeGreaterThan(0);
+    expect(wageOf(el('Sipahi',{ ...at(mine) }))/base).toBeCloseTo(0.1,9); expect(wageOf(el('Sipahi',{ war:7, ...at(mine) }))/base).toBeCloseTo(1,9);
+    expect(wageOf(el('Zaporozhian Cossacks',{ war:7, ...at(theirs) }))/base).toBeCloseTo(0.1,9); expect(wageOf(el('Zaporozhian Cossacks',{ war:7, ...at(mine) }))/base).toBeCloseTo(1,9);
+    for (const e of [by('Sipahi'),by('Zaporozhian Cossacks'),by('Moroccan Black Guard')]){ const P=PERKS[e]; expect(Math.min(P.wage,P.wageHome,P.wageAway)).toBeGreaterThan(0); }
+    const u=() => el('Ushkuiniki'); expect(fastPace([u(),u()],water)).toBeCloseTo(2,9); expect(fastPace([u(),u()],mine)).toBe(1);
+    expect(PERKS[by('Barbary Corsairs')].loot).toBe(6); expect(PERKS[by('Iga Shinobi')].walls).toBe(5); expect(PERKS[by('Siberian Tatars')].retake).toBe(3);
   });
 });
 

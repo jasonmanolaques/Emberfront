@@ -1,7 +1,7 @@
 /* ---------- the professionals' traits (since v181) ----------
    Each professional has a trait of its own, replacing the twelve shared ones of v131: what it does is written as a short code, read once
    here into a Perk (so a battle only reads numbers, at the cost of a field or two a blow). A code is one or more parts joined by '+':
-     D cond k     damage dealt ×k when cond holds (blows and missiles alike); DB: blows only
+     D cond k     damage dealt ×k when cond holds (blows and missiles alike); DB: blows only, DS: missiles only (since v198)
      T cond k     damage taken ×k when cond holds (anything: blows, missiles, towers); TB: blows only, TS: missiles only
      word [k]     a special: see the Perk fields below
    The conditions, for D about the target, for T about the one who strikes (A: always):
@@ -71,21 +71,21 @@ const ROWS: [string, string, string][] = [
   ["Kopia", "D CLASH 2.5", "x2.5 damage in the first clash"],   // 4 Winged Hussars
   ["Full plate", "T A .8", "-20% damage from everything"],   // 5 Teutonic Knights
   ["Hedgehog", "D HORSE 1.8", "+80% damage against cavalry"],   // 6 Swiss Pikemen
-  ["Gewalthaufen", "D MANY 1.3", "+30% damage when their army outnumbers the enemy"],   // 7 Landsknechts
-  ["Pike and shot", "auraShot 1.12", "their army's missiles +12%"],   // 8 Tercios
+  ["Gewalthaufen", "D MANY 1.5", "+50% damage when their army outnumbers the enemy"],   // 7 Landsknechts
+  ["Pike and shot", "auraShot 1.25", "their army's missiles +25%"],   // 8 Tercios
   ["Azcona", "close", "hurl javelins up close in the ranged phase (half a blow)"],   // 9 Almogavars
-  ["Highland charge", "TS PRE .5", "-50% missile damage until the lines meet"],   // 10 Highlanders
-  ["Sparth axe", "D PRO 1.35", "+35% damage against professionals"],   // 11 Gallowglass
-  ["Shield-burg", "T FEW .7", "-30% damage when their army is outnumbered"],   // 12 Huscarls
+  ["Highland charge", "TS PRE .3", "-70% missile damage until the lines meet"],   // 10 Highlanders
+  ["Sparth axe", "D PRO 1.8", "+80% damage against professionals"],   // 11 Gallowglass
+  ["Shield-burg", "T FEW .6", "-40% damage when their army is outnumbered"],   // 12 Huscarls
   ["Berserkergang", "D HURT 1.6", "+60% damage when wounded"],   // 13 Berserkers
   ["Gå-på", "D ATTACK 1.3", "+30% damage when their army attacks"],   // 14 Caroleans
   ["Hakkaa päälle!", "D FOOT 1.3", "+30% damage against foot soldiers"],   // 15 Hakkapeliitta
-  ["Booty", "wageAway .3", "-70% upkeep outside their own land"],   // 16 Zaporozhian Cossacks
+  ["Booty", "wageAway .1", "-90% upkeep outside their own land"],   // 16 Zaporozhian Cossacks
   ["Feigned retreat", "D LATE 1.4", "+40% damage once a battle has gone on"],   // 17 Norman Knights
   ["Careful captains", "T WHOLE .75", "-25% damage while above 75% health"],   // 18 Condottieri
-  ["Timar", "wageHome .3", "-70% upkeep while at home"],   // 19 Sipahi
-  ["Furusiyya", "strike .95", "blows land 95% of the time (80% normally)"],   // 20 Mamluks
-  ["Arrow storm", "deep", "shoot from every row"],   // 21 English Longbowmen
+  ["Timar", "wageHome .1", "-90% upkeep while at home"],   // 19 Sipahi
+  ["Furusiyya", "strike 1", "blows always land (80% normally)"],   // 20 Mamluks
+  ["Arrow storm", "deep+DS A 1.15", "shoot from every row, missiles +15%"],   // 21 English Longbowmen
   ["Cretan bow", "hit .8", "missiles hit 80% (50% normally)"],   // 22 Cretan Archers
   ["Lead shot", "D SHOT 1.4", "+40% damage against ranged troops"],   // 23 Balearic Slingers
   ["Arbalest", "pierce", "missiles ignore armour and shields"],   // 24 Genoese Crossbowmen
@@ -97,7 +97,7 @@ const ROWS: [string, string, string][] = [
   ["Living off the land", "forage", "heal in enemy and occupied land"],   // 30 Crimean Tatars
   ["Desert riders", "rough D 1.4", "army marches 40% faster in deserts"],   // 31 Numidian Riders
   ["Tornafuye", "T CLASH .6", "-40% damage in the first clash"],   // 32 Jinetes
-  ["Sparabara", "TS STAND .6", "-40% missile damage when holding their ground"],   // 33 Immortals
+  ["Sparabara", "TS STAND .5", "-50% missile damage when holding their ground"],   // 33 Immortals
   ["Woods and bogs", "T F .7", "-30% damage in forests"],   // 34 Irish Kerns
   ["Debatable Lands", "take 1.6", "take enemy regions up to 60% faster"],   // 35 Border Reivers
   ["Schiltron", "T HORSE .5", "-50% damage from cavalry"],   // 36 Schiltron Spearmen
@@ -111,35 +111,35 @@ const ROWS: [string, string, string][] = [
   ["The Guard", "auraDeal 1.08", "their army deals +8% damage"],   // 44 Old Guard
   ["Emperor's axes", "auraTake .92", "their army takes -8% damage"],   // 45 Varangian Guard
   ["Clibanarii", "T LEVY .75", "-25% damage from levy troops"],   // 46 Cataphracts
-  ["Thessalian plain", "D O 1.3", "+30% damage on open ground"],   // 47 Thessalian Cavalry
+  ["Thessalian plain", "D O 1.4", "+40% damage on open ground"],   // 47 Thessalian Cavalry
   ["Lechaeum", "D SPEAR 1.4", "+40% damage against spearmen"],   // 48 Thracian Peltasts
   ["Head money", "D VHURT 1.4", "+40% damage against wounded men"],   // 49 Stradioti
   ["Hold the pass", "D STAND 1.3", "+30% damage when holding their ground"],   // 50 Evzones
-  ["Kosovo oath", "D LEADER 1.25", "+25% damage while their army's leader lives"],   // 51 Serbian Knights
+  ["Kosovo oath", "D FEW 2.5", "x2.5 damage when their army is outnumbered"],   // 51 Serbian Knights
   ["Forest outlaws", "D F 1.4", "+40% damage in forests"],   // 52 Hajduks
   ["Ambush", "D EARLY 2", "x2 damage in the battle's first ranged phase"],   // 53 Uskoks
   ["Frontier watch", "D HOME 1.3", "+30% damage in their own land"],   // 54 Grenzers
   ["Mountain wolves", "D H 1.4", "+40% damage on hills and mountains"],   // 55 Montenegrin Warriors
-  ["Daredevils", "D A 1.35+T A 1.2", "+35% damage, but +20% damage taken"],   // 56 Delis
+  ["Daredevils", "D A 1.5+T A 1.2", "+50% damage, but +20% damage taken"],   // 56 Delis
   ["At the run", "ride 2", "their reinforcements reach the army twice as fast"],   // 57 Bersaglieri
   ["Apennine", "rough H 1.4", "army marches 40% faster on hills and mountains"],   // 58 Samnite Warriors
   ["Unswayed", "steady", "a bad die doesn't weaken them"],   // 59 Saracens of Lucera
   ["The Thousand", "D FEW 1.35", "+35% damage when their army is outnumbered"],   // 60 Redshirts
   ["Sacred oath", "T HURT .75", "-25% damage when wounded"],   // 61 Carthaginian Sacred Band
-  ["Captives", "loot 3", "+3 gold for each kill"],   // 62 Barbary Corsairs
+  ["Captives", "loot 6", "+6 gold for each kill"],   // 62 Barbary Corsairs
   ["Zouave rush", "TS ATTACK .65", "-35% missile damage when their army attacks"],   // 63 Zouaves
   ["Lords of the desert", "D D 1.4", "+40% damage in deserts"],   // 64 Tuareg Raiders
   ["Carroccio", "T HOME .75", "-25% damage in their own land"],   // 65 Lombard League
-  ["Lord's banner", "auraBlow 1.1", "their army's blows +10%"],   // 66 Hatamoto Samurai
+  ["Lord's banner", "auraBlow 1.15", "their army's blows +15%"],   // 66 Hatamoto Samurai
   ["Furinkazan", "pace 1.2+D CLASH 1.5", "army marches up to 20% faster; x1.5 damage in the first clash"],   // 67 Takeda Cavalry
   ["Nagashino volley", "volley", "triple shot every other volley"],   // 68 Oda Arquebusiers
-  ["Sniper", "D VLEAD 4", "x4 damage against army leaders"],   // 69 Saika Gunners
+  ["Sniper", "D PRO 1.5", "+50% damage against professionals"],   // 69 Saika Gunners
   ["Temple physicians", "heal 3", "heal 3x as fast"],   // 70 Sōhei
-  ["Infiltrators", "walls 3", "x3 damage to castle walls"],   // 71 Iga Shinobi
-  ["League", "D ALLY 1.35", "+35% damage when another army fights beside theirs"],   // 72 Ikkō-ikki
+  ["Infiltrators", "walls 5", "x5 damage to castle walls"],   // 71 Iga Shinobi
+  ["League", "D ALLY 1.6", "+60% damage when another army fights beside theirs"],   // 72 Ikkō-ikki
   ["Ichi no tachi", "D FIRST 2", "x2 damage with the first blow of each melee phase"],   // 73 Satsuma Samurai
   ["Kiba teppo", "pointblank", "keep shooting when the enemy is upon them"],   // 74 Date Horse Gunners
-  ["Coastal raids", "D MIL 1.5", "+50% damage against militia and villagers"],   // 75 Wakō Pirates
+  ["Coastal raids", "D MIL 2", "x2 damage against militia and villagers"],   // 75 Wakō Pirates
   ["Surku", "venom", "a man they hit can't heal for 60 s"],   // 76 Ainu Hunters
   ["Inland Sea", "D W 1.4", "+40% damage on coasts and at sea"],   // 77 Murakami Pirates
   ["White Tigers", "D CAPITAL 1.5", "+50% damage in their capital's region"],   // 78 Byakkotai
@@ -147,7 +147,7 @@ const ROWS: [string, string, string][] = [
   ["One set of armour", "train .4", "trained in 40% of the time"],   // 80 Ichiryō Gusoku
   ["Yabusame", "crit", "one shot in four hits twice as hard"],   // 81 Kamakura Horse Archers
   ["Kuruma gakari", "T LATE .75", "-25% damage once a battle has gone on"],   // 82 Uesugi Samurai
-  ["Yari fusuma", "T FOOT .75", "-25% damage from foot soldiers"],   // 83 Yari Ashigaru
+  ["Yari fusuma", "T FOOT .6", "-40% damage from foot soldiers"],   // 83 Yari Ashigaru
   ["Nanbu horses", "rough S 1.4", "army marches 40% faster in snow"],   // 84 Nanbu Horsemen
   ["Taiga trails", "rough F 1.4", "army marches 40% faster in forests"],   // 85 Khanty Warriors
   ["Snow hunters", "D S 1.35", "+35% damage in snow"],   // 86 Yukaghir Warriors
@@ -157,7 +157,7 @@ const ROWS: [string, string, string][] = [
   ["Volcano country", "TS H .6", "-40% missile damage on hills and mountains"],   // 90 Itelmen Archers
   ["First arrow", "D VWHOLE 1.3", "+30% damage against unwounded men"],   // 91 Even Archers
   ["Far from home", "T AWAY .75", "-25% damage in others' land"],   // 92 Yermak's Cossacks
-  ["Kuchum's raids", "retake 2", "win back their own regions up to twice as fast"],   // 93 Siberian Tatars
+  ["Kuchum's raids", "retake 3", "win back their own regions up to 3x as fast"],   // 93 Siberian Tatars
   ["Tundra-hardened", "T S .7", "-30% damage in snow"],   // 94 Nenets Warriors
   ["Iron Kirghiz", "T ATTACK .75", "-25% damage when their army attacks"],   // 95 Yenisei Kirghiz
   ["Keep the distance", "T EARLY .5", "-50% damage in the battle's first ranged phase"],   // 96 Oirat Horse Archers
@@ -170,13 +170,13 @@ const ROWS: [string, string, string][] = [
   ["Yasak", "blackmail", "earn gold in enemy land instead of costing upkeep"],   // 103 Promyshlenniki
   ["Never surrender", "TB HURT .7", "-30% damage from blows when wounded"],   // 104 Koryak Warriors
   ["Arrow dodgers", "TS WHOLE .5", "-50% missile damage while above 75% health"],   // 105 Chukchi Warriors
-  ["Prince's retinue", "T LEADER .75", "-25% damage while their army's leader lives"],   // 106 Druzhina
-  ["River boats", "rough W 1.4", "army moves 40% faster on water"],   // 107 Ushkuiniki
-  ["Pursuit", "D FLEE 2", "x2 damage against a retreating army"],   // 108 Don Cossacks
+  ["Prince's retinue", "auraTake .91", "their army takes -9% damage"],   // 106 Druzhina
+  ["River boats", "rough W 2", "army moves twice as fast on water"],   // 107 Ushkuiniki
+  ["Pursuit", "D FLEE 3", "x3 damage against a retreating army"],   // 108 Don Cossacks
   ["Northern Cupids", "D PRE 1.25", "+25% damage before the lines meet"],   // 109 Bashkir Archers
   ["Volga steppe", "T O .75", "-25% damage on open ground"],   // 110 Kalmyk Horsemen
   ["Stone auls", "TS HOME .6", "-40% missile damage in their own land"],   // 111 Dagestani Riflemen
-  ["Mail and shashka", "T PRO .75", "-25% damage from professionals"],   // 112 Circassian Horsemen
+  ["Mail and shashka", "T PRO .6", "-40% damage from professionals"],   // 112 Circassian Horsemen
 ];
 function parse([name, code, info]: [string, string, string]): Perk {
   const p: Perk = { name, info, code, dealt:[], taken:[], pike3:false, close:false, loose:false, deep:false, volley:false, pierce:false, steady:false,
@@ -184,7 +184,7 @@ function parse([name, code, info]: [string, string, string]): Perk {
     rough:0, roughK:1, heal:1, healHome:1, train:1, ride:1, walls:1, take:1, retake:1, loot:0, aDeal:1, aBlow:1, aShot:1, aTake:1 };
   for (let $i=0, $L=code ? code.split('+') : []; $i<$L.length; $i++){ const part=$L[$i];
     const w=part.trim().split(/\s+/), k=w.length>1 ? +w[w.length-1] : 1;
-    if (/^(D|DB|T|TB|TS)$/.test(w[0])){
+    if (/^(D|DB|DS|T|TB|TS)$/.test(w[0])){
       const take=w[0][0]==='T', kind=w[0].length>1 ? (w[0][1]==='S' ? 2 : 1) : 0, g=GROUND[w[1]];
       const r: Rule={ take, kind, cond:g!==undefined && w[1]!=='A' ? C_GROUND : CONDS[w[1]], ground:g ?? 0, k:+w[2] };
       if (r.cond===undefined || !(r.k>0)) throw new Error(`perk ${name}: bad rule ${part}`);

@@ -144,3 +144,19 @@ describe('formation', () => {
     }
   });
 });
+
+describe('v198', () => {
+  it('the defender holds its ground for the traits as the battle begins, though it marched out to meet the enemy; the attacker does not', () => {
+    world(7);
+    const a=army(1,of(20,'sp'),home), d=army(2,of(20,'sp'),theirs);
+    fight(a,d);
+    expect(d.pkHold).toBe(true); expect(a.pkHold).toBeFalsy();
+  });
+
+  it('Prince\'s retinue: an army with a full unit of Druzhina takes 9% less damage, fewer of them less', () => {
+    world(7);
+    const a=army(1,[...of(10,'sp'),...of(5,'e:106')],home), b=army(2,[...of(10,'sp'),...of(2,'e:106')],theirs);
+    run(BOOK*2+2);
+    expect(a.aTake).toBeCloseTo(0.91,9); expect(b.aTake).toBeCloseTo(1-0.09*2/5,9);
+  });
+});

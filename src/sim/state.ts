@@ -159,6 +159,7 @@ export interface Army {
   pkTake?: number; pkBack?: number;  // enemy regions taken ×, its own won back ×
   pkRegen?: boolean; pkForage?: boolean; pkDeep?: boolean;   // men who heal in battle, or in enemy land, or shoot from every row, are among them
   pkFew?: boolean; pkMany?: boolean; pkSiege?: boolean;   // in its battle: fewer men than its foe, more, a battle before a castle's walls
+  pkHold?: boolean;                  // it held its ground as its battle began (holding, or defending the region it is in: since v198)
 }
 /** A boat carrying settlers (and their gold) over the sea to an island region beside a province of its kingdom's: it lands on the region's
     shore at `seed` and the border spreads from there (sim/territory.ts). x, y: pixels; path: the way still to go, pixel pairs. */

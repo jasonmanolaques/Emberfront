@@ -89,7 +89,7 @@ function holds(r: Rule, s: Human, o: Human | null, sA: Army | undefined, oA: Arm
     case C_LATE: return battle && t>=4*PHASE_TICKS;
     case C_FEW: return battle && !!sA.pkFew;
     case C_MANY: return battle && !!sA.pkMany;
-    case C_STAND: return battle && sA.stand;
+    case C_STAND: return battle && (sA.stand || !!sA.pkHold);   // (or defending the region it holds: since v198, as an army holding a region marches out to meet the enemy in it)
     case C_ATTACK: return battle && !sA.stand;
     case C_SIEGE: return (battle && !!sA.pkSiege) || besieging(sA);
     case C_ALLY: return sA.guests.length>0 || sA.host>=0;
@@ -182,6 +182,7 @@ const SAFE_TICKS = 40*GAME_SPEED*10;              // an army retreating or going
 export const HEAL_RATE = 3;                       // hit points a wounded man heals a second on the clock, at home or in the field (since v132)
 const HEAL = HEAL_RATE/(GAME_SPEED*10);           // ...a tick; nobody heals in a battle, nor while his army occupies a province (or stands in an enemy's)
 export const ARROW_HIT = 0.5;                     // an arrow lands one time in two (a blow hand to hand: HIT_CHANCE)
+export const PIKE_BACK = 0.5;                     // a pike striking over the front row's shoulders (from the 2nd or 3rd row) does half a blow (since v198: in the front line, a full one)
 export const ARCHER_ROWS = 2;                     // the archer rows that can shoot: the two nearest the front (20 archers; those behind can't see the enemy)
 export const STRIKE_BEAT = 0;                     // the beat of each battle tick on which the fighting rows strike, all at once, and the archers loose their volley
 export const ARROW_DMG = 15;                      // what an archer's arrow does (by his line's die, in a battle; since v131)
@@ -631,7 +632,7 @@ function syncArmies(){
       let x: Army | undefined;
       for (let $i=0, $L=u.plots; $i<$L.length; $i++){ const q=$L[$i]; const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
       if (!x) for (let $i=0, $L=plots; $i<$L.length; $i++){ const q=$L[$i]; const y=byPlot.get(q); if (y && !seen.has(y) && y.o===n.id){ x=y; break; } }
-      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], mn:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined }; }
+      if (!x){ x={ id:u.key, o:n.id, plots, x:u.x, y:u.y+4, fx:0, fy:1, mode:A_HOME, order:O_NONE, goal:0, enemy:0, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:false, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:false, crew:[], host:-1, guests:[], lent:[], mn:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined, pkHold:undefined }; }
       if (seenIds.has(x.id)) x.id=u.key;   // (two with one name: the new one takes its lead's; the ids of those kept so far, since v152: a search of every army before)
       x.plots=plots; seen.add(x); seenIds.add(x.id); keep.push(x);
     }
@@ -1082,6 +1083,9 @@ function afterBattle(x: Army){
 }
 /** Where an army stands, for meeting enemies there: its region on land, minus its sea region at sea (since v113: the sea is cut into regions). */
 const placeAt = (x: number, y: number) => { const t=tileOf(x,y); return region[t] || (RG.sea[t] ? -RG.sea[t] : 0); };
+/** Does army x hold its ground as a battle begins, for the traits (sim/perks.ts's STAND; since v198): it stands holding, or it is defending
+    the region it is in (on its way to its place there, or gone out from it to meet an enemy there: seekFoes). */
+const holdsGround = (x: Army) => x.mode===A_HOLD || (x.order===O_DEFEND && x.goal>0 && placeAt(x.x,x.y)===x.goal) || undefined;
 /** Every 5 ticks: an army holding a region with an enemy army in it (not fighting, nor a garrison kept in) goes for it, so two enemies in one
     region always meet (since v111: a defender holding at its barracks in its capital's region, and a besieger at the castle, stood apart).
     At sea only one close by (since v173): a sea is big, and only crossed; the blockade of a sea region (v113) is gone. */
@@ -1692,7 +1696,7 @@ function deployGarrison(c: number){
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i]; if (x.o!==a || x.mode===A_HOME || !x.men) continue; const d=(x.x-cx)**2+(x.y-cy)**2; if (d<bd){ bd=d; foe=x; } }
   void foe; const [fx,fy]=siegeSide(c), [px,py]=defencePos(c);   // (at the defensive position, facing out: since v123)
   void cx; void cy;
-  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], mn:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined };
+  const G: Army={ id:GARRISON_ID+c, o:c, plots:[], x:px, y:py, fx, fy, mode:A_HOLD, order:O_DEFEND, goal:region[C.capTile], enemy:a, path:[], foe:-1, rows:[], spearRows:0, phase:0, since:0, men:0, safe:0, stand:true, hitAt:-1e9, leader:-1, trail:[], stuck:0, near:Infinity, roll:0, rollAt:0, coming:[], via:[], viaAt:-1e9, next:null, lastFoe:-1, garrison:true, crew:[], host:-1, guests:[], lent:[], mn:[], pend:[], clash:undefined, aDeal:undefined, aBlow:undefined, aShot:undefined, aTake:undefined, pkTake:undefined, pkBack:undefined, pkRegen:undefined, pkForage:undefined, pkDeep:undefined, pkFew:undefined, pkMany:undefined, pkSiege:undefined, pkHold:undefined };
   for (let $i=0, $L=W.garHp[c]; $i<$L.length; $i++){ const hp=$L[$i];
     const h=makeHuman(C,H_SOLDIER,gx+(W.prand()-0.5)*3,gy+0.5); h.gar=true; h.hp=hp; h.tier=1; h.war=G.id; h.task=TASK_ROAM;
     W.humans.push(h); byId.set(h.id,h); (soldiersOf[c] ??= []).push(h); G.crew.push(h.id);
@@ -1745,6 +1749,7 @@ function engage(){
     if (!best) continue;
     const y=best;
     x.stand=x.mode===A_HOLD; y.stand=y.mode===A_HOLD;
+    x.pkHold=holdsGround(x); y.pkHold=holdsGround(y);
     x.mode=y.mode=A_BATTLE; x.foe=y.id; y.foe=x.id; x.roll=y.roll=0; x.phase=y.phase=0; x.since=y.since=now; x.clash=y.clash=-1;   // (the battle begins with a fire phase; each line rolls its die as each phase begins)
     const c=capitalIn(region[tileOf((x.x+y.x)/2,(x.y+y.y)/2)]); if (c && (x.o===c || y.o===c)) W.siegeFrom[c]=now;   // (a battle before a castle: its phases count from now; the castle's archers shoot only in the siege battle, its garrison against the besiegers)
     on.battle(x.o,y.o,(x.x+y.x)/2,(x.y+y.y)/2);
@@ -1864,7 +1869,7 @@ function fight(x: Army, y: Army){
     for (let r=1;r<Math.min(3,m.spearRows);r++){ const R=m.rows[r]; for (let j=0;j<R.length;j++){ const id=R[j];   // (the third row: a sarissa's, since v181)
       const h=id ? byId.get(id) : undefined; if (!h || h.hp<=0 || !isPike(h) || (r===2 && !PERKS[h.elite].pike3)) continue;
       const s2=(h.x-mx)*rx+(h.y-my)*ry; let e: Fighter | undefined, bd=Infinity; for (let i=0;i<nRow;i++){ const f=foeRow[i]; const dd=Math.abs(f.s-s2); if (dd<bd){ bd=dd; e=f; } }
-      if (e && bd<=FILE_GAP*1.6 && (e.h.x-h.x)*m.fx+(e.h.y-h.y)*m.fy<=REACH+r*RANK_GAP){ const k=blow(h,e.h,m,foe); if (k) deal(e.h,k,h.o,foe,h); }   // (in his place: since v195 no pike strikes from further back, on his way up to it)
+      if (e && bd<=FILE_GAP*1.6 && (e.h.x-h.x)*m.fx+(e.h.y-h.y)*m.fy<=REACH+r*RANK_GAP){ const k=blow(h,e.h,m,foe); if (k) deal(e.h,k*PIKE_BACK,h.o,foe,h); }   // (in his place: since v195 no pike strikes from further back, on his way up to it; at half a blow since v198)
     } }
   }
   // the archers: one arrow a tick each in a fire phase, but for those in the melee (skirmishers shoot in the melee phases too; a volley of
