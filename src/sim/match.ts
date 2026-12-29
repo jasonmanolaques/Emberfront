@@ -40,6 +40,6 @@ export function stateHash(): number {
   for (let $i=0, $L=W.nations; $i<$L.length; $i++){ const n=$L[$i]; mix(n.alive ? 1 : 0); mixF(n.gold); mixF(n.stock[0]); mixF(n.stock[1]); mixF(n.stock[2]); mix(n.tiles); mix(n.villagers); mix(n.soldiers); mix(n.sleepers ?? 0); }
   for (let $i=0, $L=W.humans; $i<$L.length; $i++){ const p=$L[$i]; mix(p.id); mixF(p.x); mixF(p.y); mixF(p.hp); }
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const a=$L[$i]; mix(a.id); mixF(a.x); mixF(a.y); mix(a.mode); }
-  const g=W.gd; mix(g.phase); mix(g.ducat); mix(g.rival); mix(g.at); for (let o=0;o<g.side.length;o++) mix(g.side[o]);   // (the Grand Ducat: since v200)
+  const g=W.gd; mix(g.phase); mix(g.ducat); mix(g.rival); mix(g.at); for (let o=0;o<g.side.length;o++){ mix(g.side[o]); mix(g.kills[o] ?? 0); mix(g.deaths[o] ?? 0); }   // (the Grand Ducat: since v200; its tables since v201)
   return h>>>0;
 }

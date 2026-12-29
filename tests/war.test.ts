@@ -1237,14 +1237,16 @@ describe('region works', () => {
 });
 
 describe('v93', () => {
-  it('a kingdom that falls (since v123): its castle region to its stormer, a region a winner occupies to that winner, the rest free land', () => {
+  it('a kingdom that falls (since v123): a region a winner occupies to that winner, the rest free land, its castle\'s region too (since v201)', () => {
     world(2); const { home, theirs }=lands(2);
     if (region[N(3).capTile]===theirs[1]) return;   // (a layout this test can't use)
     W.wars[3*M()+2]=W.wars[2*M()+3]=1; occupyRegion(theirs[1],3);
     const capR=region[N(2).capTile];
     annex(2,1); run(10);   // (region control recounted)
     expect(N(2).alive).toBe(false);
-    expect(W.rOwner[capR]).toBe(1);
+    expect(W.rOwner[capR]).toBe(0);   // (before v201 its stormer's)
+    for (let i=RG.start[capR];i<RG.start[capR+1];i++) expect(owner[RG.tiles[i]]).toBe(0);
+    expect(W.rRight[capR*M()+1]).toBeGreaterThan(W.tickN);   // (rightfully the stormer's to settle, at half price)
     expect(W.rOwner[theirs[0]]).toBe(0);   // (free land: nobody's)
     for (let i=RG.start[theirs[0]];i<RG.start[theirs[0]+1];i++) expect(owner[RG.tiles[i]]).toBe(0);
     expect(W.rOwner[theirs[1]]).toBe(3);   // (it keeps what it took)
@@ -1749,5 +1751,22 @@ describe('soldiers out with an army that is not theirs (since v153)', () => {
     until(() => h.war<0, 2*BOOK+2);
     expect(armyOrder(1,a.id,'return')).toBe(true);
     until(() => a.mode===A_HOME && inBarracks(h), 4000);
+  });
+});
+
+describe('v201: a kingdom that falls', () => {
+  it('leaves no occupation behind: a contested region we occupy goes whole to us when its other holder falls (the v200 bug: it stayed occupied for ever)', () => {
+    world(); const { home }=lands(0);
+    const [bx,by]=blockOf(N(1).capTile), r=regionAt(bx+1,by); if (region[N(2).capTile]===r) return;
+    const tiles=RG.tiles.slice(RG.start[r],RG.start[r+1]);
+    tiles.forEach((t,i) => setOwner(t,i%2 ? 1 : 2)); census(); updateRegions();
+    expect(W.rOwner[r]).toBe(0); expect(contested(r)).toBe(true);
+    const a=army(1,10,home); war(1,2);
+    expect(armyOrder(1,a.id,'attack',r)).toBe(true);
+    until(() => W.rOcc[r]===1, 6000);
+    annex(2,1); run(10);
+    expect(N(2).alive).toBe(false);
+    expect(W.rOcc[r]).toBe(0);
+    expect(W.rOwner[r]).toBe(1); expect(tiles.every(t => owner[t]===1 && !occ[t])).toBe(true);
   });
 });

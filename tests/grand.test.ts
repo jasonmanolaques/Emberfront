@@ -11,9 +11,11 @@ import { setRegions, cedeRegion, region, RG } from '../src/sim/regions';
 import { declareWar, declareProblem, offerPeace, makePeace, atWar, allied, annex, P_WHITE } from '../src/sim/war';
 import { proposeTreaty, treatyProblem, cutProblem, coalitions, coalLeadOf, leaderOf, T_ALLY, T_FED, T_TRADE } from '../src/sim/pacts';
 import { GD, GD_GOLD, GD_CLAIM_TICKS, GD_RALLY_TICKS, GD_NONE, GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, S_DUCAT, S_RIVAL, claimProblem, rivalProblem,
-  sideProblem, yieldProblem, sideOf, worldWar, phaseLeft, hoarding } from '../src/sim/grand';
+  sideProblem, yieldProblem, sideOf, worldWar, phaseLeft, hoarding, tally, contribution, sideDeaths, capitulated } from '../src/sim/grand';
 import { outcome } from '../src/sim/victory';
-import { weariness, crownShare } from '../src/sim/worldwar';
+import { weariness, crownShare, sideShades } from '../src/sim/worldwar';
+import { colourGap } from '../src/core/countries';
+import { listen } from '../src/sim/events';
 import { setMode } from '../src/sim/modes';
 import { TUT_MAP } from '../src/sim/tutmap';
 
@@ -129,6 +131,61 @@ describe('the Grand Rival and the taking of sides', () => {
     expect(treatyProblem(1,3,T_FED)).toMatch(/world war/);
     expect(cutProblem(1,3)).toMatch(/world war/);
     run(SEC*5); expect(W.gd.phase).toBe(GD_WAR);   // (endless, until a leader capitulates)
+  });
+});
+
+describe('the sides\' colours (v201)', () => {
+  it('a kingdom that takes a side takes a shade of its leader\'s colour, the leaders keeping theirs; those put on a side at the end too', () => {
+    world(); rich(1); grand(1,'claim');
+    N(1).hex='#d0433c'; N(2).hex='#3a72d6';   // (a red claimant, a blue rival: far apart)
+    const d0=N(1).hex, r0=N(2).hex, six=N(6).hex, recoloured: number[]=[];
+    listen({ kingdomRecoloured: o => recoloured.push(o) });
+    rich(2); grand(2,'rival');
+    for (let o=3;o<=6;o++) W.gd.botAt[o]=1e9;
+    expect(N(1).hex).toBe(d0); expect(N(2).hex).toBe(r0);
+    grand(3,'side',S_DUCAT); grand(4,'side',S_RIVAL);
+    expect(sideShades(d0)).toContain(N(3).hex); expect(sideShades(r0)).toContain(N(4).hex);
+    expect(N(3).hex).not.toBe(d0); expect(N(4).hex).not.toBe(r0);
+    expect(colourGap(N(3).hex,d0)).toBeLessThan(colourGap(N(3).hex,r0));   // (the Crown's family, not the League's)
+    expect(N(6).hex).toBe(six);   // (not chosen yet)
+    run(GD_RALLY_TICKS);
+    for (const o of [5,6]){ const L=sideOf(o)===S_DUCAT ? d0 : r0; expect(sideShades(L)).toContain(N(o).hex); }
+    expect(recoloured).toEqual(expect.arrayContaining([3,4,5,6])); expect(recoloured).not.toContain(1); expect(recoloured).not.toContain(2);
+  });
+  it('leaders\' colours too alike to tell the sides apart: the rival\'s turns to the other side of the wheel', () => {
+    world(); rich(1); grand(1,'claim');
+    N(1).hex='#d0433c'; N(2).hex='#c8463a';
+    rich(2); grand(2,'rival');
+    expect(N(1).hex).toBe('#d0433c');
+    expect(colourGap(N(1).hex,N(2).hex)).toBeGreaterThan(0.3);
+  });
+  it('the shades stay in the family, and are worked out the same way every time', () => {
+    for (const hex of ['#d0433c','#3a72d6','#e0b432','#3a3a40','#e6e2d8']){
+      const sh=sideShades(hex); expect(new Set(sh).size).toBeGreaterThan(6);
+      for (const c of sh){ expect(c).toMatch(/^#[0-9a-f]{6}$/); expect(colourGap(c,hex)).toBeLessThan(0.5); expect(colourGap(c,hex)).toBeGreaterThan(0.03); }
+      expect(sideShades(hex)).toEqual(sh);
+    }
+  });
+});
+
+describe('the world war\'s tables (v201)', () => {
+  it('count each kingdom\'s kills of the other side and its deaths, from the world war on; a wounded man counts back; the order: a death a point, a kill three', () => {
+    world(); rich(1); grand(1,'claim'); rich(2); grand(2,'rival');
+    for (let o=3;o<=6;o++) W.gd.botAt[o]=1e9;
+    grand(3,'side',S_DUCAT); grand(4,'side',S_RIVAL);
+    tally(3,4); expect(W.gd.kills[3]).toBe(0);   // (before the world war: in W.kills only)
+    expect(W.kills[3*W.M+4]).toBe(1);
+    run(GD_RALLY_TICKS); expect(W.gd.phase).toBe(GD_WAR);
+    const k0=W.kills[3*W.M+4];
+    tally(3,4); tally(3,4); tally(3,2); tally(4,3); tally(4,3,-1); tally(4,1);
+    expect(W.kills[3*W.M+4]).toBe(k0+2);
+    expect(W.gd.kills[3]).toBe(3); expect(W.gd.deaths[4]).toBe(2); expect(W.gd.deaths[2]).toBe(1);
+    expect(W.gd.kills[4]).toBe(1); expect(W.gd.deaths[3]).toBe(0); expect(W.gd.deaths[1]).toBe(1);
+    const mate=[5,6].find(o => sideOf(o)===S_DUCAT) ?? 1; const before=W.gd.kills[3]; tally(3,mate);
+    if (mate!==3) expect(W.gd.kills[3]).toBe(before);   // (a side's own: not counted)
+    expect(contribution(3)).toBe(W.gd.deaths[3]+3*W.gd.kills[3]);
+    expect(sideDeaths(S_RIVAL)).toBe(W.gd.deaths[2]+W.gd.deaths[4]+[5,6].filter(o => sideOf(o)===S_RIVAL).reduce((k,o) => k+W.gd.deaths[o],0));
+    expect(capitulated(3)).toBe(false); annex(3,2); expect(capitulated(3)).toBe(true);
   });
 });
 

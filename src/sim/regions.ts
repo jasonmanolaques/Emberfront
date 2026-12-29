@@ -448,6 +448,8 @@ export function regionTile(t: number, prev: number, o: number){
   if (o) W.rCount[r*M+o]++;
   if (!dirty[r]){ dirty[r]=1; dirtyList.push(r); }
 }
+/** Region r is looked at again at the next updateRegions (since v201: one freed of an occupation with no ground changing hands). */
+export function recheckRegion(r: number){ if (r>0 && r<dirty.length && !dirty[r]){ dirty[r]=1; dirtyList.push(r); } }
 export const regionName = (r: number) => RG.names[r] ?? '';
 /** The kingdom whose castle stands in region r, or 0. */
 function castleIn(r: number){

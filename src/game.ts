@@ -15,6 +15,7 @@ import { addFlash, fireBurst, gatePuff, addShot, addHit, dustPuff, addCorpse, fl
 import { GOOD_NAME } from './sim/resources';
 import { PW, isEurope, standardKingdoms, GAME_SPEED } from './core/constants';
 import { resetStyles } from './render/style';
+import { recolour } from './render/recolour';
 import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, noteGun, arrowMs, noteOwnerChange } from './render/render';
 import { PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT } from './render/effects';
 import { ELITES } from './sim/elite';
@@ -172,6 +173,7 @@ listen({
     if (o===PLAYER) log(auto ? `You are placed in the ${side}` : `You join the ${side}`,'good');
     else if (!auto && (W.contact[PLAYER*W.M+o] || W.ally[PLAYER*W.M+o])) log(`${nm(o)} joins the ${side}`, sideOf(PLAYER) && sideOf(PLAYER)!==s ? 'bad' : undefined);
   },
+  kingdomRecoloured: o => { recolour(o); if (o===PLAYER) resetGhosts(); },   // (a side's member in the world war, in a shade of its leader's colour: since v201)
   grandWar: (d,r) => { log(`World war: ${nm(d)} against ${nm(r)}`,'bad'); herald('war','World War',`${nm(d)} against ${nm(r)}: until one of the two capitulates`); },
   grandWon: (w,how,l) => {
     const mine=w===PLAYER || (how!=='time' && sideOf(PLAYER) && sideOf(PLAYER)===sideOf(w));

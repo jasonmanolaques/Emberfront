@@ -9,6 +9,7 @@ import { W, isle, pType, pOwner, pBurn, type Human, type Wounded } from './state
 import { hasMedics, woundChance } from './research';
 import { hypot } from '../core/dmath';
 import { on } from './events';
+import { tally } from './grand';
 
 export const BLEED_TICKS = 45*GAME_SPEED*10;      // a wounded man with no doctor on his way bleeds out in 45 seconds
 export const HEAL_TICKS = 7*GAME_SPEED*10;        // and one in a hospital bed is on his feet again after 7
@@ -29,7 +30,7 @@ const doorX = (q: number) => (q%PW)*8+8, doorY = (q: number) => ((q/PW)|0)*8+9;
 export function wound(h: Human): boolean {
   const n=W.nations[h.o];
   if (!n?.alive || h.kind!==1 || h.gar || !hasMedics(n) || W.prand()>=woundChance(n)) return false;
-  if (h.by>0) W.kills[h.by*W.M+h.o]=Math.max(0,W.kills[h.by*W.M+h.o]-1);   // (a wounded man is no kill: only if he dies)
+  if (h.by>0) tally(h.by,h.o,-1);   // (a wounded man is no kill: only if he dies)
   W.wounded.push({ id:h.id, o:h.o, h, x:h.x, y:h.y, left:BLEED_TICKS, medic:-1, carried:false, hosp:-1, bed:-1, heal:0 });
   return true;
 }
@@ -95,6 +96,6 @@ export function updateMedics(revive: (h: Human, x: number, y: number) => void, d
       continue;
     }
     if (w.carried || w.medic>=0) continue;   // a doctor has him: the clock is stopped
-    if (--w.left<=0){ if (w.h.by>0) W.kills[w.h.by*W.M+w.o]++; on.died(w.x,w.y,w.o,w.id,1,w.h.militia ? 0 : w.h.tier,false,w.h); W.wounded.splice(i,1); }
+    if (--w.left<=0){ if (w.h.by>0) tally(w.h.by,w.o); on.died(w.x,w.y,w.o,w.id,1,w.h.militia ? 0 : w.h.tier,false,w.h); W.wounded.splice(i,1); }
   }
 }

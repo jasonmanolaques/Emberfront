@@ -84,12 +84,13 @@ export interface SimEvents {
   grandWar(d: number, r: number): void;                        // the world war begins
   grandWon(w: number, how: string, loser: number): void;       // w is the Grand Ducat: its claim stood ('time'), the other leader fell ('fall') or yielded ('yield')
   grandPeace(w: number): void;                                 // ...and the world war's last war has ended
+  kingdomRecoloured(o: number): void;                          // o's colour (Nation.hex) changed: a side's member in the world war takes a shade of its leader's (since v201)
   battleRoll(o: number, id: number, roll: number): void;       // the line of army id of o rolled its die (1 to 6)   // an unpaid soldier of tier `tier` went back to work; his armour scrapped for `gold`
 }
 
 const noop = () => {};
 export const on: SimEvents = {
-  grandClaimed: noop, grandLapsed: noop, grandRival: noop, grandSide: noop, grandWar: noop, grandWon: noop, grandPeace: noop,
+  grandClaimed: noop, grandLapsed: noop, grandRival: noop, grandSide: noop, grandWar: noop, grandWon: noop, grandPeace: noop, kingdomRecoloured: noop,
   treatyProposed: noop, treatyRefused: noop, treatyMade: noop, treatyEnded: noop, traded: noop, called: noop, callAnswered: noop, joined: noop, joinedWar: noop, traitor: noop, tiesCut: noop, boatSails: noop, boatLanded: noop, independence: noop, independenceEnded: noop, embassyMoved: noop, tiesLapsed: noop, independent: noop, approvalAsked: noop, approvalAnswered: noop,
   regionChanged: noop, regionPicked: noop, battleRoll: noop, regionTaken: noop, armyOrdered: noop, armyLost: noop, battle: noop, warWon: noop,
   tileChanged: noop, plotChanged: noop, roadBuilt: noop, plotIgnited: noop,

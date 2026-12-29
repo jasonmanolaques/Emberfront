@@ -21,6 +21,22 @@ export const GD_NONE = 0, GD_CLAIM = 1, GD_RALLY = 2, GD_WAR = 3, GD_WON = 4;
 export const S_DUCAT = 1, S_RIVAL = 2;            // the two sides
 import type { GrandHow } from './state';
 
+/** a has killed a soldier of b's (k -1: one counted wounded instead, medics.ts): W.kills, and in the world war across the sides the kills
+    and deaths each kingdom has (since v201: the sides' tables). Every kill in the game is counted here. */
+export function tally(a: number, b: number, k=1){
+  const i=a*W.M+b; W.kills[i]=Math.max(0,W.kills[i]+k);
+  const g=W.gd; if (g.phase!==GD_WAR || !g.side[a] || !g.side[b] || g.side[a]===g.side[b] || g.kills.length<=Math.max(a,b)) return;
+  g.kills[a]=Math.max(0,g.kills[a]+k); g.deaths[b]=Math.max(0,g.deaths[b]+k);
+}
+/** What kingdom o has given to the world war: a death a point, a kill three (the order of the sides' tables; shown nowhere). */
+export const contribution = (o: number) => W.gd.deaths[o]+3*W.gd.kills[o];
+/** Has o capitulated: fallen, or the leader that yielded? */
+export const capitulated = (o: number) => !W.nations[o]?.alive || (W.gd.phase===GD_WON && W.gd.how==='yield' && o===W.gd.loser);
+/** The soldiers side s has lost in the world war. */
+export function sideDeaths(s: number){ let k=0; const g=W.gd; for (let o=1;o<W.M;o++) if (g.side[o]===s) k+=g.deaths[o]; return k; }
+/** ...and killed. */
+export function sideKills(s: number){ let k=0; const g=W.gd; for (let o=1;o<W.M;o++) if (g.side[o]===s) k+=g.kills[o]; return k; }
+
 /** A new match: nothing claimed (war.ts resetWar). */
 export function resetGrand(M: number){ W.gd=newGrand(M); }
 

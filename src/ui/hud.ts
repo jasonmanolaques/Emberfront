@@ -22,7 +22,7 @@ import { coalitions } from '../sim/pacts';
 import { needsFocus } from '../sim/research';
 import { outcome, type Outcome } from '../sim/victory';
 import { baseBirth } from '../sim/modes';
-import { updateGrand, boardMark } from './grand';
+import { updateGrand, boardMark, sidesBoard } from './grand';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
   meVillagers:$('meVillagers'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
@@ -96,7 +96,10 @@ export function updateHUD(now: number){
       const rel=allied(PLAYER,n.id) ? ' ally' : atWar(PLAYER,n.id) ? ' war' : '';
       html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${boardMark(n.id)}${n.name}${you ? ' (you)' : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
     }
-    htm(ui.boardList,html);
+    // (in the world war, since v201: the two sides' tables, a slide each, in place of the kingdoms by land)
+    const ws=sidesBoard(wide), sb=$('gdSides');
+    hide($('boardHead'),!!ws); hide(ui.boardList,!!ws); hide(sb,!ws); ui.board.classList.toggle('ww',!!ws);
+    if (ws) setHTML(sb,ws); else htm(ui.boardList,html);
     let ch='';
     if (wide){
       const C=coalitions();

@@ -7,6 +7,7 @@
 import { GAME_SPEED } from '../core/constants';
 import { W } from './state';
 import { on } from './events';
+import { colourGap } from '../core/countries';
 import { allied, atWar, makePeaceSteps, forceWar } from './war';
 import { sever, formSides, protectoratesOf, coalLeadOf } from './pacts';
 import { GD_NONE, GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, GD_CLAIM_TICKS, GD_RALLY_TICKS, S_DUCAT, S_RIVAL, grandOn, sideLand, claimProblem, rivalProblem,
@@ -41,16 +42,83 @@ export function riseRival(o: number){
   sever(o,D);
   g.phase=GD_RALLY; g.rival=o; g.at=W.tickN;
   g.side.fill(0); g.chose.fill(0); g.botAt.fill(0);
+  leadersApart(D,o);
   setSide(D,S_DUCAT); setSide(o,S_RIVAL);
   for (let k=1;k<W.M;k++){ const n=N[k]; if (n?.alive && !n.isPlayer && !g.side[k]) g.botAt[k]=W.tickN+BOT_FIRST+((W.srand()*BOT_SPREAD)|0); }
   on.grandRival(o,D);
   return true;
 }
-/** o (and its protectorates) on side s. */
+/** o (and its protectorates) on side s, each in a shade of its leader's colour (the leaders keep their own). */
 function setSide(o: number, s: number, auto=false){
   const g=W.gd, at=auto ? -1 : W.tickN;
-  g.side[o]=s; g.chose[o]=at;
-  const ps=protectoratesOf(o); for (let i=0;i<ps.length;i++){ const p=ps[i]; if (!g.side[p]){ g.side[p]=s; g.chose[p]=at; } }
+  g.side[o]=s; g.chose[o]=at; paintSide(o);
+  const ps=protectoratesOf(o); for (let i=0;i<ps.length;i++){ const p=ps[i]; if (!g.side[p]){ g.side[p]=s; g.chose[p]=at; paintSide(p); } }
+}
+
+/* ---------- the sides' colours (since v201) ----------
+   A kingdom that takes a side takes a shade of its leader's colour: on the map the world war is two colours, the two leaders and round each
+   its allies, each a little lighter or darker, warmer or cooler, so that one can still be told from the next. Of the shades below each
+   takes one that stands out from the kingdoms beside it, its side's shades spread among them (paintSide). Worked out with + - * / alone: the same in
+   every browser. */
+const SHADES: readonly (readonly [number, number, number])[] = [   // [hue turned (degrees), lightness added, saturation times]
+  [0,-0.11,1], [0,0.11,0.92], [12,-0.04,1], [-12,0.04,1], [0,-0.2,1.05], [0,0.2,0.85],
+  [20,-0.12,0.95], [-20,0.12,0.95], [8,0.17,0.8], [-8,-0.17,1.05], [26,0.03,0.9], [-26,-0.03,0.9],
+];
+/** A colour's hue (degrees), saturation and lightness. */
+function hsl(hex: string): [number, number, number] {
+  const r=parseInt(hex.slice(1,3),16)/255, g=parseInt(hex.slice(3,5),16)/255, b=parseInt(hex.slice(5,7),16)/255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), l=(mx+mn)/2, d=mx-mn;
+  if (!d) return [0,0,l];
+  const s=l>0.5 ? d/(2-mx-mn) : d/(mx+mn), h=mx===r ? (g-b)/d+(g<b ? 6 : 0) : mx===g ? (b-r)/d+2 : (r-g)/d+4;
+  return [h*60,s,l];
+}
+/** The colour of hue h (degrees), saturation s and lightness l, as #rrggbb. */
+export function hslHex(h: number, s: number, l: number){
+  const H=(((h%360)+360)%360)/360, q=l<0.5 ? l*(1+s) : l+s-l*s, p=2*l-q;
+  const f=(t: number) => { if (t<0) t+=1; if (t>1) t-=1; return t<1/6 ? p+(q-p)*6*t : t<1/2 ? q : t<2/3 ? p+(q-p)*(2/3-t)*6 : p; };
+  const ch=(v: number) => Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0');
+  return '#'+ch(f(H+1/3))+ch(f(H))+ch(f(H-1/3));
+}
+/** The shades of a leader's colour a member of its side may take (sideShades(hex)[i] for SHADES[i]). */
+export function sideShades(hex: string){
+  const [h,s,l0]=hsl(hex), l=Math.max(0.2,Math.min(0.8,l0)), out: string[]=[];   // (from a white or a black a little toward the middle: room for shades)
+  for (let i=0;i<SHADES.length;i++){
+    const v=SHADES[i]; let dl=v[1];
+    if (l+dl>0.84) dl=-dl*0.6-0.06; else if (l+dl<0.16) dl=-dl*0.6+0.06;   // (a leader near white goes darker instead, one near black lighter)
+    out.push(hslHex(h+v[0],Math.min(1,s*v[2]),Math.max(0.16,Math.min(0.84,l+dl))));
+  }
+  return out;
+}
+/** Side member o takes a shade of its leader's colour: one that stands out from the kingdoms beside it on the map (and from its leader), up
+    to NEAR_ENOUGH apart; of those, one fewer of its side have, and one nearer its leader's own (a slight variant, not the darkest or the
+    palest of them all). */
+const NEAR_ENOUGH = 0.2, PER_USE = 0.025, FROM_LEADER = 0.12;
+function paintSide(o: number){
+  const g=W.gd, N=W.nations, M=W.M, s=g.side[o], L=s===S_DUCAT ? g.ducat : s===S_RIVAL ? g.rival : 0, F=s===S_DUCAT ? g.rival : g.ducat, n=N[o];
+  if (!n || !L || o===L || !N[L]) return;
+  const shades=sideShades(N[L].hex);
+  let best=shades[0], bs=-1e9;
+  for (let i=0;i<shades.length;i++){
+    const c=shades[i], lead=colourGap(c,N[L].hex);
+    let near=Math.min(NEAR_ENOUGH,lead);
+    if (F && N[F]) near=Math.min(near,colourGap(c,N[F].hex));
+    let uses=0;
+    for (let k=1;k<M;k++){
+      if (k===o || !N[k]?.alive) continue;
+      if (W.contact[o*M+k]) near=Math.min(near,colourGap(c,N[k].hex));
+      if (g.side[k]===s && N[k].hex===c) uses++;
+    }
+    const sc=near-PER_USE*uses-FROM_LEADER*lead;
+    if (sc>bs+1e-9){ bs=sc; best=c; }
+  }
+  if (best!==n.hex){ n.hex=best; on.kingdomRecoloured(o); }
+}
+/** The two leaders' colours too alike to tell the sides apart (since v201): the rival's is turned to the other side of the colour wheel. */
+const LEADS_APART = 0.3;
+function leadersApart(d: number, r: number){
+  const N=W.nations; if (!N[d] || !N[r] || colourGap(N[d].hex,N[r].hex)>=LEADS_APART) return;
+  const [h,s,l]=hsl(N[r].hex);
+  N[r].hex=hslHex(h+180,Math.max(0.45,s),Math.max(0.35,Math.min(0.6,l))); on.kingdomRecoloured(r);
 }
 /** o takes side s (for good). */
 export function chooseSide(o: number, s: number){
@@ -145,7 +213,7 @@ function botsYield(){
 /** The kingdoms that have not chosen go where they even the sides out (the strongest first, each to the weaker side; a federation as one). */
 function balance(){
   const g=W.gd, N=W.nations, M=W.M;
-  for (let o=1;o<M;o++){ const l=boundTo(o); if (N[o]?.alive && !g.side[o] && l && g.side[l]){ g.side[o]=g.side[l]; g.chose[o]=-1; } }   // (an overlord's side, chosen before it became one)
+  for (let o=1;o<M;o++){ const l=boundTo(o); if (N[o]?.alive && !g.side[o] && l && g.side[l]){ g.side[o]=g.side[l]; g.chose[o]=-1; paintSide(o); } }   // (an overlord's side, chosen before it became one)
   const units: { ms: number[]; str: number; id: number }[]=[];
   for (let o=1;o<M;o++){
     if (!N[o]?.alive || g.side[o] || boundTo(o)) continue;
@@ -158,7 +226,7 @@ function balance(){
   for (let o=1;o<M;o++) if (N[o]?.alive){ if (g.side[o]===S_DUCAT) ca++; else if (g.side[o]===S_RIVAL) cb++; }
   for (let i=0;i<units.length;i++){
     const u=units[i], s=a<b ? S_DUCAT : b<a ? S_RIVAL : ca<=cb ? S_DUCAT : S_RIVAL;
-    for (let j=0;j<u.ms.length;j++){ const m=u.ms[j]; g.side[m]=s; g.chose[m]=-1; on.grandSide(m,s,true); }
+    for (let j=0;j<u.ms.length;j++){ const m=u.ms[j]; g.side[m]=s; g.chose[m]=-1; paintSide(m); on.grandSide(m,s,true); }
     if (s===S_DUCAT){ a+=u.str; ca+=u.ms.length; } else { b+=u.str; cb+=u.ms.length; }
   }
 }

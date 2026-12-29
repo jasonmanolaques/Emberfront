@@ -22,3 +22,5 @@ export function styleOf(id: number): NationStyle {
   return styles[id] ??= makeStyle(W.nations[id].hex);
 }
 export function resetStyles(){ styles=[]; }
+/** Kingdom id's colours made again from its hex (it changed: since v201). */
+export function restyle(id: number){ if (id>0) styles[id]=undefined as unknown as NationStyle; }

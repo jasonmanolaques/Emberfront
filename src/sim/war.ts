@@ -24,7 +24,7 @@ import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitsGen, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
-import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, conquerRegion, freeRegion, flagXY, CONTROL } from './regions';
+import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, conquerRegion, freeRegion, recheckRegion, flagXY, CONTROL } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
 import { findWay, findWaySteps, rideWaySteps, resetWays } from './roads';
 import { atOnce } from './steps';
@@ -38,7 +38,7 @@ import { PERKS, G_WATER, C_A, C_HORSE, C_FOOT, C_SHOT, C_PRO, C_LEVY, C_MIL, C_S
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
 import { wageScale, smallRules, conquest, teammates } from './modes';
-import { resetGrand, worldWar, acrossSides, theTwo } from './grand';
+import { resetGrand, worldWar, acrossSides, theTwo, tally } from './grand';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
@@ -547,10 +547,11 @@ export function allyAnswer(a: number, b: number): string | null {
 /** How long the winners of a war that broke a kingdom's castle hold their rightful claim to its unoccupied land: a real minute (since v123). */
 export const CLAIM_TICKS=60*GAME_SPEED*10;
 /** Kingdom `loser`'s castle is broken by `winner` (since v123): every kingdom at war with it wins with it. Each takes at once the regions it
-    occupies (the winner its castle's region too); the rest of its land goes free (its buildings there burn), and for CLAIM_TICKS the winning
-    side (the winner and its allies at war with the loser: since v196) holds a rightful claim to it: half price to settle. Its people on a winner's ground are that winner's; the rest are gone. */
+    occupies (a contested one too, whole, as in a peace: since v201); the rest of its land goes free, its castle's region with it (since v201:
+    before, that went to the winner), its buildings there burn, and for CLAIM_TICKS the winning side (the winner and its allies at war with
+    the loser: since v196) holds a rightful claim to it: half price to settle. Its people on a winner's ground are that winner's; the rest are gone. */
 export function annex(loser: number, winner: number){
-  const L=W.nations[loser], M=W.M, cap=L.capTile>=0 ? L.capPlot : -1, capR=L.capTile>=0 ? region[L.capTile] : 0;
+  const L=W.nations[loser], M=W.M, cap=L.capTile>=0 ? L.capPlot : -1;
   const winners=[winner]; for (let o=1;o<M;o++) if (o!==winner && W.nations[o]?.alive && (W.wars[loser*M+o] || W.wars[o*M+loser])) winners.push(o);
   L.capTile=-1;   // so taking the ground below doesn't count as an ordinary sack
   W.humans=W.humans.filter(h => !(h.o===loser && h.gar)); W.garHp[loser]=[];   // (its castle's garrison is no more)
@@ -562,14 +563,18 @@ export function annex(loser: number, winner: number){
   W.ships=W.ships.filter(s => s.o!==loser); W.invasions=W.invasions.filter(i => i.a!==loser);
   L.gold=0; L.stock=[0,0,0];
   for (let r=1;r<RG.n;r++) if (W.rOcc[r]===loser) freeRegion(r);
-  // the winners take what they occupy (and the castle's region its stormer); the rest is free land, rightfully theirs to settle for a while
+  // the winners take what they occupy; the rest is free land (the castle's region too, since v201), rightfully theirs to settle for a while
   const held=new Set<number>();
   for (let r=1;r<RG.n;r++){
-    if (W.rOwner[r]!==loser) continue;
-    const x=r===capR ? winner : W.rOcc[r];
-    if (x && winners.includes(x)){ cedeRegion(r,x); held.add(r); }
+    const x=W.rOcc[r]; if (!x || !winners.includes(x)) continue;
+    if (W.rOwner[r]===loser){ cedeRegion(r,x); held.add(r); continue; }
+    if (W.rOwner[r] || W.rCount[r*M+loser]<=0) continue;
+    // a contested region it occupies, with the loser's land in it (since v201; before, that stayed occupied for ever, the loser gone): as in a
+    // peace, it goes whole to its occupier; while another enemy of the occupier's has land there too, the loser's ground alone, the rest held on
+    let other=0; for (let k=1;k<M;k++) if (k!==x && k!==loser && W.rCount[r*M+k]>0){ other=k; break; }
+    if (!other){ freeRegion(r); cedeRegion(r,x); held.add(r); continue; }
+    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]===loser) setOwner(t,x,true); }
   }
-  if (capR && !held.has(capR)){ cedeRegion(capR,winner); held.add(capR); }
   for (let o=1;o<M;o++){ const i=loser*M+o, j=o*M+loser; W.ally[i]=W.ally[j]=W.offers[i]=W.offers[j]=W.atWar[i]=W.atWar[j]=W.wars[i]=W.wars[j]=W.aggr[i]=W.aggr[j]=W.lost[i]=W.lost[j]=W.ready[i]=W.ready[j]=0; }
   // its people: on a winner's ground they are that winner's, the rest are gone
   W.humans=W.humans.filter(h => {
@@ -586,10 +591,23 @@ export function annex(loser: number, winner: number){
   // kingdom at war with the loser on its own, in another war, takes what it occupies (above), but has no claim to the rest
   const until=W.tickN+CLAIM_TICKS, side=winners.filter(o => o===winner || allied(o,winner));
   for (const r of freed) if (!held.has(r)) for (let $i=0, $L=side; $i<$L.length; $i++) { const w=$L[$i]; W.rRight[r*M+w]=until; }
+  staleOccupations();
   for (let o=1;o<M;o++){ let any=0; for (let k=1;k<M;k++) if (W.wars[o*M+k]) any=1; warring[o]=any; }
   census();
   on.annexed(loser,winner);
   for (let $i=0, $L=winners; $i<$L.length; $i++) { const w=$L[$i]; if (w!==winner) on.annexed(loser,w); }
+}
+/** Occupations that no longer stand for anything are lifted (since v201): of a controlled region whose owner its occupier is not at war with,
+    of a contested one with no ground left in it held by its occupier. A kingdom's fall is where they came from. */
+export function staleOccupations(){
+  const M=W.M;
+  for (let r=1;r<RG.n;r++){
+    const a=W.rOcc[r]; if (!a) continue;
+    const d=W.rOwner[r];
+    if (d){ if (!W.atWar[a*M+d] || !W.nations[a]?.alive) freeRegion(r); continue; }
+    let any=false; for (let i=RG.start[r];i<RG.start[r+1];i++) if (occ[RG.tiles[i]]===a){ any=true; break; }
+    if (!any || !W.nations[a]?.alive){ freeRegion(r); recheckRegion(r); }
+  }
 }
 /** Has kingdom a a rightful claim to region r (it broke the castle of the kingdom that held it, under a minute ago)? */
 export const rightful=(r: number, a: number) => W.rRight.length>1 && W.rRight[r*W.M+a]>W.tickN;
@@ -1934,7 +1952,7 @@ function fight(x: Army, y: Army){
   for (let i=0;i<nDealt;i++){ const e=DT[i], k=DK[i], o=DO[i], foe=DF[i], h=DH[i];
     if (e.hp<=0) continue;
     e.hp-=k; e.by=o; stung(h,e);
-    if (e.hp<=0){ W.kills[o*W.M+e.o]++; foe.hitAt=W.tickN; on.hit(e.x,e.y-2,true,e.id,-1); looted(h); }
+    if (e.hp<=0){ tally(o,e.o); foe.hitAt=W.tickN; on.hit(e.x,e.y-2,true,e.id,-1); looted(h); }
   }
 }
 /** A blow in a battle line: h strikes e (it lands 8 times in 10), for his damage by his kind, the swing of the blow, and his line's die. Returns the
@@ -2094,7 +2112,7 @@ function fortsFire(){
       shot.add(q);
       const e=live[(W.prand()*live.length)|0], was=e.hp;
       e.hp-=(FORT_DMG[pTier[q] || 1] ?? 2)*(e.elite ? perkMul(null,e,true) : 1); e.by=d;
-      if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
+      if (was>0 && e.hp<=0) tally(d,e.o);
       on.towerShot((q%PW)*8+4,((q/PW)|0)*8+2,e.x,e.y-2,e.hp<=0,e.id);
     }
   }
@@ -2115,7 +2133,7 @@ function fortsFire(){
       if (!live.length) continue;
       const e=live[(W.prand()*live.length)|0], was=e.hp;
       e.hp-=(FORT_DMG[pTier[q] || 1] ?? 2)*(e.elite ? perkMul(null,e,true) : 1); e.by=d;
-      if (was>0 && e.hp<=0) W.kills[d*M+e.o]++;
+      if (was>0 && e.hp<=0) tally(d,e.o);
       on.towerShot(tx,ty-2,e.x,e.y-2,e.hp<=0,e.id);
     }
   }
@@ -2223,7 +2241,7 @@ function siegeBlow(h: Human, e: Human){
   on.swing(h.id,e.id);
   if (W.prand()>=strikeOf(h)) return;
   e.hp-=blowOf(h)*(1+((W.prand()*3|0)-1)*STRIKE_SWING)*dmgMul(h.o)*perkMul(h,e,false); e.by=h.o; stung(h,e);
-  if (e.hp<=0){ looted(h); W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
+  if (e.hp<=0){ looted(h); tally(h.o,e.o); const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
   on.hit(e.x,e.y-2,e.hp<=0,e.id,h.id);
 }
 /** One tick of army x storming the castle (priority line 5: its garrison has fallen, or there was none), by phases like a battle. The army
@@ -2252,7 +2270,7 @@ function siegeStep(x: Army){
       if (h.arch){
         if (ph!==PH_FIRE || beat!==STRIKE_BEAT) continue;
         const e=foes.length ? foes[(W.prand()*foes.length)|0] : undefined;
-        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id); continue; } e.hp-=arrowOf(h)*perkMul(h,e,true,x)*dmgMul(x.o); e.by=x.o; stung(h,e); if (e.hp<=0) looted(h); if (e.hp<=0) W.kills[x.o*W.M+e.o]++; on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id,h.id); }
+        if (e){ if (W.prand()>=ARROW_HIT){ on.arrowShot(h.x,h.y-3,e.x,e.y-2,false,e.id,h.id); continue; } e.hp-=arrowOf(h)*perkMul(h,e,true,x)*dmgMul(x.o); e.by=x.o; stung(h,e); if (e.hp<=0) looted(h); if (e.hp<=0) tally(x.o,e.o); on.arrowShot(h.x,h.y-3,e.x,e.y-2,e.hp<=0,e.id,h.id); }
         else { pHp[q]+=arrowOf(h)*BLD_ARROW*dmgMul(x.o)*wallsOf(h); on.arrowShot(h.x,h.y-3,cx+(W.prand()-0.5)*10,cy-4,false,-1,h.id); }
       } else if (r===0 && ph===PH_MELEE && beat===STRIKE_BEAT && hypot(sx-h.x,sy-h.y)<2.5){
         on.swing(h.id,-1);
@@ -2283,7 +2301,7 @@ function castleFire(){
       if (!np) continue;
       const e=POOL[(W.prand()*np)|0]; if (e.hp<=0) continue;
       e.hp-=dmg*(e.elite ? perkMul(null,e,true) : 1); e.by=c;
-      if (e.hp<=0){ W.kills[c*M+e.o]++; const x=armyById.get(e.war); if (x) x.hitAt=W.tickN; }
+      if (e.hp<=0){ tally(c,e.o); const x=armyById.get(e.war); if (x) x.hitAt=W.tickN; }
       on.arrowShot(wx,wy,e.x,e.y-2,e.hp<=0,e.id);
     }
   }
@@ -2377,7 +2395,7 @@ export function strike(h: Human, e: Human){
     const line=h.war>=0 ? armyById.get(h.war) : undefined, fighting=line && line.mode===A_BATTLE;
     const dice=fighting && line.roll ? diceFactor(rollOf(h,line.roll)) : 1;
     e.hp-=blowOf(h)*roll*dice*perkMul(h,e,false,line); stung(h,e);   // (the traits: since v181)
-    e.by=h.o; if (was>0 && e.hp<=0){ looted(h); W.kills[h.o*W.M+e.o]++; const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
+    e.by=h.o; if (was>0 && e.hp<=0){ looted(h); tally(h.o,e.o); const x=e.war>=0 ? armyById.get(e.war) : undefined; if (x) x.hitAt=W.tickN; }
     on.hit(e.x,e.y-2,e.hp<=0,e.id,h.id);
   }
 }

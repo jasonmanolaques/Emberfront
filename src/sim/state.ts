@@ -288,9 +288,11 @@ export interface Grand {
   peace: number[];                // after the win: the wars across the sides still to end (a*M+b), a few a tick
   ended: number;                  // how many of them are over
   share0: number;                 // the Crown's share of the two sides' land when the world war began (a bot leader's war weariness: worldwar.ts)
+  kills: Int32Array;              // [o] the soldiers o has killed of the other side's in the world war (since v201: grand.ts tally)
+  deaths: Int32Array;             // [o] o's soldiers the other side has killed in the world war
 }
 export const newGrand = (M: number): Grand => ({ phase: 0, ducat: 0, rival: 0, at: 0, side: new Uint8Array(M), chose: new Int32Array(M), botAt: new Int32Array(M),
-  winner: 0, loser: 0, how: '', wonAt: 0, peace: [], ended: 0, share0: 0.5 });
+  winner: 0, loser: 0, how: '', wonAt: 0, peace: [], ended: 0, share0: 0.5, kills: new Int32Array(M), deaths: new Int32Array(M) });
 
 export const W = {
   map: 'gen',   // 'gen' for a generated map, else a real-world one (sim/realmap.ts)

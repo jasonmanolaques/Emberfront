@@ -14,7 +14,7 @@ import { weariness } from '../sim/worldwar';
 import { cam, focusOn } from '../render/camera';
 import { TW, TH } from '../core/constants';
 import { grandOn, GD_GOLD, GD_NONE, GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, GD_CLAIM_TICKS, GD_RALLY_TICKS, S_DUCAT, S_RIVAL, claimProblem, rivalProblem,
-  sideProblem, yieldProblem, sideOf, sideMembers, sideStrength, sideLand, phaseLeft, boundTo, acrossSides } from '../sim/grand';
+  sideProblem, yieldProblem, sideOf, sideMembers, sideStrength, sideLand, phaseLeft, boundTo, acrossSides, contribution, capitulated, sideDeaths, sideKills } from '../sim/grand';
 
 const SEC = 10*GAME_SPEED;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
@@ -36,7 +36,7 @@ const cls = (el: HTMLElement, c: string) => { if (el.dataset.c!==c){ el.dataset.
 
 /** The player answered the picker, or closed it: it doesn't open again on its own. */
 let pickedAway=false, yieldArm=0, last=0, wantSides=false, bannerH=0;
-export function resetGrandUI(){ pickedAway=false; yieldArm=0; last=0; hide(pick,true); hide(banner,true); hide(crown,true); lastActs=''; lastPick=''; clearTimeout(heraldT); hide($('gdHerald'),true); }
+export function resetGrandUI(){ slide=0; pickedAway=false; yieldArm=0; last=0; hide(pick,true); hide(banner,true); hide(crown,true); lastActs=''; lastPick=''; clearTimeout(heraldT); hide($('gdHerald'),true); }
 /* ---------- the herald: the claim, the rising, the world war proclaimed in the middle of the screen for 4 s (game.ts) ---------- */
 let heraldT=0, heraldEnd=0;
 export function herald(kind: 'claim' | 'rival' | 'war', title: string, sub: string){
@@ -175,9 +175,38 @@ export function grandPlate(): string {
   const fronts=foes.slice(0,6).map(o => `<div class="wfront"><span class="wfl">${flag(o)}<span class="wn">${esc(W.nations[o].name)}</span></span><b class="wstr">⚔ ${fmt(W.nations[o].strength)}</b></div>`).join('')
     +(foes.length>6 ? `<div class="wfront more">and ${foes.length-6} more at your borders</div>` : '')
     +(!foes.length ? `<div class="wfront more">No enemy at your borders</div>` : '');
-  const lead=mine===S_DUCAT ? g.rival : g.ducat;
+  const lead=mine===S_DUCAT ? g.rival : g.ducat, dD=sideDeaths(S_DUCAT), dR=sideDeaths(S_RIVAL);
   return `<div class="front war gdwar"><div class="fhead"><span class="chip war">${SWORDS}<span>World War · ${mine===S_DUCAT ? 'Crown' : 'League'} against <span class="wn">${esc(W.nations[lead].name)}</span></span></span></div>`
-    +`<div class="gdtug"><span class="d">${esc(sideName(S_DUCAT))}</span><span class="r">${esc(sideName(S_RIVAL))}</span><i class="bar"><i class="fd" style="transform:scaleX(${(a+b ? a/t : 0.5).toFixed(3)})"></i></i><span class="gdtip">Take ${esc(W.nations[lead].name)}'s castle, or hold yours, to end it</span></div>${fronts}</div>`;
+    +`<div class="gdtug"><span class="d">${esc(sideName(S_DUCAT))}</span><span class="r">${esc(sideName(S_RIVAL))}</span><i class="bar"><i class="fd" style="transform:scaleX(${(a+b ? a/t : 0.5).toFixed(3)})"></i></i><span class="gdtip">Take ${esc(W.nations[lead].name)}'s castle, or hold yours, to end it</span></div>`
+    +`<div class="gdcas" title="Soldiers killed in the world war"><span class="d">☠ ${fmt(dD)}</span><span class="all">${fmt(dD+dR)} fallen in the world war</span><span class="r">☠ ${fmt(dR)}</span></div>${fronts}</div>`;
+}
+
+/* ---------- the board in the world war (hud.ts; since v201): two slides, a side's on each ----------
+   Each kingdom of the side with the soldiers it has killed of the other side and lost to it, and whether it stands or has capitulated, those
+   that have given the most to the war first (a death a point, a kill three: grand.ts contribution). The player's side is shown first. */
+let slide=0, boardWide=false;
+/** The world war's board ('' while there is none): the side `slide` shows, its totals, and its kingdoms (all of them on the overview, else
+    the first six and the player). */
+export function sidesBoard(wide: boolean): string {
+  boardWide=wide;
+  const g=W.gd; if (!grandOn() || (g.phase!==GD_WAR && g.phase!==GD_WON) || !g.rival || !g.side[g.ducat] || !g.side[g.rival]) return '';
+  const s=slide || sideOf(PLAYER) || S_DUCAT, o2=otherOf(s), ms: number[]=[];
+  for (let o=1;o<W.M;o++) if (g.side[o]===s && W.nations[o]) ms.push(o);
+  ms.sort((p,q) => contribution(q)-contribution(p) || +W.nations[q].alive-+W.nations[p].alive || p-q);
+  const top=wide ? ms.length : 6, rows: string[]=[];
+  for (let i=0;i<ms.length;i++){
+    const o=ms[i], you=o===PLAYER; if (i>=top && !you) continue;
+    const down=capitulated(o);
+    rows.push(`<li class="${you ? 'you' : ''}${down ? ' down' : ''}">${flag(o)}<span class="nm">${boardMark(o)}${esc(W.nations[o].name)}${you ? ' (you)' : ''}</span>`
+      +`<span class="k">${fmt(g.kills[o])}</span><span class="dd">${fmt(g.deaths[o])}</span><span class="st ${down ? 'ko' : 'ok'}">${down ? 'Capitulated' : 'Alive'}</span></li>`);
+  }
+  const L=s===S_DUCAT ? g.ducat : g.rival, d=s===S_DUCAT ? 'd' : 'r', standing=ms.filter(o => !capitulated(o)).length;
+  return `<div class="gds-head ${d}"><button type="button" class="gds-arr" data-gd="slide" data-side="${o2}" aria-label="${esc(sideName(o2))}" title="${esc(sideName(o2))}">‹</button>`
+    +`<span class="gds-t"><span class="gds-ico">${s===S_DUCAT ? CROWN : SWORDS}</span><b>${esc(sideName(s))}</b>${flag(L)}</span>`
+    +`<button type="button" class="gds-arr" data-gd="slide" data-side="${o2}" aria-label="${esc(sideName(o2))}" title="${esc(sideName(o2))}">›</button></div>`
+    +`<div class="gds-sum"><span>${standing} of ${ms.length} standing</span><span class="k">⚔ ${fmt(sideKills(s))}</span><span class="dd">☠ ${fmt(sideDeaths(s))}</span></div>`
+    +`<div class="gds-dots" role="tablist">${[S_DUCAT,S_RIVAL].map(k => `<button type="button" role="tab" class="${k===S_DUCAT ? 'd' : 'r'}${k===s ? ' on' : ''}" data-gd="slide" data-side="${k}" aria-selected="${k===s}" aria-label="${esc(sideName(k))}"></button>`).join('')}</div>`
+    +`<ol class="gds-list ${d}"><li class="gds-cols"><span></span><span>Kingdom</span><span class="k" title="Soldiers of the other side killed">Kills</span><span class="dd" title="Soldiers lost">Deaths</span><span class="st">Status</span></li>${rows.join('')}</ol>`;
 }
 
 /* ---------- the board's marks (hud.ts) ---------- */
@@ -203,6 +232,7 @@ document.addEventListener('click', e => {
     last=0;
   }
   else if (k==='side'){ act('side',+b.dataset.side!); pickedAway=true; hide(pick,true); last=0; }
+  else if (k==='slide'){ slide=+b.dataset.side!; const el=$('gdSides'); setHTML(el,sidesBoard(boardWide)); el.classList.remove('flip'); void el.offsetWidth; el.classList.add('flip'); }
   else if (k==='yield'){ if (performance.now()-yieldArm<4000){ yieldArm=0; act('yield'); } else yieldArm=performance.now(); last=0; lastActs=''; }
 });
 void GD_RALLY_TICKS;

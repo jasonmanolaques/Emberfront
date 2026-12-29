@@ -81,7 +81,7 @@ export const RU_LOG: Record<string, string> = {
   'Unpaid soldier deserts (+{} ducats)':'Солдат без жалованья дезертировал (+{0} дукатов)', 'Unpaid soldier deserts':'Солдат без жалованья дезертировал',
   '+{} ducats':'+{0} {0|дукат|дуката|дукатов}', 'Deserted':'Дезертир',
   'The {} has fallen!':'Пал: {0}!', '{} has fallen! Its land is half price for 1 min':'{0} пал! Его земли за полцены 1 мин',
-  '{} has fallen':'{0} пал',
+  '{} has fallen':'{0} пал', '{} has fallen to {}':'{0} пал под ударом: {1}',
   'Your {} holds your border with {}':'Ваша армия «{0}» держит границу: {1}', 'Your {} is ready at {}':'Ваша армия «{0}» готова: {1}',
   '{} masses on your border':'{0} стягивает войска к вашей границе', 'Your {} attacks {}!':'Ваша армия «{0}» атакует: {1}!',
   '{} attacks!':'{0} атакует!', 'Your {} holds against {}':'Ваша армия «{0}» сдерживает: {1}', '{} halts':'{0} останавливается',

@@ -14,6 +14,7 @@ import { client, reduceMotion } from '../client';
 import { view, ctx, cam, stepCamAnim, camMoving } from './camera';
 import { ovC, flushWorld, flushRepaints, SEA, tacticalMap } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG, flushPlots } from './sprites';
+import { flushRecolours } from './recolour';
 import './nature';   // (it paints the trees into the picture's tiles)
 import { CH, tileAt, startTile, buildTile, isReady, nextFrame, tileCols, tileRows, frame, setTileCap, tileCap, tileCount, FC, farAt, buildFar, refreshFar, farIsStale, seeFar, setFarCap, farCap, farCount_, type Tile, type Far } from './tiles';
 import { styleOf } from './style';
@@ -615,13 +616,14 @@ function lightRegion(r: number, col: string, alpha: number, vx0: number, vy0: nu
   ctx.globalAlpha=1;
 }
 /* The player's rightful claims (since v123: the free land of a kingdom whose castle his side broke, half price to settle for a minute), as one
-   picture, one pixel a map tile, over the claimed regions only: their free land dark green, their edges green (since v196). It is made again
+   picture, one pixel a map tile, over the claimed regions only: their edges green (since v196; since v201 the edges only, no tint over the
+   land, which hid what was on it). It is made again
    only when land changes hands, at most every CLAIM_REDRAW_MS, and drawn as one image. Before, a square was drawn for every free tile of every
    claimed region and two for every tile of its edge, every frame: after a big kingdom fell, tens of thousands of calls a frame, for the whole
    minute, the most of each frame's time. */
 const CLAIM_REDRAW_MS = 300;
 let clC: HTMLCanvasElement | null=null, clG: CanvasRenderingContext2D | null=null, clKey=0, clVer=-1, clAt=-1e9, clX0=0, clY0=0, clW=0, clH=0;
-const CL_FREE=(107<<24)|(0x2e<<16)|(0x6b<<8)|0x1f, CL_EDGE=(230<<24)|(0x3e<<16)|(0x8b<<8)|0x2e;   // (pixels as the canvas keeps them, alpha blue green red: #1f6b2e at .42, #2e8b3e at .9)
+const CL_EDGE=(245<<24)|(0x5a<<16)|(0xd8<<8)|0x4c;   // (a pixel as the canvas keeps it, alpha blue green red: #4cd85a at .96)
 function claimLayer(now: number): boolean {
   if (W.rRight.length<=1) return false;
   const M=W.M; let key=0, n=0;
@@ -640,7 +642,6 @@ function claimLayer(now: number): boolean {
   const img=clG.createImageData(clW,clH), b=new Uint32Array(img.data.buffer);
   for (let r=1;r<RG.n;r++){
     if (W.rRight[r*M+PLAYER]<=W.tickN) continue;
-    for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (!owner[t] && isLand[t]) b[(((t/TW)|0)-y0)*clW+(t%TW)-x0]=CL_FREE; }
     const e=edgeOf(r); for (let i=0;i<e.length;i++){ const t=e[i]; b[(((t/TW)|0)-y0)*clW+(t%TW)-x0]=CL_EDGE; }
   }
   clG.clearRect(0,0,clC.width,clC.height); clG.putImageData(img,0,0);
@@ -655,7 +656,7 @@ function drawStakes(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     if (w===PLAYER && W.wars[PLAYER*M+o]) lightRegion(r,'#ff5a46',pulse,vx0,vy0,vx1,vy1);
     else if (o===PLAYER) lightRegion(r,W.rLegal[r] ? '#ffd23f' : '#c9c9c9',0.7,vx0,vy0,vx1,vy1);
   }
-  // the player's rightful claims (since v123): the free land of a kingdom whose castle his side broke, dark green while it is half price to settle
+  // the player's rightful claims (since v123): the free land of a kingdom whose castle his side broke, its edges green while it is half price to settle
   if (claimLayer(now) && clC){
     const ix0=Math.max(clX0,Math.floor(vx0/RS)-1), iy0=Math.max(clY0,Math.floor(vy0/RS)-1), ix1=Math.min(clX0+clW,Math.ceil(vx1/RS)+1), iy1=Math.min(clY0+clH,Math.ceil(vy1/RS)+1);
     if (ix1>ix0 && iy1>iy0) ctx.drawImage(clC,ix0-clX0,iy0-clY0,ix1-ix0,iy1-iy0,ix0*RS,iy0*RS,(ix1-ix0)*RS,(iy1-iy0)*RS);
@@ -1423,7 +1424,7 @@ export function render(now: number, dt: number){
   frameN++; glideFrame(); const flashSeen=flashLast();
   stepCamAnim(now);
   pruneNotes(now);
-  flushRepaints(4); flushPlots(4);   // (the ground and buildings changed since the last frame, each once: since v187 painted in the tick, many times over)
+  flushRecolours(); flushRepaints(4); flushPlots(4);   // (the ground and buildings changed since the last frame, each once: since v187 painted in the tick, many times over)
   flushWorld();
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, zs=zoom*K/dpr;
   const vx0=camX, vy0=camY, vx1=camX+w/zoom, vy1=camY+h/zoom;

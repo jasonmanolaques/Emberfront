@@ -1386,7 +1386,7 @@ body.titleup #units{height:min(720px,calc(100% - var(--navh) - 28px))}
   .gdp-card{padding:10px 6px}
   .gdp-card .bigflag{width:42px;height:28px}
   .gdp-name{font-size:15px}
-  #wars .front.gdwar:not(.unf) > .gdtug{display:grid}
+  #wars .front.gdwar:not(.unf) > .gdtug,#wars .front.gdwar:not(.unf) > .gdcas{display:grid}
 }
 .gdpick > .x{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
 .gdb.map{color:var(--text);background:linear-gradient(180deg,#2a3a4a,#18232e);padding:5px 9px}
@@ -1421,3 +1421,46 @@ body.titleup #units{height:min(720px,calc(100% - var(--navh) - 28px))}
   .gdherald .s{font-size:13px}
 }
 
+
+/* ---------- the world war's board (since v201): two slides, a side's kills, deaths and status on each ---------- */
+#board.ww,#board.ww.wide{width:min(330px,calc(60% - 24px))}
+.gdsides{display:grid;gap:6px}
+.gds-head{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;gap:4px;padding:5px 4px;border:2px solid var(--gdgold-d);
+  background:linear-gradient(180deg,rgba(255,210,63,.2),rgba(0,0,0,.25));box-shadow:0 0 0 2px var(--ink)}
+.gds-head.r{border-color:var(--gdred-d);background:linear-gradient(180deg,rgba(224,68,90,.22),rgba(0,0,0,.25))}
+.gds-t{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;font:400 15px 'Marcellus SC','Marcellus',Georgia,serif;letter-spacing:.03em}
+.gds-t b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gds-head.d .gds-t{color:#ffe27a}.gds-head.r .gds-t{color:#ff9aa6}
+.gds-t i.flag{flex:none;width:18px;height:12px;border:1px solid var(--ink)}
+.gds-ico{display:flex;flex:none}.gds-ico .gdi{width:18px;height:14px}
+.gds-arr{all:unset;cursor:pointer;display:grid;place-items:center;width:24px;height:24px;font:700 18px var(--f-ui);color:var(--text);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16)}
+.gds-arr:hover{background:rgba(255,255,255,.16)}
+.gds-arr:focus-visible,.gds-dots button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.gds-sum{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;font:600 12px var(--f-ui);color:var(--muted)}
+.gds-sum .k,.gds-list .k{color:#ffd27a;text-align:right}
+.gds-sum .dd,.gds-list .dd{color:#ff9aa6;text-align:right}
+.gds-dots{display:flex;justify-content:center;gap:6px;margin-top:-2px}
+.gds-dots button{all:unset;cursor:pointer;width:8px;height:8px;border-radius:50%;border:1px solid #000;background:rgba(255,255,255,.22)}
+.gds-dots button.d.on{background:var(--gdgold)}.gds-dots button.r.on{background:var(--gdred)}
+.gds-list{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+#board.wide .gds-list{max-height:min(46vh,430px);overflow-y:auto;scrollbar-width:thin;padding-right:2px}
+.gds-list li{display:grid;grid-template-columns:18px minmax(0,1fr) 3.6em 3.6em 6.2em;gap:6px;align-items:center;font-size:13px}
+.gds-list li i.flag{width:18px;height:12px;border:1px solid var(--ink)}
+.gds-list .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gds-list li.you .nm{color:var(--gold)}
+.gds-list li.down .nm,.gds-list li.down i.flag{opacity:.55}
+.gds-list .st{font:700 11px var(--f-ui);text-align:right;letter-spacing:.02em;white-space:nowrap}
+.gds-list .st.ok{color:var(--good)}.gds-list .st.ko{color:var(--bad)}
+.gds-list li.gds-cols{font:600 10px var(--f-ui);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-bottom:2px;border-bottom:1px solid rgba(255,255,255,.12)}
+.gds-list li.gds-cols .k,.gds-list li.gds-cols .dd{color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){ .gdsides.flip .gds-list,.gdsides.flip .gds-head{animation:gdsSlide .28s ease-out} }
+@keyframes gdsSlide{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+/* the world war's casualties, on its plate in the war bar */
+.gdcas{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:3px 8px;font:600 12px var(--f-ui);background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.1);pointer-events:auto}
+.gdcas .all{text-align:center;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gdcas .d{color:#ffe27a}.gdcas .r{color:#ff9aa6}
+@media (max-width:640px), (max-height:500px){
+  #board.ww,#board.ww.wide{width:min(300px,72%)}
+  .gds-list li{grid-template-columns:16px minmax(0,1fr) 3em 3em 5.4em;gap:4px;font-size:12px}
+  #board.wide .gds-list{max-height:34vh}
+}
