@@ -10,6 +10,7 @@
      kingdom builds an embassy (there are no treaties to make). Each team's kingdoms wear its colour, the second a shade darker.
    W.mode and W.team are set by beginPick (sim/pick.ts) and kept for the whole match; resetWar puts them back to Grand Ducat, no teams. */
 import { W } from './state';
+import { worldWar } from './grand';
 
 export type GameMode = 'grand' | 'skirmish' | 'duel';
 export const GAME_MODES: GameMode[] = ['grand', 'skirmish', 'duel'];
@@ -28,6 +29,10 @@ export const GRAND = { ...GRAND_RULES };
 
 /** Is this match played by the small modes' rules? */
 export const smallRules = () => W.mode!=='grand';
+/** Is a region taken in war the taker's there and then (nothing occupied, no peace to hand it over)? In the wars that have no peace: a 1v1 or
+    2v2's (since v199) and the Grand Ducat's world war (since v200: with no peace across its sides an occupation would never change hands, and
+    two even sides fought on with the map frozen). */
+export const conquest = () => smallRules() || worldWar();
 export const incomeScale = () => smallRules() ? SMALL_INCOME : GRAND.income;
 /** Soldiers' armour (copper): twice the price in the small modes. */
 export const unitCostScale = () => smallRules() ? SMALL_COST : 1;

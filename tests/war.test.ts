@@ -17,6 +17,8 @@ import { WAGE, WAGE_IDLE, B_TOWER, B_ARCHERY } from '../src/core/constants';
 import { buildTower, towerProblem, fortTier, fortSlots, towersOf, costFor, structureOf, towerRule } from '../src/sim/buildings';
 towerRule.on=true;   // (watchtowers are out of the game since v166: their rules are still tested here)
 import { pTier } from '../src/sim/state';
+import { newGrand } from '../src/sim/state';
+import { GD_WAR } from '../src/sim/grand';
 import { towerRate, TOWER_REACH } from '../src/sim/war';
 import { taxRate, FOUND_TAX } from '../src/sim/sim';
 import { frontRegions, deployTarget, crisisFoes } from '../src/sim/war';
@@ -856,6 +858,16 @@ describe('1v1 and 2v2: one war, and a region taken is the taker\'s at once (v199
     expect(pOwner[pq]).toBe(1); expect(pType[pq]).toBe(B_PLANTATION); expect(pBurn[pq]).toBeLessThanOrEqual(0);
     expect(pOwner[bq]).toBe(1); expect(pType[bq]).toBe(B_BARRACKS); expect(pBurn[bq]).toBeLessThanOrEqual(0);   // (the barracks too: empty, for its new owner)
     run(5); expect(W.armies.some(x => x.o===1 && x.plots.includes(bq))).toBe(true);
+  });
+
+  it('in the Grand Ducat\'s world war too (v200): a region taken across the sides is the taker\'s at once', () => {
+    world(); const { home, theirs }=lands(1);
+    const a=army(1,10,home);
+    war(1,2,theirs);
+    W.gd=newGrand(W.M); W.gd.phase=GD_WAR; W.gd.side[1]=1; W.gd.side[2]=2;
+    armyOrder(1,a.id,'attack',theirs[0]);
+    until(() => W.rOwner[theirs[0]]===1, CAPTURE_TICKS*4);
+    expect(W.rOwner[theirs[0]]).toBe(1); expect(W.rOcc[theirs[0]]).toBe(0);
   });
 
   it('an army at home in the barracks of a region an enemy is taking comes out to fight for it, before it is lost', () => {

@@ -427,7 +427,7 @@ function affordable(n: Nation, war: boolean){
   const people=n.villagers+n.soldiers+n.beggars; if (!people) return 1;
   // (since v113 what conscription costs too: at share s the income is base·(1−0.5s), and soldiers in the field draw more than the WAGE at
   // home; solving base·k·(1−0.5s) + chest = s·people·wage for s. Before, bots raised more than they could pay, and went bankrupt)
-  const p=incomeParts(n), base=p.tax+p.land+p.found+p.boost, k=n.gold<0 ? 0.6 : n.gold>400 ? 1.3 : 0.85, chest=war && n.gold>0 ? n.gold/WAR_CHEST : 0;
+  const p=incomeParts(n), base=p.tax+p.land+p.found+p.boost, k=n.gold<0 ? 0.6 : n.gold>400 ? 1.3 : 0.85, chest=war && n.gold>0 && !hoarding(n) ? n.gold/WAR_CHEST : 0;   // (saving for the Grand Ducat: the treasury is not spent on wages; since v200)
   const wage=war ? WAGE : WAGE_IDLE;
   return (base*k+chest)/(people*wage+0.5*base*k);
 }
@@ -435,7 +435,7 @@ function wantedShare(n: Nation){
   const M=W.M, id=n.id, peace=0.12+(n.attackAt-0.5)*0.5;   // 12% to 27% by temper
   let enemies=0, war=false, incoming=0;
   for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const x=$L[$i]; if (x.enemy===id && x.mode!==A_HOME) incoming+=x.men; }
-  for (let o=1;o<M;o++) if (o!==id && (atWar(id,o) || W.aggr[id*M+o] || W.aggr[o*M+id]) && W.nations[o].alive && (!smallRules() || incoming>0 || offensive(n,o))){ war=true; enemies+=W.nations[o].soldiers; }   // (a crisis counts)   // (a 1v1 or 2v2 is a war from the start: there, only once an enemy army comes or it means to attack, since v199)
+  for (let o=1;o<M;o++) if (o!==id && (atWar(id,o) || W.aggr[id*M+o] || W.aggr[o*M+id]) && W.nations[o].alive && (!smallRules() || incoming>0 || offensive(n,o)) && (!worldWar() || FRONT[o]===1)){ war=true; enemies+=W.nations[o].soldiers; }   // (a crisis counts)   // (in a world war, only the enemies at its front: since v200)   // (a 1v1 or 2v2 is a war from the start: there, only once an enemy army comes or it means to attack, since v199)
   if (!war){
     let worst=0; for (let o=1;o<M;o++) if (o!==id && W.contact[id*M+o] && !allied(id,o) && W.nations[o].alive) worst=Math.max(worst,W.nations[o].soldiers);
     const rich=n.gold>warChest(n)*2 ? 0.1 : 0;   // (a treasury to spare: a bigger army in peace too)
@@ -465,7 +465,7 @@ function idle(x: Army){
 function goalDone(x: Army){
   const r=x.goal, k=W.rOcc[r];
   if (k===x.o || (k && !atWar(x.o,k))) return true;
-  if (!smallRules()) return false;
+  if (!conquest()) return false;
   return W.rOwner[r]===x.o || (!W.rOwner[r] && !enemyIn(r,x.o));
 }
 const distTo = (x: Army, r: number) => { const [fx,fy]=flagXY(r); return hypot(fx-x.x,fy-x.y); };
@@ -521,6 +521,19 @@ function warInterest(a: number, o: number){
   let busy=0; for (let x=1;x<W.M;x++) if (x!==a && W.wars[o*W.M+x]) busy++;
   return k*(busy>1 ? 1.3 : 1)/Math.sqrt(W.nations[o].soldiers+5);
 }
+/** The enemies at a kingdom's front in a world war (since v200): FRONT[o] 1 for a kingdom with a region beside one of its own (on land or
+    over the sea), an army out against it, or a region of its occupied. The rest are its allies' to fight. */
+let FRONT=new Uint8Array(0);
+function markFront(id: number){
+  const M=W.M; if (FRONT.length!==M) FRONT=new Uint8Array(M); else FRONT.fill(0);
+  for (let r=1;r<RG.n;r++){
+    if (W.rOwner[r]!==id) continue;
+    const k=W.rOcc[r]; if (k) FRONT[k]=1;
+    const nr=RG.near[r]; for (let i=0;i<nr.length;i++){ const o=W.rOwner[nr[i]]; if (o) FRONT[o]=1; const q=W.rOcc[nr[i]]; if (q) FRONT[q]=1; }
+  }
+  for (let i=0;i<W.armies.length;i++){ const x=W.armies[i]; if (x.enemy===id && x.mode!==A_HOME && x.men>0) FRONT[x.o]=1; }
+  FRONT[id]=0;
+}
 /** What share of o's regions beside ground `a` holds another kingdom occupies (in a war of its own with o): those would be the other's in a
     peace, so a war for them is likely pointless. */
 function takenByOthers(a: number, o: number){
@@ -539,6 +552,7 @@ function targetsOf(n: Nation, d: number){
   const all: number[]=[]; let regs=0;
   for (let r=1;r<RG.n;r++){ if (W.rOwner[r]!==d && !(contested(r) && W.rCount[r*W.M+d]>0 && !neutralIn(r,id))) continue; regs++; const k=W.rOcc[r]; if (k!==id && (!k || atWar(id,k)) && RG.flag[r]>=0) all.push(r); }   // (what a co-belligerent holds is left to it: take what else there is)   // (its regions, and contested ones it has land in: since v107)
   const rest=all.filter(r => r!==cap), near=rest.filter(r => besideHeld(id,r));
+  if (worldWar() && d===sideLead(otherSide(sideOf(id))) && all.includes(cap) && besideHeld(id,cap)) near.push(cap);   // (the world war's other leader: its castle whenever it is beside it; since v200)
   if (near.length) return near;
   if (all.includes(cap) && (regs<=1 || outlook(n,d)>0.2)) return [cap];   // (its castle once there is nothing else near to take)
   return rest;
@@ -554,13 +568,14 @@ function targetsOf(n: Nation, d: number){
 function* attackOrders(n: Nation, d: number, counter=false, raid=false): Generator<void, void, void> {
   const id=n.id, regs=targetsOf(n,d); if (!regs.length) return;
   const low=n.stock.indexOf(Math.min(...n.stock)), D=W.nations[d], cap=D.capTile>=0 ? region[D.capTile] : -1;
+  const lead=worldWar() && d===sideLead(otherSide(sideOf(id)));   // (the world war's other leader: its fall ends the war; since v200)
   const quiet=counter && !W.armies.some(y => y.o===d && y.mode!==A_HOME && y.men>0 && y.enemy===id);
   const free: Army[]=[];
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.o!==id || committed.has(x.id) || !(idle(x) || (quiet && x.mode===A_HOLD && x.order===O_DEFEND && x.enemy===d))) continue;
     if (x.mode!==A_HOME && strengthOf(x)<0.35) continue;
     const here=hereOf(x);
-    if (x.mode===A_HOLD && ours(id,here) && (W.rOcc[here]===id || smallRules())){ const p=powerOf(x), dg=menace(here); if (dg>=0.5*p && dg*EDGE_MEET<=p) continue; }   // (it holds what it took against an enemy near that it can beat)
+    if (x.mode===A_HOLD && ours(id,here) && (W.rOcc[here]===id || conquest())){ const p=powerOf(x), dg=menace(here); if (dg>=0.5*p && dg*EDGE_MEET<=p) continue; }   // (it holds what it took against an enemy near that it can beat)
     free.push(x);
   }
   if (!free.length) return;
@@ -568,7 +583,7 @@ function* attackOrders(n: Nation, d: number, counter=false, raid=false): Generat
   // the targets, best first: by the weighed distance of the nearest free army
   const score=new Map<number, number>();
   for (let $i=0, $L=regs; $i<$L.length; $i++){ const r=$L[$i]; if (noGo.has(r)) continue;
-    const w=(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.45 : 1)*(foePower[r] ? 0.5 : 1);
+    const w=(RG.site[r]>=0 && RG.res[r]===low ? 0.7 : 1)*(eliteOfRegion(r) ? 0.45 : 1)*(foePower[r] ? 0.5 : 1)*(lead ? (r===cap ? 0.45 : 0.65) : 1);
     let bd=Infinity; for (let i=0;i<free.length;i++){ const dd=distTo(free[i],r); if (dd<bd) bd=dd; }
     score.set(r,bd*w);
   }
@@ -761,7 +776,8 @@ function* generalship(n: Nation): Generator<void, void, void> {
     a region an army), bring beaten armies home to heal, end wars that go badly or have been won, and now and then declare war on the weakest
     neighbour: its temper (attackAt) sets how big an edge it wants. */
 function* botWar(n: Nation): Generator<void, void, void> {
-  const srand=W.srand, M=W.M, id=n.id;
+  const srand=W.srand, M=W.M, id=n.id, wide=worldWar(), foeLead=wide ? sideLead(otherSide(sideOf(id))) : 0;
+  if (wide) markFront(id);
   // raise or stand down the army as the times demand (quickly up, slowly down)
   const want=armyShare(n), d=want-n.soldierShare;
   n.soldierShare=Math.min(1,Math.max(0,n.soldierShare+Math.max(-0.04,Math.min(0.1,d))));
@@ -800,7 +816,9 @@ function* botWar(n: Nation): Generator<void, void, void> {
     if (o===id || !W.nations[o].alive) continue;
     if (W.aggr[id*M+o] || W.aggr[o*M+id]) busy=true;
     if (!W.wars[id*M+o]) continue;
-    busy=true; foes.push(o);
+    busy=true;
+    if (wide && FRONT[o]!==1) continue;   // (a world war: the enemies far away are its allies' to fight; since v200)
+    foes.push(o);
     // the defence first, against every enemy: (the side that began holds what it took; a defender its threatened regions, and its allies')
     if (began(id,o)) yield* defendOrders(n,o,threatened(id,o).filter(r => W.rOcc[r]===o || W.armies.some(x => x.o===o && x.goal===r && x.men>0)));
     else {
@@ -811,7 +829,7 @@ function* botWar(n: Nation): Generator<void, void, void> {
   }
   // then the attacks, the enemy of most interest first (the main enemy or any of its allies alike): the regions of its beside ground the bot
   // holds (an elite's key province counting double), the more for an enemy busy with another war, the less for one well armed
-  foes.sort((p,q) => warInterest(id,q)-warInterest(id,p) || p-q);
+  foes.sort((p,q) => +(q===foeLead)-+(p===foeLead) || warInterest(id,q)-warInterest(id,p) || p-q);   // (a world war: the other side's leader first, whose fall ends it)
   for (let $i=0, $L=foes; $i<$L.length; $i++){ const o=$L[$i];
     if (smallRules() && !offensive(n,o)){ if ([...noGo].some(r => W.rOwner[r]===id)) yield* attackOrders(n,o,true,true); continue; }   // (a 1v1 or 2v2 before it means to attack: it defends, and hits back)
     if (began(id,o)) yield* attackOrders(n,o);
@@ -914,7 +932,8 @@ import { atOnce } from './steps';
 import { ELITES, regionsOf, unlocked, eliteOfRegion } from './elite';
 import { hypot } from '../core/dmath';
 import { freeEmbassy, joinersFor } from './pacts';
-import { teamsOn, smallRules } from './modes';
+import { teamsOn, smallRules, conquest } from './modes';
+import { hoarding, worldWar, sideOf, sideLead, otherSide } from './grand';
 /** What an elite's key province is worth to kingdom o when settling (since v129): twice another, three times when o already holds (owns) the
     rest of its elite's set, so it would unlock the elite. */
 export function keyWorth(o: number, r: number){
@@ -949,18 +968,19 @@ export function* botThinkSteps(n: Nation): Generator<void, void, void> {
   let exposed=false; for (let o=1;o<M;o++) if (o!==n.id && contact[b+o] && W.nations[o].alive){ exposed=true; break; }
   const hungry=beggarProblem(n);
   if (!hungry) n.hungry=0; else if (!n.hungry) n.hungry=W.simTime;
-  botBuild(n,exposed);
+  const hoard=hoarding(n);   // (saving for the Grand Ducat, or to rise against a claim: no land, no buildings but houses for the homeless; since v200)
+  if (!hoard || n.homeless>5) botBuild(n,exposed);
   yield* botWar(n);
   if (NAVAL) botSea(n);
   // a rival's gold pushing into its ground in a region nobody controls is answered with more (since v122: the purses cancel, stepBids), if it
   // can spare it and thinks it worth it
   for (let $i=0, $L=W.attacks; $i<$L.length; $i++){ const X=$L[$i];
-    if (X.done || !X.reg || !X.eat || X.att===n.id || W.rOwner[X.reg] || !X.front.some(t => owner[t]===n.id)) continue;
+    if (hoard || X.done || !X.reg || !X.eat || X.att===n.id || W.rOwner[X.reg] || !X.front.some(t => owner[t]===n.id)) continue;
     const want=X.gold*1.25+10, spare=n.gold-(saving(n) ? warChest(n)*0.5 : 0);
     if (spare>=want && srand()<0.5){ settleRegion(n.id,X.reg,want); break; }
   }
   let active=0; for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (!A.done && A.att===n.id) active++; }
-  if (active>=2) return;
+  if (active>=2 || hoard) return;
   // personality: how much gold it lets pile up before settling more land (little, with beggars to find room for)
   // (saving for a war: only what is beyond the war chest)
   const g=n.gold-(saving(n) ? warChest(n) : 0), expandAt=hungry ? 20 : 20+n.expandAt*200;

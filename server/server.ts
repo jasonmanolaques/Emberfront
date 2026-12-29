@@ -34,7 +34,7 @@ const DIST = normalize(join(import.meta.dirname, '..', 'dist'));
 const MAX_MSG = 4096;             // bytes a message may be
 const CMDS_PER_TURN = 20;         // commands a player may send in one turn (more are dropped)
 const MAX_TURNS = 4*3600*10;      // a match ends after four hours whatever happens
-const COMMANDS = new Set(['ally','approve','army','attack','build','call','colonize','cutTies','declare','deescalate','draftAll','endWar','merge','peace','pick','reinforceAll','research','ship','soldiers','treaty','treatyAnswer','treatyCancel','unmerge']);
+const COMMANDS = new Set(['ally','approve','army','attack','build','call','colonize','cutTies','declare','deescalate','draftAll','endWar','grand','merge','peace','pick','reinforceAll','research','ship','soldiers','treaty','treatyAnswer','treatyCancel','unmerge']);
 
 interface Player { ws: WebSocket; name: string; code: string; style: string; font: string; match: Match | null; nation: number; sent: number;
   acct: { id: string; level: number } | null;   // logged in (since v147): his account, else a guest

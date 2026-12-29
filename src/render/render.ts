@@ -36,6 +36,7 @@ import { fontById, fontCss, fontReady, type NameFont } from '../core/fonts';
 import { tr, trName, lang } from '../core/i18n';
 import { unitAt } from '../sim/army';
 import { Glide, glideFrame } from './glide';
+import { GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, worldWar, grandOn } from '../sim/grand';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 /** Labels drawn every frame, kept by a number that says all they say (since v187: each one joined, formatted and translated anew, every frame).
     Emptied when the language changes, or when it holds too many. */
@@ -731,8 +732,10 @@ function drawRelations(now: number, zoom: number, vx0: number, vy0: number, vx1:
   const zooming=zoom!==relZoom; relZoom=zoom;
   const flash=reduceMotion ? 0.8 : Math.sin(now/180)>0 ? 0.95 : 0.25;
   const w=Math.max(RS,2.2/zoom), pad=(w-RS)/2;   // (a line that stays a couple of screen pixels wide however far out)
+  const wide=worldWar() || (W.gd.phase===GD_WON && !!W.gd.side[PLAYER]), M=W.M;   // (and after it: the two sides are still each one coalition)
   for (let o=1;o<W.nations.length;o++){
     const st=standing0(o); if (!st) continue;
+    if (wide && !W.contact[PLAYER*M+o]) continue;   // (a world war: only the kingdoms at the player's borders, not half the map in lines; since v200)
     const col=st==='ally' ? '#4fe06a' : '#ff3b2f', a=st==='crisis' ? flash : 0.9;
     const e=kingdomEdge(o);
     // (the border's squares as two paths, made again only when the border or the zoom changes, and each filled with one call: since v182,
@@ -752,6 +755,58 @@ function drawRelations(now: number, zoom: number, vx0: number, vy0: number, vx1:
   ctx.globalAlpha=1;
 }
 const relPaths=new Map<number, { e: Int32Array; zoom: number; dark: Path2D; lit: Path2D }>();
+/* ---------- the Grand Ducat on the map (since v200) ----------
+   The claimant's land ringed in gold, the Grand Ducat's for good; from the rising, the Grand Rival's in crimson: a wide soft glow that
+   breathes, and a bright line on it. The two paths are made as the relations' are, again only when the border or the zoom changes. */
+const gdPaths=new Map<number, { e: Int32Array; zoom: number; glow: Path2D; line: Path2D }>();
+function drawGrandEdges(now: number, zoom: number){
+  const g=W.gd; if (!grandOn() || g.phase<GD_CLAIM) return;
+  const zooming=zoom!==gdZoom; gdZoom=zoom;
+  const breathe=reduceMotion ? 0.7 : 0.55+0.45*Math.sin(now/520);
+  const leads=g.phase===GD_WON ? [g.winner] : g.phase>=GD_RALLY ? [g.ducat, g.rival] : [g.ducat];
+  for (let i=0;i<leads.length;i++){
+    const o=leads[i]; if (!o || !W.nations[o]?.alive) continue;
+    const e=kingdomEdge(o), gold=o===g.ducat || (g.phase===GD_WON && o===g.winner);
+    let P=gdPaths.get(o);
+    if (!P || P.e!==e || (P.zoom!==zoom && (!zooming || Math.abs(P.zoom-zoom)>zoom*0.08))){
+      const wg=Math.max(RS*2.2,7/zoom), pg=(wg-RS)/2, wl=Math.max(RS*0.9,2.6/zoom), pl=(wl-RS)/2, glow=new Path2D(), line=new Path2D();
+      for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; glow.rect(x-pg,y-pg,wg,wg); line.rect(x-pl,y-pl,wl,wl); }
+      P={ e, zoom, glow, line }; gdPaths.set(o,P);
+    }
+    ctx.globalAlpha=0.28*breathe; ctx.fillStyle=gold ? '#ffcf3a' : '#ff3048'; ctx.fill(P.glow);
+    ctx.globalAlpha=0.6+0.35*breathe; ctx.fillStyle=gold ? '#ffe680' : '#ff7084'; ctx.fill(P.line);
+  }
+  if (gdPaths.size>8) for (const k of [...gdPaths.keys()]) if (!leads.includes(k)) gdPaths.delete(k);
+  ctx.globalAlpha=1;
+}
+let gdZoom=0;
+/** The crown over the claimant's (the Grand Ducat's) name, the crossed swords on crimson over the Grand Rival's: s the size. */
+function grandBadge(o: number, x: number, y: number, s: number, now: number){
+  const g=W.gd, crown=o===g.ducat || (g.phase===GD_WON && o===g.winner);
+  const ga=ctx.globalAlpha, fs=ctx.fillStyle, ss=ctx.strokeStyle, lw=ctx.lineWidth, lj=ctx.lineJoin, lc=ctx.lineCap;
+  const lift=reduceMotion ? 0 : Math.sin(now/600)*s*0.06;
+  y+=lift;
+  if (crown){
+    const w=s*1.375, h=s, x0=x-w/2, y0=y-h/2, X=(k: number) => x0+w*k/22, Y=(k: number) => y0+h*k/16;
+    ctx.lineJoin='round'; ctx.lineWidth=Math.max(1.5,s*0.1); ctx.strokeStyle='rgba(30,18,2,.95)';
+    ctx.beginPath(); ctx.moveTo(X(1),Y(4.5)); ctx.lineTo(X(6),Y(9.5)); ctx.lineTo(X(11),Y(1.5)); ctx.lineTo(X(16),Y(9.5)); ctx.lineTo(X(21),Y(4.5)); ctx.lineTo(X(19),Y(14)); ctx.lineTo(X(3),Y(14)); ctx.closePath();
+    ctx.rect(X(3),Y(14),X(19)-X(3),Y(16)-Y(14));
+    ctx.stroke(); ctx.fillStyle='#ffd23f'; ctx.fill();
+    ctx.fillStyle='#fff3b0'; ctx.beginPath(); ctx.arc(X(1.6),Y(3.6),s*0.1,0,Math.PI*2); ctx.arc(X(11),Y(1.6),s*0.1,0,Math.PI*2); ctx.arc(X(20.4),Y(3.6),s*0.1,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#c2273d'; ctx.beginPath(); ctx.arc(X(11),Y(10.5),s*0.09,0,Math.PI*2); ctx.fill();
+  } else {
+    const r=s*0.55;
+    ctx.fillStyle='#b8182e'; ctx.strokeStyle='rgba(30,4,8,.95)'; ctx.lineWidth=Math.max(1.5,r*0.2);
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle='#ffe0a0'; ctx.lineCap='round'; ctx.lineWidth=Math.max(1.2,r*0.2);
+    const k=r*0.55, q=r*0.28;
+    ctx.beginPath(); ctx.moveTo(x-k,y-k); ctx.lineTo(x+k,y+k); ctx.moveTo(x+k,y-k); ctx.lineTo(x-k,y+k);
+    ctx.moveTo(x+k-q,y+k+q*0.2); ctx.lineTo(x+k+q*0.2,y+k-q); ctx.moveTo(x-k+q,y+k+q*0.2); ctx.lineTo(x-k-q*0.2,y+k-q); ctx.stroke();
+  }
+  ctx.globalAlpha=ga; ctx.fillStyle=fs; ctx.strokeStyle=ss; ctx.lineWidth=lw; ctx.lineJoin=lj; ctx.lineCap=lc;
+}
+/** Does kingdom o wear a badge on the map? */
+function badged(o: number){ const g=W.gd; if (!grandOn() || g.phase<GD_CLAIM) return false; return g.phase===GD_WON ? o===g.winner : o===g.ducat || (g.phase>=GD_RALLY && o===g.rival); }
 /** Every region's flag on its pole, in its kingdom's colours, as high as it stands (a region being taken has it half down; an occupied one, none). */
 /* ---------- regions in a flag: occupations ----------
    A region occupied is crossed with diagonal bands of its occupier's flag (as in Victoria 3), over the hatching in its colour. One that is
@@ -1274,6 +1329,8 @@ function drawLandNames(alpha: number, now: number){
     const C=A.cells;
     if (s===1){ ctx.imageSmoothingEnabled=false; const rx=Math.round(xm), ry=Math.round(ym); for (let k=0;k<C.length;k++){ const q=C[k]; ctx.drawImage(A.c,q.sx,q.sy,q.sw,q.sh,rx+q.dx,ry+q.dy,q.sw,q.sh); } }
     else { ctx.imageSmoothingEnabled=true; for (let k=0;k<C.length;k++){ const q=C[k]; ctx.drawImage(A.c,q.sx,q.sy,q.sw,q.sh,xm+q.dx*s,ym+q.dy*s,q.sw*s,q.sh*s); } }
+    // the Grand Ducat's crown, or the rival's swords, over the name's flag (since v200)
+    if (badged(i)){ const fh=clamp(fs*0.7,Math.min(10*dpr,fs*1.2),52*dpr), bs=clamp(fh*0.95,12*dpr,40*dpr), j=nBadges++; badgeO[j]=i; badgeXY[j*3]=xm; badgeXY[j*3+1]=ym-fs*0.62-fh-bs*0.75; badgeXY[j*3+2]=bs; }
     // the flag over the middle of the name, drawn once all the names are (since v160: one kind of drawing after another, not the two in turn)
     if (A.flag) continue;
     const fh=clamp(fs*0.7,Math.min(10*dpr,fs*1.2),52*dpr), fw=Math.round(fh*1.5);
@@ -1286,9 +1343,13 @@ function drawLandNames(alpha: number, now: number){
   ctx.beginPath();
   for (let j=0;j<nFlags;j++) drawFlag(ctx,flagCodes[j],flagBox[j*4],flagBox[j*4+1],flagBox[j*4+2],flagBox[j*4+3]);
   nFlags=0;
+  ctx.imageSmoothingEnabled=true;
+  for (let j=0;j<nBadges;j++) grandBadge(badgeO[j],badgeXY[j*3],badgeXY[j*3+1],badgeXY[j*3+2],now);
+  nBadges=0;
   ctx.globalAlpha=1;
 }
 const flagCodes: string[]=[], flagBox: number[]=[]; let nFlags=0;   // (the names' flags of this frame, to draw after the names: the first nFlags; since v187 by count, the lists kept at their size)
+const badgeO: number[]=[], badgeXY: number[]=[]; let nBadges=0;   // (the crowns and swords over the names of this frame: since v200)
 /** Where army x is, in the simulation's pixels: its men in the field, or its barracks at home. */
 export function armyWhere(x: import('../sim/state').Army): [number, number] {
   if (x.mode!==A_HOME) return [x.x,x.y];
@@ -1436,6 +1497,7 @@ export function render(now: number, dt: number){
   if (client.state==='play' && !client.photo) drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
   if (client.state==='play' && !client.photo) drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
   if (client.state==='play' && !client.photo) drawStakes(now,vx0,vy0,vx1,vy1);
+  if (client.state==='play' && !client.photo) drawGrandEdges(now,zoom);   // the Grand Ducat's claimant in gold, its rival in crimson
   if (!client.photo){ drawFlags(now,zoom,vx0,vy0,vx1,vy1); drawEmbassyFlags(now,vx0,vy0,vx1,vy1); }
   if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
   drawInvasions();
@@ -1753,7 +1815,8 @@ function drawKingdomNames(now: number, dt: number, w: number, h: number, zoom: n
     let nw=nwW[i]; if (nwV[i]!==fontsVer || nwFont[i]!==font || nwLabel[i]!==label){ nw=ctx.measureText(label).width; nwW[i]=nw; nwV[i]=fontsVer; nwFont[i]=font; nwLabel[i]=label; }
     { const fh=Math.max(9,Math.round(fs*0.7)), fw=Math.round(fh*1.5);   // the kingdom's flag, to the left of its name
       drawFlag(ctx,n.code,sx-nw/2-fw-Math.round(fs*0.2),sy-fs*0.35-fh/2,fw,fh);
-      if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now); }   // (a war sign by an enemy's name, an ally sign by a friend's)
+      if (st) relationSign(st,sx+nw/2+fh*0.95,sy-fs*0.35,fh*0.62,now);   // (a war sign by an enemy's name, an ally sign by a friend's)
+      if (badged(i)) grandBadge(i,sx,sy-fs*0.35-fh*1.35,Math.max(12,fh*1.25),now); }   // (the crown, or the rival's swords, over the name)
     if (client.state==='play'){ const j=nKS++; ksI[j]=i; ksX[j]=sx; ksY[j]=sy+fs*0.55; ksT[j]=(fs*0.72)|0; ksA[j]=fade; ksC[j]=i===PLAYER?'#ffe27a':rel ?? '#e9eef3'; }   // (while the regions are chosen, the names alone)
   }
   // the strengths under the names, after all of them (since v191: one lettering after the other, not the two in turn: a change of lettering

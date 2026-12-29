@@ -1232,3 +1232,192 @@ body.titleup #units{height:min(720px,calc(100% - var(--navh) - 28px))}
   .home .wordmark{grid-area:word;align-self:start;font-size:62px}
   .home .hub{grid-area:hub;justify-self:stretch;width:auto;min-width:0}
 }
+
+/* ---------- the Grand Ducat (since v200: ui/grand.ts) ----------
+   Gold for the claimant and its Crown, crimson for the Grand Rival and its League. The banner hangs under the goods at the top; the crown
+   meter sits under the treasury; the side picker is a card of two cards. Everything that moves moves by transform or opacity. */
+:root{--gdgold:#ffd23f;--gdgold-d:#a77d0e;--gdred:#e0445a;--gdred-d:#7a1a28}
+.gdi{display:inline-block;flex:none;vertical-align:-2px}
+.gdi.crown{width:22px;height:16px}
+.gdi.swords{width:16px;height:16px}
+#grand{top:62px;left:50%;transform:translateX(-50%);width:min(520px,calc(100% - 640px));min-width:360px;padding:8px 12px 9px;z-index:3;display:grid;gap:6px;
+  background:linear-gradient(180deg,rgba(52,38,10,.96),rgba(15,22,30,.96) 70%);border-color:var(--gdgold-d);box-shadow:0 0 0 2px var(--ink),inset 0 0 0 1px rgba(255,210,63,.22),4px 4px 0 2px rgba(0,0,0,.32)}
+#grand::before{content:'';position:absolute;inset:-2px;border:2px solid var(--gdgold);pointer-events:none;opacity:0;box-shadow:0 0 18px 2px rgba(255,200,60,.45)}
+#grand.p2,#grand.p3{background:linear-gradient(90deg,rgba(60,44,8,.96),rgba(15,22,30,.96) 40%,rgba(15,22,30,.96) 60%,rgba(64,14,22,.96))}
+#grand.p2::before,#grand.p3::before{border-image:linear-gradient(90deg,var(--gdgold),var(--gdred)) 1;box-shadow:0 0 18px 2px rgba(255,120,80,.35)}
+#grand.p4{border-color:var(--gdgold)}
+.gd-top{display:flex;align-items:center;gap:10px;min-width:0}
+.gd-ico{flex:none;display:grid;place-items:center;width:34px;height:30px;color:var(--gdgold);filter:drop-shadow(0 2px 0 rgba(0,0,0,.6)) drop-shadow(0 0 6px rgba(255,200,60,.4))}
+.gd-ico .gdi.crown{width:32px;height:24px}
+.gd-ico .gdi.swords{width:26px;height:26px}
+#grand.p2 .gd-ico,#grand.p3 .gd-ico{color:#ffb27a}
+.gd-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-family:'Marcellus SC','Marcellus',Georgia,serif;font-size:17px;line-height:1.15;letter-spacing:.03em;color:var(--text);text-shadow:0 2px 0 rgba(0,0,0,.6)}
+.gd-title b{font-weight:400;color:#ffe27a}
+.gd-title b.r{color:#ff8a96}
+.gd-title .vs{font-family:var(--f-tag);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.gd-title .ww{font-size:12px;letter-spacing:.18em;color:#ffcf8a;padding:1px 6px;border:1px solid rgba(255,180,100,.45);background:rgba(0,0,0,.25)}
+.gd-title i.flag{width:21px;height:14px;border:1px solid var(--ink);box-shadow:1px 1px 0 rgba(0,0,0,.4)}
+.gd-clock{flex:none;display:grid;justify-items:end;line-height:1}
+.gd-time{font:700 22px/1 var(--f-ui);font-variant-numeric:tabular-nums;color:#fff4d0;text-shadow:0 2px 0 rgba(0,0,0,.6)}
+.gd-cap{font:600 10px/1.2 var(--f-tag);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.gd-bar{position:relative;height:12px;background:#0b0f14;border:1px solid #000;box-shadow:inset 0 1px 2px rgba(0,0,0,.7),0 0 0 1px rgba(255,210,63,.2);overflow:hidden}
+.gd-bar .fill{position:absolute;inset:0;transform:scaleX(0);transform-origin:left center;transition:transform .45s linear}
+.gd-bar .fill.d{background:linear-gradient(180deg,#fff0a0,#ffd23f 45%,#c78f12)}
+.gd-bar .fill.r{transform-origin:right center;background:linear-gradient(180deg,#ff9aa6,#e0445a 45%,#8e1f30)}
+.gd-bar::after{content:'';position:absolute;top:0;bottom:0;left:0;width:30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);transform:translateX(-120%);pointer-events:none}
+.gd-bar.split{height:16px}
+.gd-bar.split::before{content:'';position:absolute;left:50%;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:rgba(0,0,0,.65);z-index:2}
+.gd-bar .cnt{position:absolute;top:0;z-index:3;font:700 11px/16px var(--f-ui);color:#1b1305;padding:0 5px;text-shadow:0 1px 0 rgba(255,255,255,.35);white-space:nowrap}
+.gd-bar .cnt.d{left:0}
+.gd-bar .cnt.r{right:0;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.gd-land{position:relative;height:4px;margin-top:-3px;background:var(--gdred-d)}
+.gd-land .l0,.gd-land .lk{position:absolute;top:-3px;bottom:-3px;pointer-events:none}
+.gd-land .l0{width:2px;margin-left:-1px;background:rgba(255,255,255,.75)}
+.gd-land .lk{width:4px;margin-left:-2px;box-shadow:0 0 0 1px #000;transition:left .45s linear}
+.gd-land .lk.d{background:#ffe27a}
+.gd-land .lk.r{background:#ff7d88}
+.gd-land i{position:absolute;inset:0;transform-origin:left center;background:var(--gdgold-d);transition:transform .45s linear}
+.gd-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:22px}
+.gd-sub{font-size:13px;color:#d9ceb0;min-width:0}
+.gd-acts{display:flex;align-items:center;gap:8px;flex:none}
+.gdneed{font:600 12px var(--f-ui);color:var(--muted);font-variant-numeric:tabular-nums}
+.gdb{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;font:700 13px/1 var(--f-ui);letter-spacing:.03em;color:#1b1305;cursor:pointer;
+  background:linear-gradient(180deg,#ffe27a,#e0a920);border:2px solid var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),2px 2px 0 rgba(0,0,0,.4)}
+.gdb:hover:not(:disabled){filter:brightness(1.1)}
+.gdb:disabled{cursor:default;filter:grayscale(.85) brightness(.6)}
+.gdb.rival{color:#fff;background:linear-gradient(180deg,#f06a7c,#a8233a)}
+.gdb.yield{color:#ffd6d6;background:linear-gradient(180deg,#5a1f26,#33121a);border-color:#120406}
+.gdb.yield.armed{color:#fff;background:linear-gradient(180deg,#ff5a6c,#b0102a)}
+/* the crown meter under the treasury */
+.gdcrown{display:grid;gap:5px;margin-top:-3px;padding:6px 8px 7px;border:1px solid rgba(255,210,63,.22);background:linear-gradient(180deg,rgba(255,210,63,.07),rgba(255,210,63,0))}
+.gdc-row{display:flex;align-items:center;gap:7px;color:var(--gdgold);min-width:0}
+.gdc-row .gdi.crown{width:18px;height:13px;filter:drop-shadow(0 1px 0 rgba(0,0,0,.6))}
+.gdc-t{font:600 12px/1.2 var(--f-ui);color:#d9ceb0;min-width:0}
+.gdc-bar{position:relative;height:6px;background:#0b0f14;border:1px solid #000;overflow:hidden}
+.gdc-bar i{position:absolute;inset:0;transform-origin:left center;transform:scaleX(0);background:linear-gradient(180deg,#fff0a0,#ffd23f 50%,#b88010);transition:transform .45s linear}
+.gdcrown.rival .gdc-bar i{background:linear-gradient(180deg,#ff9aa6,#e0445a 50%,#8e1f30)}
+.gdcrown.rival .gdc-row{color:#ff8a96}
+.gdcrown.ready{border-color:var(--gdgold);box-shadow:0 0 10px rgba(255,200,60,.35)}
+.gdc-btn{position:relative;overflow:hidden;padding:7px 10px;font:700 14px/1 'Marcellus SC','Marcellus',Georgia,serif;letter-spacing:.06em;color:#1b1305;cursor:pointer;
+  background:linear-gradient(180deg,#fff0a0,#ffd23f 45%,#c78f12);border:2px solid var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),2px 2px 0 rgba(0,0,0,.4)}
+.gdcrown.rival .gdc-btn{color:#fff;background:linear-gradient(180deg,#ff9aa6,#e0445a 45%,#8e1f30)}
+.gdc-btn::after{content:'';position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-120%)}
+/* the side picker */
+.gdpick{width:min(640px,calc(100% - 32px));gap:12px;border-color:var(--gdgold-d);background:linear-gradient(180deg,rgba(30,24,12,.97),rgba(15,22,30,.97));z-index:20}
+.gdpick > .x{position:absolute;top:8px;right:8px}
+.gdpick h2{margin:0;display:flex;align-items:center;gap:10px;font-family:'Marcellus SC','Marcellus',Georgia,serif;font-weight:400;font-size:24px;letter-spacing:.06em;color:#ffe27a;text-shadow:0 2px 0 #3a2204}
+.gdpick h2 .gdi{width:22px;height:22px;color:#ffb27a}
+.gdp-sub,.gdp-note{margin:0;font-size:14px;color:#d9ceb0}
+.gdp-note b{color:#fff4d0;font-variant-numeric:tabular-nums}
+.gdp-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gdp-card{position:relative;display:grid;justify-items:center;gap:6px;padding:14px 10px 12px;text-align:center;cursor:pointer;color:var(--text);font:inherit;
+  background:linear-gradient(180deg,rgba(255,210,63,.14),rgba(0,0,0,.25));border:2px solid var(--gdgold-d);box-shadow:0 0 0 2px var(--ink),3px 3px 0 2px rgba(0,0,0,.35);transition:transform .12s ease-out}
+.gdp-card.r{background:linear-gradient(180deg,rgba(224,68,90,.18),rgba(0,0,0,.25));border-color:var(--gdred-d)}
+.gdp-card:hover,.gdp-card:focus-visible{transform:translateY(-2px);border-color:var(--gdgold);outline:none}
+.gdp-card.r:hover,.gdp-card.r:focus-visible{border-color:var(--gdred)}
+.gdp-ico{position:absolute;top:8px;left:10px;color:var(--gdgold)}
+.gdp-card.r .gdp-ico{color:#ff8a96}
+.gdp-card .bigflag{width:54px;height:36px}
+.gdp-name{font-family:'Marcellus SC','Marcellus',Georgia,serif;font-size:18px;line-height:1.1;color:#ffe27a}
+.gdp-card.r .gdp-name{color:#ff9aa6}
+.gdp-role{font:600 11px var(--f-tag);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.gdp-stats{font-size:14px}
+.gdp-stats b{color:#fff4d0}
+.gdp-flags{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;min-height:12px}
+.gdp-flags i.flag{width:18px;height:12px;border:1px solid var(--ink)}
+.gdp-flags em{font-size:11px;color:var(--muted);font-style:normal}
+.gdp-notes{font-size:12px;color:#cbbf9f}
+.gdp-go{margin-top:2px;padding:6px 14px;font:700 14px/1 var(--f-ui);color:#1b1305;background:linear-gradient(180deg,#ffe27a,#e0a920);border:2px solid var(--ink)}
+.gdp-card.r .gdp-go{color:#fff;background:linear-gradient(180deg,#f06a7c,#a8233a)}
+/* the board's marks */
+.gdm{display:inline-flex;align-items:center;margin-right:4px;vertical-align:-1px}
+.gdm.crown{color:var(--gdgold)}
+.gdm.crown .gdi{width:15px;height:11px}
+.gdm.swords{color:#ff8a96}
+.gdm.swords .gdi{width:11px;height:11px}
+.gdm.dot{width:7px;height:7px;border:1px solid var(--ink);background:var(--gdgold)}
+.gdm.dot.r{background:var(--gdred)}
+/* the world war's plate in the war bar */
+#wars .front.gdwar{border-color:#b07a20}
+#wars .front.gdwar .chip.war .gdi{color:#ffb27a;width:18px;height:18px}
+.gdtug{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;padding:5px 8px 6px;font:600 12px var(--f-ui);pointer-events:auto;background:var(--plate);border:2px solid #7a5a1c;box-shadow:0 0 0 2px var(--ink)}
+.gdtug .gdtip{grid-column:1 / -1;padding:0;font-weight:500}
+.gdwar .wfront:not(.more){grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.gdwar .wfront .wstr{font-weight:600;color:var(--muted);white-space:nowrap}
+.gdtug .d{color:#ffe27a}
+.gdtug .r{color:#ff9aa6;text-align:right}
+.gdtug > .bar{grid-column:1 / -1;position:relative;display:block;height:8px;background:linear-gradient(180deg,#ff9aa6,#e0445a 45%,#8e1f30);border:1px solid #000;overflow:hidden}
+.gdtug .fd{position:absolute;inset:0;transform-origin:left center;background:linear-gradient(180deg,#fff0a0,#ffd23f 45%,#c78f12)}
+.gdtip{font-size:12px;color:var(--muted)}
+#wars .wfront.more{font-size:12px;color:var(--muted)}
+/* the end card for the Grand Ducat */
+#over.gdover{border-color:var(--gdgold);background:radial-gradient(120% 80% at 50% 0%,rgba(255,210,63,.18),rgba(15,24,34,.96) 60%)}
+#over.gdover #overTitle{font-family:'Marcellus SC','Marcellus',Georgia,serif;font-weight:400;letter-spacing:.06em;color:#ffe27a;text-shadow:0 2px 0 #3a2204,0 0 16px rgba(255,190,60,.35)}
+#over.gdover #overTitle::before{content:'';display:block;width:54px;height:40px;margin:0 auto 6px;background:var(--gdgold);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 16'%3E%3Cpath d='M1 4.5 6 9.5 11 1.5 16 9.5 21 4.5 19 14H3z M3 14h16v2H3z'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 16'%3E%3Cpath d='M1 4.5 6 9.5 11 1.5 16 9.5 21 4.5 19 14H3z M3 14h16v2H3z'/%3E%3C/svg%3E") center/contain no-repeat}
+@media (min-width:641px) and (min-height:501px){ #grand:not([hidden]) ~ #toast{top:200px} }
+@media (prefers-reduced-motion:no-preference){
+  #grand::before{animation:gdGlow 2.4s ease-in-out infinite;will-change:opacity}
+  .gd-bar::after{animation:gdShine 3.2s ease-in-out infinite}
+  .gdcrown.ready .gdc-btn::after{animation:gdShine 2.4s ease-in-out infinite}
+  .gdb.yield.armed{animation:gdBlink .6s steps(2) infinite}
+}
+@keyframes gdGlow{0%,100%{opacity:.15}50%{opacity:.85}}
+@keyframes gdShine{0%,55%{transform:translateX(-120%)}100%{transform:translateX(380%)}}
+@keyframes gdBlink{50%{filter:brightness(1.35)}}
+@media (max-width:1100px){ #grand{width:min(520px,calc(100% - 32px));min-width:0;top:62px} }
+@media (max-width:640px), (max-height:500px){
+  #grand{top:var(--under);left:var(--pad);right:var(--padr);width:auto;transform:none;padding:5px 8px 6px;gap:4px;z-index:5}
+  .gd-ico{width:26px;height:24px}
+  .gd-ico .gdi.crown{width:26px;height:19px}
+  .gd-title{font-size:14px;gap:5px}
+  .gd-title i.flag{display:none}
+  .gd-time{font-size:18px}
+  .gd-sub{font-size:12px}
+  #grand.p2 .gd-sub,#grand.p3 .gd-sub{display:none}
+  .gd-title{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .gd-title .lg,.gd-title .ww{display:none}
+  .gd-foot{min-height:0}
+  #game:has(#grand:not([hidden])) #wars{top:calc(var(--under) + var(--gdh,96px))}
+  .gdpick{padding:14px}
+  .gdpick h2{font-size:19px}
+  .gdp-sub{display:none}
+  .gdp-card{padding:10px 6px}
+  .gdp-card .bigflag{width:42px;height:28px}
+  .gdp-name{font-size:15px}
+  #wars .front.gdwar:not(.unf) > .gdtug{display:grid}
+}
+.gdpick > .x{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
+.gdb.map{color:var(--text);background:linear-gradient(180deg,#2a3a4a,#18232e);padding:5px 9px}
+.gdb.map.on{color:#1b1305;background:linear-gradient(90deg,#ffd23f 50%,#e0445a 50%)}
+
+/* ---------- the Grand Ducat's herald: the claim, the rising, the world war proclaimed (since v200) ---------- */
+.gdherald{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);z-index:12;pointer-events:none;display:grid;justify-items:center;gap:6px;
+  width:min(980px,100vw);padding:16px 80px 18px;box-sizing:border-box;text-align:center;
+  background:linear-gradient(90deg,rgba(16,11,3,0) 0%,rgba(16,11,3,.88) 22%,rgba(16,11,3,.92) 50%,rgba(16,11,3,.88) 78%,rgba(16,11,3,0) 100%)}
+.gdherald::before,.gdherald::after{content:'';position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,rgba(255,210,90,0),#e8b84a 25%,#ffe27a 50%,#e8b84a 75%,rgba(255,210,90,0))}
+.gdherald::before{top:0}.gdherald::after{bottom:0}
+.gdherald.rival::before,.gdherald.rival::after,.gdherald.war::before,.gdherald.war::after{background:linear-gradient(90deg,rgba(255,80,90,0),#c8323f 25%,#ff7d88 50%,#c8323f 75%,rgba(255,80,90,0))}
+.gdherald[hidden]{display:none}
+.gdherald .ico{display:block;width:60px;height:60px;filter:drop-shadow(0 2px 0 #000) drop-shadow(0 0 14px rgba(255,200,60,.6))}
+.gdherald .ico svg{width:100%;height:100%;display:block}
+.gdherald .t{font:400 36px/1.1 'Marcellus SC','Marcellus',Georgia,serif;letter-spacing:.04em;color:#ffe27a;text-shadow:0 2px 0 #000,0 0 20px rgba(255,200,60,.5)}
+.gdherald .s{font-size:15px;font-weight:500;color:#f1e4c2;text-shadow:0 1px 0 #000}
+.gdherald.rival .t,.gdherald.war .t{color:#ff8f9a;text-shadow:0 2px 0 #000,0 0 20px rgba(255,60,80,.55)}
+.gdherald.rival .ico,.gdherald.war .ico{filter:drop-shadow(0 2px 0 #000) drop-shadow(0 0 14px rgba(255,60,80,.6))}
+.gdherald.war .t{font-size:46px;letter-spacing:.12em}
+.gdherald.go{animation:gdHerald 4s cubic-bezier(.2,.7,.3,1) both}
+@keyframes gdHerald{0%{opacity:0;transform:translate(-50%,-42%) scale(.9)}9%{opacity:1;transform:translate(-50%,-50%) scale(1)}82%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-55%) scale(1)}}
+@media (prefers-reduced-motion: reduce){
+  .gdherald.go{animation:gdHeraldFade 4s linear both}
+  @keyframes gdHeraldFade{0%,100%{opacity:0}8%,85%{opacity:1}}
+}
+@media (max-width:640px), (max-height:500px){
+  .gdherald{top:42%;padding:12px 26px 14px}
+  .gdherald .ico{width:42px;height:42px}
+  .gdherald .t{font-size:24px}
+  .gdherald.war .t{font-size:30px}
+  .gdherald .s{font-size:13px}
+}
+

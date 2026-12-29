@@ -22,6 +22,7 @@ import { coalitions } from '../sim/pacts';
 import { needsFocus } from '../sim/research';
 import { outcome, type Outcome } from '../sim/victory';
 import { baseBirth } from '../sim/modes';
+import { updateGrand, boardMark } from './grand';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
   meVillagers:$('meVillagers'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
@@ -80,6 +81,7 @@ export function updateHUD(now: number){
     hide($('rFocus'),!nf); $('openResearch').classList.toggle('focus',nf);
     document.querySelector('.qbuild .cat[data-cat=society]')?.classList.toggle('focus',nf); }
   txt(ui.clock,fmtTime(W.simTime/GAME_SPEED));
+  try { updateGrand(now); } catch (e){ if (!failed.has(updateGrand as never)){ failed.add(updateGrand as never); console.error(e); } }   // (the Grand Ducat: since v200)
   if (now-lastBoard>450){
     lastBoard=now;
     const list=W.nations.slice(1).sort((a,b)=>(+b.alive - +a.alive)||(b.tiles-a.tiles));
@@ -92,13 +94,13 @@ export function updateHUD(now: number){
       if (shown>=top && !you) continue; if (!n.alive && !you) continue;
       shown++;
       const rel=allied(PLAYER,n.id) ? ' ally' : atWar(PLAYER,n.id) ? ' war' : '';
-      html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${n.name}${you ? ' (you)' : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
+      html+=`<li class="${you?'you':''}${n.alive?'':' dead'}${rel}"><i class="flag" style="${flagCSS(n.code)}"></i><span class="nm">${boardMark(n.id)}${n.name}${you ? ' (you)' : ''}</span><span class="tr">${fmt(n.strength)}</span><span class="pc">${(n.tiles/landCount*100).toFixed(1)}%</span></li>`;
     }
     htm(ui.boardList,html);
     let ch='';
     if (wide){
       const C=coalitions();
-      if (client.coalView && !C.some(c => c.key===client.coalView)) client.coalView=0;
+      if (client.coalView>0 && !C.some(c => c.key===client.coalView)) client.coalView=0;
       for (const c of C){
         const on=c.key===client.coalView, mine=c.members.includes(PLAYER);
         const flags=c.members.slice(0,8).map(o => `<i class="flag" style="${flagCSS(W.nations[o].code)}" title="${esc(W.nations[o].name)}"></i>`).join('')+(c.members.length>8 ? `<em>+${c.members.length-8}</em>` : '');
@@ -197,9 +199,14 @@ function showOver(kind: 'won'|'lost'|'decided', o: Outcome|null){
   client.overShown+=kind[0];
   const me=W.nations[PLAYER], time=fmtTime(W.simTime/GAME_SPEED), pct=(t: number) => `${(t/W.landCount*100).toFixed(0)}%`;
   const others=(o?.winners ?? []).filter(i => i!==PLAYER).map(i => W.nations[i].name), list=others.length>1 ? `${others.slice(0,-1).join(', ')} and ${others[others.length-1]}` : others[0];
-  $('overTitle').textContent = kind==='won' ? 'Victory' : kind==='lost' ? 'Your kingdom has fallen' : 'The match is decided';
+  const gd=o?.kind==='grand' ? o : null, gw=gd ? W.nations[gd.winner].name : '', gl=gd?.loser ? (gd.loser===PLAYER ? 'You' : W.nations[gd.loser].name) : '';
+  $('overTitle').textContent = kind==='won' && gd ? (gd.winner===PLAYER ? 'You are the Grand Ducat' : 'Victory') : kind==='won' ? 'Victory' : kind==='lost' ? 'Your kingdom has fallen' : gd ? `${gw} is the Grand Ducat` : 'The match is decided';
+  $('over').classList.toggle('gdover',!!gd && kind!=='lost');
   $('overText').textContent =
       kind==='lost' ? `You lasted ${time}, peaking at ${(me.peak*100).toFixed(0)}% of the land.`
+    : gd && gd.how==='time' ? (gd.winner===PLAYER ? `No rival rose against your claim: the Grand Ducat is yours, after ${time}.` : `No rival rose against ${gw}'s claim: the Grand Ducat is ${gw}'s, after ${time}.`)
+    : gd && kind==='won' ? (gd.winner===PLAYER ? `${gl} ${gd.how==='yield' ? 'capitulated' : 'has fallen'}: the world war is won, and the Grand Ducat is yours, after ${time}.` : `${gl} ${gd.how==='yield' ? 'capitulated' : 'has fallen'}: you won the world war beside ${gw}, the Grand Ducat, after ${time}.`)
+    : gd ? `${gl ? `${gl} ${gd.how==='yield' ? 'capitulated' : gl==='You' ? 'have fallen' : 'has fallen'}: ` : ''}${gw} is the Grand Ducat, after ${time}.`
     : kind==='won' && o?.kind==='last' ? `Every other kingdom has fallen: the world is yours, after ${time}.`
     : kind==='won' && o?.kind==='coalition' ? `The ${o.name} holds the world, after ${time}: you won it together with ${list}.`
     : kind==='won' ? `Every other player has left, and ${me.name} leads the world with ${pct(me.tiles)} of the land.`
@@ -221,6 +228,7 @@ export function checkEnd(){
   }
   if (seen.includes('w')) return;
   const o=outcome(PLAYER); if (o && o.winners.includes(PLAYER)) showOver('won',o);
+  else if (o?.kind==='grand' && !seen.includes('d')) showOver('decided',o);   // (the Grand Ducat decides the match for the kingdoms still standing too: since v200)
 }
 
 /* ---------- messages for simulation events ---------- */

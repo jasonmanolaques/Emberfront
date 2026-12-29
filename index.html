@@ -25,9 +25,16 @@
     <div class="tb" title="Copper"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="1" y="6" width="10" height="4" fill="#c8743a"/><rect x="2" y="5" width="8" height="1" fill="#e8954e"/><rect x="3" y="4" width="6" height="1" fill="#f2b27a"/><rect x="1" y="9" width="10" height="1" fill="#8a4a22"/><rect x="10" y="6" width="1" height="3" fill="#9a5428"/><rect x="3" y="4" width="2" height="1" fill="#ffd6a8"/><rect x="4" y="6" width="4" height="1" fill="#f2a35e"/><rect x="1" y="10" width="10" height="1" fill="rgba(0,0,0,.35)"/></svg><span class="v" id="tbCopper">0</span><span class="r" id="tbCopperR">+0/min</span></div>
     <div id="tbPopMenu" class="plate" hidden></div>
   </div>
+  <section id="grand" class="plate gd" hidden aria-live="polite" aria-label="The Grand Ducat">
+    <div class="gd-top"><span class="gd-ico" id="gdIco"></span><div class="gd-title" id="gdTitle"></div><div class="gd-clock"><span class="gd-time" id="gdTime"></span><span class="gd-cap" id="gdTimeCap"></span></div></div>
+    <div class="gd-bar" id="gdBar"><i class="fill d" id="gdFillD"></i><i class="fill r" id="gdFillR"></i><span class="cnt d" id="gdCountD"></span><span class="cnt r" id="gdCountR"></span></div>
+    <div class="gd-land" id="gdLand" hidden title="The two sides' land. The marks: where a computer leader, its side the weaker, capitulates"><i id="gdLandD"></i><b class="l0" id="gdL0"></b><b class="lk d" id="gdLkD"></b><b class="lk r" id="gdLkR"></b></div>
+    <div class="gd-foot"><span class="gd-sub" id="gdSub"></span><span class="gd-acts" id="gdActs"></span></div>
+  </section>
   <section id="me" class="plate" hidden aria-label="Your kingdom">
     <div class="me-head"><span class="crest" id="meCrest"></span><span class="me-name" id="meName">—</span><span class="clock" id="clock">0:00</span></div>
     <div class="troops treasury"><i class="ico gold"></i><span class="big" id="meGold">0</span><span class="cap">ducats</span><span class="rate" id="meRate">+5/s</span></div>
+    <div id="gdCrown" class="gdcrown" hidden><div class="gdc-row"><svg class="gdi crown" viewBox="0 0 22 16" aria-hidden="true"><path d="M1 4.5 6 9.5 11 1.5 16 9.5 21 4.5 19 14H3z" fill="currentColor"/><path d="M3 14h16v2H3z" fill="currentColor" opacity=".75"/></svg><span class="gdc-t" id="gdCrownText"></span></div><div class="gdc-bar"><i id="gdCrownFill"></i></div><button type="button" id="gdClaim" class="gdc-btn" data-gd="claim" hidden>Claim the Grand Ducat</button></div>
     <dl class="stats people">
       <div><dt>Land</dt><dd id="meLand">0%</dd></div>
       <div><dt>Houses</dt><dd id="meHouses">0</dd></div>
@@ -351,6 +358,8 @@
     <div class="row"><button id="fbSend" class="primary" type="button">Send</button><button id="fbCancel" class="ghost" type="button">Cancel</button></div>
   </section>
 
+  <section id="gdPick" class="plate card gdpick" hidden role="dialog" aria-label="Choose a side"></section>
+  <div id="gdHerald" class="gdherald" hidden aria-live="polite"><span class="ico"></span><b class="t"></b><span class="s"></span></div>
   <section id="over" class="plate card" hidden aria-label="Match over">
     <h2 id="overTitle">Victory</h2>
     <p id="overText"></p>

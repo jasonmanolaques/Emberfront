@@ -9,6 +9,7 @@ import { queueCommand } from '../sim/sim';
 import { risingOf, P_INDEP, P_SUBJ, P_WHITE, allied, atWar, declareProblem, inCrisis, crisisWait, occupiedBy, goalsOpen, began, menAgainst, OFFER_TICKS, CRISIS_TICKS, P_GOALS } from '../sim/war';
 import { RG } from '../sim/regions';
 import { smallRules } from '../sim/modes';
+import { grandPlate, inWorldWar } from './grand';
 import { toast } from './hud';
 import { flagCSS } from '../render/flags';
 import { $, bottomOf, setHTML, forgetHTML, txt, tip, isPhone } from './dom';
@@ -180,7 +181,7 @@ export function updateWarChips(){
   for (const o of [...unfolded]) if (!all.some(f => f.o===o)) unfolded.delete(o);
   const b=(o: number, act: string, label: string, title: string, cls='') => `<button class="fword ${cls}" data-o="${o}" data-act="${act}" title="${esc(title)}">${label}</button>`;
   const x=(o: number) => `<button class="x fclose" data-o="${o}" aria-label="Close this bar" title="Close">×</button>`;
-  const shown=all.filter(f => !dismissed.has(f.o));
+  const shown=all.filter(f => !dismissed.has(f.o) && !inWorldWar(f.o));   // (the world war's wars: one plate of their own, since v200)
   const crises=shown.filter(f => f.crisis).map(f => {
     const N=W.nations[f.o], flag=`<i class="bigflag" style="${flagCSS(N.code)}"></i>`;
     // a crisis: who, a big flag, and the time left before the fighting, as a bar
@@ -231,7 +232,7 @@ export function updateWarChips(){
     const title=g.rows.some(f => risingOf(PLAYER,f.o)) ? 'Independence war with' : 'War with';
     return `<div class="front war${unfolded.has(g.rows[0].o) ? ' unf' : ''}" data-o="${g.rows[0].o}"><div class="fhead"><span class="chip war${offerAny ? ' offer' : ''}"><i class="bigflag" style="${flagCSS(lead.code)}"></i><span>${title} <span class="wn">${names}</span></span></span><button class="x fclose" data-os="${g.rows.map(f => f.o).join(',')}" aria-label="Close this bar" title="Close">×</button></div><div class="coal">${side('Your side',g.us,g.them)}${side('Their side',g.them,g.us)}</div>${fronts}</div>`;
   });
-  const html=crises.join('')+plates.join('');
+  const html=grandPlate()+crises.join('')+plates.join('');
   // (the bar stands on the left under the kingdom card, down to the log: it scrolls when it is long)
   const me=$('me'); if (!me.hidden && viewW>1100 && !isPhone()){ const top=bottomOf(me)+12; wars.style.top=top+'px'; wars.style.maxHeight=`calc(100% - ${top+190}px)`; } else { wars.style.top=''; wars.style.maxHeight=''; }
   const all2=asks()+html;

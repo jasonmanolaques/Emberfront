@@ -10,6 +10,7 @@ import { W, owner, isLand, landVer } from '../sim/state';
 import { coalitions } from '../sim/pacts';
 import { RG } from '../sim/regions';
 import { trName } from '../core/i18n';
+import { GD_RALLY, GD_WON } from '../sim/grand';
 
 export interface NameLay {
   name: string; code: string;
@@ -136,7 +137,10 @@ let coalC: HTMLCanvasElement | null=null, coalKey='', coalAt=0;
 const BLUES: [number, number, number][]=[[58,120,216],[40,94,180],[86,146,232],[30,76,156],[110,164,240],[52,108,196]];
 /** The coalition picture for the coalition with key `key`, or null if there is none such any more. */
 export function coalitionMap(key: number, now: number): HTMLCanvasElement | null {
+  const gd=W.gd, sides=gd.phase>=GD_RALLY && gd.phase<=GD_WON;
+  if (key===-1) return sides ? sidesMap(now) : null;   // (the Grand Ducat's two sides: since v200)
   const c=coalitions().find(x => x.key===key); if (!c) return null;
+  if (sides && (c.leader===gd.ducat || c.leader===gd.rival)) return sidesMap(now);   // (a side of the world war: both sides shown)
   let v=0; for (const o of c.members) v+=landVer[o]*31+o; for (let o=1;o<W.M;o++) v+=landVer[o];
   const want=`${key}:${c.members.join(',')}:${v}`;
   if (coalC && (want===coalKey || now-coalAt<1000)) return coalC;
@@ -159,4 +163,34 @@ export function coalitionMap(key: number, now: number): HTMLCanvasElement | null
   }
   g.putImageData(img,0,0);
   return coalC;
+}
+
+/* ---------- the Grand Ducat's two sides on the overview map (since v200) ----------
+   As a coalition is shown: the map grey, the Crown's kingdoms gold (each a shade of its own), the League's crimson, the claimant's and the
+   rival's own land the brightest, the borders darker. Made again a second apart at most, when the sides or anyone's land change. */
+let sideC: HTMLCanvasElement | null=null, sideKey='', sideAt=0;
+const GOLDS: [number, number, number][]=[[224,176,48],[196,150,36],[240,196,84],[180,132,30],[232,186,64]];
+const REDS: [number, number, number][]=[[200,56,76],[168,40,60],[220,84,100],[148,32,52],[188,64,84]];
+export function sidesMap(now: number): HTMLCanvasElement {
+  const g=W.gd; let v=g.phase*7+g.ducat*131+g.rival*17; for (let o=1;o<W.M;o++) v+=landVer[o]*31+g.side[o]*(o+3);
+  const want=String(v);
+  if (sideC && (want===sideKey || now-sideAt<1000)) return sideC;
+  sideKey=want; sideAt=now;
+  if (!sideC) sideC=document.createElement('canvas');
+  if (sideC.width!==TW || sideC.height!==TH){ sideC.width=TW; sideC.height=TH; }
+  const c=sideC.getContext('2d')!, img=c.createImageData(TW,TH), d=img.data, col: ([number, number, number] | null)[]=[null];
+  for (let o=1;o<W.M;o++){ const s=g.side[o]; col.push(o===g.ducat ? [255,222,96] : o===g.rival ? [248,96,112] : s===1 ? GOLDS[o%GOLDS.length] : s===2 ? REDS[o%REDS.length] : null); }
+  for (let t=0;t<TW*TH;t++){
+    const i=t*4; let r: number, gg: number, b: number;
+    if (!isLand[t]){ r=40; gg=46; b=56; }
+    else {
+      const o=owner[t], k=o ? col[o] : null;
+      if (k){ r=k[0]; gg=k[1]; b=k[2]; } else if (o){ r=gg=b=120; } else { r=gg=b=146; }
+      const x=t%TW;
+      if ((x>0 && isLand[t-1] && owner[t-1]!==o) || (t>=TW && isLand[t-TW] && owner[t-TW]!==o)){ r*=0.66; gg*=0.66; b*=0.66; }
+    }
+    d[i]=r; d[i+1]=gg; d[i+2]=b; d[i+3]=255;
+  }
+  c.putImageData(img,0,0);
+  return sideC;
 }

@@ -48,6 +48,8 @@ import { beginGuide } from './ui/tutorial';
 import { leaveLobby } from './ui/online';
 import { countryByCode } from './core/countries';
 import { $, isPhone } from './ui/dom';
+import { hush, S_DUCAT, sideOf } from './sim/grand';
+import { resetGrandUI, herald } from './ui/grand';
 
 // what the simulation does, shown on screen
 listen({
@@ -152,7 +154,31 @@ listen({
   },
   bidsMet: (a,b,r,g) => { if (a!==PLAYER && b!==PLAYER) return; const o=a===PLAYER ? b : a; log(`Bidding war with ${nm(o)} over ${RG.names[r]}`); },
   peaceRefused: (from,to) => { if (from===PLAYER) toast(`${nm(to)} refuses peace`); },
-  peaceMade: (a,b) => { if (a===PLAYER || b===PLAYER) log(`Peace with ${nm(a===PLAYER?b:a)}`,'good'); else log(`${nm(a)} and ${nm(b)} make peace`); },
+  peaceMade: (a,b) => { if (hush.on) return; if (a===PLAYER || b===PLAYER) log(`Peace with ${nm(a===PLAYER?b:a)}`,'good'); else log(`${nm(a)} and ${nm(b)} make peace`); },
+  // the Grand Ducat (since v200): its claim, its rival, the sides, the world war, its end
+  grandClaimed: o => {
+    if (o===PLAYER){ log('You claim the Grand Ducat: hold out 4 minutes','good'); herald('claim','You claim the Grand Ducat','Hold out 4 minutes: if no Grand Rival rises, you win the match'); }
+    else { log(`${nm(o)} claims the Grand Ducat!`,'bad'); herald('claim',`${nm(o)} claims the Grand Ducat`,'A Grand Rival with 50,000 ducats has 4 minutes to rise'); }
+  },
+  grandLapsed: o => { log(o===PLAYER ? 'Your claim to the Grand Ducat fell with you' : `${nm(o)}'s claim to the Grand Ducat lapses`, o===PLAYER ? 'bad' : 'good'); },
+  grandRival: (r,d) => {
+    const sub='The world takes sides: in 2 minutes, a world war';
+    if (r===PLAYER){ log(`You rise against ${nm(d)}: the world takes sides`,'good'); herald('rival','You are the Grand Rival',sub); }
+    else if (d===PLAYER){ log(`${nm(r)} rises as Grand Rival!`,'bad'); herald('rival',`${nm(r)} rises against your claim`,sub); }
+    else { log(`${nm(r)} rises against ${nm(d)}: choose a side`,'good'); herald('rival',`${nm(r)} rises as Grand Rival!`,'The world takes sides: choose yours within 2 minutes'); }
+  },
+  grandSide: (o,s,auto) => {
+    const side=`${s===S_DUCAT ? 'Crown' : 'League'} of ${nm(s===S_DUCAT ? W.gd.ducat : W.gd.rival)}`;
+    if (o===PLAYER) log(auto ? `You are placed in the ${side}` : `You join the ${side}`,'good');
+    else if (!auto && (W.contact[PLAYER*W.M+o] || W.ally[PLAYER*W.M+o])) log(`${nm(o)} joins the ${side}`, sideOf(PLAYER) && sideOf(PLAYER)!==s ? 'bad' : undefined);
+  },
+  grandWar: (d,r) => { log(`World war: ${nm(d)} against ${nm(r)}`,'bad'); herald('war','World War',`${nm(d)} against ${nm(r)}: until one of the two capitulates`); },
+  grandWon: (w,how,l) => {
+    const mine=w===PLAYER || (how!=='time' && sideOf(PLAYER) && sideOf(PLAYER)===sideOf(w));
+    log(w===PLAYER ? 'You are the Grand Ducat!' : `${nm(w)} is the Grand Ducat${how==='yield' ? `: ${nm(l)} capitulates` : how==='fall' ? `: ${nm(l)} has fallen` : ''}`, mine ? 'good' : 'bad');
+    toast(w===PLAYER ? 'You are the Grand Ducat' : `${nm(w)} is the Grand Ducat`);
+  },
+  grandPeace: () => { log('The world war is over'); },
   allied: (a,b) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER?b:a; log(`${nm(o)} is now your ally`,'good'); toast(`Alliance with ${nm(o)}`); } },
   allyRefused: (a,_b,why) => { if (a===PLAYER) toast(why); },
   treatyProposed: (from,to,kind) => { if (to===PLAYER){ log(`${nm(from)} proposes a ${TREATY_NAMES[kind]}`,'good'); toast(`${nm(from)} proposes a ${TREATY_NAMES[kind]}`); } },
@@ -257,7 +283,7 @@ export function newGame(seed?: number, map?: string){
   fitChoice();
   ui.banner.textContent = 'Tap open land to found your capital';
   resetStyles(); resetLabels(); resetEffects(); resetGhosts(); resetPeople(); resetSpeech();
-  toggleBuildPanel(false); resetDiplomacy(); resetArmyNames(); closeResearch(); closeArmy(); closeNaval(); deselect();
+  toggleBuildPanel(false); resetDiplomacy(); resetGrandUI(); resetArmyNames(); closeResearch(); closeArmy(); closeNaval(); deselect();
   client.overShown=''; client.lastVillageLog=-99; client.autoDraft=false; client.autoPro=false; client.holo=[]; client.reserved=[]; client.placing=0; document.body.classList.remove('placing');
   client.tactical=false; document.body.classList.remove('tactical');
   setSoldierShare(0);

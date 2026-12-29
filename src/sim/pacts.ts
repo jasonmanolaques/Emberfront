@@ -35,6 +35,7 @@ export { coalLeadOf, coalMembers, COALITION_MAX };
 import { isTraitor } from './goods';
 import { RG } from './regions';
 import { teammates, teamsOn } from './modes';
+import { worldWar, theTwo, sideOf, S_DUCAT } from './grand';
 export { isTraitor };
 
 const SEC = 10*GAME_SPEED;                   // ticks a second on the clock
@@ -114,6 +115,7 @@ function holds(q: number){
 /** Any treaty or tie between a and b to cut? */
 export function cutProblem(a: number, b: number): string | null {
   if (teammates(a,b)) return 'Teammates stay allies to the end';
+  if (worldWar() && sideOf(a) && sideOf(a)===sideOf(b)) return 'The world war has set the sides';   // (since v200)
   const any=tradeOf(a,b) || allied(a,b) || leaderOf(a)===b || leaderOf(b)===a || embassyFor(a,b)>=0 || embassyFor(b,a)>=0;
   return any ? null : 'There are no ties with them to cut';
 }
@@ -140,7 +142,7 @@ function embassyLost(o: number, p: number, kind: number){
   const q=freeEmbassy(o);
   if (q>=0){ pEmb[q]=p; pEmbT[q]=kind; on.plotChanged(q); on.embassyMoved(o,p); return; }
   const M=W.M;
-  if (kind===T_FED) return;
+  if (kind===T_FED || (kind===T_ALLY && worldWar())) return;   // (a world war's side is no embassy's to end: since v200)
   if (kind===T_TRADE) W.trades=W.trades.filter(t => !((t.a===o && t.b===p) || (t.a===p && t.b===o)));
   else if (kind===T_ALLY){
     if (leaderOf(o)===p || leaderOf(p)===o) return;
@@ -173,6 +175,8 @@ export function treatyProblem(a: number, b: number, kind: number): string | null
   const A=W.nations[a], B=W.nations[b];
   if (!A?.alive || !B?.alive || !b || a===b) return 'That kingdom is gone';
   if (teamsOn()) return 'No treaties in a team match';
+  if (theTwo(a,b)) return 'The world war is coming';   // (the Grand Ducat and the Grand Rival: since v200)
+  if (worldWar() && kind!==T_TRADE) return 'The world war has set the sides';
   if (atWar(a,b) || inCrisis(a,b) || inCrisis(b,a)) return 'Settle your quarrel first';
   if (kind===T_ALLY){ const no=allyProblem(a,b); if (no) return no; }   // (the coalition's rules first: they say more than a full embassy)
   const emb=embassyProblem(a,b); if (emb) return emb;
@@ -255,6 +259,7 @@ function makeTreaty(a: number, b: number, kind: number, name=''){
 /** a ends a treaty with b: a trade agreement (either side), an alliance (a member leaves the coalition; its leader sends the member out; a
     protectorate's alliances are its overlord's), a federation (its leader may let the protectorate go). */
 export function cancelProblem(a: number, b: number, kind: number): string | null {
+  if (worldWar() && kind!==T_TRADE) return 'The world war has set the sides';   // (since v200)
   if (kind===T_TRADE) return tradeOf(a,b) ? null : 'You don\'t trade with them';
   if (kind===T_ALLY){
     if (!allied(a,b)) return 'You are not allies';
@@ -516,6 +521,42 @@ function tidyCoalitions(){
     if (!N[o]?.alive) W.coalLead[o]=0;
   }
   for (let l=1;l<M;l++) if (W.coalLead[l]===l && coalMembers(l).length<2) W.coalLead[l]=0;
+}
+
+/* ---------- the Grand Ducat's world war (sim/worldwar.ts, since v200) ---------- */
+/** Every tie between a and b is cut (the Grand Rival rising against the claimant): a federation between them ends, an alliance (a leaves the
+    coalition they share, or theirs is split), their trade and their calls and proposals to each other. */
+export function sever(a: number, b: number){
+  if (W.leader[a]===b){ W.leader[a]=0; part(a,b); } else if (W.leader[b]===a){ W.leader[b]=0; part(b,a); }
+  if (allied(a,b)) split(a,b);
+  if (allied(a,b)) unAlly(a,b);
+  W.trades=W.trades.filter(t => !((t.a===a && t.b===b) || (t.a===b && t.b===a)));
+  W.calls=W.calls.filter(c => !((c.to===a && c.from===b) || (c.to===b && c.from===a)));
+  W.proposals=W.proposals.filter(p => !((p.from===a && p.to===b) || (p.from===b && p.to===a)));
+}
+/** The world war's two sides (W.gd.side) become two coalitions, led by D and R and named so: every kingdom of a side the ally of every other
+    (the federations stand, each on its overlord's side), every tie across them gone. Calls to arms, joined quarrels, approvals asked and
+    treaties proposed are over: there is nothing left to call anyone to, or to join. */
+export function formSides(D: number, R: number, nameD: string, nameR: string){
+  const M=W.M, N=W.nations, side=W.gd.side;
+  W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[];
+  W.proposals=W.proposals.filter(p => p.kind===T_TRADE && side[p.from]===side[p.to]);
+  W.trades=W.trades.filter(t => side[t.a]===side[t.b]);
+  for (let o=1;o<M;o++) W.coalLead[o]=0;
+  for (let a=1;a<M;a++){
+    if (!N[a]?.alive) continue;
+    for (let b=a+1;b<M;b++){
+      if (!N[b]?.alive) continue;
+      const same=!!side[a] && side[a]===side[b];
+      if (same) setAlly(a,b);
+      else { if (W.ally[a*M+b]) unAlly(a,b); if (W.leader[a]===b) W.leader[a]=0; if (W.leader[b]===a) W.leader[b]=0; }
+    }
+  }
+  for (let o=1;o<M;o++) if (N[o]?.alive && side[o]) W.coalLead[o]=side[o]===S_DUCAT ? D : R;
+  for (let $i=0, $L=[[D,nameD],[R,nameR]] as [number, string][]; $i<$L.length; $i++){ const L=$L[$i][0], nm=$L[$i][1];
+    const m=coalMembers(L).find(x => x!==L); if (!m) continue;
+    const k=Math.min(L,m)*M+Math.max(L,m); W.allyName[k]=nm; W.allyAt[k]=-1;   // (the oldest name names a coalition: this one, the oldest of all)
+  }
 }
 
 export interface Coalition { key: number; name: string; leader: number; members: number[]; strength: number }

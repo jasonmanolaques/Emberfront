@@ -222,6 +222,7 @@ export type Command =
   | { type: 'reinforceAll'; nation: number }                         // every army in the field sends for the men waiting at its barracks
   | { type: 'pick'; nation: number; region: number }                  // the choosing at the start: claim this region (sim/pick.ts)
   | { type: 'leave'; nation: number }                                 // an online player left the match (the server sends it)
+  | { type: 'grand'; nation: number; act: 'claim' | 'rival' | 'side' | 'yield'; side?: number }   // the Grand Ducat (sim/grand.ts): claim it, rise against a claim, take a side, capitulate
   | { type: 'army'; nation: number; army: number; order: 'attack' | 'defend' | 'station' | 'return' | 'retreat' | 'reinforce' | 'sail'; region?: number; tile?: number };   // an order to an army (by id): 'station' and 'defend' are one order (to a region of its own); 'sail' to a water tile
 
 export let elev = new Float32Array(NT), moist = new Float32Array(NT);
@@ -273,6 +274,23 @@ export function resizeGrid(w: number, h: number){
     left half done. Whatever looks at the world from outside the simulation at that moment (the map drawn, a tooltip, a panel) must leave the
     tick's own tables alone (territory.ts castleOf): the tick goes on exactly as it would have in one go. */
 export const tickState = { open: false };
+
+/** The Grand Ducat's state (sim/grand.ts, since v200). */
+export type GrandHow = '' | 'time' | 'fall' | 'yield';
+export interface Grand {
+  phase: number;                  // GD_NONE, GD_CLAIM, GD_RALLY, GD_WAR or GD_WON (sim/grand.ts)
+  ducat: number; rival: number;   // the claimant, and the kingdom that rose against it (0: none yet)
+  at: number;                     // the tick the phase began
+  side: Uint8Array;               // [o] the side o is on (S_DUCAT 1, S_RIVAL 2), or 0
+  chose: Int32Array;              // [o] the tick o took its side (0: not yet; -1: put there when the time was up)
+  botAt: Int32Array;              // [o] a bot: the tick it means to choose its side
+  winner: number; loser: number; how: GrandHow; wonAt: number;
+  peace: number[];                // after the win: the wars across the sides still to end (a*M+b), a few a tick
+  ended: number;                  // how many of them are over
+  share0: number;                 // the Crown's share of the two sides' land when the world war began (a bot leader's war weariness: worldwar.ts)
+}
+export const newGrand = (M: number): Grand => ({ phase: 0, ducat: 0, rival: 0, at: 0, side: new Uint8Array(M), chose: new Int32Array(M), botAt: new Int32Array(M),
+  winner: 0, loser: 0, how: '', wonAt: 0, peace: [], ended: 0, share0: 0.5 });
 
 export const W = {
   map: 'gen',   // 'gen' for a generated map, else a real-world one (sim/realmap.ts)
@@ -340,4 +358,5 @@ export const W = {
   rFlag: new Float32Array(1),        // [region] how high its flag stands, 0 to 1 (down: occupied)
   rOcc: new Uint8Array(1),           // [region] the kingdom that occupies it in a war, 0 none
   rCount: new Int32Array(1),         // [region*M+o] its land tiles o owns
+  gd: newGrand(1),                   // the Grand Ducat: claimed, contested, the world war (sim/grand.ts: since v200)
 };

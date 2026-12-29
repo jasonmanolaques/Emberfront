@@ -37,7 +37,8 @@ import { PERKS, G_WATER, C_A, C_HORSE, C_FOOT, C_SHOT, C_PRO, C_LEVY, C_MIL, C_S
   hasAura, type Rule } from './perks';
 import { dlog, hypot } from '../core/dmath';
 import { setOwner } from './territory';
-import { wageScale, smallRules, teammates } from './modes';
+import { wageScale, smallRules, conquest, teammates } from './modes';
+import { resetGrand, worldWar, acrossSides, theTwo } from './grand';
 
 export const MELEE_R = 2.6;           // pixels: close enough to strike
 export const HIT_TICKS = 10;          // ticks between blows (one a second)
@@ -280,6 +281,7 @@ export function resetWar(M: number){
   W.wars=new Uint8Array(MM); W.aggr=new Uint8Array(MM); W.warSince=new Int32Array(MM); W.began=new Uint8Array(MM); W.occCount=new Int32Array(MM); W.lost=new Uint8Array(MM); W.ready=new Int32Array(MM);
   W.siege=new Int32Array(M); W.siegeBy=new Uint8Array(M); W.siegeFrom=new Int32Array(M); W.garHp=[]; W.garTimer=new Int32Array(M); W.garCap=new Int32Array(M); W.offensive=new Uint8Array(MM); W.kills=new Int32Array(MM); W.stall=new Int32Array(MM); W.lastNet=new Int32Array(MM); W.crisisAt=new Int32Array(MM);
   W.occIsle=new Map(); W.armies=[]; W.coalLead=new Int32Array(M); W.mode='grand'; W.team=new Uint8Array(M); W.cutAt=new Int32Array(MM).fill(-1e9); W.leader=new Int32Array(M); W.indep=new Int32Array(M); W.traitorUntil=new Int32Array(M); W.trades=[]; W.calls=[]; W.joins=[]; W.declines=[]; W.approvals=[]; W.proposals=[]; W.dipNext=new Int32Array(M);
+  resetGrand(M);
   warring=new Uint8Array(M); towerCharge=new Float64Array(M); soldiersOf=[]; byId.reset(); armyById.clear(); settled.clear();
   // (the phalanx marks start again with each match, so a person's mark is the same in every game played from the same start: none left over)
   for (let $i=0, $L=W.humans ?? []; $i<$L.length; $i++) $L[$i].led=0; ledRound=1;
@@ -333,6 +335,8 @@ export function declareProblem(a: number, d: number): string | null {
   const A=W.nations[a], D=W.nations[d], M=W.M;
   if (!A?.alive || !D?.alive || !d || a===d) return 'That kingdom is gone';
   if (smallRules()) return 'No declarations in this mode';   // (a 1v1 or 2v2 is at war from the start: since v199)
+  if (worldWar()) return 'The world war has set the sides';   // (every kingdom on one side or the other: since v200)
+  if (theTwo(a,d)) return 'The world war is coming';   // (the Grand Ducat and the Grand Rival, while the world takes sides)
   if (allied(a,d)) return 'You are allies';
   if (W.approvals.some(q => q.p===a)) return 'Waiting for your overlord';
   if (W.wars[a*M+d] || W.wars[d*M+a]) return 'You are already at war';
@@ -400,6 +404,14 @@ function startWar(a: number, d: number){
   warring[a]=warring[d]=1;
   on.escalated(a,d);
 }
+/** a and d at war as the two sides of the world war (sim/worldwar.ts, since v200): no crisis, each counting as having begun it, and told to
+    nobody (the world war is told of once). A war they fight already goes on as it is. */
+export function forceWar(a: number, d: number){
+  const M=W.M;
+  if (!W.wars[a*M+d]) for (let $i=0, $L=[a*M+d, d*M+a]; $i<$L.length; $i++){ const k=$L[$i]; W.wars[k]=1; W.atWar[k]=1; W.warSince[k]=W.tickN; W.kills[k]=0; }
+  for (let $i=0, $L=[a*M+d, d*M+a]; $i<$L.length; $i++){ const k=$L[$i]; W.offers[k]=0; W.offerKind[k]=0; W.aggr[k]=0; W.began[k]=1; }
+  warring[a]=warring[d]=1;
+}
 /** A 1v1 or 2v2 (since v199) is one war from its first second to its last: when the kingdoms have their regions, every one is at war with every
     one not on its team, and each side counts as having begun it (no crisis first, nothing to declare, no peace to make; sim/modes.ts). */
 export function lockWars(){
@@ -440,7 +452,7 @@ export const transferable = (r: number) => !!W.rOcc[r] && W.rLegal[r]===1;
 /** Kingdom `from` offers `to` peace: white peace (P_WHITE: every occupied region back to its owner), or the war goals (P_GOALS: each side gets
     the regions of the other's it occupies, but those cut off from it). Bots answer when they next think; the player from the war bar. */
 export function offerPeace(from: number, to: number, kind=P_WHITE){
-  const M=W.M; if (!W.wars[from*M+to] || smallRules()) return;   // (no peace in a 1v1 or 2v2: since v199)
+  const M=W.M; if (!W.wars[from*M+to] || smallRules() || acrossSides(from,to) || theTwo(from,to)) return;   // (no peace in a 1v1 or 2v2: since v199; nor across the world war's sides, since v200)
   const p=risingOf(from,to);
   if (kind!==P_WHITE) kind=p ? (from===p ? P_INDEP : P_SUBJ) : P_GOALS;   // (a rising's terms: independence for the protectorate, subjugation for the overlord)
   if (kind===P_GOALS && !goalsOpen(from,to)) kind=P_WHITE;   // (nothing occupied on either side yet: the war goals would hand over nothing; since v122)
@@ -450,7 +462,7 @@ export function offerPeace(from: number, to: number, kind=P_WHITE){
 export function refusePeace(from: number, to: number){ W.offers[from*W.M+to]=0; W.offerKind[from*W.M+to]=0; on.peaceRefused(from,to); }
 /** `to` accepts the peace `from` offered (white peace, or the war goals). */
 export function acceptPeace(to: number, from: number){
-  const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to] || smallRules()) return false;
+  const M=W.M; if (!W.wars[from*M+to] || !W.offers[from*M+to] || smallRules() || acrossSides(from,to) || theTwo(from,to)) return false;
   atOnce(acceptPeaceSteps(to,from));
   return true;
 }
@@ -1731,7 +1743,7 @@ export function garrisonOf(c: number): { men: number; cap: number; next: number 
 /** An army at home stays in its barracks (since v125), its new recruits too, whatever enemy comes near (they came out one by one and were cut
     down): it comes out only when ordered, or when the region of its barracks is occupied by an enemy, which forces it out to fight for it. */
 function homeDefence(){
-  const M=W.M, small=smallRules();
+  const M=W.M, small=conquest();
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const x=$L[$i];
     if (x.mode!==A_HOME || x.garrison || x.host>=0 || !membersOf(x).some(h => fit(h) && h.war<0)) continue;
     const r=region[tileOf(x.x,x.y)], k=r ? (small ? takerOf(r,x.o) : W.rOcc[r]) : 0; if (!k || !W.atWar[x.o*M+k]) continue;
@@ -2042,9 +2054,10 @@ function works(at: Map<number, Army[]>, fighting: Set<number>){
   }
 }
 /** Kingdom a occupies region r: every watchtower there not of a's (or an ally's) is torn down (since v132: an occupied region loses its towers).
-    In a 1v1 or 2v2 (since v199) nothing is occupied: a region taken is the taker's there and then, whole, with everything built on it. */
+    In a 1v1 or 2v2 (since v199), and in the world war (since v200), nothing is occupied: a region taken is the taker's there and then, whole,
+    with everything built on it (modes.ts conquest). */
 function occupy(r: number, a: number){
-  if (smallRules()){ conquerRegion(r,a); return; }
+  if (conquest()){ conquerRegion(r,a); return; }
   occupyRegion(r,a);
   for (let $i=0, $L=fortSlots(r); $i<$L.length; $i++) { const q=$L[$i]; if (q>=0 && pType[q]===B_TOWER && pOwner[q]!==a && !allied(pOwner[q],a)) toRuins(q); }
 }

@@ -15,6 +15,7 @@ import { mergeArmies, unmergeArmies } from './army';
 import { toRuins, build, buildBlock, buildTower, produce, resetHomes, PRODUCE_TICKS } from './buildings';
 import { scanContacts, census, censusStep } from './census';
 import { botThinkSteps } from './bots';
+import { claimGrand, riseRival, chooseSide, capitulate, grandSteps } from './worldwar';
 import { populationSteps, resetWalks, resetRooms, soldierMax, foundBonus } from './population';
 import { fortUpkeep } from './war';
 import { resetWar, reinforceAll, endWar, acceptPeace, acceptPeaceSteps, armyOrder, armyOrderSteps, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
@@ -312,6 +313,11 @@ function applyCommand(c: Command){
     if (c.target>0 && c.target<W.M) acceptPeace(c.nation,c.target);
   } else if (c.type==='leave'){
     const n=W.nations[c.nation]; if (n && n.isPlayer) n.left=true;   // (his kingdom stays, doing nothing: nobody plays it)
+  } else if (c.type==='grand'){   // (the Grand Ducat: since v200)
+    if (c.act==='claim') claimGrand(c.nation);
+    else if (c.act==='rival') riseRival(c.nation);
+    else if (c.act==='side') chooseSide(c.nation,c.side ?? 0);
+    else if (c.act==='yield') capitulate(c.nation);
   } else if (c.type==='research'){
     const n=W.nations[c.nation]; if (n && n.alive) setStudy(n,c.topic);
   }
@@ -361,6 +367,7 @@ export function* tickSteps(): Generator<void, void, void> {
   for (let i=1;i<N.length;i++){ const n=N[i]; if (n.alive && !n.isPlayer && W.simTime>=n.nextThink){ yield* botThinkSteps(n); yield; } }   // (a bot's turn to think can be long: one at a time)
   produce();
   updatePacts();
+  yield* grandSteps();   // (the Grand Ducat's clock, its sides and its world war: since v200)
   updateResearch();
   updateNaval();
   yield;

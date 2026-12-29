@@ -31,7 +31,7 @@ const mix = (v: number) => { h=Math.imul(h^(v>>>0),0x01000193)>>>0; };
 /** A number's exact bits, so two browsers that differ in the last bit of anything are told apart. */
 const mixF = (v: number) => { F64[0]=v; mix(U32[0]); mix(U32[1]); };
 /** A fingerprint of the game: the tick, the map's owners, the buildings, every kingdom's treasury, goods and people, every person's place
-    and health, every army's place. Two browsers playing the same match must get the same number at the same tick. */
+    and health, every army's place, the Grand Ducat's claim and sides. Two browsers playing the same match must get the same number at the same tick. */
 export function stateHash(): number {
   h=0x811c9dc5;
   mix(W.tickN);
@@ -40,5 +40,6 @@ export function stateHash(): number {
   for (let $i=0, $L=W.nations; $i<$L.length; $i++){ const n=$L[$i]; mix(n.alive ? 1 : 0); mixF(n.gold); mixF(n.stock[0]); mixF(n.stock[1]); mixF(n.stock[2]); mix(n.tiles); mix(n.villagers); mix(n.soldiers); mix(n.sleepers ?? 0); }
   for (let $i=0, $L=W.humans; $i<$L.length; $i++){ const p=$L[$i]; mix(p.id); mixF(p.x); mixF(p.y); mixF(p.hp); }
   for (let $i=0, $L=W.armies; $i<$L.length; $i++){ const a=$L[$i]; mix(a.id); mixF(a.x); mixF(a.y); mix(a.mode); }
+  const g=W.gd; mix(g.phase); mix(g.ducat); mix(g.rival); mix(g.at); for (let o=0;o<g.side.length;o++) mix(g.side[o]);   // (the Grand Ducat: since v200)
   return h>>>0;
 }

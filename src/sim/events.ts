@@ -77,11 +77,19 @@ export interface SimEvents {
   independent(p: number, l: number): void;                     // protectorate p is free of its leader l (who let it down)
   approvalAsked(l: number, p: number, d: number): void;        // protectorate p asks its leader l to approve its claims on d
   approvalAnswered(l: number, p: number, d: number, yes: boolean): void;
+  grandClaimed(o: number): void;                               // o claims the Grand Ducat (sim/grand.ts, since v200): 4 minutes for a rival to rise
+  grandLapsed(o: number): void;                                // ...its claimant fell: nothing claimed
+  grandRival(r: number, d: number): void;                      // r rises as the Grand Rival against d's claim: the world takes sides
+  grandSide(o: number, side: number, auto: boolean): void;     // o takes side (1 the Grand Ducat's, 2 the Grand Rival's); auto: put there when the time was up
+  grandWar(d: number, r: number): void;                        // the world war begins
+  grandWon(w: number, how: string, loser: number): void;       // w is the Grand Ducat: its claim stood ('time'), the other leader fell ('fall') or yielded ('yield')
+  grandPeace(w: number): void;                                 // ...and the world war's last war has ended
   battleRoll(o: number, id: number, roll: number): void;       // the line of army id of o rolled its die (1 to 6)   // an unpaid soldier of tier `tier` went back to work; his armour scrapped for `gold`
 }
 
 const noop = () => {};
 export const on: SimEvents = {
+  grandClaimed: noop, grandLapsed: noop, grandRival: noop, grandSide: noop, grandWar: noop, grandWon: noop, grandPeace: noop,
   treatyProposed: noop, treatyRefused: noop, treatyMade: noop, treatyEnded: noop, traded: noop, called: noop, callAnswered: noop, joined: noop, joinedWar: noop, traitor: noop, tiesCut: noop, boatSails: noop, boatLanded: noop, independence: noop, independenceEnded: noop, embassyMoved: noop, tiesLapsed: noop, independent: noop, approvalAsked: noop, approvalAnswered: noop,
   regionChanged: noop, regionPicked: noop, battleRoll: noop, regionTaken: noop, armyOrdered: noop, armyLost: noop, battle: noop, warWon: noop,
   tileChanged: noop, plotChanged: noop, roadBuilt: noop, plotIgnited: noop,
