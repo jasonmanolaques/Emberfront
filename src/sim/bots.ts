@@ -7,7 +7,7 @@ import { R_HOUSING, R_TAXES, R_INFANTRY, R_TOWERS, R_CASTLE, R_GATHER, R_MEDICS,
 import { UNIT_SIZE, units, maxHp, type Unit } from './army';
 import { eliteStructure, GATHERERS, dimsInto, DIMS, canAfford, costFor, placeProblem, build, anyWithin, isEnemyLand, structureOf, fortSlots, towersOf, towerProblem, buildTower, capitalIn, type Over } from './buildings';
 import { plannedWall, wallPlots, townRing, ringOf, wallNeighbours, standingTower, WALL_MIN, WALL_MAX } from './fort';
-import { waiting, FORT_UPKEEP, contested, neutralIn, blowOf, arrowOf, garrisonOf, humanById, O_RETURN, enemyIn } from './war';
+import { waiting, FORT_UPKEEP, contested, neutralIn, blowOf, arrowOf, garrisonOf, humanById, O_RETURN, enemyIn, keptCount, occupiedCount } from './war';
 import { ARMY_SP, WIDTH, warringNow, allied, atWar, ready, endWar, refusePeace, acceptPeaceSteps, P_GOALS, P_WHITE, P_INDEP, P_SUBJ, risingOf, wantsPeace, outlook, warAge, declareWar, declareProblem, neighboursOf, began, besideHeld, armyOrderSteps, armyProblem, armyMembers, armyOf, A_HOME, A_HOLD, A_BATTLE, O_ATTACK, O_DEFEND, O_NONE, O_RETREAT } from './war';
 import { RG, flagXY, holdsRegion, region } from './regions';
 import { tileOf, H_SOLDIER } from './population';
@@ -542,9 +542,9 @@ function takenByOthers(a: number, o: number){
   return all ? taken/all : 0;
 }
 /** How many regions of d's a occupies that it could keep in a peace (not cut off from it). */
-const kept = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d && W.rLegal[r]) k++; return k; };
+const kept = (a: number, d: number) => keptCount(a,d);   // (counted once until the regions change: since v202, a look at every region each time)
 /** How many regions of d's a occupies. */
-const taken = (a: number, d: number) => { let k=0; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d) k++; return k; };
+const taken = (a: number, d: number) => occupiedCount(a,d);
 /** The regions of d's a bot n would attack: those beside ground it holds (or, with none, all of them); d's castle region only once there is
     nothing else beside it to take, and it is winning (or d has nothing else). */
 function targetsOf(n: Nation, d: number){
@@ -775,6 +775,7 @@ function* generalship(n: Nation): Generator<void, void, void> {
 /** War for a bot: answer peace offers, give its armies their orders in the wars it fights (attacking the enemy's regions, defending its own,
     a region an army), bring beaten armies home to heal, end wars that go badly or have been won, and now and then declare war on the weakest
     neighbour: its temper (attackAt) sets how big an edge it wants. */
+let WI=new Float64Array(0);   // (each foe's war interest, this think)
 function* botWar(n: Nation): Generator<void, void, void> {
   const srand=W.srand, M=W.M, id=n.id, wide=worldWar(), foeLead=wide ? sideLead(otherSide(sideOf(id))) : 0;
   if (wide) markFront(id);
@@ -829,7 +830,10 @@ function* botWar(n: Nation): Generator<void, void, void> {
   }
   // then the attacks, the enemy of most interest first (the main enemy or any of its allies alike): the regions of its beside ground the bot
   // holds (an elite's key province counting double), the more for an enemy busy with another war, the less for one well armed
-  foes.sort((p,q) => +(q===foeLead)-+(p===foeLead) || warInterest(id,q)-warInterest(id,p) || p-q);   // (a world war: the other side's leader first, whose fall ends it)
+  // (each foe's interest worked out once, before the sort: since v202 the comparison worked it out again for both foes, every time)
+  if (WI.length<M) WI=new Float64Array(M);
+  for (let $i=0;$i<foes.length;$i++) WI[foes[$i]]=warInterest(id,foes[$i]);
+  foes.sort((p,q) => +(q===foeLead)-+(p===foeLead) || WI[q]-WI[p] || p-q);   // (a world war: the other side's leader first, whose fall ends it)
   for (let $i=0, $L=foes; $i<$L.length; $i++){ const o=$L[$i];
     if (smallRules() && !offensive(n,o)){ if ([...noGo].some(r => W.rOwner[r]===id)) yield* attackOrders(n,o,true,true); continue; }   // (a 1v1 or 2v2 before it means to attack: it defends, and hits back)
     if (began(id,o)) yield* attackOrders(n,o);

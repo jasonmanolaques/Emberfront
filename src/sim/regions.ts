@@ -432,9 +432,13 @@ function bigSeas(){
   RG.sea=sea; RG.seaN=N; RG.seaMid=mid; RG.seaRoom=md; RG.seaName=out;
 }
 
+/** (since v202) Goes up whenever a region's owner or occupier changes, or which occupations could change hands in a peace (war.ts
+    updateLegal): what is worked out from those alone (war.ts occupiedCount, keptCount) is kept until it does. */
+export let regionEpoch=0;
+export const regionsChanged = () => { regionEpoch++; };
 /** Clears who holds what (a new match, or the kingdoms counted again: sim.ts). */
 export function resetRegions(M: number){
-  const n=RG.n;
+  const n=RG.n; regionEpoch++;
   W.rOwner=new Uint8Array(n); W.rFlag=new Float32Array(n); W.rOcc=new Uint8Array(n); W.rCount=new Int32Array(n*M); W.rProd=new Float32Array(n); W.rBusy=new Uint8Array(n); W.rFlagV=new Float32Array(n); W.rTake=new Float32Array(n); W.rRight=new Int32Array(n*M);
   dirty=new Uint8Array(n); dirtyList=[];
 }
@@ -464,7 +468,7 @@ export function updateRegions(){
 }
 function check(r: number){
   const M=W.M, base=r*M, cur=W.rOwner[r];
-  if (cur && W.rCount[base+cur]<=0){ W.rOwner[r]=0; W.rFlag[r]=0; W.rOcc[r]=0; on.regionChanged(r,0,cur); }
+  if (cur && W.rCount[base+cur]<=0){ W.rOwner[r]=0; W.rFlag[r]=0; W.rOcc[r]=0; regionEpoch++; on.regionChanged(r,0,cur); }
   if (W.rOwner[r] || W.rOcc[r]) return;   // (a region controlled stays so: it changes hands only whole, by a war, or when its kingdom falls; one occupied waits for the peace)
   const c=castleIn(r);
   if (c){ if (W.rCount[base+c]>RG.land[r]*CONTROL) take(r,c); return; }   // (a castle's region is its kingdom's once it holds most of it, as ever)
@@ -479,7 +483,7 @@ const touchesOwn = (t: number, a: number) => { const x=t%TW; return (x>0 && owne
 /** Kingdom o takes region r: all its land is o's (anyone else's there is pushed out, their buildings burn), its flag goes up. */
 function take(r: number, o: number){
   const prev=W.rOwner[r];
-  W.rOwner[r]=o; W.rFlag[r]=1; W.rOcc[r]=0;
+  W.rOwner[r]=o; W.rFlag[r]=1; W.rOcc[r]=0; regionEpoch++;
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]!==o) setOwnerHook(t,o,false); }
   on.regionChanged(r,o,prev);
 }
@@ -487,7 +491,7 @@ function take(r: number, o: number){
 export function cedeRegion(r: number, o: number){
   freeRegion(r);
   const prev=W.rOwner[r];
-  W.rOwner[r]=o; W.rFlag[r]=1; W.rOcc[r]=0;
+  W.rOwner[r]=o; W.rFlag[r]=1; W.rOcc[r]=0; regionEpoch++;
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]!==o) setOwnerHook(t,o,true); }
   on.regionChanged(r,o,prev);
 }
@@ -506,11 +510,11 @@ export function conquerRegion(r: number, a: number){
 export function occupyRegion(r: number, a: number){
   const d=W.rOwner[r];
   if (!d){   // a contested region (nobody controls it, since v107): a takes the ground there of every kingdom it is at war with
-    freeRegion(r); W.rOcc[r]=a; W.rFlag[r]=0;
+    freeRegion(r); W.rOcc[r]=a; W.rFlag[r]=0; regionEpoch++;
     for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], o=owner[t]; if (o && o!==a && W.atWar[o*W.M+a]){ occ[t]=a; W.occCount[o*W.M+a]++; landChanged(o); on.occupied(t); } }
     on.regionChanged(r,0,0); return;
   }
-  W.rOcc[r]=a; W.rFlag[r]=0;
+  W.rOcc[r]=a; W.rFlag[r]=0; regionEpoch++;
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (owner[t]===d && occ[t]!==a){ if (occ[t]) W.occCount[d*W.M+occ[t]]--; occ[t]=a; W.occCount[d*W.M+a]++; on.occupied(t); } }
   landChanged(d);
   on.regionChanged(r,d,d);
@@ -518,7 +522,7 @@ export function occupyRegion(r: number, a: number){
 /** Region r is free of its occupier again. */
 export function freeRegion(r: number){
   const a=W.rOcc[r]; if (!a) return;
-  W.rOcc[r]=0;
+  W.rOcc[r]=0; regionEpoch++;
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i]; if (occ[t]){ landChanged(owner[t]); W.occCount[owner[t]*W.M+occ[t]]--; occ[t]=0; on.occupied(t); } }
   on.regionChanged(r,W.rOwner[r],W.rOwner[r]);
 }

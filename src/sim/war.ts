@@ -24,7 +24,7 @@ import { wear, bldHp, castleTier, CASTLE_MEND, CASTLE_ARROW } from './defense';
 import { on } from './events';
 import { wakeAll, takeSleeper, H_SOLDIER, indoors, switching, tileOf, pace, release, doorOf, makeHuman, TASK_ROAM, BOOK } from './population';
 import { units, unitsGen, unitAt, groupKeys, groupLead, maxHp, SOLDIER_DMG, SOLDIER_HP, MILITIA_HIT, ARCHER_HIT, UNIT_SIZE, type Unit } from './army';
-import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, conquerRegion, freeRegion, recheckRegion, flagXY, CONTROL } from './regions';
+import { RES_FARM, RES_MARKET, RG, region, holdsRegion, cedeRegion, occupyRegion, conquerRegion, freeRegion, recheckRegion, flagXY, CONTROL, regionEpoch, regionsChanged } from './regions';
 import { ignite, fortTier, towersOf, capitalIn, PRODUCE_TICKS, fortSlots, toRuins } from './buildings';
 import { findWay, findWaySteps, rideWaySteps, resetWays } from './roads';
 import { atOnce } from './steps';
@@ -433,11 +433,27 @@ export function goalsOpen(a: number, b: number){
   return false;
 }
 export function occupiedBy(a: number, d: number){ const out: number[]=[]; for (let r=1;r<RG.n;r++) if (W.rOcc[r]===a && W.rOwner[r]===d) out.push(r); return out; }
+/* (since v202) How many of d's regions each kingdom a occupies (OCC_N[a*M+d]), and how many of those it could keep in a peace (KEPT_N), worked
+   out in one look at the regions and kept until a region changes hands or is occupied or freed, or the occupations that could be kept are
+   worked out again (regions.ts regionEpoch): a bot thinking over its wars asked it of every enemy, with a look at every region each time. */
+let occAt=-1, occFor: Uint8Array | null=null, OCC_N=new Int32Array(0), KEPT_N=new Int32Array(0);
+function occCounts(){
+  const M=W.M;
+  if (occAt===regionEpoch && occFor===W.rOcc && OCC_N.length===M*M) return;
+  occAt=regionEpoch; occFor=W.rOcc;
+  if (OCC_N.length!==M*M){ OCC_N=new Int32Array(M*M); KEPT_N=new Int32Array(M*M); } else { OCC_N.fill(0); KEPT_N.fill(0); }
+  for (let r=1;r<RG.n;r++){ const a=W.rOcc[r]; if (!a) continue; const k=a*M+W.rOwner[r]; OCC_N[k]++; if (W.rLegal[r]) KEPT_N[k]++; }
+}
+/** How many of d's regions a occupies (occupiedBy(a,d).length). */
+export function occupiedCount(a: number, d: number){ occCounts(); return OCC_N[a*W.M+d]; }
+/** How many of d's regions a occupies that it could keep in a peace (not cut off from it). */
+export function keptCount(a: number, d: number){ occCounts(); return KEPT_N[a*W.M+d]; }
 /** Which occupied regions could change hands in a peace (W.rLegal[r]=1), worked out afresh: a region occupied by a is handed over only if it
     is not landlocked from a, that is if it borders a region a controls, or has a coast on the open sea, or is joined (over land, through other
     regions a occupies) to one that does. The others are cut off: they go back to their owner whatever the peace. */
 export function updateLegal(){
   const n=RG.n; if (W.rLegal.length!==n) W.rLegal=new Uint8Array(n); else W.rLegal.fill(0);
+  regionsChanged();
   const q: number[]=[];
   for (let r=1;r<n;r++){
     const a=W.rOcc[r]; if (!a) continue;
@@ -509,7 +525,7 @@ export function endWar(n: number, t: number, kind=P_WHITE){ if (W.wars[n*W.M+t])
 export function menAgainst(o: number, vs?: number){ let k=0; for (let $i=0, $L=W.armies; $i<$L.length; $i++) { const a=$L[$i]; if (a.o===o && a.mode!==A_HOME && (vs===undefined || a.enemy===vs)) k+=a.men; } return k; }
 /** How the fighting with o is going for n: above 0 winning, below 0 losing. */
 export function outlook(n: Nation, o: number){
-  const M=W.M, mine=occupiedBy(n.id,o).length, theirs=occupiedBy(o,n.id).length;
+  const M=W.M, mine=occupiedCount(n.id,o), theirs=occupiedCount(o,n.id);
   const field=menAgainst(n.id,o), other=menAgainst(o,n.id);
   return 0.6*dlog((n.soldiers+1)/(W.nations[o].soldiers+1)) + (mine-theirs)/Math.max(2,mine+theirs) + (field-other)/(field+other+5) - (W.kills[o*M+n.id]-W.kills[n.id*M+o])/(W.kills[o*M+n.id]+W.kills[n.id*M+o]+10);
 }
@@ -1790,9 +1806,10 @@ function engage(){
     for (let j=0;j<A.length;j++){
       const y=A[j]; if (y===x || y.mode===A_HOME || y.mode===A_BATTLE || !y.men || !W.atWar[x.o*M+y.o] || keptIn(y)) continue;
       if ((x.safe>now && x.lastFoe===y.id) || (y.safe>now && y.lastFoe===x.id)) continue;   // (an army that broke off is let go by that enemy a while; any other takes it on)
+      const d=(x.x-y.x)**2+(x.y-y.y)**2; if (!(d<bd)) continue;   // (the nearness first, the cheap test: since v202, the siege tests first for every pair)
       if (!mayFight(x,y)) continue;   // (a siege, and a capital's defence on its way: since v123)
       if (!sameField(x,y)) continue;   // (never across a border: since v126)
-      const d=(x.x-y.x)**2+(x.y-y.y)**2; if (d<bd){ bd=d; best=y; }
+      bd=d; best=y;
     }
     if (!best) continue;
     const y=best;

@@ -71,15 +71,27 @@ export function camMoving(now: number){
   if (cam.zoom!==seenZ || cam.x!==seenX || cam.y!==seenY){ seenZ=cam.zoom; seenX=cam.x; seenY=cam.y; movedAt=now; }
   return !!cam.zt || !!cam.anim || now-movedAt<CAM_REST_MS;
 }
+/** The screen's own pixels to a CSS pixel, 2 at most (a sharper screen is drawn as a 2 one). */
+export const screenDpr = () => Math.min(2,window.devicePixelRatio||1);
+/* The drawing's resolution (since v202, render/quality.ts): the screen's own, or less where the frames come too slowly to keep up with it
+   (a 4K or Retina screen has four times the pixels of an ordinary one, and every one of them is drawn every frame). 0: the screen's. */
+let dprWanted=0;
+export function setRenderDpr(d: number){ if (d===dprWanted) return; dprWanted=d; resize(); }
 export function resize(){
-  const oldW=view.width, oldH=view.height;
-  cam.dpr=Math.min(2,window.devicePixelRatio||1);
+  const oldW=view.width, oldH=view.height, oldDpr=cam.dpr;
+  cam.dpr=dprWanted>0 ? Math.min(dprWanted,screenDpr()) : screenDpr();
   const r=view.getBoundingClientRect();
   view.width=Math.max(1,Math.round(r.width*cam.dpr)); view.height=Math.max(1,Math.round(r.height*cam.dpr));
   const cx=cam.x+oldW/cam.zoom/2, cy=cam.y+oldH/cam.zoom/2;
   cam.fitZ=Math.min(view.width/RW,view.height/RH);
   if (client.state==='intro' || client.state==='spawn' || client.state==='pick' || oldW<=1) fitCam();
-  else { cam.zt=0; cam.zoom=clamp(cam.zoom,cam.fitZ,maxZ()); cam.x=cx-view.width/cam.zoom/2; cam.y=cy-view.height/cam.zoom/2; clampCam(); }
+  else {
+    // (the resolution changed: the zoom with it, so the screen shows the same part of the map; since v202, before which a window taken to a
+    // sharper screen showed twice as much of the map)
+    const f=cam.dpr/oldDpr;
+    if (f!==1){ cam.zoom*=f; if (cam.anim){ cam.anim.z0*=f; cam.anim.z1*=f; } }
+    cam.zt=0; cam.zoom=clamp(cam.zoom,cam.fitZ,maxZ()); cam.x=cx-view.width/cam.zoom/2; cam.y=cy-view.height/cam.zoom/2; clampCam();
+  }
 }
 /** Map tile under a point in device pixels, or -1. */
 export function tileAt(sx: number, sy: number){ const X=Math.floor((cam.x+sx/cam.zoom)/RS), Y=Math.floor((cam.y+sy/cam.zoom)/RS); if (X<0||Y<0||X>=TW||Y>=TH) return -1; return Y*TW+X; }

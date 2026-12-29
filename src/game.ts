@@ -345,8 +345,13 @@ export function stepSlices(until: number, more: () => boolean): number {
 export function finishTick(){ if (job) stepSlices(Infinity,() => false); }
 /** The share of a frame the simulation is given: what `due` ticks take (by tickMs), a little over, at least 1 ms. At most 12 ms, or a whole
     tick's time where a tick takes longer (a slow machine late in a game: as before v184, when a frame ran at least a whole tick, the game's
-    clock keeps up as well as the machine allows, the frames as even as they can be), and never more than 50 ms. */
-export const sliceBudget = (due: number) => Math.min(Math.max(12,Math.min(tickMs,50)),Math.max(1,tickMs*due*1.2));
+    clock keeps up as well as the machine allows, the frames as even as they can be), and never more than 50 ms. Since v202 also up to
+    SIM_SHARE of the frame's own time (frameMs, the time since the last): where the drawing takes long (a big screen, a slow machine, the
+    overview of a world war), the frames come slowly, and 12 ms of each was too little: a tick or less a frame, and the game went at a
+    third of its speed. Now the game's clock holds while the simulation takes no more than that share of the machine's time; at 60 frames
+    a second nothing changes (12 ms is more than the share). */
+export const SIM_SHARE = 0.45;
+export const sliceBudget = (due: number, frameMs=16.7) => Math.min(Math.max(12,Math.min(tickMs,50),Math.min(frameMs,250)*SIM_SHARE),Math.max(1,tickMs*due*1.2));
 
 /** An online match begins (ui/online.ts): the world from the server's seed, this browser's kingdom `me`, every player's country in order
     (kingdoms 1, 2, ...), the bots after them; the 15 seconds of choosing, moved by the server's turns like the rest of the match. */

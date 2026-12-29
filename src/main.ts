@@ -1,13 +1,14 @@
 /* ---------- Ducat: boot & main loop ---------- */
 import { setOwner } from './sim/territory';
 import { annex } from './sim/war';
-import { TW, TH, RW, RH, RS, NP, TICK } from './core/constants';
+import { TW, TH, RW, RH, RS, NP, TICK, K } from './core/constants';
 import { RG, region, cedeRegion } from './sim/regions';
 import { W, owner, isLand, terr, road, pType, pOwner, pVar, pBurn, pTimer, pHp, pMain, pSpan } from './sim/state';
 import { findBlock, queueCommand } from './sim/sim';
 import { plotProblem, navalSite } from './sim/buildings';
 import { client } from './client';
-import { view, camMoving, resize, cam } from './render/camera';
+import { view, camMoving, resize, cam, flyTo } from './render/camera';
+import { qualityFrame, renderDpr } from './render/quality';
 import { ovBuf, recoverTerrain } from './render/terrain';
 import { drawPlotAndNeighbours } from './render/sprites';
 import { render, resetGhosts, noteSplat, drawnPerson } from './render/render';
@@ -62,14 +63,17 @@ const CAM_FRAME_MS = 13, MOVE_SIM_MIN = 2, ONLINE_BEHIND = 8;
 let drawMs = 6;
 function frame(now: number){
   requestAnimationFrame(frame);   // (first: whatever fails below, the next frame comes)
-  const dt=Math.min(0.25,(now-last)/1000); last=now;
+  const frameMs=now-last, dt=Math.min(0.25,frameMs/1000); last=now;
+  const simT0=performance.now();
   const running = client.state==='play';
-  const simCap = camMoving(now) ? Math.max(MOVE_SIM_MIN,CAM_FRAME_MS-drawMs) : Infinity;
+  // (while the camera moves, since v202 also a fifth of the frame's time: where the frames come slowly anyway, 2 ms of each let the game
+  // crawl for as long as the map was dragged)
+  const simCap = camMoving(now) ? Math.max(MOVE_SIM_MIN,CAM_FRAME_MS-drawMs,dt*1000*0.2) : Infinity;
   let ran=0;   // (ticks this frame: the panels are brought up to date on a frame without one, when they can wait; since v182)
   if (client.online){
     // online: the game moves only by the server's turns (ui/online.ts), a tick at a time in slices like the game alone (below): each frame
     // the share of the turns' ticks its own time calls for (20 a second), more when turns pile up, much more when far behind
-    try { const q=behind(); ran=playTurns(q>20 ? 40 : Math.min(sliceBudget(dt*20+Math.max(0,q-1)*net.ticksPerTurn*0.5),q>ONLINE_BEHIND ? Infinity : simCap)); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
+    try { const q=behind(); ran=playTurns(q>20 ? 40 : Math.min(sliceBudget(dt*20+Math.max(0,q-1)*net.ticksPerTurn*0.5,dt*1000),q>ONLINE_BEHIND ? Infinity : simCap)); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
   } else if (running){
     acc+=dt*client.speed;
     if (client.tutorial){
@@ -80,9 +84,9 @@ function frame(now: number){
     } else {
       // the game's clock runs on as fast as the machine allows, each tick worked through in slices over the frames until the next is due
       // (game.ts stepSlices, since v184): a frame gets the share of a tick its own time calls for, a little more to catch up when behind (12 ms
-      // at most); a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture
+      // at most, or SIM_SHARE of a long frame's time: since v202); a backlog the machine can't catch up on is let go, so a heavy late game runs slower rather than freezing the picture
       const due=dt*client.speed/TICK+Math.max(0,acc/TICK-1)*0.5;
-      try { ran=stepSlices(performance.now()+Math.min(sliceBudget(due),simCap),() => { if (acc>=TICK){ acc-=TICK; return true; } return false; }); } catch (e){ acc=0; fault('simulation',e); }
+      try { ran=stepSlices(performance.now()+Math.min(sliceBudget(due,dt*1000),simCap),() => { if (acc>=TICK){ acc-=TICK; return true; } return false; }); } catch (e){ acc=0; fault('simulation',e); }
     }
     if (acc>=TICK*2) acc=TICK*2;
   } else if (client.state==='pick'){
@@ -92,7 +96,8 @@ function frame(now: number){
   }
   { const t0=performance.now();
     try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
-    drawMs+=(Math.min(40,performance.now()-t0)-drawMs)*0.1; }
+    drawMs+=(Math.min(40,performance.now()-t0)-drawMs)*0.1;
+    qualityFrame(now,frameMs,t0-simT0,client.state==='play'); }   // (the picture's resolution fitted to how fast the frames come: since v202)
   if (client.tutorial) tutorialFrame();
   pulseTick(now);
   // (a frame that ran the simulation leaves the panels to the next, up to 150 ms late: since v182)
@@ -131,6 +136,7 @@ function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scri
   eliteSheet:()=>{ const c=document.createElement('canvas'), s=2, cols=11; c.width=cols*32*s; c.height=Math.ceil((ELITES.length-1)/cols)*40*s; const g=c.getContext('2d')!; g.imageSmoothingEnabled=false; g.fillStyle='#4a6a3a'; g.fillRect(0,0,c.width,c.height);
     for (let e=1;e<ELITES.length;e++){ const i=e-1; g.drawImage(elitePortrait(W.nations[1] ? 1 : 0,e,ELITES[e].skin.horse,s,e%3===0 ? 2 : 0),(i%cols)*32*s,((i/cols)|0)*40*s); }
     return c.toDataURL(); },
+  flyTo:(x: number, y: number, z: number)=>flyTo(x*K,y*K,z), get K(){ return K; }, get renderDpr(){ return renderDpr(); },   // (perf runs: the camera on a spot of the map, in sim pixels)
   hash:()=>stateHash(), get tickBusy(){ return tickUnderWay(); }, drawnPerson,
   get net(){return net;}, newWorld:(seed?: number)=>newGame(seed), loadMap:(i: number)=>{ client.mapIndex=i; newGame(); },
   navalSites:()=>{ const n=W.nations[1], out: number[]=[]; if (n) for (let q=0;q<NP;q++) if (navalSite(n,q).orient>=0) out.push(q); return out; },

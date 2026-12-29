@@ -602,16 +602,39 @@ function edgeOf(r: number){
   for (let i=RG.start[r];i<RG.start[r+1];i++){ const t=RG.tiles[i], x=t%TW; if ((x>0 && region[t-1]!==r) || (x<TW-1 && region[t+1]!==r) || (t>=TW && region[t-TW]!==r) || (t+TW<TW*TH && region[t+TW]!==r)) e.push(t); }
   edges.set(r,e); return e;
 }
+/* Border lines as runs (since v202): of a border's tiles, those side by side in a row are one piece, the rest those one above another in a
+   column. The squares drawn round the tiles of a run, each widened alike, make up exactly the run's own rectangle widened, so the lines are
+   just the same (the Grand Ducat's line, its squares a little narrower than a tile close up, now without the hairline gaps between them),
+   of a fraction of the pieces. Before, a square for every tile: a big kingdom's border thousands of them, each crossing
+   every row of pixels it spans, the most of a frame's drawing over the overview of a world war (the Grand Ducat's glow, eight tiles wide,
+   most of all). Each run four numbers: x0, y0, x1, y1 in tiles, inclusive; kept for the list of tiles it was made from. */
+const runsKept=new WeakMap<object, Int32Array>();
+function runsOf(e: Int32Array | number[]): Int32Array {
+  let R=runsKept.get(e); if (R) return R;
+  const s=Int32Array.from(e).sort(), n=s.length, out: number[]=[], single: number[]=[];
+  for (let i=0;i<n;){
+    let j=i; while (j+1<n && s[j+1]===s[j]+1 && s[j+1]%TW!==0) j++;
+    if (j>i){ const y=(s[i]/TW)|0; out.push(s[i]%TW,y,s[j]%TW,y); } else single.push(s[i]);
+    i=j+1;
+  }
+  single.sort((a,b) => a%TW-b%TW || a-b);
+  for (let i=0;i<single.length;){
+    let j=i; while (j+1<single.length && single[j+1]===single[j]+TW) j++;
+    const x=single[i]%TW; out.push(x,(single[i]/TW)|0,x,(single[j]/TW)|0);
+    i=j+1;
+  }
+  R=Int32Array.from(out); runsKept.set(e,R); return R;
+}
 /** Lights the edge of region r: a dark rim and a coloured line. */
 function lightRegion(r: number, col: string, alpha: number, vx0: number, vy0: number, vx1: number, vy1: number){
   // (each a shape of all its squares, filled once: since v196; a drawing call a square before, two for every tile of the edge)
-  const e=edgeOf(r); let n=0;
+  const e=runsOf(edgeOf(r)); let n=0;   // (in runs: since v202)
   ctx.beginPath();
-  for (let i=0;i<e.length;i++){ const t=e[i], x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.rect(x-1,y-1,RS+2,RS+2); n++; }
+  for (let i=0;i<e.length;i+=4){ const x=e[i]*RS, y=e[i+1]*RS, x2=(e[i+2]+1)*RS, y2=(e[i+3]+1)*RS; if (x2<vx0||y2<vy0||x>vx1||y>vy1) continue; ctx.rect(x-1,y-1,x2-x+2,y2-y+2); n++; }
   if (!n) return;
   ctx.globalAlpha=alpha; ctx.fillStyle='rgba(14,10,8,0.7)'; ctx.fill();   // (a little darker than each square's was: overlapping, they darkened each other)
   ctx.beginPath();
-  for (let i=0;i<e.length;i++){ const t=e[i], x=(t%TW)*RS, y=((t/TW)|0)*RS; if (x<vx0-RS||y<vy0-RS||x>vx1||y>vy1) continue; ctx.rect(x,y,RS,RS); }
+  for (let i=0;i<e.length;i+=4){ const x=e[i]*RS, y=e[i+1]*RS, x2=(e[i+2]+1)*RS, y2=(e[i+3]+1)*RS; if (x2<vx0||y2<vy0||x>vx1||y>vy1) continue; ctx.rect(x,y,x2-x,y2-y); }
   ctx.fillStyle=col; ctx.fill();
   ctx.globalAlpha=1;
 }
@@ -746,7 +769,8 @@ function drawRelations(now: number, zoom: number, vx0: number, vy0: number, vx1:
     // rests; since v187, made again every frame of a zoom, thousands of squares)
     if (!P || P.e!==e || (P.zoom!==zoom && (!zooming || Math.abs(P.zoom-zoom)>zoom*0.08))){
       const dark=new Path2D(), lit=new Path2D();
-      for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; dark.rect(x-pad-1/zoom,y-pad-1/zoom,w+2/zoom,w+2/zoom); lit.rect(x-pad,y-pad,w,w); }
+      const R=runsOf(e);   // (in runs: since v202)
+      for (let i=0;i<R.length;i+=4){ const x=R[i]*RS, y=R[i+1]*RS, rw=(R[i+2]-R[i])*RS+w, rh=(R[i+3]-R[i+1])*RS+w; dark.rect(x-pad-1/zoom,y-pad-1/zoom,rw+2/zoom,rh+2/zoom); lit.rect(x-pad,y-pad,rw,rh); }
       P={ e, zoom, dark, lit }; relPaths.set(o,P);
     }
     void vx0; void vy0; void vx1; void vy1;   // (the canvas leaves out what is off screen itself)
@@ -771,7 +795,8 @@ function drawGrandEdges(now: number, zoom: number){
     let P=gdPaths.get(o);
     if (!P || P.e!==e || (P.zoom!==zoom && (!zooming || Math.abs(P.zoom-zoom)>zoom*0.08))){
       const wg=Math.max(RS*2.2,7/zoom), pg=(wg-RS)/2, wl=Math.max(RS*0.9,2.6/zoom), pl=(wl-RS)/2, glow=new Path2D(), line=new Path2D();
-      for (const t of e){ const x=(t%TW)*RS, y=((t/TW)|0)*RS; glow.rect(x-pg,y-pg,wg,wg); line.rect(x-pl,y-pl,wl,wl); }
+      const R=runsOf(e);   // (in runs: since v202)
+      for (let i=0;i<R.length;i+=4){ const x=R[i]*RS, y=R[i+1]*RS, dx=(R[i+2]-R[i])*RS, dy=(R[i+3]-R[i+1])*RS; glow.rect(x-pg,y-pg,dx+wg,dy+wg); line.rect(x-pl,y-pl,dx+wl,dy+wl); }
       P={ e, zoom, glow, line }; gdPaths.set(o,P);
     }
     ctx.globalAlpha=0.28*breathe; ctx.fillStyle=gold ? '#ffcf3a' : '#ff3048'; ctx.fill(P.glow);
@@ -1372,6 +1397,23 @@ function armyWhereInto(x: import('../sim/state').Army){
   let u=unitAt(x.id); if (!u){ const P=x.plots; for (let k=0;k<P.length;k++){ u=unitAt(P[k]); if (u) break; } }
   if (u){ AWX=u.x; AWY=u.y; }
 }
+const afSprites=new Map<string, { c: HTMLCanvasElement; ox: number; oy: number }>();
+/** An army's standard as one picture, its foot at (-ox,-oy): the shadow, the pole, the flag in its coloured frame (an army's flag, not a
+    kingdom's), the finial. */
+function armyFlagSprite(code: string, frame: string, dpr: number, fw: number, fh: number, pole: number){
+  const key=code+'|'+frame+'|'+fw+'|'+fh+'|'+pole;
+  let sp=afSprites.get(key); if (sp) return sp;
+  if (afSprites.size>=256) afSprites.clear();
+  const x0=Math.floor(-5*dpr)-1, x1=Math.ceil(fw+3*dpr)+1, y0=Math.floor(-pole-3*dpr)-1, y1=Math.ceil(2.2*dpr)+1;
+  const c=document.createElement('canvas'); c.width=x1-x0; c.height=y1-y0;
+  const g=c.getContext('2d')!; g.translate(-x0,-y0);
+  g.fillStyle='rgba(8,14,22,.55)'; g.beginPath(); g.ellipse(0,0,5*dpr,2.2*dpr,0,0,Math.PI*2); g.fill();   // (its foot's shadow)
+  g.fillStyle='#2a1c10'; g.fillRect(-1*dpr,-pole,2*dpr,pole);   // the pole
+  g.fillStyle='rgba(8,14,22,.9)'; g.fillRect(-2*dpr,-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); g.fillStyle=frame; g.fillRect(-1*dpr,-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);
+  drawFlag(g,code,1*dpr,-pole,fw,fh);
+  g.fillStyle='#d9b45a'; g.fillRect(-2*dpr,-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
+  sp={ c, ox:x0, oy:y0 }; afSprites.set(key,sp); return sp;
+}
 function drawArmyFlags(alpha: number){
   const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr;
   const fh=Math.round(16*dpr), fw=Math.round(fh*1.5), pole=Math.round(30*dpr), fs=Math.round(12*dpr);
@@ -1394,11 +1436,10 @@ function drawArmyFlags(alpha: number){
     if (sx<-fw*2||sy<-10||sx>w+fw*2||sy>h+pole+fh) continue;
     const sel=x.id===client.selected, look=FLAG_KIND[pass];
     ctx.globalAlpha=alpha;
-    ctx.fillStyle='rgba(8,14,22,.55)'; ctx.beginPath(); ctx.ellipse(sx,sy,5*dpr,2.2*dpr,0,0,Math.PI*2); ctx.fill();   // (its foot's shadow)
-    ctx.fillStyle='#2a1c10'; ctx.fillRect(sx-1*dpr,sy-pole,2*dpr,pole);   // the pole
-    ctx.fillStyle='rgba(8,14,22,.9)'; ctx.fillRect(sx-2*dpr,sy-pole-2.5*dpr,fw+5*dpr,fh+5*dpr); ctx.fillStyle=sel ? '#ffe27a' : look.frame; ctx.fillRect(sx-1*dpr,sy-pole-1.5*dpr,fw+3*dpr,fh+3*dpr);   // (a coloured frame: an army's flag, not a kingdom's name)
-    drawFlag(ctx,W.nations[x.o].code,sx+1*dpr,sy-pole,fw,fh);
-    ctx.fillStyle='#d9b45a'; ctx.fillRect(sx-2*dpr,sy-pole-3*dpr,4*dpr,3*dpr);   // (the finial)
+    // (the shadow, the pole, the framed flag and the finial, one picture made once for each flag, frame and size: since v202; drawn piece by
+    // piece every frame before, the flag itself shrunk from its big picture at the best quality each time)
+    const sp=armyFlagSprite(W.nations[x.o].code,sel ? '#ffe27a' : look.frame,dpr,fw,fh,pole);
+    ctx.drawImage(sp.c,Math.round(sx)+sp.ox,Math.round(sy)+sp.oy);
     const tk=x.mode===A_HOME ? -men : men, t=armyFlagText.get(tk) ?? armyFlagText.set(tk,x.mode===A_HOME ? tr(`${men} · home`) : String(men)), tx=sx+fw+5*dpr, ty=sy-pole+fh/2;
     ctx.lineWidth=Math.max(2,fs*0.25); ctx.strokeStyle='rgba(8,14,22,.9)'; ctx.fillStyle=look.text;
     ctx.strokeText(t,tx,ty); ctx.fillText(t,tx,ty);
