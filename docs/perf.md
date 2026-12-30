@@ -208,7 +208,17 @@ A against B on the same match (`browserbench --mode ab --views overview --dpr 2`
 
 A first version drew the sharp layer at the screen's resolution whatever the frames, and kept Auto from stepping down while over the overview. The matrix at 4× slower on the 2× screen caught it: the overview fell from 16 fps (v204) to 7, and the normal view to 8, because it started at 2× after the overview. Drawn at Auto's resolution, that run gives normal 15, close-up 19, overview 19 and the camera moving 18 (clock 89%, against 78%).
 
+**Auto over the overview** (v208, `quality.ts`). Over the overview the map is drawn at its own lower resolution, so the frames there are quick whatever Auto's level, and Auto took that as room for a sharper picture. On the 2× camera sweep it went from 1.5× to 2× over the map and down again at each zoom in, and every kingdom's name was drawn again both ways: 15.5 a second, against 5.5 in v205, and 11 frames over 50 ms. Since v208 only a slow frame counts over the overview, so Auto may come down there but not go up.
+
 The names' blending, which was most of the drawing at 2×, now happens in the browser's paint of the second layer. In this container that is in software. On a device with a graphics card the two layers are put together by the graphics card, so the gain there should be larger than here. The names and numbers are as sharp as before, pixel for pixel in a side-by-side screenshot. The map's dots and borders are a little coarser.
+
+**The world's setup, quicker and the same** (v208, `realmap.ts`, `regions.ts`). Making the map and its regions (`newWorld`) is most of the start. At 4× slower it took 3.9 of the 5.4 s before the first playable frame; the rest is the script's own parse and the first frames. The same setup runs at the start of every match. It looked at every tile several times over, and for each look made a new array of the tile's four neighbours; it also worked out two layers of noise for every sea tile, which nothing there reads. Now:
+
+- the distance fields walk masks, with the four neighbours written out;
+- the region and sea passes take each tile's neighbours from one buffer, filled again for the next tile;
+- the noise is worked out on land only.
+
+The tiles are visited in the same order, and every array the setup makes is the same byte for byte on all ten maps (`moist` aside, at sea, where only the generated maps read it). The match's fingerprint and the golden test are unchanged. In node, beside the soak (best of three): Europe's title map 1415 → 1175 ms, the big Europe 2577 → 1957, Russia 1272 → 936, the world map 468 → 225.
 
 **The hour-long soak** (`browserbench --mode soak`, `?bench&soak=N`): the bench's match played as it comes for N real minutes, the camera moved each minute between the overview, the biggest battle and close up. Each minute it records the frames (a second, the slowest, over 50 and 100 ms), the game's clock and the heap (lowest and highest), plus the garbage collector's pauses in 10-second traces at minutes 5, 20, 35 and 50. Results under "The release, before and after" below.
 
