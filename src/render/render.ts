@@ -11,7 +11,7 @@ import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims, dimsInto, DIMS } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
-import { view, ctx as mainCtx, cam, stepCamAnim, camMoving, viewTop, topCtx, setOverviewDpr, overviewDpr, screenDpr } from './camera';
+import { view, ctx as mainCtx, cam, stepCamAnim, camMoving, viewTop, topCtx, setOverviewDpr, overviewDpr, topDpr } from './camera';
 import { overviewMapDpr } from './quality';
 import { ovC, ovVer, flushWorld, flushRepaints, SEA, tacticalMap } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG, flushPlots } from './sprites';
@@ -1478,8 +1478,9 @@ export function render(now: number, dt: number){
   // (the switch on the zoom alone, which a change of resolution leaves as it is: no flicker across it)
   { const css0=cam.zoom*RS/cam.dpr, tac0=client.tactical && client.state==='play';
     setOverviewDpr(css0<FAR_CSS && !tac0 && !client.photo ? overviewMapDpr() : 0); }   // (v206's A/B, overview at 2×: 49 fps one layer, 56 two)
-  const two=!!viewTop && !!topCtx && overviewDpr()>0 && cam.dpr<screenDpr()-0.01;
-  if (two!==topShown){ topShown=two; viewTop!.hidden=!two; if (!two){ viewTop!.width=viewTop!.height=1; } }   // (let go when not used: no layer to keep or blend)
+  const two=!!viewTop && !!topCtx && overviewDpr()>0 && cam.dpr<topDpr()-0.01;   // (the sharp layer at the drawing's own resolution: where the frames have taken that down to the map's, one layer)
+  if (two!==topShown){ topShown=two; viewTop!.hidden=!two; }   // (hidden when not used: no layer to blend)
+  if (two) topAt=now; else if (viewTop && viewTop.width>1 && now-topAt>TOP_KEEP_MS) viewTop.width=viewTop.height=1;   // (kept a while hidden: zooming back out finds it made; then let go)
   if (two){ if (viewTop!.width!==cam.topW || viewTop!.height!==cam.topH){ viewTop!.width=cam.topW; viewTop!.height=cam.topH; } else { topCtx!.setTransform(1,0,0,1,0,0); topCtx!.clearRect(0,0,cam.topW,cam.topH); } }
   pruneNotes(now);
   flushRecolours(); flushRepaints(4); flushPlots(4);   // (the ground and buildings changed since the last frame, each once: since v187 painted in the tick, many times over)
@@ -1584,7 +1585,8 @@ export function render(now: number, dt: number){
     try { drawScreen(now,dt,cam.topW,cam.topH,zoom*s,camX,camY,dpr*s,zs,css,nameA,off); } finally { ctx=mainCtx; }
   } else drawScreen(now,dt,w,h,zoom,camX,camY,dpr,zs,css,nameA,off);
 }
-let topShown = false;
+let topShown = false, topAt = -1e9;
+const TOP_KEEP_MS = 10000;
 /** The labels and the floating numbers, in screen space: the kingdoms' and lands' names, the armies' flags, the outbids' gold, the barracks'
     and armies' labels, the battles' dice, the regions' names, the people's speech, the floats (since v206 a function of its own: over the
     overview drawn on the sharp layer, its pixels in w, h, zoom and dpr). */

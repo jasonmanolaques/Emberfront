@@ -5,8 +5,9 @@ import { client, reduceMotion } from '../client';
 
 export const view = document.getElementById('view') as HTMLCanvasElement;
 export const ctx = view.getContext('2d') as CanvasRenderingContext2D;
-/** The overview's sharp layer over the map (since v206: render.ts): its names, army flags and numbers at the screen's own resolution while
-    the map under them is drawn at less. Its size in screen pixels is kept in `cam.topW`, `cam.topH` (worked out with the view's). */
+/** The overview's sharp layer over the map (since v206: render.ts): its names, army flags and numbers at the drawing's own resolution
+    (topDpr: the screen's, or less where the frames want it) while the map under them is drawn at less still. Its size in screen pixels
+    is kept in `cam.topW`, `cam.topH` (worked out with the view's). */
 export const viewTop = document.getElementById('viewTop') as HTMLCanvasElement | null;
 export const topCtx = viewTop ? viewTop.getContext('2d') as CanvasRenderingContext2D : null;
 
@@ -87,6 +88,8 @@ export function setRenderDpr(d: number){ if (d===dprWanted) return; dprWanted=d;
 export function setOverviewDpr(d: number){ if (d===ovDpr) return; ovDpr=d; resize(true); }
 /** The overview's map resolution in force (0: none). */
 export const overviewDpr = () => ovDpr;
+/** The resolution of the overview's sharp layer: the drawing's own, as the frames allow (render/quality.ts), not the overview map's. */
+export const topDpr = () => dprWanted>0 ? Math.min(dprWanted,screenDpr()) : screenDpr();
 /** The view fitted to its place on the page, at the resolution wanted. `dprOnly`: only the resolution changed (the same part of the map
     shown, a zoom under way kept going: since v206, the overview's switch comes in the middle of a zoom). */
 export function resize(dprOnly=false){
@@ -95,7 +98,7 @@ export function resize(dprOnly=false){
   cam.dpr=d;
   const r=view.getBoundingClientRect();
   view.width=Math.max(1,Math.round(r.width*cam.dpr)); view.height=Math.max(1,Math.round(r.height*cam.dpr));
-  cam.topW=Math.max(1,Math.round(r.width*screenDpr())); cam.topH=Math.max(1,Math.round(r.height*screenDpr()));
+  cam.topW=Math.max(1,Math.round(r.width*topDpr())); cam.topH=Math.max(1,Math.round(r.height*topDpr()));
   const cx=cam.x+oldW/cam.zoom/2, cy=cam.y+oldH/cam.zoom/2;
   cam.fitZ=Math.min(view.width/RW,view.height/RH);
   if (oldW<=1 || (!dprOnly && (client.state==='intro' || client.state==='spawn' || client.state==='pick'))) fitCam();

@@ -197,7 +197,7 @@ Both are small next to the machine's ±20% noise between runs, and neither comes
 
 **A quality setting** (the title bar's button beside the language's; kept in the browser): **Auto** fits the resolution to the frames, as before. **High** always draws at the screen's own resolution. **Low** always draws at half of it, at most 1× and at least 0.75×: on a 2× screen 1×, on an ordinary one 0.75×. `?res=` in the address still overrides it.
 
-**The overview in two layers** (`render.ts`: `drawScreen`; `camera.ts`: `setOverviewDpr`, `viewTop`). The overview's map is a picture of one pixel a tile, stretched, so a sharp screen's every pixel adds little to it. Over the overview the map is now drawn at half the screen's resolution (at least 1×: on an ordinary screen nothing changes). The kingdoms' and lands' names, the armies' flags with their numbers, the outbids' gold and the floating numbers go into a second canvas above it, at the screen's own resolution. The switch comes with the zoom, which keeps going across it. The second layer exists only while it is used. With High, everything is one layer at full resolution, as before. In Auto, the frame-fitting doesn't try steps that change nothing on screen there.
+**The overview in two layers** (`render.ts`: `drawScreen`; `camera.ts`: `setOverviewDpr`, `viewTop`). The overview's map is a picture of one pixel a tile, stretched, so a sharp screen's every pixel adds little to it. Over the overview the map is now drawn at half the screen's resolution (at least 1×: on an ordinary screen nothing changes). The kingdoms' and lands' names, the armies' flags with their numbers, the outbids' gold and the floating numbers go into a second canvas above it, at the screen's own resolution. The switch comes with the zoom, which keeps going across it. The second layer is kept for 10 s after it was last used, so that zooming back out finds it ready. The sharp layer is drawn at the drawing's own resolution, the one Auto has fitted to the frames, not at the screen's. On a fast machine the names stay at the screen's own; a slow one comes down to one layer at 1× or 0.75×, as before. With High, everything is one layer at full resolution. With Low, everything is one layer at Low's resolution.
 
 A against B on the same match (`browserbench --mode ab --views overview --dpr 2`, 1440×900 at 2×, 8 rounds; ms a frame):
 
@@ -205,6 +205,8 @@ A against B on the same match (`browserbench --mode ab --views overview --dpr 2`
 |---|---|---|---|---|
 | A: one layer at 2× | 49 | 14.2 | 4.5 | 33.3 / 50 |
 | B: map at 1×, names at 2× | **56** | **1.0** | 15.1 | 33.3 / **33** |
+
+A first version drew the sharp layer at the screen's resolution whatever the frames, and kept Auto from stepping down while over the overview. The matrix at 4× slower on the 2× screen caught it: the overview fell from 16 fps (v204) to 7, and the normal view to 8, because it started at 2× after the overview. Drawn at Auto's resolution, that run gives normal 15, close-up 19, overview 19 and the camera moving 18 (clock 89%, against 78%).
 
 The names' blending, which was most of the drawing at 2×, now happens in the browser's paint of the second layer. In this container that is in software. On a device with a graphics card the two layers are put together by the graphics card, so the gain there should be larger than here. The names and numbers are as sharp as before, pixel for pixel in a side-by-side screenshot. The map's dots and borders are a little coarser.
 

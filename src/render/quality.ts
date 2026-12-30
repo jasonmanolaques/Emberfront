@@ -16,7 +16,7 @@
    The player's choice (since v206: the title's quality button, kept in this browser): 'auto' is all the above; 'high' is always the
    screen's own resolution; 'low' always half of it, at most 1 and at least 0.75 (a Retina or 4K screen at 1, an ordinary one at 0.75): the
    most frames, a softer picture. `?res=` in the address goes before the choice. */
-import { screenDpr, setRenderDpr, overviewDpr, cam, view } from './camera';
+import { screenDpr, setRenderDpr, cam, view } from './camera';
 
 const LEVELS = [2, 1.5, 1, 0.75];
 const SLOW_MS = 26, SLOW_DRAW_MS = 20, SLOW_FOR = 2000;   // (frames slower than ~38 a second, at least SLOW_DRAW_MS of each not the simulation's)
@@ -40,8 +40,9 @@ export function setQuality(q: Quality){
 /** 'low': half the screen's resolution, at most 1, at least 0.75. */
 const lowDpr = () => Math.max(0.75,Math.min(1,screenDpr()/2));
 /** The overview's map resolution (since v206: render.ts draws the overview in two layers, the map at this, the names and numbers over it
-    at the screen's own): half the screen's, 1 at least (a Retina or 4K screen's map at 1, an ordinary one's as it is); 'low': its own;
-    'high' or a resolution in the address: none (0). */
+    at the drawing's own resolution, as the frames allow): half the screen's, 1 at least (a Retina or 4K screen's map at 1, an ordinary
+    one's as it is); 'low': its own (one layer); 'high' or a resolution in the address: none (0). Each step of the drawing's resolution
+    still changes the overview (its names' layer), so the steps are tried there as anywhere: a slow machine comes down to one layer. */
 export const overviewMapDpr = () => fixed || quality==='high' ? 0 : quality==='low' ? lowDpr() : Math.max(1,screenDpr()/2);
 let pinDone = false;
 let level=0, fi=16.7, drawPart=12, slowFor=0, fastFor=0, downAt=-1e9, upAt=-1e9, upBan=0, downBan=0, seenDpr=0;
@@ -79,9 +80,6 @@ export function qualityFrame(now: number, dtMs: number, simMs: number, playing: 
     return;
   }
   if (qualitySet){ qualitySet=''; setRenderDpr(0); level=0; }
-  // (over the overview drawn at its own lower resolution, a step of the drawing's own above it changes nothing on screen: none tried or
-  // counted there, since v206; one below it still is)
-  { const od=overviewDpr(); if (od>0 && levels()[level]>od+0.01){ slowFor=fastFor=0; return; } }
   const d=screenDpr(); if (d!==seenDpr){ seenDpr=d; setLevel(0); slowFor=fastFor=0; tryFrom=-1; }   // (another screen: its own levels)
   const still=atRest();
   if (!playing || dtMs>250 || document.hidden){ slowFor=fastFor=0; return; }   // (a hitch, a hidden tab: not counted)
