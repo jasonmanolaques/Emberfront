@@ -34,10 +34,12 @@ html{height:100%;box-sizing:border-box;background:var(--sea)}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
 body{height:100%;margin:0;background:var(--sea);color:var(--text);font-family:var(--f-ui);font-size:15px;line-height:1.3;overflow:hidden;-webkit-font-smoothing:antialiased}
-#game > :not(#view):not(#scrim):not(#wall){zoom:var(--z,var(--ui))}   /* the whole interface at 80%: every panel, none of the map (more on a phone: --ui) */
+#game > :not(#view):not(#viewTop):not(#scrim):not(#wall){zoom:var(--z,var(--ui))}   /* the whole interface at 80%: every panel, none of the map (more on a phone: --ui) */
 #game{position:relative;width:100%;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
 #view{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
 #view.dragging{cursor:grabbing}
+#viewTop{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}   /* the overview's names and numbers, sharp over its map (since v206) */
+#viewTop[hidden]{display:none}
 
 .plate{position:absolute;background:var(--plate);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink),4px 4px 0 2px rgba(0,0,0,.32)}
 .tag{font-family:var(--f-tag);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:400}

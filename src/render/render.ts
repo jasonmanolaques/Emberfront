@@ -11,7 +11,8 @@ import { findBlock } from '../sim/sim';
 import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProblem, slotNear, fortSlots, SIZE, PRODUCE_TICKS, dims, dimsInto, DIMS } from '../sim/buildings';
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
-import { view, ctx, cam, stepCamAnim, camMoving } from './camera';
+import { view, ctx as mainCtx, cam, stepCamAnim, camMoving, viewTop, topCtx, setOverviewDpr, overviewDpr, screenDpr } from './camera';
+import { overviewMapDpr } from './quality';
 import { ovC, ovVer, flushWorld, flushRepaints, SEA, tacticalMap } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG, flushPlots } from './sprites';
 import { flushRecolours } from './recolour';
@@ -39,6 +40,10 @@ import { unitAt } from '../sim/army';
 import { Glide, glideFrame } from './glide';
 import { GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, worldWar, grandOn } from '../sim/grand';
 import { SW, L as LY } from './switches';
+/** What is drawn on: the view, or over the overview the sharp layer above it (since v206: drawScreen). */
+let ctx = mainCtx;
+/** The screen the screen-space layers are drawn for (since v206): the view's pixels, or the sharp layer's (drawLandNames, drawArmyFlags). */
+const SV = { w: 1, h: 1, zoom: 1, dpr: 1 };
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 /** Labels drawn every frame, kept by a number that says all they say (since v187: each one joined, formatted and translated anew, every frame).
     Emptied when the language changes, or when it holds too many. */
@@ -1276,7 +1281,7 @@ let zoomSeen = 0, zoomMovedAt = 0;
 function cpLen(s: string){ let n=0; for (let k=0;k<s.length;k++){ const c=s.charCodeAt(k); if (c>=0xDC00 && c<=0xDFFF && k>0){ const p=s.charCodeAt(k-1); if (p>=0xD800 && p<=0xDBFF) continue; } n++; } return n; }
 function drawLandNames(alpha: number, now: number){
   if (nameArt.size>W.nations.length+8) nameArt.clear();
-  const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr, N=W.nations;
+  const w=SV.w, h=SV.h, zoom=SV.zoom, camX=cam.x, camY=cam.y, dpr=SV.dpr, N=W.nations;
   if (zoom!==zoomSeen){ zoomSeen=zoom; zoomMovedAt=now; }
   const moving=now-zoomMovedAt<NAME_REST_MS, zt=moving ? Math.pow(2,Math.round(Math.log2(zoom)*NAME_STEPS)/NAME_STEPS) : zoom;
   let builds=0; ctx.globalAlpha=alpha; nFlags=0;
@@ -1419,7 +1424,7 @@ function armyFlagSprite(code: string, frame: string, dpr: number, fw: number, fh
   sp={ c, ox:x0, oy:y0 }; afSprites.set(key,sp); return sp;
 }
 function drawArmyFlags(alpha: number){
-  const w=view.width, h=view.height, zoom=cam.zoom, camX=cam.x, camY=cam.y, dpr=cam.dpr;
+  const w=SV.w, h=SV.h, zoom=SV.zoom, camX=cam.x, camY=cam.y, dpr=SV.dpr;
   const fh=Math.round(16*dpr), fw=Math.round(fh*1.5), pole=Math.round(30*dpr), fs=Math.round(12*dpr);
   ctx.font=armyFlagFont[fs] ??= `700 ${fs}px "Barlow Semi Condensed", "Roboto Condensed", "Segoe UI", system-ui, sans-serif`; ctx.textAlign='left'; ctx.textBaseline='middle';
   const A=W.armies;
@@ -1469,6 +1474,13 @@ export function render(now: number, dt: number){
   const off=SW.off;   // (layers left out: only ever set by the benchmark's ablation, render/switches.ts)
   frameN++; glideFrame(); const flashSeen=flashLast();
   stepCamAnim(now);
+  // the overview in two layers (since v206): its map at less than the screen's resolution, its names, army flags and numbers sharp over it
+  // (the switch on the zoom alone, which a change of resolution leaves as it is: no flicker across it)
+  { const css0=cam.zoom*RS/cam.dpr, tac0=client.tactical && client.state==='play';
+    setOverviewDpr(css0<FAR_CSS && !tac0 && !client.photo ? overviewMapDpr() : 0); }   // (v206's A/B, overview at 2×: 49 fps one layer, 56 two)
+  const two=!!viewTop && !!topCtx && overviewDpr()>0 && cam.dpr<screenDpr()-0.01;
+  if (two!==topShown){ topShown=two; viewTop!.hidden=!two; if (!two){ viewTop!.width=viewTop!.height=1; } }   // (let go when not used: no layer to keep or blend)
+  if (two){ if (viewTop!.width!==cam.topW || viewTop!.height!==cam.topH){ viewTop!.width=cam.topW; viewTop!.height=cam.topH; } else { topCtx!.setTransform(1,0,0,1,0,0); topCtx!.clearRect(0,0,cam.topW,cam.topH); } }
   pruneNotes(now);
   flushRecolours(); flushRepaints(4); flushPlots(4);   // (the ground and buildings changed since the last frame, each once: since v187 painted in the tick, many times over)
   flushWorld();
@@ -1567,6 +1579,18 @@ export function render(now: number, dt: number){
   // labels and floating numbers (screen space)
   ctx.setTransform(1,0,0,1,0,0);
   if (client.photo) return;   // (photo mode: none)
+  if (two){   // (over the overview at less than the screen's resolution: on the sharp layer above it, in its pixels)
+    const s=cam.topW/w; ctx=topCtx!;
+    try { drawScreen(now,dt,cam.topW,cam.topH,zoom*s,camX,camY,dpr*s,zs,css,nameA,off); } finally { ctx=mainCtx; }
+  } else drawScreen(now,dt,w,h,zoom,camX,camY,dpr,zs,css,nameA,off);
+}
+let topShown = false;
+/** The labels and the floating numbers, in screen space: the kingdoms' and lands' names, the armies' flags, the outbids' gold, the barracks'
+    and armies' labels, the battles' dice, the regions' names, the people's speech, the floats (since v206 a function of its own: over the
+    overview drawn on the sharp layer, its pixels in w, h, zoom and dpr). */
+function drawScreen(now: number, dt: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, zs: number, css: number, nameA: number, off: number){
+  SV.w=w; SV.h=h; SV.zoom=zoom; SV.dpr=dpr;
+  ctx.setTransform(1,0,0,1,0,0);
   ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
   if (!(off&LY.names)){
     drawKingdomNames(now,dt,w,h,zoom,camX,camY,dpr,nameA);
@@ -1598,6 +1622,7 @@ export function render(now: number, dt: number){
 /** The rest of a frame of the tactical view (since v196), over its map: every side's ways, the men close up, the fights' sparks, the
     pointer, then the kingdoms' and regions' names and the armies. */
 function drawTactical(now: number, dt: number, zs: number, detail: boolean, vx0: number, vy0: number, vx1: number, vy1: number, w: number, h: number, zoom: number, camX: number, camY: number, dpr: number, nameA: number){
+  SV.w=w; SV.h=h; SV.zoom=zoom; SV.dpr=dpr;   // (drawLandNames: the view's own pixels)
   const close=zs>=1.2 && detail;
   if (client.selected>=0) drawSelection(now);
   drawWays(15,vx0,vy0,vx1,vy1);

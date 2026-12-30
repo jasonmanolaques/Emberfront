@@ -11,8 +11,12 @@
    since the camera last moved, and the trial ends early if it moves: one place on the map against the same place. With too few frames to
    go by, the step is kept (the frames are what matter more).
    Once the frames come quickly for FAST_FOR ms it goes back up a step; if that was too much (slow again within BACK_MS), it stays down for
-   BAN_MS. `?res=full` in the address keeps the screen's own resolution. */
-import { screenDpr, setRenderDpr, cam, view } from './camera';
+   BAN_MS. `?res=full` in the address keeps the screen's own resolution.
+
+   The player's choice (since v206: the title's quality button, kept in this browser): 'auto' is all the above; 'high' is always the
+   screen's own resolution; 'low' always half of it, at most 1 and at least 0.75 (a Retina or 4K screen at 1, an ordinary one at 0.75): the
+   most frames, a softer picture. `?res=` in the address goes before the choice. */
+import { screenDpr, setRenderDpr, overviewDpr, cam, view } from './camera';
 
 const LEVELS = [2, 1.5, 1, 0.75];
 const SLOW_MS = 26, SLOW_DRAW_MS = 20, SLOW_FOR = 2000;   // (frames slower than ~38 a second, at least SLOW_DRAW_MS of each not the simulation's)
@@ -21,6 +25,24 @@ const TRY_SETTLE = 800, TRY_MS = 3000, TRY_GAIN = 0.9;   // (a tenth quicker at 
 const fixed = typeof location!=='undefined' && /[?&]res=(full|[\d.]+)\b/.test(location.search);
 /** `?res=0.75` (or 1, 1.5, 2): that resolution and no other, for measuring one against another (since v204). */
 const pinned = typeof location!=='undefined' ? Number(location.search.match(/[?&]res=([\d.]+)\b/)?.[1] ?? 0) : 0;
+export type Quality = 'auto' | 'high' | 'low';
+export const QUALITIES: Quality[] = ['auto','high','low'];
+const QUALITY_KEY = 'emberfront.quality';
+let quality: Quality = (() => { try { const q=localStorage.getItem(QUALITY_KEY); return q==='high' || q==='low' ? q : 'auto'; } catch { return 'auto'; } })();
+let qualitySet = '';   // (the choice and screen last put in place: 'high' or 'low' with the screen's resolution)
+/** The player's choice of picture quality. */
+export const qualityChoice = () => quality;
+/** The player chooses: kept in this browser, in place from the next frame. */
+export function setQuality(q: Quality){
+  quality=q; qualitySet=''; try { localStorage.setItem(QUALITY_KEY,q); } catch { /* no storage */ }
+  if (q==='auto'){ setLevel(0); slowFor=fastFor=0; tryFrom=-1; }
+}
+/** 'low': half the screen's resolution, at most 1, at least 0.75. */
+const lowDpr = () => Math.max(0.75,Math.min(1,screenDpr()/2));
+/** The overview's map resolution (since v206: render.ts draws the overview in two layers, the map at this, the names and numbers over it
+    at the screen's own): half the screen's, 1 at least (a Retina or 4K screen's map at 1, an ordinary one's as it is); 'low': its own;
+    'high' or a resolution in the address: none (0). */
+export const overviewMapDpr = () => fixed || quality==='high' ? 0 : quality==='low' ? lowDpr() : Math.max(1,screenDpr()/2);
 let pinDone = false;
 let level=0, fi=16.7, drawPart=12, slowFor=0, fastFor=0, downAt=-1e9, upAt=-1e9, upBan=0, downBan=0, seenDpr=0;
 let tryFrom=-1, tryBefore=0, tryAt=0, trySum=0, tryN=0, fails=0, tryMoved=false;
@@ -47,10 +69,19 @@ const note = (t: number, from: number, to: number, before: number, after: number
 function levels(){ const d=screenDpr(); return [d, ...LEVELS.filter(l => l<d-0.01)]; }
 const setLevel = (l: number) => { level=l; setRenderDpr(l ? levels()[l] : 0); };
 /** The resolution the picture is drawn at now (screen pixels to a CSS pixel). */
-export const renderDpr = () => pinned>0 ? Math.min(pinned,screenDpr()) : levels()[Math.min(level,levels().length-1)];
+export const renderDpr = () => pinned>0 ? Math.min(pinned,screenDpr()) : fixed ? screenDpr() : quality==='high' ? screenDpr() : quality==='low' ? Math.min(lowDpr(),screenDpr()) : levels()[Math.min(level,levels().length-1)];
 /** Lets the frame go by: `dtMs` since the last, `simMs` of it the simulation's; `playing`: a game on screen (the menus are never cut). */
 export function qualityFrame(now: number, dtMs: number, simMs: number, playing: boolean){
   if (fixed){ if (pinned>0 && !pinDone){ pinDone=true; setRenderDpr(pinned); } return; }
+  if (quality!=='auto'){   // (the player's choice: one resolution, whatever the frames; put in place again on another screen)
+    const want=quality==='high' ? 0 : lowDpr(), key=quality+screenDpr();
+    if (qualitySet!==key){ qualitySet=key; setRenderDpr(want); }
+    return;
+  }
+  if (qualitySet){ qualitySet=''; setRenderDpr(0); level=0; }
+  // (over the overview drawn at its own lower resolution, a step of the drawing's own above it changes nothing on screen: none tried or
+  // counted there, since v206; one below it still is)
+  { const od=overviewDpr(); if (od>0 && levels()[level]>od+0.01){ slowFor=fastFor=0; return; } }
   const d=screenDpr(); if (d!==seenDpr){ seenDpr=d; setLevel(0); slowFor=fastFor=0; tryFrom=-1; }   // (another screen: its own levels)
   const still=atRest();
   if (!playing || dtMs>250 || document.hidden){ slowFor=fastFor=0; return; }   // (a hitch, a hidden tab: not counted)

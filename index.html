@@ -17,6 +17,7 @@
 <body>
 <div id="game">
   <canvas id="view" aria-label="Game map"></canvas>
+  <canvas id="viewTop" aria-hidden="true" hidden></canvas>
 
   <div id="topbar" hidden>
     <button type="button" id="tbPop" class="tb" aria-expanded="false" aria-controls="tbPopMenu" title="People and growth"><svg viewBox="0 0 12 12" class="tbi" aria-hidden="true"><rect x="4" y="1" width="4" height="4" fill="#e0b894"/><rect x="4" y="1" width="4" height="1" fill="#5a3a22"/><rect x="3" y="5" width="6" height="6" fill="#3d6fb0"/><rect x="3" y="5" width="6" height="1" fill="#6a9ad8"/><rect x="4" y="11" width="1" height="1" fill="#2a2420"/><rect x="7" y="11" width="1" height="1" fill="#2a2420"/><rect x="0" y="4" width="3" height="3" fill="#e0b894"/><rect x="0" y="4" width="3" height="1" fill="#5a3a22"/><rect x="0" y="7" width="3" height="4" fill="#8a5a32"/><rect x="9" y="4" width="3" height="3" fill="#e0b894"/><rect x="9" y="7" width="3" height="4" fill="#5f8f3e"/></svg><span class="v" id="tbPopN">0</span><span class="r" id="tbPopR">+0%</span><span class="caret">▾</span></button>
@@ -214,6 +215,7 @@
     </div>
     <div class="tnside">
       <button id="langBtn" class="langbtn" type="button" title="Language"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 8h13M8 1.5c-2.2 2-2.2 11 0 13M8 1.5c2.2 2 2.2 11 0 13" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><b id="langCur">EN</b></button>
+      <button id="qualBtn" class="langbtn" type="button" title="Picture quality"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 14.5h6" stroke="currentColor" stroke-width="1.4"/><path d="M4 9.5l2.5-3 2 2 1.5-1.5 2 2.5" fill="none" stroke="currentColor" stroke-width="1.1"/></svg><b id="qualCur">Auto</b></button>
       <nav class="acct" id="acct" aria-label="Account" hidden>
         <a id="acLogin" class="aclogin" href="/auth/discord">Log in with Discord</a>
         <button id="acMe" class="acme" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="acMenu"><img id="acAvatar" alt="" width="28" height="28" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><span id="acName"></span><b id="acLv" class="lv" title="Your level"></b></button>

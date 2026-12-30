@@ -5,10 +5,14 @@ import { client, reduceMotion } from '../client';
 
 export const view = document.getElementById('view') as HTMLCanvasElement;
 export const ctx = view.getContext('2d') as CanvasRenderingContext2D;
+/** The overview's sharp layer over the map (since v206: render.ts): its names, army flags and numbers at the screen's own resolution while
+    the map under them is drawn at less. Its size in screen pixels is kept in `cam.topW`, `cam.topH` (worked out with the view's). */
+export const viewTop = document.getElementById('viewTop') as HTMLCanvasElement | null;
+export const topCtx = viewTop ? viewTop.getContext('2d') as CanvasRenderingContext2D : null;
 
 interface CamAnim { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t0: number; d: number; }
 export const cam = { dpr: 1, x: 0, y: 0, zoom: 1, fitZ: 1, anim: null as CamAnim | null,
-  zt: 0, zsx: 0, zsy: 0, zat: 0 };   // (a zoom being eased to: the zoom it goes to (0 none), the screen point that stays put, when it last stepped)
+  zt: 0, zsx: 0, zsy: 0, zat: 0, topW: 1, topH: 1 };   // (a zoom being eased to: the zoom it goes to (0 none), the screen point that stays put, when it last stepped)
 
 // the camera works in render pixels (RS per tile); zoom is screen pixels per render pixel
 export function fitCam(){
@@ -75,22 +79,33 @@ export function camMoving(now: number){
 export const screenDpr = () => Math.min(2,window.devicePixelRatio||1);
 /* The drawing's resolution (since v202, render/quality.ts): the screen's own, or less where the frames come too slowly to keep up with it
    (a 4K or Retina screen has four times the pixels of an ordinary one, and every one of them is drawn every frame). 0: the screen's. */
-let dprWanted=0;
-export function setRenderDpr(d: number){ if (d===dprWanted) return; dprWanted=d; resize(); }
-export function resize(){
+let dprWanted=0, ovDpr=0;
+export function setRenderDpr(d: number){ if (d===dprWanted) return; dprWanted=d; resize(true); }
+/* The overview's map at a resolution of its own (since v206, render.ts): its picture is a map pixel to a tile, stretched, and its borders
+   and flags gain little from a sharp screen's every pixel, so over the overview the map is drawn at less (the names, the army flags and
+   the numbers over it stay sharp, in a layer of their own: viewTop). 0: none; the lower of it and the drawing's own (setRenderDpr). */
+export function setOverviewDpr(d: number){ if (d===ovDpr) return; ovDpr=d; resize(true); }
+/** The overview's map resolution in force (0: none). */
+export const overviewDpr = () => ovDpr;
+/** The view fitted to its place on the page, at the resolution wanted. `dprOnly`: only the resolution changed (the same part of the map
+    shown, a zoom under way kept going: since v206, the overview's switch comes in the middle of a zoom). */
+export function resize(dprOnly=false){
   const oldW=view.width, oldH=view.height, oldDpr=cam.dpr;
-  cam.dpr=dprWanted>0 ? Math.min(dprWanted,screenDpr()) : screenDpr();
+  let d=screenDpr(); if (dprWanted>0) d=Math.min(d,dprWanted); if (ovDpr>0) d=Math.min(d,ovDpr);
+  cam.dpr=d;
   const r=view.getBoundingClientRect();
   view.width=Math.max(1,Math.round(r.width*cam.dpr)); view.height=Math.max(1,Math.round(r.height*cam.dpr));
+  cam.topW=Math.max(1,Math.round(r.width*screenDpr())); cam.topH=Math.max(1,Math.round(r.height*screenDpr()));
   const cx=cam.x+oldW/cam.zoom/2, cy=cam.y+oldH/cam.zoom/2;
   cam.fitZ=Math.min(view.width/RW,view.height/RH);
-  if (client.state==='intro' || client.state==='spawn' || client.state==='pick' || oldW<=1) fitCam();
+  if (oldW<=1 || (!dprOnly && (client.state==='intro' || client.state==='spawn' || client.state==='pick'))) fitCam();
   else {
     // (the resolution changed: the zoom with it, so the screen shows the same part of the map; since v202, before which a window taken to a
     // sharper screen showed twice as much of the map)
     const f=cam.dpr/oldDpr;
-    if (f!==1){ cam.zoom*=f; if (cam.anim){ cam.anim.z0*=f; cam.anim.z1*=f; } }
-    cam.zt=0; cam.zoom=clamp(cam.zoom,cam.fitZ,maxZ()); cam.x=cx-view.width/cam.zoom/2; cam.y=cy-view.height/cam.zoom/2; clampCam();
+    if (f!==1){ cam.zoom*=f; if (cam.anim){ cam.anim.z0*=f; cam.anim.z1*=f; } if (dprOnly && cam.zt){ cam.zt*=f; cam.zsx*=f; cam.zsy*=f; } }
+    if (!dprOnly) cam.zt=0;
+    cam.zoom=clamp(cam.zoom,cam.fitZ,maxZ()); cam.x=cx-view.width/cam.zoom/2; cam.y=cy-view.height/cam.zoom/2; clampCam();
   }
 }
 /** Map tile under a point in device pixels, or -1. */

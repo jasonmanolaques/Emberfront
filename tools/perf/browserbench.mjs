@@ -13,6 +13,9 @@
      --mode bench       bench | layers (each layer of the drawing left out in turn) | ab (SW.b off and on: a change under trial)
                         | load: the first visit over a 10 Mbit link (--mbit), served by the game's own server (compressed as in production,
                         started here on localhost with accounts off): the time to the first playable frame, and what came over the wire
+                        | soak: the match played as it comes for --minutes (60), the camera moved each minute: each minute's frames,
+                        clock and heap (?bench&soak=N), and the garbage collector's pauses in 10 s traces at minutes 5, 20, 35 and 50
+     --minutes 60       the soak's length (real minutes: the run takes as long)
      --rounds N         rounds of the states, for layers and ab
      --res auto         auto: the game's resolution fitting itself to the frames; full: the screen's own; 0.75, 1, 1.5 or 2: that one (layers and ab: full unless asked)
      --trace normal     a trace of 5 s of that view's measuring: where the browser's time went, thread by thread, and its GC pauses
@@ -98,8 +101,9 @@ const SOFT_ARGS = ['--disable-accelerated-2d-canvas','--disable-gpu-rasterizatio
 async function run(port, c){
   const [w,h]=c.size.split('x').map(Number);
   const tag=`${c.size} ${c.dpr}x${c.rate>1 ? ` cpu/${c.rate}${c.rateAll ? ' throughout' : ''}` : ''}${c.gpu ? ' gpu' : ' soft'} ${c.mode}`;
-  const browser=await chromium.launch({ args:c.gpu ? GPU_ARGS : SOFT_ARGS });
-  const t0=Date.now(), errors=[];
+  const browser=await chromium.launch({ args:[...(c.gpu ? GPU_ARGS : SOFT_ARGS), ...(c.mode==='soak' ? ['--enable-precise-memory-info'] : [])] });
+  const t0=Date.now(), errors=[], limit=c.mode==='soak' ? Math.max(TIMEOUT,(c.minutes*60+900)*1000) : TIMEOUT;
+  const soakAt=[5,20,35,50].filter(m => m<c.minutes), soakTraces=[]; let soakTracing=0;
   try {
     const bc=await browser.newBrowserCDPSession();
     const gpu=(await bc.send('SystemInfo.getInfo').catch(() => null))?.gpu?.featureStatus ?? {};
@@ -110,7 +114,7 @@ async function run(port, c){
     const cdp=await ctx.newCDPSession(page);
     const throttle=r => cdp.send('Emulation.setCPUThrottlingRate',{ rate:r });
     if (c.rate>1 && c.rateAll) await throttle(c.rate);
-    const qs=['bench', c.mode!=='bench' ? c.mode : '', c.rounds ? `rounds=${c.rounds}` : '', c.views ? `views=${c.views}` : '', c.check ? 'check' : '', (c.res ?? (c.mode==='bench' ? 'auto' : 'full'))!=='auto' ? `res=${c.res ?? 'full'}` : ''].filter(Boolean).join('&');
+    const qs=['bench', c.mode==='soak' ? `soak=${c.minutes}` : c.mode!=='bench' ? c.mode : '', c.rounds ? `rounds=${c.rounds}` : '', c.views ? `views=${c.views}` : '', c.check ? 'check' : '', (c.res ?? (c.mode==='bench' ? 'auto' : 'full'))!=='auto' ? `res=${c.res ?? 'full'}` : ''].filter(Boolean).join('&');
     await page.goto(`http://127.0.0.1:${port}/?${qs}`);
     let throttled=c.rateAll, trace=null, tracing=0, said=0, st=null, prof=null, profiling=0;
     for (;;){
@@ -118,7 +122,7 @@ async function run(port, c){
       st=await page.evaluate(() => window.__bench?.() ?? null).catch(() => null);
       if (!st) continue;
       const secs=(Date.now()-t0)/1000;
-      if (secs-said>=15){ said=secs; console.log(`  ${secs.toFixed(0)} s · ${st.st} ${st.st==='ff' ? `minute ${st.minute.toFixed(1)}` : `${st.phase}${st.state && c.mode!=='bench' ? ` ${st.state} round ${st.round+1}` : ''}`}`); }
+      if (secs-said>=(c.mode==='soak' ? 300 : 15)){ said=secs; console.log(`  ${secs.toFixed(0)} s · ${st.st} ${st.st==='ff' || st.st==='soak' ? `minute ${st.minute.toFixed(1)}` : `${st.phase}${st.state && c.mode!=='bench' ? ` ${st.state} round ${st.round+1}` : ''}`}`); }
       if (c.rate>1 && !throttled && st.st!=='probe' && st.st!=='ff'){ throttled=true; await throttle(c.rate); }
       if (c.trace && !tracing && st.phase===c.trace && (st.st==='measure' || st.st==='cycle')){
         tracing=Date.now();
@@ -129,11 +133,16 @@ async function run(port, c){
       }
       if (profiling>0 && Date.now()-profiling>=5000){ const { profile }=await cdp.send('Profiler.stop'); prof=profSummary(profile); profiling=-1; }
       if (tracing>0 && Date.now()-tracing>=5000){ const buf=await browser.stopTracing(); trace=summarize(buf,(Date.now()-tracing)/1000); tracing=-1; }
-      if (st.done || Date.now()-t0>TIMEOUT) break;
+      if (c.mode==='soak' && st.st==='soak' && !soakTracing && soakTraces.length<soakAt.length && st.minute>=soakAt[soakTraces.length]){
+        soakTracing=Date.now(); await browser.startTracing(page,{ categories:['toplevel','devtools.timeline','v8','disabled-by-default-v8.gc'] });
+      }
+      if (soakTracing && Date.now()-soakTracing>=10000){ const buf=await browser.stopTracing(); soakTraces.push({ minute:st.minute, trace:summarize(buf,(Date.now()-soakTracing)/1000) }); soakTracing=0; }
+      if (st.done || Date.now()-t0>limit) break;
     }
     if (tracing>0){ const buf=await browser.stopTracing(); trace=summarize(buf,(Date.now()-tracing)/1000); }
-    if (!st?.done) errors.push(`timed out after ${TIMEOUT/1000} s (${st?.st} ${st?.phase})`);
-    return { tag, cfg:c, secs:(Date.now()-t0)/1000, canvas:gpu['2d_canvas'] ?? '?', raster:gpu['rasterization'] ?? '?', json:st?.json ?? null, text:st?.text ?? '', trace, prof, errors };
+    if (soakTracing){ const buf=await browser.stopTracing(); soakTraces.push({ minute:st?.minute ?? 0, trace:summarize(buf,(Date.now()-soakTracing)/1000) }); }
+    if (!st?.done) errors.push(`timed out after ${limit/1000} s (${st?.st} ${st?.phase})`);
+    return { tag, cfg:c, secs:(Date.now()-t0)/1000, canvas:gpu['2d_canvas'] ?? '?', raster:gpu['rasterization'] ?? '?', json:st?.json ?? null, text:st?.text ?? '', trace, prof, soakTraces, errors };
   } finally { await browser.close(); }
 }
 
@@ -175,7 +184,7 @@ async function load(c){
 
 /* ---------- the runs ---------- */
 const base={ size:opt('size','1440x900'), dpr:Number(opt('dpr',1)), rate:Number(opt('rate',1)), rateAll:flag('rate-all'), gpu:flag('gpu'),
-  mode:opt('mode','bench'), rounds:opt('rounds') ? Number(opt('rounds')) : 0, res:opt('res'), trace:opt('trace'), profile:opt('profile'), views:opt('views'), check:has('check') };
+  mode:opt('mode','bench'), minutes:Number(opt('minutes',60)), rounds:opt('rounds') ? Number(opt('rounds')) : 0, res:opt('res'), trace:opt('trace'), profile:opt('profile'), views:opt('views'), check:has('check') };
 const runs=flag('matrix')
   ? [1,4].flatMap(rate => [['1440x900',1],['1440x900',2],['1920x1080',1]].map(([size,dpr]) => ({ ...base, size, dpr, rate })))
   : [base];
@@ -195,6 +204,7 @@ for (const c of runs){
   console.log(`canvas ${r.canvas} · rasterization ${r.raster} · ${r.secs.toFixed(0)} s · errors ${r.errors.length}${r.errors.length ? ': '+r.errors.slice(0,3).join(' | ') : ''}`);
   if (c.gpu && !/^enabled/.test(r.canvas)) console.log('NOTE: --gpu asked for, but this Chromium drew the canvas in software all the same (no graphics card here, and SwiftShader now serves WebGL only): this run is a software one');
   if (r.trace) console.log(traceText(r.trace));
+  for (const t of r.soakTraces ?? []) console.log(`at minute ${t.minute.toFixed(1)}: ${traceText(t.trace)}`);
   if (r.prof) console.log(r.prof);
   console.log('');
 }

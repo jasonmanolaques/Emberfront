@@ -32,6 +32,7 @@ import { setupUnits } from './ui/units';
 import { advance, stateHash } from './sim/match';
 import { setupOnline, playTurns, behind, net } from './ui/online';
 import { setupLang } from './ui/lang';
+import { setupQualityButton } from './ui/qualitybtn';
 import { setupMenu } from './ui/menu';
 import { missing as i18nMissing } from './core/i18n';
 import { pulseTick } from './ui/pulse';
@@ -117,8 +118,8 @@ function frame(now: number){
 function recoverCanvases(){ recoverTerrain(); resetPeople(); resetGhosts(); resize(); }
 view.addEventListener('contextlost',e => { e.preventDefault(); });
 view.addEventListener('contextrestored',recoverCanvases);
-setupLang(); bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits(); setupMenu();
-new ResizeObserver(resize).observe(view);
+setupLang(); setupQualityButton(); bindInput(); setupTitle(); setupPhone(); setupOnline(); setupUnits(); setupMenu();
+new ResizeObserver(() => resize()).observe(view);   // (not resize itself: it would be handed the entries as its dprOnly)
 resize();
 newGame();
 requestAnimationFrame(frame);

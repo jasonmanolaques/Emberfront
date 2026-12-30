@@ -11,7 +11,7 @@
 import { W } from '../sim/state';
 import { client } from '../client';
 import { cam, view, flyTo } from '../render/camera';
-import { renderDpr, qualityLog } from '../render/quality';
+import { qualityLog } from '../render/quality';
 import { DETAIL_CSS, FAR_CSS, groundStats, groundCheck, nameStats } from '../render/render';
 import { RS, K, TICK, RW, RH } from '../core/constants';
 import { TURN_MS, TICKS_PER_TURN, PROTOCOL } from '../net/protocol';
@@ -131,7 +131,7 @@ function makeBox(){
   document.body.append(box);
 }
 const f1 = (v: number) => v.toFixed(1), f0 = (v: number) => v.toFixed(0);
-const resText = () => `${renderDpr()}× ${view.width}×${view.height}`;
+const resText = () => `${cam.dpr}× ${view.width}×${view.height}`;   // (in force: the overview's own lower one too, since v206)
 function liveText(){
   const r=row(live), q=client.online ? `\nonline: ${behind()} turns waiting (most ${r.qMax})` : '';
   return `${f0(r.fps)} fps · frame ${f1(r.p50)} ms (p95 ${f1(r.p95)}, max ${f1(r.max)})\n`
@@ -229,6 +229,15 @@ const QS = typeof location!=='undefined' ? location.search : '';
 const MODE: 'bench' | 'layers' | 'ab' = /[?&]layers\b/.test(QS) ? 'layers' : /[?&]ab\b/.test(QS) ? 'ab' : 'bench';
 const ROUNDS = Math.max(1,Number(QS.match(/[?&]rounds=(\d+)/)?.[1] ?? (MODE==='layers' ? 4 : 8)));
 const HOLD = 40, SKIP = 15;
+/* ?bench&soak=N (since v206; tools/perf/browserbench.mjs --mode soak): the same match played as it comes, at its own speed, for N minutes,
+   the camera moved each minute (the overview, the biggest battle in the normal view, close up, normal again); each minute's frames (a
+   second, the slowest, how many over 50 and 100 ms), the game's clock, and the heap, lowest and highest. Whether the memory stays flat
+   over an hour and the frames with it. */
+const SOAK = Number(QS.match(/[?&]soak=(\d+)/)?.[1] ?? 0);
+const SOAK_VIEWS = ['overview','normal','close-up','normal'];
+interface SoakRow { min: number; game: number; view: string; fps: number; max: number; o50: number; o100: number; clock: number; heapLo: number; heapHi: number; people: number; armies: number }
+const SK = { at:0, tick0:0, n:0, max:0, o50:0, o100:0, lo:Infinity, hi:0, view:0, rows:[] as SoakRow[] };
+const heapMB = () => { const m=(performance as Performance & { memory?: { usedJSHeapSize: number } }).memory; return m ? m.usedJSHeapSize/1048576 : 0; };
 const ALL_OFF = LAYERS.reduce((m,l) => m|L[l],0);
 const STATES: { name: string; off: number; b: boolean }[] = MODE==='layers'
   ? [{ name:'all on', off:0, b:false }, ...LAYERS.map(l => ({ name:l, off:L[l], b:false })), { name:'all off', off:ALL_OFF, b:false }]
@@ -239,7 +248,7 @@ const SEQ: { k: number; c: boolean }[] = MODE==='layers'
   ? [...STATES.slice(1).flatMap((_,k) => [{ k:0, c:true }, { k:k+1, c:true }]), { k:0, c:false }]
   : STATES.map((_,k) => ({ k, c:true }));
 interface Spot { x: number; y: number; men: number }
-const B = { st:'' as ''|'probe'|'ff'|'settle'|'warm'|'measure'|'cycle'|'done', at:0, i:0, t0:0, move:0, warAt:-1, minMs:0, minMax:0, accMs:0, accN:0, accMax:0,
+const B = { st:'' as ''|'probe'|'ff'|'settle'|'warm'|'measure'|'cycle'|'soak'|'done', at:0, i:0, t0:0, move:0, warAt:-1, minMs:0, minMax:0, accMs:0, accN:0, accMax:0,
   hash:0, from:0, ffSecs:0, a:{ x:0, y:0, men:0 } as Spot, b:{ x:0, y:0, men:0 } as Spot, ph:new Stat(), rows:[] as string[], bar:null as HTMLElement | null, info:null as HTMLElement | null,
   si:0, round:0, hold:0, text:'', json:null as unknown };
 const zAt = (css: number) => css*cam.dpr/RS;
@@ -276,6 +285,12 @@ function benchCard(){
 }
 function benchStart(){
   benchCard();
+  if (SOAK){   // (the match as it comes: no fast run)
+    startBench(BENCH_SEED,BENCH_CODE); toggleBuildPanel(false); over();
+    B.st='soak'; B.t0=SK.at=performance.now(); SK.tick0=W.tickN;
+    if (card){ card.style.top='auto'; card.style.bottom='12px'; card.style.transform='translateX(-50%)'; }
+    return;
+  }
   startBench(BENCH_SEED,BENCH_CODE);
   toggleBuildPanel(false);
   over();
@@ -345,6 +360,38 @@ function benchFrame(counted: boolean){
     if (B.info) B.info.textContent=`Measuring ${B.i+1} of ${PHASES.length}: ${Q.name==='moving' ? 'the camera moving' : `the ${Q.name} view`}${B.st==='warm' ? ' (settling)' : B.st==='cycle' ? ` · round ${B.round+1} of ${ROUNDS}, ${STATES[SEQ[B.si].k].name}` : ''} · the match at minute ${f1(W.tickN/1200)}`;
   }
 }
+/** A frame of the soak: counted into its minute; at the minute's end a row, and the camera to the next view. */
+function soakFrame(ms: number){
+  const now=performance.now();
+  if (client.state==='play' && !document.hidden){
+    SK.n++; if (ms>SK.max) SK.max=ms; if (ms>50) SK.o50++; if (ms>100) SK.o100++;
+    const hm=heapMB(); if (hm<SK.lo) SK.lo=hm; if (hm>SK.hi) SK.hi=hm;
+  }
+  if (now-SK.at<60000) return;
+  const secs=(now-SK.at)/1000;
+  SK.rows.push({ min:SK.rows.length+1, game:W.tickN/1200, view:SOAK_VIEWS[SK.view], fps:SK.n/secs, max:SK.max, o50:SK.o50, o100:SK.o100, clock:(W.tickN-SK.tick0)/(secs*20)*100,
+    heapLo:SK.lo===Infinity ? 0 : SK.lo, heapHi:SK.hi, people:W.humans.length, armies:W.armies.length });
+  SK.at=now; SK.tick0=W.tickN; SK.n=SK.max=SK.o50=SK.o100=SK.hi=0; SK.lo=Infinity;
+  if (B.bar) B.bar.style.width=`${Math.min(100,SK.rows.length/SOAK*100)}%`;
+  if (B.info) B.info.textContent=`The match as it comes: ${SK.rows.length} of ${SOAK} minutes · game minute ${f1(W.tickN/1200)}`;
+  if (SK.rows.length>=SOAK){ B.st='done'; soakResults(); return; }
+  SK.view=(SK.view+1)%SOAK_VIEWS.length; fronts();
+  const v=SOAK_VIEWS[SK.view]; if (v==='overview') over(); else near(B.a,v==='close-up' ? 8 : 3);
+}
+function soakResults(){
+  const R=SK.rows, q=(k: keyof SoakRow) => R.map(r => r[k] as number);
+  const sum=(a: number[]) => a.reduce((x,y) => x+y,0), first=R.slice(0,Math.min(5,R.length)), last=R.slice(-Math.min(5,R.length));
+  const lo=(a: SoakRow[]) => Math.min(...a.map(r => r.heapLo || Infinity));
+  const head=`Ducat soak · build ${build()} · protocol ${PROTOCOL} · ${new Date().toISOString().slice(0,16).replace('T',' ')}\n${device()}\n`
+    + `Match: Europe, seed ${BENCH_SEED}, 64 kingdoms, played as it comes for ${R.length} minutes · res ${resText()}\n`
+    + `Frames: ${f0(sum(q('fps'))/R.length)} a second on average, the slowest ${f0(Math.max(...q('max')))} ms; over 50 ms ${sum(q('o50'))}, over 100 ms ${sum(q('o100'))} · clock ${f0(Math.min(...q('clock')))}% at the least\n`
+    + `Heap (lowest in a minute, i.e. after its collections): ${f1(lo(first))} MB in the first 5 minutes, ${f1(lo(last))} MB in the last 5; the highest ${f1(Math.max(...q('heapHi')))} MB\n\n`;
+  const rows=['  min  game view       fps  max ms  >50 >100 clock  heap lo-hi MB  people armies',
+    ...R.map(r => `${pad(String(r.min),5)}${pad(f1(r.game),6)} ${r.view.padEnd(9)}${pad(f0(r.fps),5)}${pad(f0(r.max),8)}${pad(String(r.o50),5)}${pad(String(r.o100),5)}${pad(f0(r.clock),5)}%  ${pad(f1(r.heapLo),6)}-${f1(r.heapHi).padEnd(6)}${pad(String(r.people),7)}${pad(String(r.armies),7)}`)];
+  B.text=`${head}${rows.join('\n')}\n\nUA: ${navigator.userAgent}`;
+  B.json={ mode:'soak', build:build(), protocol:PROTOCOL, seed:BENCH_SEED, res:resText(), device:device(), rows:R, quality:qualityLog.slice() };
+  showCard('Soak results','Copy this and send it.',B.text,true);
+}
 function nextPhase(now: number){
   B.i++;
   if (B.i<PHASES.length){ B.st='warm'; B.at=now; PHASES[B.i].go(); }
@@ -389,13 +436,14 @@ const hook: PerfHook = {
     counting=!ff && client.state==='play' && !document.hidden && ms<1000;
     paintN=0;
     if (counting){
-      const v=viewOf(), due=dueIn(ms), q=client.online ? behind() : 0, d=renderDpr(); cur=v;
+      const v=viewOf(), due=dueIn(ms), q=client.online ? behind() : 0, d=cam.dpr; cur=v;   // (the map's resolution in force: the overview's own lower one too, since v206)
       byView[v].frame(ms,sim,draw,rest,dTicks,due,q,d); all.frame(ms,sim,draw,rest,dTicks,due,q,d); live.frame(ms,sim,draw,rest,dTicks,due,q,d);
       paintTo[0]=byView[v]; paintTo[1]=all; paintTo[2]=live; paintN=3;
       if (B.st==='measure'){ B.ph.frame(ms,sim,draw,rest,dTicks,due,q,d); paintTo[paintN++]=B.ph; }
       else if (B.st==='cycle' && B.hold>=SKIP && SEQ[B.si].c){ const c=CS[B.i][SEQ[B.si].k]; c.frame(ms,sim,draw,rest,dTicks,due,q,d); paintTo[paintN++]=c; }
     }
-    if (B.st && B.st!=='ff' && B.st!=='done' && B.st!=='probe') benchFrame(counting);
+    if (B.st==='soak') soakFrame(ms);
+    else if (B.st && B.st!=='ff' && B.st!=='done' && B.st!=='probe') benchFrame(counting);
     const now=performance.now();
     if (now-liveAt>=1000 && boxText){ liveAt=now; boxText.textContent=live.n ? liveText() : (ff ? 'benchmark: the fast run…' : 'no game on screen'); live.reset(); }
     if (mc && paintN){ postAt=performance.now(); mc.port2.postMessage(0); }

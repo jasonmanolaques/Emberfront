@@ -169,6 +169,47 @@ Checks:
 | the same: both connections silent for 8 s (a relay holding their data) | noticed after 4.3 s; both back 0.4 s after the network returned, level at once; the same tick at the end, no player out of step |
 | `loadtest --matches 50 --secs 90 --slow 2 --drop 2 --liars 1`: 1500 players, in each match 2 frozen for 15 s, 2 dropped for 10 s, 1 wrong fingerprint (the test suite running beside it) | server 15.0% of a core (0.30% a match), 167 MB (1.3 MB a match, the turn logs in it); turns p50 100.2, p99 110.2, max 160.5 ms; the 100 frozen 0 turns behind after; the 100 dropped all back with every turn, level 78 ms (p50) and 139 ms (max) after reconnecting, no `leave`; the 50 liars told, no one else |
 
+### M6: the architecture, measured (v205)
+
+The three rewrites the plan asked about, each prototyped or measured where this container can measure it. None is done: each is longer than a milestone, and none pays for itself on what was measured here.
+
+**(c) People in typed arrays instead of objects.** Measured on a real game state (seed 23 at 40 min, 2771 people; `state-probe`, a scratch tool): one pass reading the 14 fields the hot passes read, over every person, takes 31.7 µs with the objects and 9.2 µs with typed arrays when warm (3.4×), and 47.4 against 10.3 µs cold (4.6×). A war tick makes about six such passes over some 4000 people, so typed arrays would save 0.3–0.5 ms of a 2.5 ms tick: 10–18% at best. The rest of each pass is its own logic (who works where, who walks to what, who fights whom), which typed arrays don't make quicker. A person has 51 fields, one of them a path object, read and written in 42 files. **Not worth it**: the gain is less than the machine's own noise between runs, for a rewrite of the population code.
+
+**Can the world be written out (a snapshot, for a reload or crash mid-match)?** Partly measured: `v8.serialize` of the world object `W` at 40 min is 4.5 MB in 6 ms and read back in 8 ms (1.93 MB gzipped; the land's tiles 2.4 MB of it, the people 1.2 MB, the armies 0.9 MB). But `W` is not the whole game. Its random numbers are two closures with their state hidden inside, and the map's typed arrays (owner, plots, regions) live outside it, as do 91 top-level variables and 88 top-level tables in 19 of the simulation's 42 files (route caches, lists kept between ticks, counters). A snapshot that keeps a reloaded browser in step must write out every one of them, exactly. **Cost**: an audit of those 179 places, the random state made readable, a writer and reader for each, and a test that a game reloaded at any tick plays on to the same fingerprint. That is about a milestone and a half, so it waits for a yes. Sending it would take 2–3 s over 10 Mbit, inside the 15 s target. Until then, M5's rejoin covers a dropped connection, the common case, and a reloaded page does not come back.
+
+**(b) The simulation in a Web Worker.** Not prototyped, because it is not a part that can be tried alone: the drawing and all the panels read the world directly, every frame (people's places, armies, the owner of each tile, each kingdom's numbers, buildings, research). In a worker, the page would need a copy of all that each tick. The people alone would be about 128 KB a tick, 2.5 MB/s, plus every tile that changed hands and every panel's numbers, and either a SharedArrayBuffer (the site and everything it loads served cross-origin isolated, the Discord avatars too) or a copy posted each tick. **The gain** would be the simulation's share of each frame: 1.2 ms at full speed, 13–14 ms at 4× slower (M3). That is the biggest single cut left at 4× slower, and nothing at full speed, where frames are already on time. **The cost** is a rewrite of how every panel and the renderer read the game: several milestones. **Recommended only if real devices at 4×-slow speeds matter** (old phones), and only after `?perf` numbers from such a phone show the simulation, not the paint, is what holds them back.
+
+**(a) A WebGL renderer (PixiJS) for the map, borders and units.** Cannot be measured here: this container has no graphics card, and Chromium draws even WebGL in software (SwiftShader), so any number would be the emulator's. What can be said from the numbers: at full speed the drawing's own code is 1.9 ms a frame in the normal view, and the browser's paint 5.8 ms in this container's software canvas. A real device paints the 2D canvas on its graphics card already. **Recommended**: first run `?bench` on two or three real devices (a laptop with a 2× screen, a mid phone) and look at the paint column. If it is the paint that misses 60 fps there, a WebGL map is worth a prototype. If it is the drawing code or the simulation, it is not.
+
+### M7: gameplay changes, proposed (none made)
+
+Each measured with `simbench --war 20` on seeds 5, 11 and 23, the change and v205 side by side (ms a tick in the world war):
+
+| change | war tick avg (3 seeds) | p99 | people at the end | what players would notice |
+|---|---|---|---|---|
+| v205 as it is | 2.53 / 2.64 / 2.43 (mean 2.53) | 6.35 / 10.03 / 6.53 | 4171 / 4011 / 4098 | |
+| E1: bots think half as often (every 2.2–7 s, not 1.1–3.5 s) | 2.61 / 2.35 / 2.43 (mean 2.46, **−3%**) | 6.33 / 7.18 / 5.32 | 4596 / 3693 / 4207 | bots answer an attack or a free region up to twice as late; the world war came at 32.6–36.7 min against 33.5–37.1 |
+| E2: births 25% slower (a person every 227 food, not 170) | 2.04 / 2.64 / 2.15 (mean 2.28, **−10%**) | 6.06 / 7.81 / 6.46 | 3187 / 4214 / 3017 (−14%) | smaller kingdoms and armies; slower growth after a war's losses; the world war 3.6 min later on average |
+
+Both are small next to the machine's ±20% noise between runs, and neither comes near the 1.5 ms average. From the three seeds the war tick costs about 0.5 ms plus 0.5 ms for every thousand people. **An average of 1.5 ms would need about 2000 people in the late game, half of today's.** Players would see armies half the size and kingdoms with half the villagers, which is a different game. **Recommended: none of these.** In the browser a tick is played in parts between frames (M4), so at full speed the simulation costs 1.2 ms a frame and holds the clock at 100%. The per-tick average target matters less than it reads.
+
+### M8: release polish (v206)
+
+**A quality setting** (the title bar's button beside the language's; kept in the browser): **Auto** fits the resolution to the frames, as before. **High** always draws at the screen's own resolution. **Low** always draws at half of it, at most 1× and at least 0.75×: on a 2× screen 1×, on an ordinary one 0.75×. `?res=` in the address still overrides it.
+
+**The overview in two layers** (`render.ts`: `drawScreen`; `camera.ts`: `setOverviewDpr`, `viewTop`). The overview's map is a picture of one pixel a tile, stretched, so a sharp screen's every pixel adds little to it. Over the overview the map is now drawn at half the screen's resolution (at least 1×: on an ordinary screen nothing changes). The kingdoms' and lands' names, the armies' flags with their numbers, the outbids' gold and the floating numbers go into a second canvas above it, at the screen's own resolution. The switch comes with the zoom, which keeps going across it. The second layer exists only while it is used. With High, everything is one layer at full resolution, as before. In Auto, the frame-fitting doesn't try steps that change nothing on screen there.
+
+A against B on the same match (`browserbench --mode ab --views overview --dpr 2`, 1440×900 at 2×, 8 rounds; ms a frame):
+
+| overview, 2× screen | fps | drawing | browser paint | frame p95 / max |
+|---|---|---|---|---|
+| A: one layer at 2× | 49 | 14.2 | 4.5 | 33.3 / 50 |
+| B: map at 1×, names at 2× | **56** | **1.0** | 15.1 | 33.3 / **33** |
+
+The names' blending, which was most of the drawing at 2×, now happens in the browser's paint of the second layer. In this container that is in software. On a device with a graphics card the two layers are put together by the graphics card, so the gain there should be larger than here. The names and numbers are as sharp as before, pixel for pixel in a side-by-side screenshot. The map's dots and borders are a little coarser.
+
+**The hour-long soak** (`browserbench --mode soak`, `?bench&soak=N`): the bench's match played as it comes for N real minutes, the camera moved each minute between the overview, the biggest battle and close up. Each minute it records the frames (a second, the slowest, over 50 and 100 ms), the game's clock and the heap (lowest and highest), plus the garbage collector's pauses in 10-second traces at minutes 5, 20, 35 and 50. Results under "The release, before and after" below.
+
 ## Tools
 
 ### `tools/perf/simbench.mjs`: the simulation alone, in plain node
