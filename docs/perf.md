@@ -125,6 +125,50 @@ The close-up gains less: its trees and buildings are still drawn tile by tile ev
 
 At full speed the frames were already quick enough, so nothing changes there. Still short of 30 at 4× slower: what is left of a frame is a tick of the simulation (13–14 ms at 4× slower), the drawing's own code (12 ms) and this container's software paint (25–30 ms, much of it fixed costs that fewer pixels don't reduce). The simulation is M4's. The paint is not a real device's cost, since there a graphics card does it.
 
+### M4: the simulation's own cuts (v205)
+
+Four changes, each exact: the same game to the tick. `simbench --compare` found the same fingerprint every game minute of all three seeds, and the golden test is unchanged.
+
+- **The way between two blocks, kept** (`roads.ts`: `coarse`). An army's or a rider's long route starts with a search over the coarse grid (4×4-tile blocks, 304×248 on Europe), with costs that change only when the ground does. The same pair of blocks is asked for again and again (an army sent back and forth, riders between the same barracks and front), so each answer is kept, 2048 at most, until the costs change. 12% to 29% of the searches were answered from it.
+- **The tables made at the match's start** (`warmWays`). The first army order of a match built the route search's tables and the coarse costs on the spot, 1.2 million tiles' worth, with a full garbage collection after: the slowest tick of the whole run in two seeds (seed 5 tick 2000: 54–86 ms; seed 23 tick 4343: 65–83 ms). They are now made when the match begins, along with the map's other tables.
+- **The coarse search's inner loop** (`coarseOn`): the heap's pop and push inlined, its arrays held in locals. The same steps in the same order on the same float32 values.
+- **A kingdom's fall, over its own ground only** (`war.ts`: `annex`). When a castle falls, the loser's land is freed tile by tile. That looked at all 1.2 million tiles of the map, which was most of a 15–22 ms slice of the tick. Now it looks only at the box round every tile the kingdom ever held, row by row: the same tiles in the same order. That slice is now 10–12 ms.
+
+A against B in one run on the same machine (`simbench --war 20`, v204 and v205 side by side, each on its own core; times in ms, a tick's longest part being the most a frame waits for the simulation in the browser, where ticks are cut into parts):
+
+| seed | tick before the war: avg / max | v205 | tick in the war: avg / p99 / max | v205 | longest part before the war: p99 / max | v205 | longest part in the war: p99 / max | v205 |
+|---|---|---|---|---|---|---|---|---|
+| 5 | 1.75 / 59.5 | 1.78 / **36.0** | 2.68 / 8.88 / 23.8 | 2.77 / **6.70** / 21.5 | 2.12 / 47.8 | 2.22 / **17.9** | 1.70 / 16.2 | 1.87 / 15.7 |
+| 11 | 1.98 / 31.3 | 1.97 / **22.9** | 3.01 / 10.90 / 35.7 | 3.00 / 10.38 / 38.7 | 2.03 / 29.3 | 1.96 / **14.4** | 2.42 / 10.1 | 2.46 / 30.3* |
+| 23 | 1.91 / 64.1 | 1.89 / **42.8** | 2.58 / 7.31 / 31.5 | 2.53 / 7.39 / 23.4 | 2.12 / 30.5 | 2.22 / **22.4** | 2.08 / 13.8 | 2.03 / 18.8 |
+
+\* Seed 11's 30.3 ms part (tick 53616) was the machine, not the game: replayed alone (`--at 53616`), that tick takes 4.1 ms and its longest part 0.5 ms. This machine's timings vary by ±20% from run to run, which is why A and B ran side by side.
+
+The spikes are a third to two thirds lower. The average is the same, and that was expected. **Against the targets** (plain node: avg ≤1.5 ms, p99 ≤4, max ≤12):
+
+- **Average: not met** (2.5–3.0 ms in the war). The profile has no single function left to cut: 72% of a war tick is the half-dozen passes over all 4000 people (sorting them out, regrouping, walking, posting, counting), and the time is in their first reads of each person, i.e. memory. Each person is an object of 51 fields, all of one hidden shape, with boxed numbers. Laying them out in typed arrays is M6's prototype, and it is a rewrite of the population code, so it waits for a yes.
+- **p99: not met** (6.7–10.4 ms): the same passes on busy ticks.
+- **Max: not met in node** (21–39 ms ticks). In the browser it matters less: a tick is played in parts between frames, and in the war a frame waits at most 1.9–2.5 ms for the simulation 99 times in 100. The longest parts left, 15–22 ms, are a route search's first slice when an army is ordered across the map, and a kingdom's fall (annex, then the census of every plot). At 4× slower those become 60–90 ms frames, a few times a match.
+
+### M5: online at scale (v205)
+
+- **A browser that stops reading is cut off.** When the turns the server holds for one browser pass a megabyte (`SLOW_BYTES`: past what the operating system already holds for its socket, ten minutes and more of normal turns), its connection is closed. Before, the server held them without end. Nobody else waits for a slow browser either way.
+- **Out of step, by majority.** Every 50 turns each browser sends a fingerprint of its game. The server waits for all the match's players (at most 30 s) and takes the fingerprint most of them have for the game. A player whose fingerprint differs is told so, that player alone, once. Before, the first fingerprint to arrive was taken for the game, so one browser in error made the whole match look out of step. The server counts these (`/health`) and logs each with its turn.
+- **Coming back after a dropped connection.** A player whose connection drops in a match keeps their place for 90 s (`GRACE_MS`), unless they left it (close code 1000) or closed or reloaded the page (1001). Their browser still has its game. It tries again every second, sends the token its `start` gave and the last turn it had, gets the turns it missed (the server keeps the last three minutes, `LOG_TURNS`), plays them through, and is back. A connection that goes silent (a network gone without a word, which can leave a socket open for minutes) is noticed after 4 s with no turn (turns come ten a second), and made again. Past the 90 s they have left, as before (`leave`), and a 1v1 opponent's wifi blip no longer hands over the win. Not covered: a browser that reloads or crashes has no game to come back with. That needs the whole game sent from a healthy browser (a snapshot), which needs every part of the simulation's state written out and read back, M6's question.
+- `PROTOCOL` is 19.
+
+Checks:
+
+| check | result |
+|---|---|
+| `loadtest --matches 3 --liars 2`: 2 players a match send a wrong fingerprint | the 6 told they are out of step, once each; the 84 others not |
+| `loadtest --matches 1 --cmd 0.01 --slow 2 --stall 80`: 40 times the normal traffic, 2 stop reading | both cut off after 22 s; the others' turns on time (p99 104.8 ms) |
+| `loadtest --matches 2 --drop 3 --away 10`: 6 players lose their connection for 10 s | all 6 back with every turn, none missed, 7 ms after reconnecting to be level; no `leave` |
+| the same with `--grace 5` | all refused, and every other player saw their `leave` |
+| two Chromium players in a 1v1 (`rejoin-check`): one's socket closed | back and level 1.1 s after the drop |
+| the same: both connections silent for 8 s (a relay holding their data) | noticed after 4.3 s; both back 0.4 s after the network returned, level at once; the same tick at the end, no player out of step |
+| `loadtest --matches 50 --secs 90 --slow 2 --drop 2 --liars 1`: 1500 players, in each match 2 frozen for 15 s, 2 dropped for 10 s, 1 wrong fingerprint (the test suite running beside it) | server 15.0% of a core (0.30% a match), 167 MB (1.3 MB a match, the turn logs in it); turns p50 100.2, p99 110.2, max 160.5 ms; the 100 frozen 0 turns behind after; the 100 dropped all back with every turn, level 78 ms (p50) and 139 ms (max) after reconnecting, no `leave`; the 50 liars told, no one else |
+
 ## Tools
 
 ### `tools/perf/simbench.mjs`: the simulation alone, in plain node
@@ -166,7 +210,7 @@ It serves `dist/` on a port of its own (localhost only), opens `?bench` in Playw
 ### `tools/perf/loadtest.mjs`: the server under load, here only
 
 ```
-node tools/perf/loadtest.mjs [--matches 50] [--players 30] [--secs 60] [--cmd 2] [--slow 2] [--stall 15]
+node tools/perf/loadtest.mjs [--matches 50] [--players 30] [--secs 60] [--cmd 2] [--slow 2] [--stall 15] [--drop 2] [--away 10] [--grace 90] [--liars 1] [--cut 1048576]
 ```
 
-It starts a server of its own on a free localhost port, with accounts off: every database and Discord setting is removed from its environment. It then fills the server with players that run no game. Each joins a Grand Ducat lobby (30 to a match, the most the game allows) and plays its part of the lockstep as a browser does: it reads every turn, sends its fingerprint every 50 turns and gives a command at random moments, every `--cmd` seconds on average. `--slow N` makes N players of each match stop reading their connection for `--stall` seconds, as a frozen tab or a phone in a tunnel would. The report gives the server's CPU and memory in all and per match, each player's bytes per second, the spacing of turns as players receive them, the time from a command to the turn that carries it, and desyncs, errors and drops. It never connects to another host.
+It starts a server of its own on a free localhost port, with accounts off: every database and Discord setting is removed from its environment. It then fills the server with players that run no game. Each joins a Grand Ducat lobby (30 to a match, the most the game allows) and plays its part of the lockstep as a browser does: it reads every turn, sends its fingerprint every 50 turns and gives a command at random moments, every `--cmd` seconds on average. `--slow N` makes N players of each match stop reading their connection for `--stall` seconds, as a frozen tab or a phone in a tunnel would. `--drop N` makes N players a match lose their connection for `--away` seconds and come back with their token. `--grace` shortens the server's wait for them. `--liars N` makes N players a match send wrong fingerprints. `--cut` sets the server's limit on unread turns. The report gives the server's CPU and memory in all and per match, each player's bytes per second, the spacing of turns as players receive them, the time from a command to the turn that carries it, and desyncs, errors and drops. It never connects to another host.

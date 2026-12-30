@@ -602,7 +602,9 @@ export function annex(loser: number, winner: number){
   });
   if (L.alive){ L.alive=false; for (let $i=0, $L=W.attacks; $i<$L.length; $i++) { const A=$L[$i]; if (A.att===loser) A.done=true; } on.eliminated(loser,winner); }
   const freed=new Set<number>();
-  for (let t=0;t<NT;t++) if (owner[t]===loser){ if (region[t]) freed.add(region[t]); setOwner(t,0); }
+  // (since v205 only the box round every tile it ever held, row by row: the same tiles in the same order as the whole map's 1.2 million, which
+  // were a 10-20 ms tick part when a kingdom fell)
+  if (L.x1>=L.x0) for (let y=L.y0;y<=L.y1;y++) for (let t=y*TW+L.x0, e=y*TW+L.x1;t<=e;t++) if (owner[t]===loser){ if (region[t]) freed.add(region[t]); setOwner(t,0); }
   // the rightful claim (half price, shown green) is the winning side's alone (since v196): the castle's stormer, and its allies in the war. A
   // kingdom at war with the loser on its own, in another war, takes what it occupies (above), but has no claim to the rest
   const until=W.tickN+CLAIM_TICKS, side=winners.filter(o => o===winner || allied(o,winner));

@@ -18,6 +18,7 @@ import { botThinkSteps } from './bots';
 import { claimGrand, riseRival, chooseSide, capitulate, grandSteps } from './worldwar';
 import { populationSteps, resetWalks, resetRooms, soldierMax, foundBonus } from './population';
 import { fortUpkeep } from './war';
+import { warmWays } from './roads';
 import { resetWar, reinforceAll, endWar, acceptPeace, acceptPeaceSteps, armyOrder, armyOrderSteps, deescalate, declareWar, armyOf, A_HOME, P_GOALS, P_WHITE } from './war';
 import { buildRegions, resetRegions, updateRegions, region, landHooks } from './regions';
 import { resetStories, updateStories } from './story';
@@ -134,7 +135,7 @@ export function startMatch(t: number, rivals: number | string[], me?: string, pl
   else for (let i=0;i<(rivals as number);i++) add(i+2,undefined,false);
   if (named) tellApart(N);
   W.M=N.length; W.contact=new Int32Array(W.M*W.M);
-  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
+  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M); warmWays();
   spawnNation(mine,b[0],b[1]);
   const caps=[mine.capTile];
   for (let i=2;i<W.M;i++){
@@ -222,7 +223,7 @@ function startReal(b: [number, number], rivals: number | string[], me?: string, 
   chosen.forEach((c,i) => N.push(makeNation(i+2,c.country,false)));
   if (Array.isArray(rivals)) tellApart(N);
   W.M=N.length; W.contact=new Int32Array(W.M*W.M);
-  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
+  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M); warmWays();
   spawnNation(meN,b[0],b[1]);
   // each at its capital, or as near it as there is room (close capitals push each other apart)
   chosen.forEach((c,i) => { const n=N[i+2], blk=findBlock(c.tile%TW,(c.tile/TW)|0,6) ?? roomElsewhere(); if (blk) spawnNation(n,blk[0],blk[1]); else n.alive=false; });

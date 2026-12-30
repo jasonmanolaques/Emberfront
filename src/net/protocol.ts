@@ -4,7 +4,7 @@
    browser plays every turn's TICKS_PER_TURN steps after putting the turn's commands in the queue, so all of them compute the same game.
    Shared by the server and the browser: plain types and numbers only. */
 
-export const PROTOCOL = 18;              // bumped when the messages change: a browser and a server of different versions don't play together
+export const PROTOCOL = 19;              // bumped when the messages change: a browser and a server of different versions don't play together
 export const TURN_MS = 100;             // a turn every 100 ms...
 export const TICKS_PER_TURN = 2;        // ...of two steps (the game runs 20 steps a second on the clock)
 export const LOBBY_MS = 60_000;         // a Grand Ducat lobby is open 60 s (the other modes' times are in QUEUE, in step with it)
@@ -54,10 +54,10 @@ export interface LobbyInfo { id: string; mode: QueueMode; map: string; left: num
 
 /** From the browser. */
 export type ToServer =
-  | { type: 'hello'; v: number; sid?: string }                   // sid: this browser's own id, the same in all its tabs (since v157: one person, one player)
+  | { type: 'hello'; v: number; sid?: string; rejoin?: { token: string; from: number } }   // sid: this browser's own id, the same in all its tabs (since v157: one person, one player); rejoin: back into the match its connection dropped out of (since v205: the token its 'start' gave, and the last turn it had)
   | { type: 'join'; lobby: string; name: string; code: string; style: string; font?: string }    // into that lobby, out of any other (again while in it: a new name or flag)
   | { type: 'team'; team: number }                                // in a 2v2 lobby: the team to play on (1..10, a colour of TEAM_COLORS in sim/modes.ts; 0: none yet)
-  | { type: 'leave' }                                             // out of the lobby (in a match: close the socket, there is no coming back)
+  | { type: 'leave' }                                             // out of the lobby (in a match: close the socket with code 1000, for good)
   | { type: 'cmd'; c: unknown }                                   // a command for the game (sim/state.ts Command; the server sets its nation)
   | { type: 'hash'; turn: number; h: number }
   | { type: 'result'; won: boolean; peak: number };                // his match is decided for him (won, or his kingdom fell), or he leaves it: once a match
@@ -66,8 +66,9 @@ export type ToServer =
 export type ToClient =
   | { type: 'welcome'; v: number; online: number; playing: number }
   | { type: 'lobbies'; lobbies: LobbyInfo[]; joined: string | null; team?: number; online: number; playing: number }   // the queue, soonest first (joined: the lobby this browser is in; team: its 2v2 team, since v172)
-  | { type: 'start'; seed: number; map: string; me: number; humans: string[]; nicks: string[]; styles: string[]; fonts?: string[]; rivals: number; turnMs: number; ticksPerTurn: number; mode: QueueMode; teams?: number[] }   // (mode and teams since v172: teams[i] the team of humans[i], in a 2v2)
+  | { type: 'start'; seed: number; map: string; me: number; humans: string[]; nicks: string[]; styles: string[]; fonts?: string[]; rivals: number; turnMs: number; ticksPerTurn: number; mode: QueueMode; teams?: number[]; token?: string }   // (mode and teams since v172: teams[i] the team of humans[i], in a 2v2)
   | { type: 'turn'; n: number; c: unknown[] }
-  | { type: 'desync'; turn: number }
+  | { type: 'rejoined'; turn: number }                            // back in the match (since v205): the turns it missed follow, up to this one
+  | { type: 'desync'; turn: number }                              // this browser's game differs from most players' since that turn (since v205 told to it alone)
   | { type: 'xp'; gained: number; xp: number; level: number }      // a logged-in player's XP for the match (after his 'result')
   | { type: 'error'; text: string };

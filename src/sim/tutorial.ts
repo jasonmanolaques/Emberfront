@@ -9,6 +9,7 @@ import { PW, PH, NP, TW, B_EMBASSY, B_BARRACKS, B_ELITE, B_ARCHERY, B_SMITHY, B_
 import { W, pType, pOwner, pCenter, pElite, pArch, pBuild, owner, type Nation } from './state';
 import { makeNation, placeCastle, findBlock, tellApart } from './sim';
 import { resetWar, armyOrder, armyOf, orderFor, A_HOME } from './war';
+import { warmWays } from './roads';
 import { resetStories } from './story';
 import { allocIsles } from './naval';
 import { RG, region, resetRegions, cedeRegion } from './regions';
@@ -48,7 +49,7 @@ export function startTutorial(me: Country | undefined, nick: string, style: stri
   P.gold=400;
   W.nations.push(P,R,F); tellApart(W.nations);
   W.M=W.nations.length; W.contact=new Int32Array(W.M*W.M);
-  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
+  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M); warmWays();
   for (let $i=0, $L=[[P,TUT_HOME],[R,TUT_ENEMY]] as const; $i<$L.length; $i++){ const $e=$L[$i], n=$e[0], name=$e[1];
     const s=TUT_SPOTS.find(p => p.name===name)!, r=tutRegion(name);
     const b=findBlock(s.x,s.y,8); if (!b || !r) return false;

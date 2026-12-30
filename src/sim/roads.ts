@@ -127,7 +127,15 @@ function* wayTiles(o: number, s: number, g: number, lane: Uint8Array | null, eff
    minutes, and the searches between them go straight to the coarse way meanwhile (since v164). */
 const FAIL_TICKS = 2400;
 const failed=new Map<number, number>();   // (the regions from and to, the effort and the stage → the tick it last failed)
-export const resetWays = () => { failed.clear(); blockFor=null; groundFor=null; roads.clear(); waiting=false; sLane=null; };
+/** The searches' tables, the ground's costs and the blocks' (each the size of the map, and the ground the same all match) made ready as a
+    match is set up (since v205), not by the first search, an army's first order a minute or two in: tens of megabytes made in one tick,
+    and the collector's pass after them, a tick of 60 to 80 ms. The same tables and costs as the first search would have made. */
+export function warmWays(){
+  fit(); ground();
+  const BW=Math.ceil(TW/4), BH=Math.ceil(TH/4);
+  blockCosts(BW,BH,(b: number) => Math.min(TH-1,((b/BW)|0)*4+2)*TW+Math.min(TW-1,(b%BW)*4+2));
+}
+export const resetWays = () => { failed.clear(); blockFor=null; groundFor=null; roads.clear(); waiting=false; sLane=null; coarseWays.clear(); coarseFor=null; };
 /* Each block's cost (the coarse grid's), worked out once a match (since v182): it is the ground's alone, and the ground does not change in a
    match. Before, each search worked it out again, block by block (a way across the map looked at nearly every block of it, tens of ms). */
 let blockCost=new Float64Array(0), blockFor: unknown=null;
@@ -160,51 +168,80 @@ const REOPEN = 10000;
 let cBW=0, cBH=0, cGoal=0, cGx=0, cGy=0, cCost=new Float64Array(0), cStamp=0, cN=0, cIt=0;
 /** The way from tile s to tile g on blocks of 4×4 tiles (land or water by the tile in the middle of each), as the tiles in the middle of the blocks. */
 function* coarse(s: number, g: number): Generator<void, number[], void> {
-  begin();
-  fit();
   const BW=Math.ceil(TW/4), BH=Math.ceil(TH/4), mid=(b: number) => Math.min(TH-1,((b/BW)|0)*4+2)*TW+Math.min(TW-1,(b%BW)*4+2);
   const bs=(((s/TW)|0)>>2)*BW+((s%TW)>>2), bg=(((g/TW)|0)>>2)*BW+((g%TW)>>2), gx=bg%BW, gy=(bg/BW)|0;
-  const stamp=++gSeq;
   const bc=blockCosts(BW,BH,mid);
-  cBW=BW; cBH=BH; cGoal=bg; cGx=gx; cGy=gy; cCost=bc; cStamp=stamp; cN=0; cIt=0;
-  gSeen[bs]=stamp; gCost[bs]=0; gFrom[bs]=-1; coarsePush(bs,coarseH(bs));
-  let r: number;
-  while ((r=coarseOn(SLICE))===0) yield;
-  waiting=false;
-  if (r<0) return [s,g];
-  const blocks: number[]=[]; for (let b=bg; b>=0; b=gFrom[b]) blocks.push(b);
-  blocks.reverse();
+  if (coarseFor!==bc){ coarseWays.clear(); coarseFor=bc; }
+  const key=bs*BW*BH+bg;
+  coarseStats.asked++;
+  let blocks=coarseWays.get(key);
+  if (blocks!==undefined) coarseStats.kept++;
+  else {
+    begin();
+    fit();
+    const stamp=++gSeq;
+    cBW=BW; cBH=BH; cGoal=bg; cGx=gx; cGy=gy; cCost=bc; cStamp=stamp; cN=0; cIt=0;
+    gSeen[bs]=stamp; gCost[bs]=0; gFrom[bs]=-1; coarsePush(bs,coarseH(bs));
+    let r: number;
+    while ((r=coarseOn(SLICE))===0) yield;
+    waiting=false;
+    if (r<0) blocks=null;
+    else { let n=0; for (let b=bg; b>=0; b=gFrom[b]) n++; blocks=new Int32Array(n); for (let b=bg; b>=0; b=gFrom[b]) blocks[--n]=b; }
+    if (coarseWays.size>=COARSE_KEEP) coarseWays.delete(coarseWays.keys().next().value!);
+    coarseWays.set(key,blocks);
+  }
+  if (!blocks) return [s,g];
   const out=[s]; for (let i=1;i<blocks.length-1;i++) out.push(mid(blocks[i])); out.push(g);
   return out;
 }
+/* The coarse ways found, by the blocks they run from and to (since v205). The search over the blocks goes by the blocks' costs alone
+   (blockCosts: the ground's, the same all match), from a fresh start each time (its tables stamped anew): the way between two blocks it
+   finds is the same every time it is asked. So a way asked for again (an army sent to the same place from the same barracks, a rider on the
+   same road: late in a world war, the same few dozen ways over and over, each up to tens of milliseconds) is the one found before, block
+   for block, not a search again. The oldest go first past COARSE_KEEP; the whole lot when the blocks' costs are worked out again. */
+const COARSE_KEEP = 2048;
+const coarseWays=new Map<number, Int32Array | null>();   // (first block × blocks + last block → the blocks of the way, null: none found)
+let coarseFor: Float64Array | null=null;
+/** How many coarse ways were asked for, and how many of them came from those kept (for the benches). */
+export const coarseStats = { asked: 0, kept: 0 };
 /** How far block b is from the coarse search's goal (a little more than the way there could cost: a little greedy). */
 function coarseH(b: number){ const BW=cBW, dx=Math.abs(b%BW-cGx), dy=Math.abs(((b/BW)|0)-cGy); return (dx+dy-0.59*Math.min(dx,dy))*1.2; }
 function coarsePush(t: number, k: number){ if (cN>=heap.length) return; let i=cN++; while (i>0){ const p=(i-1)>>1; if (heapK[p]<=k) break; heap[i]=heap[p]; heapK[i]=heapK[p]; i=p; } heap[i]=t; heapK[i]=k; }
-function coarsePop(){ const top=heap[0], lt=heap[--cN], lk=heapK[cN]; let i=0; for (;;){ let c=2*i+1; if (c>=cN) break; if (c+1<cN && heapK[c+1]<heapK[c]) c++; if (heapK[c]>=lk) break; heap[i]=heap[c]; heapK[i]=heapK[c]; i=c; } heap[i]=lt; heapK[i]=lk; return top; }
 /** The coarse search under way, `budget` steps further at most: 1 when it has come to the goal, -1 when it gives up, 0 when it is not done yet. */
 function coarseOn(budget: number): number {
-  const BW=cBW, BH=cBH, bg=cGoal, bc=cCost, stamp=cStamp, stop=cIt+budget;
-  let out=-1;
-  while (cN>0 && cIt<2000000){
-    if (cIt>=stop){ out=0; break; }
-    const it=++cIt;
-    const c=coarsePop(); if (c===bg){ out=1; break; }
+  // (since v205 worked through as the tile search is, searchOn: the tables in locals, the heap's steps and the distance to the goal written
+  // out in the loop, the eight neighbours in the same order; the same steps in the same order, the same ways. Before, coarsePop, coarseH and
+  // coarsePush were called for every block, on the module's own variables: a long way round a sea took 20 to 30 ms at once)
+  const BW=cBW, BH=cBH, bg=cGoal, bc=cCost, stamp=cStamp, stop=cIt+budget, gx=cGx, gy=cGy;
+  const HP=heap, HK=heapK, HL=heap.length, gS=gSeen, gC=gCost, gF=gFrom, cS=cShut, xC=xCost;
+  let n=cN, it=cIt, out=-1;
+  while (n>0 && it<2000000){
+    if (it>=stop){ out=0; break; }
+    it++;
+    const c=HP[0];
+    { const lt=HP[--n], lk=HK[n]; let i=0; for (;;){ let ch=2*i+1; if (ch>=n) break; if (ch+1<n && HK[ch+1]<HK[ch]) ch++; if (HK[ch]>=lk) break; HP[i]=HP[ch]; HK[i]=HK[ch]; i=ch; } HP[i]=lt; HK[i]=lk; }   // (pop)
+    if (c===bg){ out=1; break; }
     // (a little greedy, the search may come back to a block it has done, by a way a little shorter, and go on from it again: on a long
     // way round a sea that came to a million and more, half a second at a time. Past REOPEN steps each block is gone on from once only
     // (since v153); a way as good, give or take, and the ways found within REOPEN steps, nearly all of them, are what they were)
-    if (it>REOPEN && cShut[c]===stamp) continue;
-    const base=gCost[c];
-    if (cShut[c]===stamp && xCost[c]===base && base<32000) continue;   // (gone on from already, at this cost)
-    cShut[c]=stamp; xCost[c]=base;
+    if (it>REOPEN && cS[c]===stamp) continue;
+    const base=gC[c];
+    if (cS[c]===stamp && xC[c]===base && base<32000) continue;   // (gone on from already, at this cost)
+    cS[c]=stamp; xC[c]=base;
     const cx=c%BW, cy=(c/BW)|0, cc=bc[c];
     for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){
       if (!dx && !dy) continue;
       const nx=cx+dx, ny=cy+dy; if (nx<0 || ny<0 || nx>=BW || ny>=BH) continue;
       const k=ny*BW+nx, ng=base+(bc[k]+cc)*0.5*(dx && dy ? 1.414 : 1);
-      if (gSeen[k]===stamp && gCost[k]<=ng+1e-3) continue;   // (costs are kept in single precision: a way no better than the one known is no better)
-      gSeen[k]=stamp; gCost[k]=ng; gFrom[k]=c; coarsePush(k,ng+coarseH(k));
+      if (gS[k]===stamp && gC[k]<=ng+1e-3) continue;   // (costs are kept in single precision: a way no better than the one known is no better)
+      gS[k]=stamp; gC[k]=ng; gF[k]=c;
+      if (n<HL){   // (push, keyed by the cost so far and coarseH's distance to the goal)
+        const ex=Math.abs(nx-gx), ey=Math.abs(ny-gy), key=ng+(ex+ey-0.59*Math.min(ex,ey))*1.2;
+        let i=n++; while (i>0){ const p=(i-1)>>1; if (HK[p]<=key) break; HP[i]=HP[p]; HK[i]=HK[p]; i=p; } HP[i]=k; HK[i]=key;
+      }
     }
   }
+  cN=n; cIt=it;
   return out;
 }
 

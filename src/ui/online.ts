@@ -2,7 +2,8 @@
    The title screen's online part and this browser's link to the server (server/server.ts, src/net/protocol.ts): the next match counting
    down, with who joined it; a click on its card joins it. When the match begins the server says who you are; from then on the game moves only as the
    server's turns arrive (main.ts plays them: playTurns), your orders go to the server (sim.ts commandSink) and come back in a turn, the same
-   for every player. Leaving a match is for good: the page goes back to the title. */
+   for every player. Leaving a match is for good: the page goes back to the title. A connection that drops is tried again for REJOIN_MS,
+   and the game goes on from where it was (since v205). */
 import { $ } from './dom';
 import { toast } from './hud';
 import { client } from '../client';
@@ -40,7 +41,22 @@ export const net = {
   prints: new Map<number, number>(),   // the fingerprints sent, by turn (the last few: for tests and for a desync's report)
   retry: 0,
   resultSent: false,     // this match's result went to the server (once a match: protocol 'result')
+  token: '',             // in a match: what the server knows this browser by, to come back after a dropped connection (since v205)
+  got: 0,                // the last turn that came
+  lost: 0,               // when the connection to the match dropped (performance.now(); 0: connected)
+  heard: 0,              // when the server last said anything (performance.now())
 };
+/** How long a browser whose connection dropped in a match keeps trying to come back (the server waits 90 s: server.ts GRACE_MS). */
+const REJOIN_MS = 80_000;
+/** In a match the turns come ten a second: a connection silent this long is taken for dead (a network gone without a word, which can
+    leave a socket open for minutes), and made again. */
+const SILENT_MS = 4000;
+setInterval(() => {
+  const ws=net.ws;
+  if (!ws || !client.online || !net.up || performance.now()-net.heard<SILENT_MS) return;
+  ws.onclose=null; ws.onmessage=null; try { ws.close(4001,'silent'); } catch { /* gone already */ }
+  closed(ws);
+},1000);
 const NAME_KEY='emberfront.name', FLAG_KEY='emberfront.flag', FLASH_KEY='emberfront.flash', SID_KEY='emberfront.sid';
 /** This browser's own id, kept for good and shared by all its tabs: the server counts a person once however many tabs he has open, and
     lets him into one match at a time (since v157). */
@@ -72,15 +88,29 @@ function connect(){
   const url=serverUrl(); if (!url){ panel(); return; }
   let ws: WebSocket; try { ws=new WebSocket(url); } catch { panel(); return; }
   net.ws=ws;
-  ws.onopen=() => { net.up=true; net.everUp=true; net.retry=0; send({ type:'hello', v:PROTOCOL, sid:browserId() }); panel(); };
-  ws.onmessage=e => { let m: ToClient; try { m=JSON.parse(String(e.data)); } catch { return; } onMessage(m); };
-  ws.onclose=() => {
-    const wasPlaying=client.online;
-    net.ws=null; net.up=false; net.lobbies=[]; net.joined=null; want=null;
-    if (wasPlaying) leftMatch('Connection lost');
-    net.retry++; panel();
-    if (net.everUp || net.retry<3) setTimeout(connect,Math.min(30000,2000*2**net.retry));   // (the title keeps trying, more slowly each time)
+  ws.onopen=() => {
+    net.up=true; net.everUp=true; net.retry=0; net.heard=performance.now();
+    const back=client.online && net.lost && net.token ? { token:net.token, from:net.got } : undefined;   // (back into the match, since v205)
+    send({ type:'hello', v:PROTOCOL, sid:browserId(), rejoin:back }); panel();
   };
+  ws.onmessage=e => { net.heard=performance.now(); let m: ToClient; try { m=JSON.parse(String(e.data)); } catch { return; } onMessage(m); };
+  ws.onclose=() => closed(ws);
+  if (client.online) setTimeout(() => { if (net.ws===ws && !net.up){ ws.onclose=null; try { ws.close(); } catch { /* never open */ } closed(ws); } },5000);   // (coming back: no answer in 5 s, try again)
+}
+/** Connection ws is gone. */
+function closed(ws: WebSocket){
+  if (net.ws!==ws) return;
+  const wasPlaying=client.online;
+  net.ws=null; net.up=false; net.lobbies=[]; net.joined=null; want=null;
+  if (wasPlaying){
+    // the match goes on without us for now (since v205): its game waits here for the turns, and we try again every second for
+    // REJOIN_MS; once back, the turns missed come and are played through (main.ts plays a backlog fast)
+    const now=performance.now(); if (!net.lost) net.lost=now;
+    if (!net.token || now-net.lost>REJOIN_MS){ leftMatch('Connection lost'); return; }
+    toast('Connection lost: reconnecting…'); setTimeout(connect,1000); return;
+  }
+  net.retry++; panel();
+  if (net.everUp || net.retry<3) setTimeout(connect,Math.min(30000,2000*2**net.retry));   // (the title keeps trying, more slowly each time)
 }
 
 /** A match begins: every window opened from the title goes at once (the flags, the styles, the unit browser, the account menu,
@@ -108,14 +138,16 @@ function onMessage(m: ToClient){
     else if (!want && was && m.joined && m.joined!==was) toast('Not enough players: you are in the next match');   // (the server passed us on: server/queue.ts)
     autoTeam(); panel();
   }
-  else if (m.type==='error'){ want=null; if (!staleReload(m.text)) toast(m.text); panel(); }
+  else if (m.type==='error'){ if (client.online && net.lost){ leftMatch(m.text); return; } want=null; if (!staleReload(m.text)) toast(m.text); panel(); }   // (a match that couldn't be rejoined: gone)
   else if (m.type==='start' && !client.tutorial){   // (not under the tutorial: it left the lobby when it began)
     net.turns=[]; turn=null; turnLeft=0; net.played=0; net.desync=false; net.ticksPerTurn=m.ticksPerTurn; net.joined=null; net.lobbies=[]; net.resultSent=false;
+    net.token=m.token ?? ''; net.got=0; net.lost=0;
     commandSink.send=c => send({ type:'cmd', c });
     closeTitleWindows();
     startOnline(m.seed,m.map,m.me,m.humans,m.nicks,m.styles ?? [],m.rivals,m.fonts ?? [],{ mode:m.mode ?? 'grand', teams:m.teams });
   }
-  else if (m.type==='turn'){ net.turns.push({ n:m.n, c:m.c }); if (document.hidden) keepUp(); }   // (a tab in the background plays each turn as it comes: since v157)
+  else if (m.type==='turn'){ if (m.n<=net.got) return; net.got=m.n; net.turns.push({ n:m.n, c:m.c }); if (document.hidden) keepUp(); }
+  else if (m.type==='rejoined'){ net.lost=0; toast('Back in the match'); }   // (a tab in the background plays each turn as it comes: since v157)
   else if (m.type==='desync'){ net.desync=true; toast('Out of sync with other players'); }
   else if (m.type==='xp'){
     gainedXp(m);
@@ -154,7 +186,7 @@ let turn: Turn | null=null, turnLeft=0;
 /** How many turns wait to be played (the HUD shows it when the browser falls behind). */
 export const behind = () => net.turns.length;
 
-/** Out of the match (the connection closed, or the player chose to leave): back to the title. There is no coming back to it. */
+/** Out of the match (the player chose to leave, or the connection could not be had again): back to the title. There is no coming back to it. */
 export function leftMatch(why?: string){
   if (!client.online) return;
   client.online=false; commandSink.send=null; net.turns=[];

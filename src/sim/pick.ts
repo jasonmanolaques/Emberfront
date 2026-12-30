@@ -19,6 +19,7 @@ import { setOwner } from './territory';
 import { RG, region, resetRegions, cedeRegion } from './regions';
 import { makeNation, tellApart, placeCastle } from './sim';
 import { resetWar, lockWars } from './war';
+import { warmWays } from './roads';
 import { resetStories } from './story';
 import { allocIsles } from './naval';
 import { scanContacts, census } from './census';
@@ -85,7 +86,7 @@ export function beginPick(me: string | string[], rivals: string[] | number, nick
   for (let $i=0, $L=named; $i<$L.length; $i++){ const k=$L[$i]; if (taken.includes(k)) continue; taken.push(k); N.push(makeNation(N.length,k,false)); }
   tellApart(N);
   W.M=N.length; W.contact=new Int32Array(W.M*W.M);
-  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M);
+  resetWar(W.M); resetStories(W.M); allocIsles(); resetRegions(W.M); warmWays();
   setMode(rules.mode ?? 'grand',[0,...(rules.teams ?? [])]);   // (after resetWar: the teams are alliances)
   const spot=new Map<number, [number, number]>(), open: number[]=[];
   let land=0;
