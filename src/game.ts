@@ -26,6 +26,7 @@ import { resetPeople, spriteTier } from './render/people';
 import { resetSpeech, say, pick, LINES } from './render/speech';
 import { regionName, RG, region } from './sim/regions';
 import { beginPick, pickProblem, picking, pickLeft, cancelPick, type MatchRules } from './sim/pick';
+import { advance } from './sim/match';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 import { setupBuildPanel, toggleBuildPanel } from './ui/build';
 import { ui, log, toast, showHUD, checkEnd, onEliminated, onCapitalFell, onBuildingPlaced } from './ui/hud';
@@ -318,6 +319,8 @@ function afterTick(){
 let job: Generator<void, void, void> | null=null, jobWorld: unknown=null, jobMs=0;
 /** What a tick has taken lately, in milliseconds (an average, for how much of each frame the simulation is given). */
 export let tickMs=4;
+/** Told of each tick finished by the slices, with the milliseconds it took (the ?perf overlay, ui/perf.ts; since v203): null without one. */
+export const tickHook: { done: ((ms: number) => void) | null } = { done: null };
 /** A new game: the tick under way (if any) is let go. */
 export function dropTick(){ job=null; jobWorld=null; tickState.open=false; }
 /** Is a tick half done? */
@@ -334,7 +337,7 @@ export function stepSlices(until: number, more: () => boolean): number {
       if (!job){ if (!more()) break; job=tickSteps(); jobWorld=W.nations; jobMs=0; }
       const end=job.next().done, now=performance.now();
       jobMs+=now-t; t=now;
-      if (end){ job=null; tickMs+=(jobMs-tickMs)*0.1; done++; afterTick(); }
+      if (end){ job=null; tickMs+=(jobMs-tickMs)*0.1; done++; afterTick(); if (tickHook.done) tickHook.done(jobMs); }
       if (now>=until) break;
     }
   } catch (e){ job=null; throw e; }
@@ -379,6 +382,23 @@ export function startGame(){
   client.fonts=[]; client.fonts[PLAYER]=client.font;
   client.state='pick'; ui.banner.hidden=false; pickBanner();
   showHUD(false); fitCam();
+}
+/** The benchmark's match (?bench, ui/perf.ts; since v203): the standard Europe, from `seed`, kingdom `code` against 63 rivals drawn by the
+    game's own randomness, so the same on every machine; the 15 seconds of choosing run at once (the player's kingdom founded where the
+    choosing leaves room), then a bot plays it too, and no end card comes up. */
+export function startBench(seed: number, code: string){
+  leaveLobby();
+  client.online=false; client.tutorial=false;
+  client.mapIndex=Math.max(0,MAPS.findIndex(m => m.map==='europe-s'));
+  newGame(seed,'europe-s');
+  setPlayer(1);
+  beginPick(code,standardKingdoms('europe-s')-1,[''],[''],{ mode:'grand' });
+  client.fonts=[];
+  $('intro').hidden=true; $('scrim').hidden=true; $('leaveMatch').hidden=false;
+  while (!advance()){ /* the choosing, to its end */ }
+  W.nations[PLAYER].isPlayer=false;
+  client.overShown='lwd';
+  finishPick();
 }
 /** The banner over the map while the regions are chosen: the time left, and the region you hold. */
 export function pickBanner(){

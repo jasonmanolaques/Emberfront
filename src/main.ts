@@ -36,6 +36,7 @@ import { setupMenu } from './ui/menu';
 import { missing as i18nMissing } from './core/i18n';
 import { pulseTick } from './ui/pulse';
 import { units, UNIT_SIZE } from './sim/army';   // (the barracks, for the stress tests: window.emberfront.units)
+import type { PerfHook } from './ui/perf';
 
 let acc=0, last=performance.now(), hudAt=0;
 const STEP_BUDGET = 10;   // milliseconds of each frame the simulation may take (a frame is 16.7)
@@ -61,6 +62,9 @@ window.addEventListener('unhandledrejection',e => fault('promise',e.reason));
    by more than ONLINE_BEHIND turns, they go at their own pace whatever the camera does). */
 const CAM_FRAME_MS = 13, MOVE_SIM_MIN = 2, ONLINE_BEHIND = 8;
 let drawMs = 6;
+/** The performance overlay (?perf) or the benchmark (?bench) when the address asks for one (ui/perf.ts, since v203; loaded only then):
+    told of every frame's times. Without, this is all of it a frame pays for. */
+let perf: PerfHook | null = null;
 function frame(now: number){
   requestAnimationFrame(frame);   // (first: whatever fails below, the next frame comes)
   const frameMs=now-last, dt=Math.min(0.25,frameMs/1000); last=now;
@@ -70,7 +74,9 @@ function frame(now: number){
   // crawl for as long as the map was dragged)
   const simCap = camMoving(now) ? Math.max(MOVE_SIM_MIN,CAM_FRAME_MS-drawMs,dt*1000*0.2) : Infinity;
   let ran=0;   // (ticks this frame: the panels are brought up to date on a frame without one, when they can wait; since v182)
-  if (client.online){
+  const ff=!!perf?.busy;   // (the benchmark playing its match fast to the world war: its own ticks, as many as fit in the frame)
+  if (ff && perf){ try { ran=perf.ff(); } catch (e){ fault('simulation',e); } }
+  else if (client.online){
     // online: the game moves only by the server's turns (ui/online.ts), a tick at a time in slices like the game alone (below): each frame
     // the share of the turns' ticks its own time calls for (20 a second), more when turns pile up, much more when far behind
     try { const q=behind(); ran=playTurns(q>20 ? 40 : Math.min(sliceBudget(dt*20+Math.max(0,q-1)*net.ticksPerTurn*0.5,dt*1000),q>ONLINE_BEHIND ? Infinity : simCap)); if (client.state==='pick') pickBanner(); } catch (e){ fault('simulation',e); }
@@ -94,14 +100,16 @@ function frame(now: number){
     acc+=dt*client.speed;
     try { while (acc>=TICK){ acc-=TICK; if (advance()){ acc=0; finishPick(); break; } } pickBanner(); } catch (e){ acc=0; fault('choosing',e); }
   }
-  { const t0=performance.now();
-    try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
-    drawMs+=(Math.min(40,performance.now()-t0)-drawMs)*0.1;
-    qualityFrame(now,frameMs,t0-simT0,client.state==='play'); }   // (the picture's resolution fitted to how fast the frames come: since v202)
+  const t0=performance.now();
+  try { render(now, running ? dt*client.speed : (client.state==='play' ? 0 : dt)); } catch (e){ fault('drawing',e); }
+  const t1=performance.now();
+  drawMs+=(Math.min(40,t1-t0)-drawMs)*0.1;
+  qualityFrame(now,frameMs,t0-simT0,client.state==='play' && !ff);   // (the picture's resolution fitted to how fast the frames come: since v202)
   if (client.tutorial) tutorialFrame();
   pulseTick(now);
   // (a frame that ran the simulation leaves the panels to the next, up to 150 ms late: since v182)
   if (now>hudAt && client.state==='play' && (!ran || now>hudAt+150)){ try { updateHUD(now); refreshBuildPanel(); if (client.tutorial) updateTutorial(); } catch (e){ fault('panels',e); } hudAt=now+200; }
+  if (perf) perf.frame(frameMs,t0-simT0,t1-t0,performance.now()-t1,ff);
 }
 
 /* The browser may take the drawing surface away (a graphics process reset: the page goes on, but every canvas comes back blank, and a map drawn once would stay
@@ -114,6 +122,8 @@ new ResizeObserver(resize).observe(view);
 resize();
 newGame();
 requestAnimationFrame(frame);
+// the performance overlay and the benchmark (since v203): fetched and set up only when the address asks for them
+if (/[?&](perf|bench)\b/.test(location.search)) import('./ui/perf').then(m => { perf=m.setupPerf(); }).catch(e => fault('perf',e));
 
 // test hook
 function toSpawn(){ if (client.state!=='spawn'){ $('intro').hidden=true; $('scrim').hidden=true; client.state='spawn'; } }

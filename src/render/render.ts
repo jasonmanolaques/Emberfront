@@ -1095,11 +1095,11 @@ function drawFlags(now: number, zoom: number, vx0: number, vy0: number, vx1: num
 /** Screen (CSS) pixels a map tile must cover for the picture's tiles to be drawn (since v160 4, a pixel of the picture to a pixel of the
     screen at least: 2.5 before, where the picture was shrunk, its pixel art shimmering as the zoom moved, and a big screen needed so many tiles
     at the switch that they were made and let go again frame after frame). */
-const DETAIL_CSS = 4;
+export const DETAIL_CSS = 4;
 /** ...and below DETAIL_CSS, down to FAR_CSS, the far picture: the picture's copy made half as big (render/tiles.ts, since v193), so the map
     keeps its look twice as far out as before; below it the overview (which began at DETAIL_CSS before v193: a zoom out of a little over a
     half from the view a match begins at, and the map turned into its overview). */
-const FAR_CSS = 2;
+export const FAR_CSS = 2;
 /** Milliseconds a frame may spend making tiles, of the picture and far, those on screen first (since v160). Since v193 a tile is made in
     steps of a millisecond or less (render/tiles.ts), over as many frames as it takes, what is under it shown meanwhile: before, a tile was
     made whole, 3 to 20 ms (four times that on a slow machine), and the first one missing was always made, the frame late however long it

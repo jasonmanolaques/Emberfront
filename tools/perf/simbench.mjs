@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+/* The simulation's own speed and exactness, in plain node (milestone 2 of docs/perf.md).
+   Plays the in-game benchmark's match (ui/perf.ts startBench: Europe, 64 kingdoms, every one a bot's) for each seed, from the start to
+   --war minutes into its world war, each seed in a process of its own, one after another (two at once would share the machine's time):
+   every tick timed, the match's fingerprint (sim/match.ts stateHash) taken every game minute.
+
+     node tools/perf/simbench.mjs [--seeds 5,11,23] [--war 20] [--code FR] [--out run.json] [--compare base.json] [--bundle sim.mjs]
+                                  [--prof 2] [--cap 70]
+
+   --compare base.json: the fingerprints must be the same minute for minute (an exact change: the game plays as it did), and the times
+   are set side by side. --bundle: a simulation built elsewhere (another checkout: `node tools/perf/simbench.mjs --build-only out.mjs`
+   there) instead of this checkout's. --prof N: a CPU profile of N minutes of the world war of the first seed, written beside --out.
+   Not under vitest: its transform runs the simulation about 3.5 times slower than the game's own build does. */
+import { spawnSync } from 'node:child_process';
+import { writeFileSync, readFileSync, mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE=dirname(fileURLToPath(import.meta.url)), ROOT=resolve(HERE,'../..');
+const arg=(k, d) => { const i=process.argv.indexOf('--'+k); return i>=0 ? process.argv[i+1] : d; };
+const has=(k) => process.argv.includes('--'+k);
+
+/** The simulation bundled for node as the game's build bundles the page (rolldown: vite's own bundler). */
+async function bundle(out){
+  const { rolldown }=await import(join(ROOT,'node_modules/rolldown/dist/index.mjs')).catch(() => import('rolldown'));
+  const b=await rolldown({ input: join(HERE,'sim-entry.ts'), platform: 'node', logLevel: 'silent', cwd: ROOT });
+  await b.write({ file: out, format: 'esm' }); await b.close();
+  return out;
+}
+
+/* ---------- one seed (a child process): the match, timed ---------- */
+async function child(){
+  const S=await import(resolve(arg('bundle'))), seed=+arg('seed'), war=+arg('war',20), cap=+arg('cap',70), code=arg('code','FR'), prof=+arg('prof',0);
+  const { W, newWorld, tick, beginPick, advance, stateHash, GD_WAR, A_BATTLE }=S;
+  newWorld(seed,'europe-s'); beginPick(code,63,[''],[''],{ mode:'grand' });
+  while (!advance()){ /* the 15 seconds of choosing */ }
+  W.nations[1].isPlayer=false;   // (a bot plays the player's kingdom too, as in the benchmark)
+  const ms=new Float64Array(cap*1200+10), hashes=[], t0=performance.now();
+  let warAt=-1, n=0;
+  for (;;){
+    const a=performance.now(); tick(); ms[n++]=performance.now()-a;
+    if (warAt<0 && W.gd.phase>=GD_WAR) warAt=W.tickN;
+    if (W.tickN%1200===0) hashes.push((stateHash()>>>0).toString(16));
+    if (warAt>=0 && W.tickN>=warAt+war*1200) break;
+    if (W.tickN>=cap*1200) break;
+  }
+  const secs=(performance.now()-t0)/1000;
+  const stats=(a) => { const s=Float64Array.from(a).sort(), q=(p) => s.length ? s[Math.min(s.length-1,Math.floor(p*s.length))] : 0;
+    return { n:s.length, avg:s.length ? s.reduce((x,y) => x+y,0)/s.length : 0, p50:q(0.5), p95:q(0.95), p99:q(0.99), max:s.length ? s[s.length-1] : 0 }; };
+  const start=W.tickN-n, wi=warAt>=0 ? warAt-start : n;
+  let fighting=0; for (const x of W.armies) if (x.mode===A_BATTLE) fighting++;
+  const r={ seed, code, warAt, end:W.tickN, endHash:(stateHash()>>>0).toString(16), secs, peace:stats(ms.subarray(0,wi)), war:stats(ms.subarray(wi,n)), hashes,
+    end_state:{ people:W.humans.length, armies:W.armies.length, fighting, kingdoms:W.nations.filter((k,i) => i && k.alive).length } };
+  if (prof && warAt>=0){
+    const { Session }=await import('node:inspector/promises');
+    const s=new Session(); s.connect(); await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval',{ interval:200 }); await s.post('Profiler.start');
+    const a=performance.now(); for (let i=0;i<prof*1200;i++) tick();
+    const { profile }=await s.post('Profiler.stop'); writeFileSync(arg('profout'),JSON.stringify(profile));
+    r.prof={ minutes:prof, msPerTick:(performance.now()-a)/(prof*1200), file:arg('profout') };
+  }
+  process.stdout.write('\n@@'+JSON.stringify(r)+'\n');
+}
+
+/* ---------- the runs, the table ---------- */
+const f2 = (v) => v.toFixed(2), f1 = (v) => v.toFixed(1), clock = (t) => `${(t/1200).toFixed(1)}`;
+async function main(){
+  if (has('build-only')){ console.log(await bundle(resolve(arg('build-only')))); return; }
+  const seeds=arg('seeds','5,11,23').split(',').map(Number), war=+arg('war',20), out=arg('out'), prof=+arg('prof',0);
+  const dir=mkdtempSync(join(tmpdir(),'ducat-simbench-'));
+  const sim=arg('bundle') ? resolve(arg('bundle')) : await bundle(join(dir,'sim.mjs'));
+  const runs=[];
+  for (let k=0;k<seeds.length;k++){
+    const seed=seeds[k], extra=['--prof',String(k===0 ? prof : 0),'--profout',out ? out.replace(/\.json$/,'')+`-seed${seed}.cpuprofile` : join(dir,`seed${seed}.cpuprofile`)];
+    const p=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--child','--bundle',sim,'--seed',String(seed),'--war',String(war),'--cap',arg('cap','70'),'--code',arg('code','FR'),...extra],{ encoding:'utf8', maxBuffer:1<<26 });
+    const m=p.stdout.match(/@@(.*)/); if (!m){ console.error(p.stdout,p.stderr); process.exit(1); }
+    const r=JSON.parse(m[1]); runs.push(r);
+    console.log(`seed ${seed}: world war at ${r.warAt>=0 ? clock(r.warAt) : 'none'} min, to ${clock(r.end)} min in ${f1(r.secs)} s | war ticks avg ${f2(r.war.avg)} p50 ${f2(r.war.p50)} p95 ${f2(r.war.p95)} p99 ${f2(r.war.p99)} max ${f1(r.war.max)} ms | before ${f2(r.peace.avg)} avg, ${f1(r.peace.max)} max | ${r.end_state.people} people, ${r.end_state.armies} armies (${r.end_state.fighting} fighting) | fingerprint ${r.endHash} at ${clock(r.end)} min`
+      + (r.prof ? ` | profile ${r.prof.file} (${f2(r.prof.msPerTick)} ms a tick)` : ''));
+  }
+  const allWar=runs.map(r => r.war);
+  console.log(`all seeds: war avg ${f2(allWar.reduce((s,w) => s+w.avg*w.n,0)/Math.max(1,allWar.reduce((s,w) => s+w.n,0)))} ms, worst p99 ${f2(Math.max(...allWar.map(w => w.p99)))}, worst max ${f1(Math.max(...allWar.map(w => w.max)))} ms`);
+  const res={ when:new Date().toISOString(), node:process.version, war, runs };
+  if (out){ writeFileSync(out,JSON.stringify(res,null,1)); console.log(`written ${out}`); }
+  const cmp=arg('compare');
+  if (cmp && existsSync(cmp)){
+    const base=JSON.parse(readFileSync(cmp,'utf8')); let same=true;
+    for (const r of runs){
+      const b=base.runs.find(x => x.seed===r.seed && x.code===r.code); if (!b){ console.log(`seed ${r.seed}: not in ${cmp}`); continue; }
+      const n=Math.min(b.hashes.length,r.hashes.length); let diff=-1;
+      for (let i=0;i<n;i++) if (b.hashes[i]!==r.hashes[i]){ diff=i; break; }
+      if (diff>=0 || b.hashes.length!==r.hashes.length) same=false;
+      console.log(`seed ${r.seed}: ${diff<0 && b.hashes.length===r.hashes.length ? `the same game, all ${n} minutes` : diff>=0 ? `DIFFERENT from minute ${diff+1}` : `same for ${n} minutes, then one ran longer`} | war avg ${f2(b.war.avg)} → ${f2(r.war.avg)} ms (${f1((r.war.avg/b.war.avg-1)*100)}%), p99 ${f2(b.war.p99)} → ${f2(r.war.p99)}, max ${f1(b.war.max)} → ${f1(r.war.max)}`);
+    }
+    if (!same) process.exitCode=2;
+  }
+}
+if (has('child')) await child(); else await main();
