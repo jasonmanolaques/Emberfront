@@ -16,7 +16,7 @@
    The player's choice (since v206: the title's quality button, kept in this browser): 'auto' is all the above; 'high' is always the
    screen's own resolution; 'low' always half of it, at most 1 and at least 0.75 (a Retina or 4K screen at 1, an ordinary one at 0.75): the
    most frames, a softer picture. `?res=` in the address goes before the choice. */
-import { screenDpr, setRenderDpr, cam, view } from './camera';
+import { screenDpr, setRenderDpr, overviewDpr, cam, view } from './camera';
 
 const LEVELS = [2, 1.5, 1, 0.75];
 const SLOW_MS = 26, SLOW_DRAW_MS = 20, SLOW_FOR = 2000;   // (frames slower than ~38 a second, at least SLOW_DRAW_MS of each not the simulation's)
@@ -42,7 +42,8 @@ const lowDpr = () => Math.max(0.75,Math.min(1,screenDpr()/2));
 /** The overview's map resolution (since v206: render.ts draws the overview in two layers, the map at this, the names and numbers over it
     at the drawing's own resolution, as the frames allow): half the screen's, 1 at least (a Retina or 4K screen's map at 1, an ordinary
     one's as it is); 'low': its own (one layer); 'high' or a resolution in the address: none (0). Each step of the drawing's resolution
-    still changes the overview (its names' layer), so the steps are tried there as anywhere: a slow machine comes down to one layer. */
+    still changes the overview (its names' layer), so a step down is tried there as anywhere (a slow machine comes down to one layer);
+    a step up is not, the overview's quick frames being the low map's. */
 export const overviewMapDpr = () => fixed || quality==='high' ? 0 : quality==='low' ? lowDpr() : Math.max(1,screenDpr()/2);
 let pinDone = false;
 let level=0, fi=16.7, drawPart=12, slowFor=0, fastFor=0, downAt=-1e9, upAt=-1e9, upBan=0, downBan=0, seenDpr=0;
@@ -97,8 +98,12 @@ export function qualityFrame(now: number, dtMs: number, simMs: number, playing: 
     else { note(now,L0[tryFrom],L0[level],tryBefore,got,got===got && tryBefore===tryBefore ? 'kept' : 'kept: the camera moved, no telling'); fails=0; }
     tryFrom=-1; slowFor=fastFor=0; return;
   }
+  // (over the overview, whose map is drawn at its own lower resolution, quick frames say nothing of the near view's: no step up is
+  // counted there, or it would go up over the map and down again at each zoom in, every name made again both ways; a slow frame still
+  // counts, since v207)
+  const ov=overviewDpr()>0;
   if (fi>SLOW_MS && drawPart>SLOW_DRAW_MS){ slowFor+=dtMs; fastFor=0; }
-  else if (fi<FAST_MS){ fastFor+=dtMs; slowFor=0; }
+  else if (fi<FAST_MS && !ov){ fastFor+=dtMs; slowFor=0; }
   else { slowFor=0; fastFor=0; }
   const L=levels();
   if (slowFor>SLOW_FOR && level<L.length-1 && now>downBan){

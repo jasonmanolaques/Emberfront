@@ -97,7 +97,7 @@ function genRegions(seed: number){
   while (front.length){
     const i=(r()*front.length)|0, t=front[i], x=t%TW, rg=region[t];
     let grew=false;
-    for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=rg; front.push(k); grew=true; break; } }
+    for (let $i=0, $L=nb4(t,x); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k]){ region[k]=rg; front.push(k); grew=true; break; } }
     if (!grew){ front[i]=front[front.length-1]; front.pop(); }
   }
   const names: string[]=[], used=new Set<string>();
@@ -108,6 +108,17 @@ function genRegions(seed: number){
   }
   return { names, flags: new Int32Array(seeds.length+1).fill(-1) };
 }
+
+/* (since v208, the world's setup without an array made for each tile it looks at: the same tiles in the same order)
+   A tile's four neighbours, left, right, up and down: in NB4 as the loops had them (-1 off the map's sides; up and down not checked, the
+   loops check them), and in AR as seaZones and bigSeas had them (-1 off every edge). Each buffer is filled again for the next tile, so a
+   loop over one never looks at another tile's neighbours inside it. */
+const NB4=new Int32Array(4), AR=new Int32Array(4);
+function nb4(t: number, x: number){ NB4[0]=x>0 ? t-1 : -1; NB4[1]=x<TW-1 ? t+1 : -1; NB4[2]=t-TW; NB4[3]=t+TW; return NB4; }
+function around(t: number){ const x=t%TW; AR[0]=x>0 ? t-1 : -1; AR[1]=x<TW-1 ? t+1 : -1; AR[2]=t>=TW ? t-TW : -1; AR[3]=t<NT-TW ? t+TW : -1; return AR; }
+/** The 2×2 block of plots at q (q, q+1, q+PW, q+PW+1): all of region r's, buildable, on land (pruneRegions); or empty (finishRegions). */
+function fitsAt(q: number, r: number){ for (let i=0;i<4;i++){ const k=q+(i&1)+(i>>1)*PW; if (!(pBuild[k] && isLand[pCenter[k]] && region[pCenter[k]]===r)) return false; } return true; }
+function freeAt(q: number, r: number){ for (let i=0;i<4;i++){ const k=q+(i&1)+(i>>1)*PW; if (!(pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)) return false; } return true; }
 
 /** Draws the regions of the map just made (sim.ts newWorld): `map` a real-world map's id, or 'gen'. */
 export function buildRegions(map: string, seed: number){
@@ -128,7 +139,7 @@ export const landHooks: { relabel: () => void } = { relabel: () => {} };   // (s
 function tidyLand(g: { names: string[]; flags: Int32Array }, caps: { tile: number; country: { name: string } }[]){
   const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
   const grow=(from: number) => { for (let h=from;h<q.length;h++){ const t=q[h], x=t%TW;
-    for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; q.push(k); } } } };
+    for (let $i=0, $L=nb4(t,x); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; q.push(k); } } } };
   grow(0);
   // an island no region reached with a country's capital on it (Malta) is a region of its own, named after the country
   const extra: number[]=[];
@@ -152,14 +163,14 @@ function pruneRegions(g: { names: string[]; flags: Int32Array }, caps: number[][
     for (let t=0;t<NT;t++) if (isLand[t] && region[t]) has[region[t]]=1;
     for (let by=0;by+1<PH;by++) for (let bx=0;bx+1<PW;bx++){
       const q=by*PW+bx, r=region[pCenter[q]]; if (!r || fit[r] || !isLand[pCenter[q]] || nearCastle(caps,bx,by)) continue;   // (not where a capital's castle will stand)
-      if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && isLand[pCenter[k]] && region[pCenter[k]]===r)) fit[r]=1;
+      if (fitsAt(q,r)) fit[r]=1;
     }
     const bad: number[]=[]; for (let r=1;r<n;r++) if (has[r] && !fit[r]) bad.push(r);
     if (!bad.length) break;
     const isBad=new Uint8Array(n); for (let $i=0, $L=bad; $i<$L.length; $i++) { const r=$L[$i]; isBad[r]=1; }
     const border=new Map<number, number>();
     for (let t=0;t<NT;t++){ const a=region[t]; if (!a || !isLand[t] || !isBad[a]) continue; const x=t%TW;
-      for (let $i=0, $L=[x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t-TW, t+TW]; $i<$L.length; $i++){ const k=$L[$i]; if (k<0 || k>=NT || !isLand[k]) continue; const b=region[k]; if (b && b!==a) border.set(a*n+b,(border.get(a*n+b) ?? 0)+1); } }
+      for (let $i=0, $L=nb4(t,x); $i<$L.length; $i++){ const k=$L[$i]; if (k<0 || k>=NT || !isLand[k]) continue; const b=region[k]; if (b && b!==a) border.set(a*n+b,(border.get(a*n+b) ?? 0)+1); } }
     const into=new Int32Array(n);
     for (let $i=0, $L=bad; $i<$L.length; $i++){ const r=$L[$i]; let best=0, bs=0; for (const [key,l] of border){ if (((key/n)|0)!==r) continue; const o=key%n, sc=l+(isBad[o] ? 0 : 1e6); if (sc>bs){ bs=sc; best=o; } } into[r]=best; }
     const touched=new Set<number>(), go=new Uint8Array(n);
@@ -190,7 +201,7 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
   { const q: number[]=[]; for (let t=0;t<NT;t++) if (isLand[t] && region[t]) q.push(t);
     const dist=new Uint8Array(NT);
     for (let h=0;h<q.length;h++){ const t=q[h], x=t%TW; if (dist[t]>=3) continue;
-      for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; dist[k]=dist[t]+1; q.push(k); } } } }
+      for (let $i=0, $L=nb4(t,x); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && isLand[k] && !region[k] && !waste[k]){ region[k]=region[t]; dist[k]=dist[t]+1; q.push(k); } } } }
   for (let t=0;t<NT;t++) if (!isLand[t]) region[t]=0;
   // the tiles of each region, together
   const land=new Int32Array(n); for (let t=0;t<NT;t++) if (region[t]) land[region[t]]++;
@@ -211,9 +222,9 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
     const want=new Uint8Array(n); for (let $i=0, $L=need; $i<$L.length; $i++) { const r=$L[$i]; want[r]=1; }
     const dist=new Int32Array(NT).fill(-1), q=new Int32Array(NT); let h=0, m=0;
     for (let t=0;t<NT;t++){ const r=region[t]; if (!r || !want[r]) continue; const x=t%TW;
-      let edge=false; for (let $i=0, $L=[x>0?t-1:-1, x<TW-1?t+1:-1, t-TW, t+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k<0 || k>=NT || region[k]!==r){ edge=true; break; } }
+      let edge=false; for (let $i=0, $L=nb4(t,x); $i<$L.length; $i++) { const k=$L[$i]; if (k<0 || k>=NT || region[k]!==r){ edge=true; break; } }
       if (edge){ dist[t]=0; q[m++]=t; } }
-    while (h<m){ const c=q[h++], x=c%TW; for (let $i=0, $L=[x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && region[k]===region[c] && dist[k]<0){ dist[k]=dist[c]+1; q[m++]=k; } } }
+    while (h<m){ const c=q[h++], x=c%TW; for (let $i=0, $L=nb4(c,x); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && region[k]===region[c] && dist[k]<0){ dist[k]=dist[c]+1; q[m++]=k; } } }
     const best=new Int32Array(n).fill(-1);
     for (let t=0;t<NT;t++){ const r=region[t]; if (r && want[r] && dist[t]>best[r]){ best[r]=dist[t]; flag[r]=t; } }
   }
@@ -228,19 +239,19 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
     for (let dy=-3;dy<=3;dy++) for (let dx=-3;dx<=3;dx++){
       const bx=bx0+dx, by=by0+dy; if (bx<0 || by<0 || bx+1>=PW || by+1>=PH) continue;
       const q=by*PW+bx, d=dx*dx+dy*dy; if (d>=bd || caps.some(([cx,cy]) => Math.max(Math.abs(cx-bx-0.5),Math.abs(cy-by-0.5))<4)) continue;
-      if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)){ bd=d; best=q; }
+      if (freeAt(q,r)){ bd=d; best=q; }
     }
     if (best<0){   // (nothing near its flag: anywhere in the region, the nearest first, so that every region has its works; since v111)
       for (let i=start[r];i<start[r+1];i++){ const t=tiles[i]; if ((t%TW)&3 || (((t/TW)|0)&3)) continue;
         const bx=(t%TW)>>2, by=((t/TW)|0)>>2; if (bx+1>=PW || by+1>=PH) continue; const q=by*PW+bx;
         const d=(bx-bx0)**2+(by-by0)**2; if (d>=bd || caps.some(([cx,cy]) => Math.max(Math.abs(cx-bx-0.5),Math.abs(cy-by-0.5))<4)) continue;
-        if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)){ bd=d; best=q; } }
+        if (freeAt(q,r)){ bd=d; best=q; } }
     }
     if (best<0){   // (room only near a capital: kept clear of its castle by a plot all round, no more; since v122)
       for (let i=start[r];i<start[r+1];i++){ const t=tiles[i];   // (every block with a plot of the region at its top-left, as pruneRegions looked)
         const bx=(t%TW)>>2, by=((t/TW)|0)>>2; if (bx+1>=PW || by+1>=PH) continue; const q=by*PW+bx;
         const d=(bx-bx0)**2+(by-by0)**2; if (d>=bd || nearCastle(caps,bx,by)) continue;
-        if ([q,q+1,q+PW,q+PW+1].every(k => pBuild[k] && region[pCenter[k]]===r && pType[k]===B_EMPTY)){ bd=d; best=q; } }
+        if (freeAt(q,r)){ bd=d; best=q; } }
     }
     if (best<0) continue;
     site[r]=best;
@@ -302,7 +313,6 @@ function finishRegions(names: string[], flags: Int32Array, seed=0){
 function seaZones(){
   const n=RG.n, sea=new Int32Array(NT), step=Math.max(24,Math.round(Math.max(TW,TH)/12));
   const q=new Int32Array(NT); let head=0, tail=0, zones=0;
-  const around = (t: number) => { const x=t%TW; return [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; };
   for (let y=step>>1;y<TH;y+=step) for (let x=step>>1;x<TW;x+=step){ const t=y*TW+x; if (!isLand[t] && !sea[t]){ sea[t]=++zones; q[tail++]=t; } }
   const flood=() => { while (head<tail){ const t=q[head++], z=sea[t]; for (let $i=0, $L=around(t); $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && !isLand[k] && !sea[k]){ sea[k]=z; q[tail++]=k; } } } };
   flood();
@@ -391,7 +401,6 @@ function seaZones(){
 const LAKE_MIN = 40;   // water tiles a lake needs to be a sea (to sail on, with a name)
 function bigSeas(){
   const sea=new Int32Array(NT), q=new Int32Array(NT), names: string[]=[''];
-  const around = (t: number) => { const x=t%TW; return [x>0 ? t-1 : -1, x<TW-1 ? t+1 : -1, t>=TW ? t-TW : -1, t<NT-TW ? t+TW : -1]; };
   const v=VIEWS[W.map], spec=W.map!=='gen' && v ? SEAS[W.map] : undefined;
   const seeds: [number, number][]=[];   // [tile, sea]
   if (spec) spec.forEach(([name,...pts]) => { names.push(name); for (let $i=0, $L=pts; $i<$L.length; $i++){ const $e=$L[$i], la=$e[0], lo=$e[1]; const p=tileXY(v,la,lo,TW,TH); if (p) seeds.push([p[1]*TW+p[0],names.length-1]); } });

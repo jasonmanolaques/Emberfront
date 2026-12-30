@@ -39,16 +39,24 @@ export function decodeRaw(s: string, n0: number){
   for (const m of s.matchAll(/([A-P])([0-9a-z]+)/g)){ const k=m[1].charCodeAt(0)-65, n=parseInt(m[2],36); code.fill(k,t,t+n); t+=n; }
   return code;
 }
-/** Steps (4-connected) from the nearest tile where `src` holds, up to `cap`, over tiles where `walk` holds. */
-function distance(src: (t: number) => boolean, walk: (t: number) => boolean, cap: number){
+/** Steps (4-connected) from the nearest tile where `src` holds, up to `cap`, over tiles where `walk` holds. `src` and `walk` are masks of
+    the tiles (1 where it holds); since v208 masks, not a function asked of each tile, and the four neighbours (left, right, up, down, in
+    that order as before) without an array made for each tile: the same steps, a quarter of the time. */
+function distance(src: Uint8Array, walk: Uint8Array, cap: number){
   const d=new Int16Array(NT).fill(cap), q=new Int32Array(NT); let h=0, n=0;
-  for (let t=0;t<NT;t++) if (src(t)){ d[t]=0; q[n++]=t; }
+  for (let t=0;t<NT;t++) if (src[t]){ d[t]=0; q[n++]=t; }
   while (h<n){
-    const c=q[h++], x=c%TW; if (d[c]>=cap-1) continue;
-    for (let $i=0, $L=[x>0?c-1:-1, x<TW-1?c+1:-1, c-TW, c+TW]; $i<$L.length; $i++) { const k=$L[$i]; if (k>=0 && k<NT && d[k]>d[c]+1 && walk(k)){ d[k]=d[c]+1; q[n++]=k; } }
+    const c=q[h++], x=c%TW, dc=d[c]; if (dc>=cap-1) continue;
+    const e=dc+1;
+    if (x>0){ const k=c-1; if (d[k]>e && walk[k]){ d[k]=e; q[n++]=k; } }
+    if (x<TW-1){ const k=c+1; if (k<NT && d[k]>e && walk[k]){ d[k]=e; q[n++]=k; } }
+    { const k=c-TW; if (k>=0 && d[k]>e && walk[k]){ d[k]=e; q[n++]=k; } }
+    { const k=c+TW; if (k<NT && d[k]>e && walk[k]){ d[k]=e; q[n++]=k; } }
   }
   return d;
 }
+/** The mask of the tiles where `f` holds. */
+function mask(f: (t: number) => boolean){ const m=new Uint8Array(NT); for (let t=0;t<NT;t++) if (f(t)) m[t]=1; return m; }
 
 /** Gradient (Perlin) noise from 0 to 1: unlike value noise, a threshold through it cuts curves,
     not the straight edges and wedges of its grid. */
@@ -90,17 +98,19 @@ export function genRealMap(id: string, seed: number){
   // (the ground's patchwork keeps the same size in tiles on a bigger map: Europe, twice the scale, has twice as many patches across)
   const nE=perlin((r()*4294967296)>>>0), nM=perlin((r()*4294967296)>>>0), sc=7/Math.min(TH,744);
   for (let t=0;t<NT;t++) isLand[t]=code[t] ? 1 : 0;
-  const land=(t: number) => code[t]>0, water=(t: number) => !code[t], ranged=(t: number) => code[t]===C_RANGE || code[t]===C_HIGH;
+  const land=mask(t => code[t]>0), water=mask(t => !code[t]), ranged=mask(t => code[t]===C_RANGE || code[t]===C_HIGH);
+  const flat=mask(t => code[t]>0 && !ranged[t]), desert=mask(t => code[t]===C_DESERT), notDesert=mask(t => code[t]>0 && code[t]!==C_DESERT);
   const inland=distance(water,land,40), depth=distance(land,water,40);
-  const rangeIn=distance((t) => land(t) && !ranged(t),ranged,10), nearRange=distance(ranged,(t) => land(t) && !ranged(t),5);
-  const desertIn=distance((t) => land(t) && code[t]!==C_DESERT,(t) => code[t]===C_DESERT,12);   // (the deserts' drawn outlines fray into dry land at their edges)
+  const rangeIn=distance(flat,ranged,10), nearRange=distance(ranged,flat,5);
+  const desertIn=distance(notDesert,desert,12);   // (the deserts' drawn outlines fray into dry land at their edges)
   const sea=0.4; let top=sea+0.01;
   for (let y=0;y<TH;y++){
     const a=Math.abs(latOf(v,y,TH)), climate=climateAt(a);
     for (let x=0;x<TW;x++){
-      const t=y*TW+x, k=code[t], n=swirl(nE,x*sc,y*sc,5), m=swirl(nM,x*sc+40,y*sc+40,5);
+      const t=y*TW+x, k=code[t];
+      if (!k){ const d=depth[t]; terr[t]=d<=1 ? T_SHALLOW : d<=4 ? T_WATER : T_DEEP; elev[t]=sea-0.004*Math.min(d,30)-0.002; moist[t]=0; continue; }   // (no noise at sea since v208: nothing there reads it, and moist is read on the generated maps alone)
+      const n=swirl(nE,x*sc,y*sc,5), m=swirl(nM,x*sc+40,y*sc+40,5);
       moist[t]=m;
-      if (!k){ const d=depth[t]; terr[t]=d<=1 ? T_SHALLOW : d<=4 ? T_WATER : T_DEEP; elev[t]=sea-0.004*Math.min(d,30)-0.002; continue; }
       const dl=inland[t], af=v.fray ? a+(n-0.5)*2*v.fray+(m-0.5)*v.fray : a;   // (the latitude the tundra and the ice go by: frayed on a map so far north)
       let tr: number;
       const wet=m+climate+(dl<=3 ? 0.07 : dl>25 ? -0.08 : 0);
