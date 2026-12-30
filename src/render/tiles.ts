@@ -30,6 +30,7 @@ export interface Tile {
   objects: HTMLCanvasElement | null; octx: CanvasRenderingContext2D | null;
   seen: number;                    // the frame it was last drawn
   step: number;                    // how far it is made (since v193 over frames: buildTile); STEPS once it is ready to draw
+  v: number;                       // its ground's version, one up each time its pixels go up (since v204: render.ts keeps the ground on screen while nothing under it changes)
   spent?: number;                  // the milliseconds making it took (tileStats)
 }
 
@@ -102,7 +103,7 @@ function recycle(t: Tile){
 const blank = (cx: number, cy: number): Tile => {
   const { ground, gctx, img, buf, base }=groundParts();
   return { cx, cy, x0:cx*CH, y0:cy*CH, ground, gctx, img, buf, base, dirty:true, dx0:CH, dy0:CH, dx1:-1, dy1:-1,
-    nature:null, nctx:null, objects:null, octx:null, seen:frame, step:0 };
+    nature:null, nctx:null, objects:null, octx:null, seen:frame, step:0, v:0 };
 };
 /** Begins tile (cx,cy): in the grid at once, made by buildTile. */
 export function startTile(cx: number, cy: number): Tile {
@@ -151,7 +152,7 @@ export function nextFrame(){ frame++; }
 export const FAR = 2;
 /** Pixels a side of a far tile. */
 export const FC = CH/FAR;
-export interface Far { c: HTMLCanvasElement; g: CanvasRenderingContext2D; seen: number }
+export interface Far { c: HTMLCanvasElement; g: CanvasRenderingContext2D; seen: number; v: number }   // (v: its version, one up each time it is painted)
 let farGrid: (Far | undefined)[] = [], farStale = new Uint8Array(0), farCount = 0, FAR_MAX = 120;
 /* (since v196) What of a far tile is stale: the box round every change under it since it was made, [x0,y0,x1,y1] in render pixels of its
    tile (inclusive), and when it was last made: a stale far tile is made again only where it changed, at most every FAR_REFRESH_MS. Before,
@@ -219,13 +220,13 @@ function makeFar(cx: number, cy: number, src: Tile, keepDirty=false): Far {
   let f=farGrid[i];
   if (!f){
     f=farPool.pop();
-    if (!f){ const c=canvas(FC,FC), g=c.getContext('2d') as CanvasRenderingContext2D; f={ c, g, seen:frame }; }
+    if (!f){ const c=canvas(FC,FC), g=c.getContext('2d') as CanvasRenderingContext2D; f={ c, g, seen:frame, v:0 }; }
     farGrid[i]=f; farCount++;
   }
   // its ground's pixels not yet uploaded (made or changed this frame: terrain.ts uploads them in flushWorld) go up first, or the copy is
   // missing them (a far tile blank, or blank in part, till something changed under it again)
   uploadGround(src);
-  const g=f.g;
+  const g=f.g; f.v++;
   g.clearRect(0,0,FC,FC); g.imageSmoothingEnabled=true; g.imageSmoothingQuality='medium';
   g.drawImage(src.ground,0,0,CH,CH,0,0,FC,FC);
   if (src.nature) g.drawImage(src.nature,0,0,CH,CH,0,0,FC,FC);
@@ -235,11 +236,11 @@ function makeFar(cx: number, cy: number, src: Tile, keepDirty=false): Far {
   return f;
 }
 /** Uploads what of tile t's ground is still to go up (made or changed this frame: terrain.ts uploads it in flushWorld), before it is copied. */
-function uploadGround(t: Tile){ if (t.dx1>=t.dx0){ t.gctx.putImageData(t.img,0,0,t.dx0,t.dy0,t.dx1-t.dx0+1,t.dy1-t.dy0+1); t.dx0=CH; t.dy0=CH; t.dx1=-1; t.dy1=-1; } }
+function uploadGround(t: Tile){ if (t.dx1>=t.dx0){ t.v++; t.gctx.putImageData(t.img,0,0,t.dx0,t.dy0,t.dx1-t.dx0+1,t.dy1-t.dy0+1); t.dx0=CH; t.dy0=CH; t.dx1=-1; t.dy1=-1; } }
 /** The box (render pixels of a tile) X0,Y0 to X1,Y1 (exclusive) copied into far tile f from tile (or scratch) src, made smaller. */
 function copyBox(f: Far, src: Tile, X0: number, Y0: number, X1: number, Y1: number){
   uploadGround(src);
-  const g=f.g, w=X1-X0, h=Y1-Y0, fx=X0/FAR, fy=Y0/FAR, fw=w/FAR, fh=h/FAR;
+  const g=f.g, w=X1-X0, h=Y1-Y0, fx=X0/FAR, fy=Y0/FAR, fw=w/FAR, fh=h/FAR; f.v++;
   g.clearRect(fx,fy,fw,fh); g.imageSmoothingEnabled=true; g.imageSmoothingQuality='medium';
   g.drawImage(src.ground,X0,Y0,w,h,fx,fy,fw,fh);
   if (src.nature) g.drawImage(src.nature,X0,Y0,w,h,fx,fy,fw,fh);

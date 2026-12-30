@@ -52,7 +52,7 @@ export function recoverTerrain(){
 }
 /** A new map: lets the picture's tiles go, and fits the overview to the map's size. */
 export function sizeTerrain(){
-  resetTiles(); dirtyTiles.clear(); tacLive=false;
+  resetTiles(); dirtyTiles.clear(); tacLive=false; ovVer.n++;
   if (ovC.width===TW && ovC.height===TH) return;
   ovC.width=TW; ovC.height=TH;
   ovImg=ovctx.createImageData(TW,TH); ovBuf=new Uint32Array(ovImg.data.buffer); ovBase=new Uint32Array(NT);
@@ -323,10 +323,13 @@ export function repaint(t: number){
   const x=t%TW, y=(t/TW)|0;
   for (let yy=Math.max(0,y-1);yy<=Math.min(TH-1,y+1);yy++) for (let xx=Math.max(0,x-1);xx<=Math.min(TW-1,x+1);xx++) paintTile(yy*TW+xx);
 }
+/** The overview's version, one up each time its pixels go up (since v204: render.ts keeps the ground while nothing under it changes). */
+export const ovVer = { n: 0 };
 /** Paints the whole overview (a new map: the picture's tiles are painted as they are made). */
 export function paintAll(){ for (let t=0;t<NT;t++) ovPaint(t); }
 /** Uploads what changed: the overview's changed part, and the ground of each tile that changed. */
 export function flushWorld(){
+  if (ovAll || obDirty.length) ovVer.n++;
   if (ovAll || obDirty.length*OB*OB*2>NT){   // (the whole map, or most of it: one upload)
     let x0=TW, y0=TH, x1=-1, y1=-1;
     if (ovAll){ x0=0; y0=0; x1=TW-1; y1=TH-1; }
@@ -341,7 +344,7 @@ export function flushWorld(){
   for (const b of obDirty) obX1[b]=-1;
   obDirty.length=0; ovAll=false;
   for (const c of dirtyTiles){
-    if (c.dx1>=c.dx0) c.gctx.putImageData(c.img,0,0,c.dx0,c.dy0,c.dx1-c.dx0+1,c.dy1-c.dy0+1);
+    if (c.dx1>=c.dx0){ c.v++; c.gctx.putImageData(c.img,0,0,c.dx0,c.dy0,c.dx1-c.dx0+1,c.dy1-c.dy0+1); }
     c.dx0=CH; c.dy0=CH; c.dx1=-1; c.dy1=-1;
   }
   dirtyTiles.clear();

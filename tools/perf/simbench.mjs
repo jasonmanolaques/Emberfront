@@ -5,17 +5,20 @@
    every tick timed, the match's fingerprint (sim/match.ts stateHash) taken every game minute.
 
      node tools/perf/simbench.mjs [--seeds 5,11,23] [--war 20] [--code FR] [--out run.json] [--compare base.json] [--bundle sim.mjs]
-                                  [--prof 2] [--cap 70]
+                                  [--prof 2] [--cap 70] [--spikes 12] [--at TICK]
 
    --compare base.json: the fingerprints must be the same minute for minute (an exact change: the game plays as it did), and the times
    are set side by side. --bundle: a simulation built elsewhere (another checkout: `node tools/perf/simbench.mjs --build-only out.mjs`
    there) instead of this checkout's. --prof N: a CPU profile of N minutes of the world war of the first seed, written beside --out.
+   --spikes N: the N slowest ticks of each seed, by number. --at TICK: the first seed's game played to that tick, and that one tick profiled
+   finely (every 25 µs), to see what a slow tick spent its time on.
    Not under vitest: its transform runs the simulation about 3.5 times slower than the game's own build does. */
 import { spawnSync } from 'node:child_process';
 import { writeFileSync, readFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { profSummary } from './profile.mjs';
 
 const HERE=dirname(fileURLToPath(import.meta.url)), ROOT=resolve(HERE,'../..');
 const arg=(k, d) => { const i=process.argv.indexOf('--'+k); return i>=0 ? process.argv[i+1] : d; };
@@ -36,7 +39,16 @@ async function child(){
   newWorld(seed,'europe-s'); beginPick(code,63,[''],[''],{ mode:'grand' });
   while (!advance()){ /* the 15 seconds of choosing */ }
   W.nations[1].isPlayer=false;   // (a bot plays the player's kingdom too, as in the benchmark)
-  const ms=new Float64Array(cap*1200+10), hashes=[], t0=performance.now();
+  const at=+arg('at',0);
+  if (at){   // one tick looked at closely: the game played to just before it (the same game: it is exact), then that tick under the profiler
+    while (W.tickN<at-1) tick();
+    const { Session }=await import('node:inspector/promises');
+    const s=new Session(); s.connect(); await s.post('Profiler.enable'); await s.post('Profiler.setSamplingInterval',{ interval:25 }); await s.post('Profiler.start');
+    const a=performance.now(); tick(); const ms=performance.now()-a;
+    const { profile }=await s.post('Profiler.stop');
+    process.stdout.write('\n@@'+JSON.stringify({ at:W.tickN, ms, profile })+'\n'); return;
+  }
+  const ms=new Float64Array(cap*1200+10), hashes=[], t0=performance.now(), start0=W.tickN;
   let warAt=-1, n=0;
   for (;;){
     const a=performance.now(); tick(); ms[n++]=performance.now()-a;
@@ -50,7 +62,8 @@ async function child(){
     return { n:s.length, avg:s.length ? s.reduce((x,y) => x+y,0)/s.length : 0, p50:q(0.5), p95:q(0.95), p99:q(0.99), max:s.length ? s[s.length-1] : 0 }; };
   const start=W.tickN-n, wi=warAt>=0 ? warAt-start : n;
   let fighting=0; for (const x of W.armies) if (x.mode===A_BATTLE) fighting++;
-  const r={ seed, code, warAt, end:W.tickN, endHash:(stateHash()>>>0).toString(16), secs, peace:stats(ms.subarray(0,wi)), war:stats(ms.subarray(wi,n)), hashes,
+  const top=[]; for (let i=0;i<n;i++) if (ms[i]>4) top.push([start0+i+1,ms[i]]); top.sort((a,b) => b[1]-a[1]);   // (the slowest ticks, by number)
+  const r={ seed, code, warAt, end:W.tickN, endHash:(stateHash()>>>0).toString(16), secs, peace:stats(ms.subarray(0,wi)), war:stats(ms.subarray(wi,n)), hashes, slowest:top.slice(0,+arg('spikes',12)),
     end_state:{ people:W.humans.length, armies:W.armies.length, fighting, kingdoms:W.nations.filter((k,i) => i && k.alive).length } };
   if (prof && warAt>=0){
     const { Session }=await import('node:inspector/promises');
@@ -70,6 +83,13 @@ async function main(){
   const dir=mkdtempSync(join(tmpdir(),'ducat-simbench-'));
   const sim=arg('bundle') ? resolve(arg('bundle')) : await bundle(join(dir,'sim.mjs'));
   const runs=[];
+  if (arg('at')){   // the one tick, closely: node tools/perf/simbench.mjs --seeds 23 --at 41234
+    const p=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--child','--bundle',sim,'--seed',String(seeds[0]),'--at',arg('at'),'--code',arg('code','FR')],{ encoding:'utf8', maxBuffer:1<<28 });
+    const m=p.stdout.match(/@@(.*)/); if (!m){ console.error(p.stdout,p.stderr); process.exit(1); }
+    const r=JSON.parse(m[1]); console.log(`seed ${seeds[0]}, tick ${r.at} (${clock(r.at)} min): ${f1(r.ms)} ms`); console.log(profSummary(r.profile,+arg('top',30)));
+    if (out){ writeFileSync(out.replace(/\.json$/,'')+`-tick${r.at}.cpuprofile`,JSON.stringify(r.profile)); }
+    return;
+  }
   for (let k=0;k<seeds.length;k++){
     const seed=seeds[k], extra=['--prof',String(k===0 ? prof : 0),'--profout',out ? out.replace(/\.json$/,'')+`-seed${seed}.cpuprofile` : join(dir,`seed${seed}.cpuprofile`)];
     const p=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--child','--bundle',sim,'--seed',String(seed),'--war',String(war),'--cap',arg('cap','70'),'--code',arg('code','FR'),...extra],{ encoding:'utf8', maxBuffer:1<<26 });
@@ -77,6 +97,8 @@ async function main(){
     const r=JSON.parse(m[1]); runs.push(r);
     console.log(`seed ${seed}: world war at ${r.warAt>=0 ? clock(r.warAt) : 'none'} min, to ${clock(r.end)} min in ${f1(r.secs)} s | war ticks avg ${f2(r.war.avg)} p50 ${f2(r.war.p50)} p95 ${f2(r.war.p95)} p99 ${f2(r.war.p99)} max ${f1(r.war.max)} ms | before ${f2(r.peace.avg)} avg, ${f1(r.peace.max)} max | ${r.end_state.people} people, ${r.end_state.armies} armies (${r.end_state.fighting} fighting) | fingerprint ${r.endHash} at ${clock(r.end)} min`
       + (r.prof ? ` | profile ${r.prof.file} (${f2(r.prof.msPerTick)} ms a tick)` : ''));
+    if (r.prof) console.log(profSummary(JSON.parse(readFileSync(r.prof.file,'utf8')),30));
+    if (has('spikes')) console.log(`  slowest ticks: ${r.slowest.map(([t,v]) => `${t} (${clock(t)} min) ${f1(v)} ms`).join(', ')}`);
   }
   const allWar=runs.map(r => r.war);
   console.log(`all seeds: war avg ${f2(allWar.reduce((s,w) => s+w.avg*w.n,0)/Math.max(1,allWar.reduce((s,w) => s+w.n,0)))} ms, worst p99 ${f2(Math.max(...allWar.map(w => w.p99)))}, worst max ${f1(Math.max(...allWar.map(w => w.max)))} ms`);

@@ -12,7 +12,7 @@ import { placeProblem, structureOf, canAfford, navalSite, blockPlan, towerProble
 import { bldHp } from '../sim/defense';
 import { client, reduceMotion } from '../client';
 import { view, ctx, cam, stepCamAnim, camMoving } from './camera';
-import { ovC, flushWorld, flushRepaints, SEA, tacticalMap } from './terrain';
+import { ovC, ovVer, flushWorld, flushRepaints, SEA, tacticalMap } from './terrain';
 import { drawIcon, drawWorking, drawWorksLive, BIG, flushPlots } from './sprites';
 import { flushRecolours } from './recolour';
 import './nature';   // (it paints the trees into the picture's tiles)
@@ -38,6 +38,7 @@ import { tr, trName, lang } from '../core/i18n';
 import { unitAt } from '../sim/army';
 import { Glide, glideFrame } from './glide';
 import { GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, worldWar, grandOn } from '../sim/grand';
+import { SW, L as LY } from './switches';
 const RANKS = ['', 'Leader', 'General', 'Captain', 'Commander', 'Grand Marshal'];
 /** Labels drawn every frame, kept by a number that says all they say (since v187: each one joined, formatted and translated anew, every frame).
     Emptied when the language changes, or when it holds too many. */
@@ -1268,6 +1269,8 @@ let fontsVer=0; try { document.fonts.addEventListener('loadingdone',() => { font
 // within NAME_SLACK of the size shown, and is drawn again at one of a few zooms, a step of 2^(1/4) apart; once the zoom has stopped, at
 // the zoom itself, so a name at rest is sharp. At most NAME_BUILDS are drawn again in a frame)
 const NAME_STEPS = 4, NAME_SLACK = 1.45, NAME_BUILDS = 3, NAME_REST_MS = 180, NAME_ROW = 4096;
+/** Names drawn again (for ?perf): how many, how many because their look or lay changed, and their pixels. */
+export const nameStats = { builds: 0, stale: 0, px: 0 };
 let zoomSeen = 0, zoomMovedAt = 0;
 /** How many letters s has, as [...s].length counts them (a pair of surrogates one), without making the list: since v191. */
 function cpLen(s: string){ let n=0; for (let k=0;k<s.length;k++){ const c=s.charCodeAt(k); if (c>=0xDC00 && c<=0xDFFF && k>0){ const p=s.charCodeAt(k-1); if (p>=0xD800 && p<=0xDBFF) continue; } n++; } return n; }
@@ -1350,6 +1353,7 @@ function drawLandNames(alpha: number, now: number){
       for (let k=0;k<cs.length;k++){ if (!cs[k].trim()) continue; g.save(); g.translate(put[k][0],put[k][1]); g.rotate(P[k][2]); g.strokeText(cs[k],0,0); g.fillText(cs[k],0,0); g.restore(); }
       if (whole){ g.globalAlpha=1; g.fillStyle='rgba(8,14,22,.8)'; g.fillRect(ffx-ox-ffm,ffy-oy-ffm,ffw+2*ffm,ffh+2*ffm); drawFlag(g,n.code,ffx-ox,ffy-oy,ffw,ffh); }
       art={ L, fv:fontsVer, font, text, stroke, fill, z:zb, c, cells, code:n.code, dpr, flag:whole }; nameArt.set(i,art);
+      nameStats.builds++; nameStats.px+=c.width*c.height; if (stale) nameStats.stale++;
     }
     const A=art!, s=zoom/A.z;
     const C=A.cells;
@@ -1462,6 +1466,7 @@ function ovPart(src: CanvasImageSource, vx0: number, vy0: number, vx1: number, v
   if (x1>x0 && y1>y0) ctx.drawImage(src,x0,y0,x1-x0,y1-y0,x0*RS,y0*RS,(x1-x0)*RS,(y1-y0)*RS);
 }
 export function render(now: number, dt: number){
+  const off=SW.off;   // (layers left out: only ever set by the benchmark's ablation, render/switches.ts)
   frameN++; glideFrame(); const flashSeen=flashLast();
   stepCamAnim(now);
   pruneNotes(now);
@@ -1483,8 +1488,10 @@ export function render(now: number, dt: number){
   const tac=client.tactical && client.state==='play' && !client.photo;   // the tactical view (since v196): the plain grey map and the armies, nothing else
   const tacMap=tacticalMap(tac);
 
+  const pic=near && !tacMap;   // (the picture, close up or far: its sea is drawn with its ground below, kept with it: groundOnScreen)
+  if (pic) picAt=now; else if (gC && now-picAt>3000) dropGround();   // (out of the picture a while: its kept ground let go)
   ctx.setTransform(1,0,0,1,0,0);
-  drawSeaRound(w,h,camX,camY,zoom);
+  if (!pic && !(off&LY.sea)) drawSeaRound(ctx,w,h,camX,camY,zoom);
   ctx.imageSmoothingEnabled=false;
   ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
   { const zd=DETAIL_CSS*dpr/RS; setTileCap((Math.ceil(w/zd/CH)+3)*(Math.ceil(h/zd/CH)+3)*1.4); }   // (what the screen shows at the switch, and a ring round it)
@@ -1495,62 +1502,55 @@ export function render(now: number, dt: number){
   if (near && !detail && !tacMap) farOnScreen(vx0,vy0,vx1,vy1); else { for (let k=0;k<nFar;k++) FA_T[k]=undefined; nFar=0; farAll=true; }
   const gap=now-lastRenderAt; lastRenderAt=now;
   if (tacMap){ ovPart(tacMap,vx0,vy0,vx1,vy1); drawTactical(now,dt,zs,detail,vx0,vy0,vx1,vy1,w,h,zoom,camX,camY,dpr,nameA); return; }   // (none of the map's picture made or drawn meanwhile)
-  if (gap<18){   // (work ahead only in a frame on time, and in what is left of its tile time: one running late is not made later still)
+  if (gap<18 && !(off&LY.ahead)){   // (work ahead only in a frame on time, and in what is left of its tile time: one running late is not made later still)
     const until=Math.min(workUntil,performance.now()+(moving ? AHEAD_MOVING_MS : AHEAD_MS));
     if (detail){ if (shownAll){ if (css<DETAIL_CSS*2) farFromShown(); tilesAhead(true,w,h,zoom,dpr,until); } }
     else if (near){ if (farAll){ if (css>=(FAR_CSS+DETAIL_CSS)/2){ tilesAhead(false,w,h,zoom,dpr,until); farAhead(true,w,h,zoom,dpr,until); } else { farAhead(true,w,h,zoom,dpr,until); tilesAhead(false,w,h,zoom,dpr,until); } } }   // (the switch nearer first)
     else if (css>=FAR_CSS*0.55 || cam.zt>cam.zoom) farAhead(false,w,h,zoom,dpr,until);   // (over the overview only near the far picture, or zooming toward it: since v196 always, a far tile or more made every frame for nobody to see)
   }
   if (built) flushWorld();   // (a tile made this frame: its ground goes up at once)
-  if (!near){
+  if (pic) groundOnScreen(w,h,camX,camY,zoom,detail,off);
+  else if (off&LY.ground){ /* (left out) */ }
+  else if (!near){
     const cm=client.coalView ? coalitionMap(client.coalView,now) : null; if (client.coalView && !cm) client.coalView=0;   // (a coalition shown: the map grey, its members blue)
     ovPart(cm ?? ovC,vx0,vy0,vx1,vy1);
   }
-  else if (!detail){   // the far picture (since v193); where a far tile isn't made yet, the overview meanwhile
-    for (let k=0;k<nFar;k++){
-      const f=FA_T[k], cx=SH_CX[k], cy=SH_CY[k];
-      if (f) ctx.drawImage(f.c,0,0,FC,FC,cx*CH,cy*CH,CH,CH);
-      else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); ctx.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }
-    }
-  }
-  else for (let k=0;k<nShown;k++){
-    const t=SH_T[k];
-    if (t) ctx.drawImage(t.ground,t.x0,t.y0);
-    else {   // not made yet: its far tile meanwhile if there is one (since v193), else the overview
-      const cx=SH_CX[k], cy=SH_CY[k], f=farAt(cx,cy);
-      if (f) ctx.drawImage(f.c,0,0,FC,FC,cx*CH,cy*CH,CH,CH);
-      else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); ctx.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }
-    }
-  }
 
   // sea glints: a short sparkle on the waves
-  drawGlints(now,vx0,vy0,vx1,vy1);
+  if (!(off&LY.sea)) drawGlints(now,vx0,vy0,vx1,vy1);
   // conquest flashes: since v185 a row of tiles that went to one kingdom together (within FLASH_JOIN ms) as one rectangle; a region taken
   // whole flashed as hundreds of squares before, each its own drawing call. The flashes are looked at only while one may still be lit
-  if (now-flashSeen<=420) drawFlashes(now,vx0,vy0,vx1,vy1);
+  if (now-flashSeen<=420 && !(off&LY.sea)) drawFlashes(now,vx0,vy0,vx1,vy1);
   ctx.globalAlpha=1;
-  for (let k=0;k<nShown;k++){ const t=SH_T[k]; if (t?.nature) ctx.drawImage(t.nature,t.x0,t.y0); }
-  for (let k=0;k<nShown;k++){ const t=SH_T[k]; if (t?.objects) ctx.drawImage(t.objects,t.x0,t.y0); }
+  if (!(off&LY.ground)){
+    for (let k=0;k<nShown;k++){ const t=SH_T[k]; if (t?.nature) ctx.drawImage(t.nature,t.x0,t.y0); }
+    for (let k=0;k<nShown;k++){ const t=SH_T[k]; if (t?.objects) ctx.drawImage(t.objects,t.x0,t.y0); }
+  }
 
   // production buildings at work: saplings growing, the quarry pulley, the mine's glow
-  if (detail) drawAtWork(now,vx0,vy0,vx1,vy1);
+  if (detail && !(off&LY.work)) drawAtWork(now,vx0,vy0,vx1,vy1);
 
-  if (near && ov>0){ ctx.globalAlpha=ov; ovPart(ovC,vx0,vy0,vx1,vy1); ctx.globalAlpha=1; }   // (fading into the overview)
-  if (client.state==='play' && !client.photo) drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
-  if (client.state==='play' && !client.photo) drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
-  if (client.state==='play' && !client.photo) drawStakes(now,vx0,vy0,vx1,vy1);
-  if (client.state==='play' && !client.photo) drawGrandEdges(now,zoom);   // the Grand Ducat's claimant in gold, its rival in crimson
-  if (!client.photo){ drawFlags(now,zoom,vx0,vy0,vx1,vy1); drawEmbassyFlags(now,vx0,vy0,vx1,vy1); }
-  if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
-  drawInvasions();
-  if (client.barracks>=0) drawSmithLinks(zoom,dpr);
-
-  // people and armies, once close enough to tell them apart
-  if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
-  if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
+  if (near && ov>0 && !(off&LY.ground)){ ctx.globalAlpha=ov; ovPart(ovC,vx0,vy0,vx1,vy1); ctx.globalAlpha=1; }   // (fading into the overview)
+  if (client.state==='play' && !client.photo && !(off&LY.borders)){
+    drawRegionFlags(vx0,vy0,vx1,vy1);   // enemy claims on your regions, and every occupation, in the flag of whoever claims or holds them
+    drawRelations(now,zoom,vx0,vy0,vx1,vy1);   // allies green, crises flashing red, wars red
+    drawStakes(now,vx0,vy0,vx1,vy1);
+    drawGrandEdges(now,zoom);   // the Grand Ducat's claimant in gold, its rival in crimson
+  }
+  if (!client.photo && !(off&LY.flags)){ drawFlags(now,zoom,vx0,vy0,vx1,vy1); drawEmbassyFlags(now,vx0,vy0,vx1,vy1); }
+  if (!(off&LY.boats)){
+    if (W.boats.length) drawSettlerBoats(now,vx0,vy0,vx1,vy1);
+    drawInvasions();
+    if (client.barracks>=0) drawSmithLinks(zoom,dpr);
+    // the ships, and the people and armies once close enough to tell them apart
+    if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
+  }
+  if (off&LY.people){ /* (left out) */ }
+  else if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
-  if (client.state==='play') drawWays(1<<2,vx0,vy0,vx1,vy1);   // where the enemies' armies are going (since v196)
+  if (client.state==='play' && !(off&LY.ways)) drawWays(1<<2,vx0,vy0,vx1,vy1);   // where the enemies' armies are going (since v196)
 
+  if (!(off&LY.effects)){
   // particles (those off screen, since v185, not drawn: smoke drifts on for seconds after its fire has scrolled away)
   drawParticles(vx0,vy0,vx1,vy1,zoom);
   // arrows from watchtowers and castles: a flash on the battlements, a bright bolt arcing over
@@ -1558,6 +1558,7 @@ export function render(now: number, dt: number){
   drawShots(now,vx0,vy0,vx1,vy1);
   // blows landing in a fight: a white spark, red when it kills
   drawHits(now,vx0,vy0,vx1,vy1);
+  }
   // the tutorial's holograms (since v162): where it wants a building put, glowing
   if (client.holo.length && client.state==='play') drawHolos(zoom,dpr);
   // hover marker / spawn ghost / building preview
@@ -1567,25 +1568,31 @@ export function render(now: number, dt: number){
   ctx.setTransform(1,0,0,1,0,0);
   if (client.photo) return;   // (photo mode: none)
   ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
-  drawKingdomNames(now,dt,w,h,zoom,camX,camY,dpr,nameA);
-  ctx.globalAlpha=1;
-  if (nameA>0) drawLandNames(nameA,now);
-  { const fa=clamp((DETAIL_CSS+ARMY_FADE-css)/ARMY_FADE,0,1); if (fa>0 && client.state==='play') drawArmyFlags(fa); }   // (the armies' flags: from a little above the picture close up all the way out, as before v193; the far picture between shows no men)
+  if (!(off&LY.names)){
+    drawKingdomNames(now,dt,w,h,zoom,camX,camY,dpr,nameA);
+    ctx.globalAlpha=1;
+    if (nameA>0) drawLandNames(nameA,now);
+  }
+  { const fa=clamp((DETAIL_CSS+ARMY_FADE-css)/ARMY_FADE,0,1); if (fa>0 && client.state==='play' && !(off&LY.armies)) drawArmyFlags(fa); }   // (the armies' flags: from a little above the picture close up all the way out, as before v193; the far picture between shows no men)
   // since v122 over each push into another kingdom's ground in a contested region: the gold it has left, trickling down as it buys, with the
   // flag of who is winning the outbid; in green if it is yours, dark orange if a rival's (each player sees it from his own side; since v196
   // only the pushes he is in: his, and those into his ground)
-  if (client.state==='play') drawBids(now,w,h,zoom,camX,camY,dpr,zs);
+  if (client.state==='play' && !(off&LY.text)) drawBids(now,w,h,zoom,camX,camY,dpr,zs);
+  if (!(off&LY.armies)){
   // each barracks' army over its roof: soldiers there over its room, and the army by tier
   if (zs>=1.5) drawUnitLabels(w,h,zoom,camX,camY,dpr,zs);
   // each army in the field, its men under its standard, once close enough
   if (zs>=2.5) drawArmyLabels(now,w,h,zoom,camX,camY,dpr);
   // each line in a battle shows the battle's phase (fire: a bow; melee: crossed swords; three pips for its three ticks) and its die for it, behind its rows
   if (zs>=0.8) drawBattleDice(w,h,zoom,camX,camY,dpr,zs);
+  }
   // the names of the regions occupied in the player's wars (those cut off from their occupier marked so), and the free region pointed at
-  if (zs>=0.35) drawRegionNames(w,h,zoom,camX,camY,dpr,zs);
+  if (zs>=0.35 && !(off&LY.names)) drawRegionNames(w,h,zoom,camX,camY,dpr,zs);
   // people talking, once close enough to see who
-  if (zs>=1.5){ chatter(now); drawSpeech(ctx,now,camX,camY,zoom,dpr,w,h); }
-  drawFloats(now,zoom,camX,camY,dpr);
+  if (!(off&LY.text)){
+    if (zs>=1.5){ chatter(now); drawSpeech(ctx,now,camX,camY,zoom,dpr,w,h); }
+    drawFloats(now,zoom,camX,camY,dpr);
+  }
   ctx.globalAlpha=1;
 }
 /** The rest of a frame of the tactical view (since v196), over its map: every side's ways, the men close up, the fights' sparks, the
@@ -1607,7 +1614,90 @@ function drawTactical(now: number, dt: number, zs: number, detail: boolean, vx0:
   ctx.globalAlpha=1;
 }
 /** (render, since v187 in parts: in one piece it was too big for the browser's optimising compiler, and ran unoptimised) */
-function drawSeaRound(w: number, h: number, camX: number, camY: number, zoom: number){
+/* ---------- the ground, kept while it stays the same (since v204) ----------
+   Close up and far, the bottom of the picture is the sea round the map and the map's tiles: some forty scaled copies, a screen of pixels,
+   and with the camera still the same picture frame after frame. It is drawn once into a canvas of the screen's size (gC) and that is
+   copied in whole, one unscaled copy of opaque pixels, for as long as nothing under it changes: the camera, the screen's size, which
+   tiles are shown, and each one's pixels (a version on each: tiles.ts and terrain.ts put it up wherever their pixels are written). The
+   same pixels on the screen, the ground being the bottom of the picture and opaque. While the camera moves (its key not the last frame's)
+   it is drawn straight onto the screen as before: kept then, it would be one more screen of pixels each frame for nothing. Software
+   drawing in Chromium (a machine whose graphics card it won't use) turns every scaled copy into pixels on the page's own thread. */
+let gC: HTMLCanvasElement | null = null, gG: CanvasRenderingContext2D | null = null, gHeld = false, gN = 0, picAt = 0;
+let gKa: unknown[] = [], gKb: unknown[] = [];   // (what the ground of this frame and of the last is made of)
+/** How often the ground was copied from what was kept, drawn and kept, or drawn straight (for ?perf). */
+export const groundStats = { kept: 0, made: 0, straight: 0 };
+function groundKey(K: unknown[], w: number, h: number, camX: number, camY: number, zoom: number, detail: boolean){
+  let n=0;
+  K[n++]=w; K[n++]=h; K[n++]=camX; K[n++]=camY; K[n++]=zoom; K[n++]=detail;
+  const m=detail ? nShown : nFar; K[n++]=m;
+  for (let k=0;k<m;k++){
+    const cx=SH_CX[k], cy=SH_CY[k]; K[n++]=cx; K[n++]=cy;
+    const t=detail ? SH_T[k] : undefined, f=detail ? (t ? undefined : farAt(cx,cy)) : FA_T[k];
+    if (t){ K[n++]=t; K[n++]=t.v; } else if (f){ K[n++]=f; K[n++]=f.v; } else { K[n++]=ovC; K[n++]=ovVer.n; }
+  }
+  return n;
+}
+function groundOnScreen(w: number, h: number, camX: number, camY: number, zoom: number, detail: boolean, off: number){
+  if (off&(LY.sea|LY.ground)){ gHeld=false; gN=0; drawGround(ctx,w,h,camX,camY,zoom,detail,off); return; }
+  const n=groundKey(gKa,w,h,camX,camY,zoom,detail);
+  let same=n===gN;
+  for (let i=0;i<n && same;i++) if (gKa[i]!==gKb[i]) same=false;
+  const k=gKb; gKb=gKa; gKa=k; gN=n;
+  if (!same){ gHeld=false; groundStats.straight++; drawGround(ctx,w,h,camX,camY,zoom,detail,off); return; }
+  if (!gHeld){
+    if (!gC){ gC=document.createElement('canvas'); gG=gC.getContext('2d')!; }
+    if (gC.width!==w || gC.height!==h){ gC.width=w; gC.height=h; }
+    gG!.setTransform(1,0,0,1,0,0); gG!.clearRect(0,0,w,h);
+    drawGround(gG!,w,h,camX,camY,zoom,detail,off);
+    gHeld=true; groundStats.made++;
+  }
+  else { groundStats.kept++; if (groundCheck.on && ++groundCheck.k%20===0) checkGround(w,h,camX,camY,zoom,detail,off); }
+  ctx.setTransform(1,0,0,1,0,0); ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(gC!,0,0);
+  ctx.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
+}
+/** The check (?bench&check): every 20th frame the kept ground is used, the ground drawn afresh beside it and the two compared pixel for
+    pixel. A difference would be something that changed under it unseen (a version not put up where pixels were written). */
+export const groundCheck = { on: false, k: 0, n: 0, bad: 0, worst: 0 };
+let gX: HTMLCanvasElement | null = null;
+function checkGround(w: number, h: number, camX: number, camY: number, zoom: number, detail: boolean, off: number){
+  gX??=document.createElement('canvas');
+  if (gX.width!==w || gX.height!==h){ gX.width=w; gX.height=h; }
+  const g=gX.getContext('2d',{ willReadFrequently:true })!;
+  g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h);
+  drawGround(g,w,h,camX,camY,zoom,detail,off);
+  const a=g.getImageData(0,0,w,h).data, b=gG!.getImageData(0,0,w,h).data;
+  let n=0; for (let i=0;i<a.length;i++) if (a[i]!==b[i]) n++;
+  groundCheck.n++; if (n){ groundCheck.bad++; groundCheck.worst=Math.max(groundCheck.worst,n/4); }
+}
+/** Lets the kept ground go (its canvas a screen of memory): the overview and the tactical view need none. */
+function dropGround(){ if (gC){ gC.width=0; gC.height=0; gC=null; gG=null; } gHeld=false; gN=0; gKa.length=0; gKb.length=0; }
+/** The sea round the map and the map's tiles (close up: their ground; far: the far tiles), onto g. */
+function drawGround(g: CanvasRenderingContext2D, w: number, h: number, camX: number, camY: number, zoom: number, detail: boolean, off: number){
+  g.setTransform(1,0,0,1,0,0);
+  if (!(off&LY.sea)) drawSeaRound(g,w,h,camX,camY,zoom);
+  g.imageSmoothingEnabled=false;
+  g.setTransform(zoom,0,0,zoom,-camX*zoom,-camY*zoom);
+  if (off&LY.ground) return;
+  if (!detail){   // the far picture (since v193); where a far tile isn't made yet, the overview meanwhile
+    for (let k=0;k<nFar;k++){
+      const f=FA_T[k], cx=SH_CX[k], cy=SH_CY[k];
+      if (f) g.drawImage(f.c,0,0,FC,FC,cx*CH,cy*CH,CH,CH);
+      else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); g.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }
+    }
+  }
+  else for (let k=0;k<nShown;k++){
+    const t=SH_T[k];
+    if (t) g.drawImage(t.ground,t.x0,t.y0);
+    else {   // not made yet: its far tile meanwhile if there is one (since v193), else the overview
+      const cx=SH_CX[k], cy=SH_CY[k], f=farAt(cx,cy);
+      if (f) g.drawImage(f.c,0,0,FC,FC,cx*CH,cy*CH,CH,CH);
+      else { const n=CH/RS, sx=cx*n, sy=cy*n, sw=Math.min(n,TW-sx), sh=Math.min(n,TH-sy); g.drawImage(ovC,sx,sy,sw,sh,cx*CH,cy*CH,sw*RS,sh*RS); }
+    }
+  }
+}
+
+function drawSeaRound(ctx: CanvasRenderingContext2D, w: number, h: number, camX: number, camY: number, zoom: number){
   { // the sea round the map: only where the map's picture (opaque, drawn over it next) leaves the screen uncovered (since v185 not under it
     // as well: a whole screen of fill every frame, under a map that covers it all once zoomed in). A pixel short of the map's edge, which
     // is drawn smoothed
