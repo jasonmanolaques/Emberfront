@@ -222,6 +222,85 @@ The tiles are visited in the same order, and every array the setup makes is the 
 
 **The hour-long soak** (`browserbench --mode soak`, `?bench&soak=N`): the bench's match played as it comes for N real minutes, the camera moved each minute between the overview, the biggest battle and close up. Each minute it records the frames (a second, the slowest, over 50 and 100 ms), the game's clock and the heap (lowest and highest), plus the garbage collector's pauses in 10-second traces at minutes 5, 20, 35 and 50. Results under "The release, before and after" below.
 
+## The release, before and after (v203 → v208)
+
+Before is v203, the game as it was live when this work began; after is v208. The simulation, the frames and the loading were measured with both builds side by side, on the same machine at the same time; the soak and the online numbers are v207's and v205's, since nothing they measure has changed since. This container ran slower on the day of the final runs than on the baseline's day: v203's own simulation by 16% (war tick 3.19 against 2.74 ms) and its own start at 4× slower by 40% (7.96 against 5.67 s). Today's numbers for v208 are therefore no better than its real ones.
+
+**The whole release is exact.** v203 and v208 play the same three matches (`simbench --seeds 5,11,23 --war 20`) to the same fingerprint at every one of their 165 game minutes. No gameplay changed (M7 proposed changes and made none). `PROTOCOL` went from 18 to 19 in v205 for the rejoin's messages, so a v203 browser and a v208 server do not play together.
+
+### The simulation (plain node, side by side, ms)
+
+| seed | war tick avg | p99 | max | tick before the war, max | a tick's longest part before the war, max | in the war, p99 / max |
+|---|---|---|---|---|---|---|
+| 5 | 3.15 → 3.26 | 9.72 → 7.76 | 31.8 → 38.2 | 57.8 → **27.5** | 45.6 → **15.6** | 1.95 / 15.7 → 2.14 / **9.5** |
+| 11 | 3.35 → 3.21 | 11.68 → 12.14 | 44.4 → 57.1 | 34.2 → **24.1** | 31.7 → **12.2** | 2.90 / 21.3 → 2.98 / **12.7** |
+| 23 | 3.08 → 3.24 | 10.63 → 10.34 | 43.0 → 34.7 | 66.9 → **36.0** | 41.0 → **18.5** | 4.11 / 28.5 → 4.13 / **15.5** |
+
+| target | result |
+|---|---|
+| avg ≤1.5 ms | **Not met**: 3.2 ms in the war here (2.5–3.0 on a quieter day), the same as before. 72% of a war tick is the passes over its 4000 people, and the time is in reading them, i.e. memory (M4). Typed arrays would save 10–18% at best (M6). Half as many people would reach it (M7), but that is a different game, so it was not done. |
+| p99 ≤4 ms | **Not met**: 7.8–12.1 ms, the same passes on busy ticks. |
+| max ≤12 ms | **Not met for a whole tick in node** (35–57 ms; noisy from run to run). In the browser a tick is played in parts between frames, and a frame waits for one part at most: in the war its p99 is 2.1–4.1 ms, its longest 9.5–15.5 ms (was 15.7–28.5). Before the war the longest part fell from 32–46 ms to 12–19 ms. |
+| no tick over 50 ms at 4× slower, in the browser | **Not met at the extremes**: a 15.5 ms part is about 60 ms at 4× slower, a few times a match (a route search's first slice for an army sent across the map, a kingdom's fall). 99 parts in 100 stay under 17 ms at 4× slower. |
+
+### The browser's frames (`browserbench --matrix`, seed 23 from minute 36.5 in the world war; fps, frames over 50 ms)
+
+Both builds were measured at the same time; both reached the match fingerprint `1d447528` as the measuring began, so they measured the same game. v203 was built with v204's `src/ui/perf.ts` in place of its own (v203's `?bench` card has no `window.__bench` for the tool to read), with stand-ins for the counters that file prints but v203 does not keep (hence v203's "names drawn again 0.0/s"). Its game, drawing and quality code are v203's.
+
+| run | normal | close-up | overview | moving |
+|---|---|---|---|---|
+| 1440×900 1×, full speed | 60 → 60 | 60 → 60 | 60 → 60 | 56 → 56 (0 → 0 over 50 ms) |
+| 1440×900 2×, full speed | 52 → **58** | 53 → 54 (0 → 1) | 56 → **58** | 48 → 48 (7 → 9) |
+| 1920×1080 1×, full speed | 59 → 58 | 58 → 59 | 60 → 59 | 52 → 52 (1 → 2) |
+| 1440×900 1×, CPU 4× slower | 13 → 14 | 10 → **15** | 16 → **20** | 13 → **16** (clock 88% → 88%) |
+| 1440×900 2×, CPU 4× slower | 7 → **12** | 7 → **16** | 6 → **19** | 6 → **16** (clock 90% → 85%) |
+| 1920×1080 1×, CPU 4× slower | 10 → 12 | 7 → **11** | 10 → 10 | 7 → **10** (clock 66% → 77%) |
+
+The game's clock held 100% in every still view of both builds (98–99% in two of v208's at 1920×1080 4× slower). The rows at 4× slower vary from run to run by up to 2× in this container: v208's three matrices today gave 6, 10 and 11 fps for the 1920×1080 sweep. The full-speed rows agreed within 3 fps.
+
+| target | result |
+|---|---|
+| 60 fps at full speed | **Met in the still views at 1×** (58–60). **Not met at a 2× screen** (54–58 in the still views, was 52–56) **nor while the camera sweeps** (48–56, as before). In the sweep a frame's own work is 4.3–4.6 ms of drawing plus the simulation's part; what misses the frame is the browser's painting of the page, 9–13 ms a frame at 2× here, done in software because this container has no graphics card. On a device with one, that paint is the graphics card's. |
+| ≥30 fps at 4× slower, clock at 100% | **Not met**: 10–20 fps (was 6–16), the clock at 77–88% while the camera sweeps and 98–100% while still. A frame there is the simulation's share (23–38% of the time), the drawing (13–21 ms) and the software paint (27–50 ms). Without the paint and the simulation's share a frame there would be about its drawing alone, 13–21 ms; that takes a graphics card and a Web Worker for the simulation (M6). |
+
+### Memory: the hour-long soak (v207; v208 changed nothing that holds memory)
+
+`browserbench --mode soak --minutes 60 --res auto`: 1440×900 at 1×, the bench's match played as it comes for 60 real minutes (game minutes 0 to 60, 491 to 4371 people, 44 to 76 armies), the camera moved each minute between the overview, the normal view and close up.
+
+| target | result |
+|---|---|
+| flat heap | **Met.** The heap after each minute's collections: 123.5 MB at minute 1, 197.5 at minute 20, 205.4 at 30, 215.9 at 60. It grows as fast as the game's state, not on its own: from minute 30 to 60 the people went up by 77% and the heap by 5%. The highest in any minute: 301.7 MB. |
+| GC pauses ≤50 ms | **Met.** Traces of 10 s at minutes 5, 20, 35 and 50: the longest pause 5.0, 9.3, 9.7 and 4.9 ms; at most 11.2 ms a second of collecting (minute 35, the world war's start). |
+| frames ≤100 ms | **Met but for one**: 60 fps in every one of the 60 minutes, 18 frames over 50 ms in the hour. One frame of 133 ms (minute 34, the world war about to start) in 59 minutes of play. The first minute's two (the longest 1.3 s) are the match being made, before it is played (the world's setup, quicker in v208). |
+
+### Online (`loadtest.mjs`, the game's own server on localhost; the server is v205's, unchanged since)
+
+| target | result |
+|---|---|
+| a full match and 50 matches: CPU and memory a match | **Measured.** One match of 30: 1.2% of a core, 4.4 MB. 50 matches of 30 (1500 players) with faults in each: 15.0% of a core (0.30% a match), 167 MB (1.3 MB a match, the turn logs for rejoining in it). The players the load test makes run no game; two real browsers played a 1v1 (`rejoin-check`). |
+| bytes a second | 1.46–1.48 KB/s down and 0.05 KB/s up a player. |
+| turn latency | Turns 100.2 ms apart (p50), p99 110.2, max 160.5 at 50 matches; a command waits for the next turn, 51 ms (p50), p99 100.2. |
+| zero desyncs | **Met.** No player out of step in any run, the two real browsers included (the same tick at the end). The 50 players made to send a wrong fingerprint were each told they are out of step, and no one else. |
+| a slow client never slows others | **Met.** 100 frozen players at 50 matches (15 s each): no one else's turn came later, and the frozen were level again after reading their backlog. Two that stopped reading at 40 times the normal traffic were cut off after 22 s, the others' turns on time meanwhile (p99 104.8 ms). |
+| rejoin within 15 s | **Met for a dropped connection**: 100 players dropped for 10 s at 50 matches all came back with every turn, level 78–139 ms after reconnecting; a real browser 1.1 s after its socket closed, and 0.4 s after a silent network came back (noticed in 4.3 s). **Not covered: a reloaded or crashed page**, which has no game left to come back with. That needs the whole game sent from another browser, a snapshot of the 179 places that hold state (M6), more than a milestone, so it waits for a yes. |
+
+### Loading (`browserbench --mode load`: a first visit over 10 Mbit with 40 ms latency, from the game's own server with its compression; four visits each, v203 and v208 in turn)
+
+| | v203 | v208 |
+|---|---|---|
+| playable, full CPU | 2.17, 2.78, 2.18, 2.25 s (mean 2.35) | 2.13, 2.32, 2.27, 2.07 s (mean **2.20**) |
+| playable, CPU 4× slower | 8.33, 7.60, 8.14, 7.76 s (mean 7.96) | 6.22, 7.00, 6.50, 6.60 s (mean **6.58**, −17%) |
+| over the wire | 1173 KB | 1176 KB (the script 547 KB, brotli) |
+
+Target (playable ≤5 s on 10 Mbit): **met** at full CPU. **Not met** on a CPU 4× slower: 6.6 s here, on a day when v203 itself took 40% longer than on the baseline's. Most of what is left at 4× slower is making the title screen's world (about 3 s) before the menu can be used. Below 5 s there would need the menu shown before that world is made, or its tables shipped ready-made, each a change to how the game starts.
+
+### What is left, and why
+
+- **The simulation's average and p99** need fewer people (a gameplay change, M7) or a population rewrite worth 10–18% (M6). The game holds its clock at 100% at full speed all the same, since a tick is played in parts.
+- **4× slower in the browser** (≥30 fps): 10–20 fps (was 6–16). What is left of a frame there is this container's software paint and the simulation's share. On a device with a graphics card the paint goes to the graphics card. The simulation's share would go only with a Web Worker (M6), a rewrite of how the page reads the game, worth it only if real slow devices show the simulation is what holds them back.
+- **A reload mid-match** does not come back (the snapshot, M6).
+- Real devices: everything here is one container with no graphics card. `?bench` on a laptop with a 2× screen and on a mid-range phone is the next measurement that matters.
+
 ## Tools
 
 ### `tools/perf/simbench.mjs`: the simulation alone, in plain node
