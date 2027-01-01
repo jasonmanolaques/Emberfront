@@ -421,4 +421,8 @@ export const RU_UI: Record<string, string> = {
   'The world takes sides: in 2 minutes, a world war':'Мир выбирает стороны: через 2 минуты мировая война',
   'The world takes sides: choose yours within 2 minutes':'Мир выбирает стороны: выберите свою за 2 минуты',
   '{} against {}: until one of the two capitulates':'{0} против {1}: пока один из двух не капитулирует',
+  // the phone's HUD (since v209: ui/phone.ts, ui/hud.ts)
+  'Picture:':'Картинка:', 'Vibration:':'Вибрация:', 'On':'Вкл', 'Off':'Выкл', 'Camera':'Камера', 'Overview':'Обзор', 'Back to the map':'Назад к карте', 'Your capital':'Ваша столица',
+  'Your place among the kingdoms, by land':'Ваше место среди королевств по земле', 'Your place: {} of {} kingdoms, by land':'Ваше место: {0} из {1} королевств по земле',
+  'You rise to #{} of {}':'Вы поднялись на {0}-е место из {1}', 'You lead the world: #1 of {}':'Вы впереди всего мира: 1-е место из {0}',
 };

@@ -1,5 +1,5 @@
 /* ---------- game flow: ties the simulation to this browser's screen ---------- */
-import { TW, PLAYER, setPlayer, B_SMITHY, B_TOWER } from './core/constants';
+import { TW, S, PLAYER, setPlayer, B_SMITHY, B_TOWER } from './core/constants';
 import { flagCSS } from './render/flags';
 import { fitChoice, available, randomRivals, handPicked } from './ui/nations';
 import { clamp, fmt } from './core/util';
@@ -104,13 +104,14 @@ listen({
     else if (d===PLAYER){ log(`War with ${nm(a)}!`,'bad'); toast(`${nm(a)}: war!`); }
     else log(`${nm(a)} goes to war with ${nm(d)}`);
   },
-  battle: (a,b,x,y) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER ? b : a; log(`Your army meets ${nm(o)}'s in battle`); floats.push({ x, y:y-8, text:'Battle!', t0:performance.now(), c:'#ffb27a' }); } },
+  battle: (a,b,x,y) => { if (a===PLAYER || b===PLAYER){ const o=a===PLAYER ? b : a; log(`Your army meets ${nm(o)}'s in battle`,undefined,Math.floor(y/S)*TW+Math.floor(x/S)); floats.push({ x, y:y-8, text:'Battle!', t0:performance.now(), c:'#ffb27a' }); } },
   regionTaken: (r,by,from) => {
     const name=regionName(r);
-    if (by===PLAYER && W.rOcc[r]===PLAYER){ log(`${name} occupied`,'good'); toast(`${name} taken`); }
-    else if (from===PLAYER && W.rOcc[r]===by){ log(`${nm(by)} occupies ${name}`,'bad'); toast(`${name} lost`); }
-    else if (by===PLAYER){ log(`${name} won back`,'good'); toast(`${name} won back`); }
-    else if (from===PLAYER) log(`${nm(by)} retakes ${name}`,'bad');
+    const at=RG.flag[r] ?? -1;
+    if (by===PLAYER && W.rOcc[r]===PLAYER){ log(`${name} occupied`,'good',at); toast(`${name} taken`); }
+    else if (from===PLAYER && W.rOcc[r]===by){ log(`${nm(by)} occupies ${name}`,'bad',at); toast(`${name} lost`); }
+    else if (by===PLAYER){ log(`${name} won back`,'good',at); toast(`${name} won back`); }
+    else if (from===PLAYER) log(`${nm(by)} retakes ${name}`,'bad',at);
   },
   warWon: (a,d) => { if (a===PLAYER){ log(`${nm(d)}'s castle falls. Victory!`,'good'); toast('War won'); } else if (d===PLAYER){ log(`${nm(a)} takes your castle. Defeat`,'bad'); toast('War lost'); } },
   armyOrdered: (o,_id,order,r) => { if (o!==PLAYER) return;
@@ -118,12 +119,12 @@ listen({
     else if (order==='regroup') log(`Army moves on to ${regionName(r)}`);
     else if (order==='garrison') log(`Your garrison sallies out`,'bad');
     else if (order==='retreat') log(`Your army retreats to ${regionName(r)}`,'bad'); },
-  armyLost: (o,_id,r) => { if (o===PLAYER) log(`Your army${r ? ` in ${regionName(r)}` : ''} is destroyed`,'bad'); },
-  regionChanged: (r,o,prev) => { if (o===PLAYER && prev!==PLAYER && !W.rOcc[r]){ log(`${regionName(r)} is yours`,'good'); } else if (prev===PLAYER && o!==PLAYER && o) log(`${regionName(r)} is now ${nm(o)}'s`,'bad'); },
+  armyLost: (o,_id,r) => { if (o===PLAYER) log(`Your army${r ? ` in ${regionName(r)}` : ''} is destroyed`,'bad',r ? RG.flag[r] ?? -1 : -1); },
+  regionChanged: (r,o,prev) => { if (o===PLAYER && prev!==PLAYER && !W.rOcc[r]){ log(`${regionName(r)} is yours`,'good',RG.flag[r] ?? -1); } else if (prev===PLAYER && o!==PLAYER && o) log(`${regionName(r)} is now ${nm(o)}'s`,'bad',RG.flag[r] ?? -1); },
   siege: (a,d,start) => {
     if (start){
-      if (d===PLAYER){ log(`${nm(a)} besieges your capital!`,'bad'); toast('Your capital is under siege'); }
-      else if (a===PLAYER){ log(`You besiege ${nm(d)}'s capital`,'good'); toast(`${nm(d)}'s capital is under siege`); }
+      if (d===PLAYER){ log(`${nm(a)} besieges your capital!`,'bad',W.nations[d].capTile); toast('Your capital is under siege'); }
+      else if (a===PLAYER){ log(`You besiege ${nm(d)}'s capital`,'good',W.nations[d].capTile); toast(`${nm(d)}'s capital is under siege`); }
       else log(`${nm(a)} besieges ${nm(d)}`);
     } else if (d===PLAYER) log('Siege lifted','good');
     else if (a===PLAYER) log(`Siege of ${nm(d)} over`);

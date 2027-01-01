@@ -20,6 +20,7 @@ import { drawIcon } from '../render/sprites';
 import { styleOf } from '../render/style';
 import { ui, toast } from './hud';
 import { $, txt, hide, attr, setHTML, isPhone } from './dom';
+import { buzz } from './haptics';
 import { teamsOn } from '../sim/modes';
 
 const panel=$('buildPanel'), list=$('buildList'), tip=$('btip'), title=$('buildTitle');
@@ -233,20 +234,20 @@ export function placeAt(t: number){
     if (q<0){ toast(!r ? 'Pick a region' : fortSlots(r).some(k => k>=0) ? 'All four watchtowers of this region stand' : 'No room for watchtowers in this region'); return; }
     const why=towerProblem(me,q);
     if (why){ toast(why); if (why.startsWith('Not enough')) stopPlacing(); return; }
-    queueCommand({ type:'build', nation:PLAYER, plot:q, kind:B_TOWER });
+    queueCommand({ type:'build', nation:PLAYER, plot:q, kind:B_TOWER }); buzz('tap');
     return;
   }
   if (client.block){
     const plan=blockPlan(me,q,s.type,'any');
     if (plan.problem){ toast(plan.problem); if (plan.problem.startsWith('Not enough')) stopPlacing(); return; }
-    queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type, block:true });
+    queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type, block:true }); buzz('tap');
     return;
   }
   const problem=placeProblem(me,q,s.type,'any');
   if (problem){ toast(problem); return; }
   const st=s.type===B_ELITE ? eliteStructure(client.elite) : s;
   if (!canAfford(me,st)){ toast('Not enough resources'); stopPlacing(); return; }
-  queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type, ...(s.type===B_ELITE ? { elite:client.elite } : {}) });
+  queueCommand({ type:'build', nation:PLAYER, plot:q, kind:s.type, ...(s.type===B_ELITE ? { elite:client.elite } : {}) }); buzz('tap');   // (a phone's tick: since v209)
 }
 
 /** A click on your own land outside placing: a research

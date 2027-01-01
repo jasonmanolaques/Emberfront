@@ -128,7 +128,7 @@ function endPointer(e: PointerEvent){
       else if (client.state==='play'){
         const o=t>=0 ? owner[t] : 0;
         const wasOpen=expandOpen(); closeExpand();
-        const pick=!client.settling && !client.placing ? armyAt(sx,sy) : undefined;
+        const pick=!client.settling && !client.placing ? armyAt(sx,sy,e.pointerType!=='mouse') : undefined;
         if (client.settling){ if (t>=0) navalSettleAt(t,e.clientX,e.clientY); }
         else if (client.placing) placeAt(t);
         else if (pick) selectArmy(pick.id);   // a soldier of ours: his army in hand

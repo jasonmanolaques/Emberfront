@@ -408,6 +408,7 @@ function next(){
 function go(i: number){
   at=i; met=false; folded=false;
   const s=STEPS[at];
+  document.body.classList.toggle('tut-draft',/conscription slider/i.test(s.text().replace(/<[^>]+>/g,'')));   // (a phone shows the conscription row only with the Military and Armies sheets, and while a lesson is about it: ui/phone.ts)
   s.enter?.();
   show();
   const t=s.mark?.() ?? -1;

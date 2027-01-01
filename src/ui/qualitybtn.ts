@@ -4,19 +4,20 @@
 import { $ } from './dom';
 import { QUALITIES, qualityChoice, setQuality, type Quality } from '../render/quality';
 
-const LABEL: Record<Quality, string> = { auto:'Auto', high:'High', low:'Low' };
+export const QUALITY_LABEL: Record<Quality, string> = { auto:'Auto', high:'High', low:'Low' };
 const ABOUT: Record<Quality, string> = {
   auto:'Picture quality: Auto. Sharp while the frames keep up, softer when they don\'t',
   high:'Picture quality: High. Always the screen\'s own sharpness, whatever the frames',
   low:'Picture quality: Low. Fewer pixels, more frames a second',
 };
-function show(){
-  const q=qualityChoice(), b=$('qualBtn');
-  $('qualCur').textContent=LABEL[q];
+/** The title's button says the choice in force (also after the phone's menu changed it: since v209). */
+export function showQuality(){
+  const q=qualityChoice(), b=document.getElementById('qualBtn'); if (!b) return;
+  $('qualCur').textContent=QUALITY_LABEL[q];
   b.title=ABOUT[q]; b.setAttribute('aria-label',ABOUT[q]);
 }
 export function setupQualityButton(){
   const b=document.getElementById('qualBtn'); if (!b) return;
-  show();
-  b.onclick=() => { const q=qualityChoice(); setQuality(QUALITIES[(QUALITIES.indexOf(q)+1)%QUALITIES.length]); show(); };
+  showQuality();
+  b.onclick=() => { const q=qualityChoice(); setQuality(QUALITIES[(QUALITIES.indexOf(q)+1)%QUALITIES.length]); showQuality(); };
 }

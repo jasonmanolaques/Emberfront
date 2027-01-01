@@ -23,6 +23,7 @@ import { needsFocus } from '../sim/research';
 import { outcome, type Outcome } from '../sim/victory';
 import { baseBirth } from '../sim/modes';
 import { updateGrand, boardMark, sidesBoard } from './grand';
+import { buzz } from './haptics';
 
 export const ui={ meGold:$('meGold'), meRate:$('meRate'), meLand:$('meLand'), meHouses:$('meHouses'), meStrength:$('meStrength'),
   meVillagers:$('meVillagers'), meWages:$('meWages'), meHomeless:$('meHomeless'), meSoldiers:$('meSoldiers'), meMilitia:$('meMilitia'), meMilitiaRow:$('meMilitiaRow'), meTraining:$('meTraining'), 
@@ -85,6 +86,7 @@ export function updateHUD(now: number){
   if (now-lastBoard>450){
     lastBoard=now;
     const list=W.nations.slice(1).sort((a,b)=>(+b.alive - +a.alive)||(b.tiles-a.tiles));
+    placeChip(list);
     // (since v125 the overview map widens the board: more kingdoms, by land, and the coalitions)
     const wide=client.overview>=0.5 && client.state==='play', top=wide ? 10 : 6;
     ui.board.classList.toggle('wide',wide);
@@ -161,16 +163,26 @@ function list(btn: string, box: string, rows: [string, number, string?][], sign:
   setHTML(el,html);
 }
 
-export function log(text: string, kind?: string){
-  const d=document.createElement('div'); d.className='entry'+(kind?' '+kind:''); d.textContent=text;
+/** A line of the log (kind 'good' or 'bad' for news of the player's own kingdom; `at`, a tile, where it happened: on a phone a tap on the
+    line takes the camera there, since v209). On a phone only the player's own news is shown, and lines with a place (the rest would be
+    clutter on a small screen, and is seen on the overview), one line at a time, with a buzz (haptics.ts). */
+export function log(text: string, kind?: string, at=-1){
+  const phone=isPhone();
+  if (phone && !kind && at<0) return;   // (news of others, with no place to show: not on a phone)
+  lastLogAt=performance.now();
+  if (phone) buzz(kind==='bad' ? 'bad' : kind==='good' ? 'good' : 'tap');
+  const d=document.createElement('div'); d.className='entry'+(kind?' '+kind:'')+(at>=0 ? ' at' : ''); d.textContent=text;
+  if (at>=0) d.dataset.at=String(at);
   ui.log.prepend(d); const es=ui.log.querySelectorAll('.entry'); if (es.length>4) es[es.length-1].remove();
   setTimeout(()=>d.classList.add('out'),7200);   // (its fade over the last 1.8 s: a transition since v189, a 9 s animation before)
   setTimeout(()=>d.remove(),9500);
 }
-let toastTimer=0;
-export function toast(text: string){ ui.toast.textContent=text; ui.toast.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>ui.toast.hidden=true,2200); }
+let toastTimer=0, lastLogAt=-1e9;
+export function toast(text: string){
+  if (isPhone() && performance.now()-lastLogAt<120) return;   // (on a phone the log's line just written says it already: since v209)
+  ui.toast.textContent=text; ui.toast.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>ui.toast.hidden=true,2200); }
 
-export function showHUD(on: boolean){ for (const id of ['me','board','bar','topbar']) $(id).hidden=!on; if (!on){ $('tbPopMenu').hidden=true; $('tbPop').setAttribute('aria-expanded','false'); } }
+export function showHUD(on: boolean){ for (const id of ['me','board','bar','topbar','thumbs']) $(id).hidden=!on; if (!on) best=0; if (!on){ $('tbPopMenu').hidden=true; $('tbPop').setAttribute('aria-expanded','false'); } }
 /** The top bar: your people and how much faster than the base rate new villagers come (its menu: each thing that speeds them up), and the
     three goods, each with what your buildings and works make of it in a minute on the clock. */
 function topBar(me: Nation){
@@ -248,6 +260,24 @@ export function onCapitalFell(id: number, by: number){
 export function onBuildingPlaced(_q: number, id: number, isNew: boolean){
   const n=W.nations[id];
   if (isNew && id===PLAYER && n.bCount>4 && W.simTime-client.lastVillageLog>25){ client.lastVillageLog=W.simTime; log('Your people founded a new village','good'); }
+}
+/* ---------- the player's place (since v209) ----------
+   Among the kingdoms still standing, by land, as the board has them: on a phone it is the strip's chip (the board itself is there only over
+   the overview), lit a moment gold when the place goes up and red when it goes down, and reaching the top ten, five, three, two or the
+   lead for the first time in the match is news. */
+let place=0, best=0, placeT=0, placeAt=-1e9;
+const MILESTONES = [10,5,3,2,1];   // (the places worth a word when first reached: not every step up, which early on comes every few seconds)
+function placeChip(list: Nation[]){
+  const chip=$('meRank'), me=W.nations[PLAYER];
+  if (!me?.alive || client.state!=='play'){ hide(chip,true); return; }
+  let k=0, of=0;
+  for (const n of list){ if (!n.alive) continue; of++; if (n.id===PLAYER) k=of; }
+  hide(chip,false); txt(chip,`#${k}`); chip.title=`Your place: ${k} of ${of} kingdoms, by land`;
+  const now=performance.now();
+  if (place && k!==place && now-placeAt>4000){   // (a flash at most every 4 s: early on the places change every few seconds, and a chip that never stops blinking says nothing)
+    placeAt=now; chip.classList.remove('up','down'); void chip.offsetWidth; chip.classList.add(k<place ? 'up' : 'down'); clearTimeout(placeT); placeT=window.setTimeout(() => chip.classList.remove('up','down'),1600); }
+  if (isPhone() && best && k<best && MILESTONES.some(m => k<=m && best>m)) log(k===1 ? `You lead the world: #1 of ${of}` : `You rise to #${k} of ${of}`,'good');
+  place=k; best=best ? Math.min(best,k) : k;
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]!);
 /** A coalition on the board clicked: shown on the map, or let go if it was (since v125). */

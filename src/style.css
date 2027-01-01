@@ -228,6 +228,7 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-
 
 /* Event log */
 #log{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:16px;width:290px;display:grid;gap:6px;pointer-events:none}
+#meRank,.gdline,#tools #phMenuBtn,#phMenu,#thumbs,.qbuild .cat .tabn{display:none}   /* (the phone's own, since v209: ui/phone.ts) */
 #log .entry{position:relative;background:var(--plate);border:2px solid var(--edge);box-shadow:0 0 0 2px var(--ink);padding:5px 8px;font-size:13px;transition:opacity 1.8s ease}
 #log .entry.out{opacity:0}   /* (its fade since v189: a class at 7.2 s (ui/hud.ts), the last fifth of what was a 9 s animation, worked out again every frame of the nine) */
 #rush{position:relative;border-color:var(--gold);padding:5px 8px;font-size:13px}
@@ -1213,6 +1214,102 @@ body.titleup #units{height:min(720px,calc(100% - var(--navh) - 28px))}
 @media (max-height:500px) and (min-width:641px){
   #tutGuide{width:min(340px,44%);max-height:calc(100% - 150px)}
 }
+
+/* ---------- the phone's HUD for thumbs (since v209) ----------
+   What a phone player needs to keep up with a mouse and a keyboard, and no more on the map:
+   - one row along the top: the crest, the place among the kingdoms, the treasury (its rate under it), the four goods, and the menu (☰)
+     that holds the exit, which sat next to the goods and was hit by mistake;
+   - one row along the bottom: the five tabs; the conscription row only with the sheets it belongs to (ui/phone.ts body.draft);
+   - the thumb buttons on the right above it: the capital, the overview and back, the crown when the Grand Ducat can be claimed;
+   - the player's own news, one line above the tabs, a tap to go there;
+   - the build list in two columns, so a sheet leaves more of the map in sight. */
+@media (max-width:640px), (max-height:500px){
+  :root{--barh:70px;--under:calc(var(--top) + var(--row) + 6px);--strip:clamp(112px,33vw,150px);--thumb:46px}
+  body.draft{--barh:118px}
+  /* the top row: the strip (crest, place, treasury) */
+  #me:not(.open){right:auto;width:var(--strip);padding:3px 6px;gap:4px;grid-template-columns:auto minmax(0,1fr)}
+  #me:not(.open) .me-name,#me:not(.open) .clock{display:none}
+  #me:not(.open) .me-head{gap:4px}
+  #me:not(.open) .crest{width:24px;height:16px}
+  #me:not(.open) .me-head::after{margin-left:0}
+  #me:not(.open) .troops.treasury{display:grid;grid-template-columns:auto;justify-items:end;gap:0;line-height:1}
+  #me:not(.open) .troops .ico.gold{display:none}
+  #me:not(.open) .troops.treasury .big{font-size:18px}
+  #me:not(.open) .troops.treasury .rate{font-size:11px;margin:1px 0 0}
+  #meRank:not([hidden]){display:inline-block;min-width:26px;padding:1px 4px;text-align:center;font:700 13px/16px inherit;color:#fff;background:#1d2a36;border:1px solid var(--edge);border-radius:3px;transition:background .25s,color .25s}
+  #meRank.up{background:var(--gold);color:#2b1e02}
+  #meRank.down{background:var(--bad)}
+  #me.open #meRank{display:none}
+  /* (the way to the Grand Ducat: a gold line along the whole row's foot, full and glowing when it can be claimed) */
+  #me:not(.open) .gdline:not([hidden]){display:block;position:absolute;left:-2px;bottom:-6px;width:calc(100vw - var(--pad) - var(--padr));height:3px;background:rgba(0,0,0,.45);pointer-events:none}
+  .gdline > i{display:block;height:100%;background:linear-gradient(90deg,#b8891a,var(--gold));transform-origin:0 50%;transform:scaleX(0);transition:transform .45s ease-out}
+  .gdline.full > i{box-shadow:0 0 6px 1px var(--gold)}
+  /* the goods, on the same row */
+  #topbar{top:var(--top);left:calc(var(--pad) + var(--strip) + 4px);right:calc(var(--padr) + 44px);gap:2px}
+  #topbar .tb{height:var(--row);padding:0 2px;gap:2px;font-size:13px}
+  #topbar .tbi{width:15px;height:15px}
+  #tbPopMenu{top:calc(var(--row) + 4px);left:calc(-4px - var(--strip));right:-44px}
+  /* the menu (☰) in place of the exit */
+  #tools{top:var(--top);grid-template-columns:40px}
+  #tools button{height:var(--row)}
+  #tools #leaveMatch{display:none}
+  #tools #phMenuBtn{display:grid}
+  #phMenu:not([hidden]){display:grid;position:absolute;top:calc(var(--top) + var(--row) + 6px);right:var(--padr);width:min(240px,calc(100% - 16px));padding:6px;gap:6px;z-index:9}
+  #phMenu button{min-height:46px;padding:0 12px;text-align:left;font:600 15px/1 inherit;color:#e9eef3;background:linear-gradient(#22303d,#16212b);border:2px solid var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);cursor:pointer}
+  #phMenu button b{color:var(--gold);font-weight:700}
+  #phMenu button.danger{color:#ffb0a0;border-color:#5a2a22}
+  /* the wars under the top row */
+  #wars{max-height:calc(100% - var(--under) - var(--barh) - 180px)}
+  /* the bottom: one row of tabs; the conscription row only with Military's sheet, the Armies, or the tutorial's lesson on it */
+  body:not(.draft) #bar label.split,body:not(.draft) #bar .sbar{display:none}
+  #bar{padding:5px 6px 6px}
+  .qbuild .cat,.qbuild .atab{height:52px}
+  .qbuild .cat .tabn{display:block;position:absolute;top:3px;right:3px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ffe9a6;color:#2b1e02;font-size:10px;line-height:17px;font-weight:700;text-align:center;box-shadow:0 0 0 1px var(--ink)}
+  .qbuild .cat .tabn:empty{display:none}
+  #bar label.split .lockbtn{width:44px;height:44px}
+  #soldiers{height:44px}
+  /* the thumb buttons: right, above the tabs */
+  #thumbs:not([hidden]){display:grid;position:absolute;right:var(--padr);bottom:calc(var(--bot) + var(--barh) + 10px);gap:8px;z-index:5;grid-template-columns:var(--thumb)}
+  #thumbs button{width:var(--thumb);height:var(--thumb);padding:0;display:grid;place-items:center;color:#e9eef3;background:linear-gradient(#22303d,#16212b);border:2px solid var(--ink);box-shadow:0 0 0 2px rgba(255,255,255,.08),2px 2px 0 rgba(0,0,0,.4);border-radius:50%;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #thumbs button:active{transform:translateY(1px);filter:brightness(1.25)}
+  #thumbs svg{width:20px;height:20px;shape-rendering:crispEdges}
+  #thView.out{border-color:var(--gold);color:var(--gold)}
+  #thCrown{color:#2b1e02;background:radial-gradient(circle at 50% 40%,#fff2b0,var(--gold) 60%,#b8891a);border-color:#5a4406;animation:thCrown 1.6s ease-in-out infinite}
+  #thCrown svg{width:24px;height:18px}
+  @keyframes thCrown{0%,100%{box-shadow:0 0 0 2px rgba(255,210,63,.35),0 0 0 0 rgba(255,210,63,.5)}50%{box-shadow:0 0 0 2px rgba(255,210,63,.35),0 0 0 9px rgba(255,210,63,0)}}
+  body.placing #thumbs,body.sheet #thumbs,body.tut #thCrown,body:has(#over:not([hidden])) #thumbs,body:has(#over:not([hidden])) #log{display:none}
+  #board,#board.wide{right:calc(var(--padr) + var(--thumb) + 8px)}
+  #board.open{right:var(--padr)}
+  /* the news: the newest line of the player's own, above the tabs, left of the thumb buttons */
+  #log{left:var(--pad);right:calc(var(--padr) + var(--thumb) + 10px);width:auto;bottom:calc(var(--bot) + var(--barh) + 10px + var(--att,0px));z-index:5}
+  #log .entry{display:block;font-size:13px;padding:6px 9px}
+  #log .entry:nth-child(n+2){display:none}
+  body:has(#toast:not([hidden])) #log,body.sheet #log{visibility:hidden}
+  #log .entry.at{pointer-events:auto;cursor:pointer;padding-right:26px}
+  #log .entry.at::after{content:'›';position:absolute;right:9px;top:50%;transform:translateY(-52%);font-size:18px;color:var(--muted)}
+  /* the build list: two columns */
+  #buildList{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #buildList .bld{grid-template-columns:30px minmax(0,1fr);padding:6px 7px;gap:2px 7px}
+  #buildList .bld canvas{width:30px;height:30px}
+  #buildList .bld .bn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  #buildList .bld .costs{gap:6px;flex-wrap:wrap}
+  body.placing #buildList{grid-template-columns:1fr}
+}
+@media (max-height:500px) and (min-width:641px){
+  :root{--barh:68px;--thumb:50px;--row:46px}   /* (at the 90% this side has: 45 and 41 on the screen) */
+  #tools{grid-template-columns:46px}
+  #tools button{width:46px}
+  #topbar{right:calc(var(--padr) + 50px)}
+  #tbPopMenu{right:-50px}
+  body.draft{--barh:68px}
+  #me:not(.open){width:var(--strip)}
+  /* (on its side the tabs alone take the left of the bottom; the slider joins them on its row when wanted) */
+  body:not(.draft) #bar{right:auto;width:min(460px,58%);grid-template-columns:minmax(0,1fr)}
+  #thumbs:not([hidden]){bottom:calc(var(--bot) + 8px);grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:var(--thumb)}
+  body.draft #thumbs:not([hidden]){bottom:calc(var(--bot) + var(--barh) + 8px)}
+  #log{right:auto;width:min(340px,40%)}
+  #board,#board.wide{right:var(--padr)}
+}
 /* the menus on a phone (since v194): the pages as wide as the screen (at 80%, so 125vw is the screen's width), Start always in sight; on its
    side the bar one row, the home in two columns, the logo beside the kingdom */
 @media (max-width:640px), (max-height:500px){
@@ -1233,6 +1330,10 @@ body.titleup #units{height:min(720px,calc(100% - var(--navh) - 28px))}
   .home .logo{grid-area:logo;align-self:end;justify-self:center;width:84px;margin:0}
   .home .wordmark{grid-area:word;align-self:start;font-size:62px}
   .home .hub{grid-area:hub;justify-self:stretch;width:auto;min-width:0}
+  /* (since v209: the big card lower, and the column of the next matches as tall as it, scrolling, not the other way round: the column
+     stretched the card until its Join went under the screen's foot) */
+  .qrow .matchcard{aspect-ratio:16/7}
+  .qnext{contain:size;max-height:none}
 }
 
 /* ---------- the Grand Ducat (since v200: ui/grand.ts) ----------

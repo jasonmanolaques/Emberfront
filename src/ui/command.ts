@@ -282,9 +282,10 @@ export const armiesOpen = () => !folded && !panel.hidden;
 tab.addEventListener('click',() => toggleArmies());
 reinAll.addEventListener('click',() => { if (reinAll.disabled) return; queueCommand({ type:'reinforceAll', nation:PLAYER }); reinAll.disabled=true; toast('Reinforcements sent'); });
 
-/** The army of ours with a man near device pixel (sx,sy), if any. */
-export function armyAt(sx: number, sy: number): Army | undefined {
-  const wx=(cam.x+sx/cam.zoom)/K, wy=(cam.y+sy/cam.zoom)/K, r=Math.max(2.5,8*cam.dpr/cam.zoom/K);
+/** The army of ours with a man near device pixel (sx,sy), if any: within 8 screen pixels of a man for a mouse, 22 for a finger (since v209:
+    a fingertip covers a dozen men of the picture, and 8 made a phone player tap and tap again). */
+export function armyAt(sx: number, sy: number, finger=false): Army | undefined {
+  const wx=(cam.x+sx/cam.zoom)/K, wy=(cam.y+sy/cam.zoom)/K, r=Math.max(2.5,(finger ? 22 : 8)*cam.dpr/cam.zoom/K);
   let best: Army | undefined, bd=r*r;
   const byId={ get: humanById };   // (the simulation's own index: since v112)
   for (const x of mine()){
