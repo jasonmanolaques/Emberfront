@@ -1291,26 +1291,37 @@ export function hiresSprite(o: number, k: string | number, look: number, frame: 
   let c=fastS.get(fk); if (!c){ c=hiresSpriteByName(o,k,look,frame,left,wound,mounted); if (c) fastS.set(fk,c); }
   return c;
 }
-function hiresSpriteByName(o: number, k: string | number, look: number, frame: number, left: boolean, wound=0, mounted=false): HTMLCanvasElement | undefined {
+/** A figure split at the neck (since v210, for a beheading: render/deaths.ts): part 1 all but the head, a stump of blood where it was;
+    part 2 the head alone, bleeding at the neck. The same canvas as the whole figure's, in the same place. */
+export function hiresPart(o: number, k: string | number, look: number, frame: number, left: boolean, wound: number, part: 1 | 2): HTMLCanvasElement | undefined {
+  return hiresSpriteByName(o,k,look,frame,left,wound,false,part);
+}
+function hiresSpriteByName(o: number, k: string | number, look: number, frame: number, left: boolean, wound=0, mounted=false, part=0): HTMLCanvasElement | undefined {
   const A=ART[k]; if (!A) return undefined;
-  const key=o+'|'+k+'|'+look+'|'+frame+'|'+(+left)+'|'+wound+'|'+(+mounted);
+  const key=o+'|'+k+'|'+look+'|'+frame+'|'+(+left)+'|'+wound+'|'+(+mounted)+(part ? '|p'+part : '');
   let c=cache.get(key); if (c) return c;
-  if (left){ c=flipped(hiresSprite(o,k,look,frame,false,wound,mounted)!); cache.set(key,c); return c; }
+  if (left){ c=flipped((part ? hiresSpriteByName(o,k,look,frame,false,wound,mounted,part) : hiresSprite(o,k,look,frame,false,wound,mounted))!); cache.set(key,c); return c; }
   const soldier=typeof k==='number' || k[0]==='t', dying=soldier ? wound===2 : wound>=1, sk=A.skin ?? look&3;
   const n=styleOf(o), pal: Pal={ ...SHARED, ...A.pal, k:dying ? '#d8b8a0' : SKIN[sk], K:SKIN_D[sk], y:HAIR[(look>>2)&3], e:'#1c1410', '@':n.roof, '#':n.roofD, '%':n.roofL };
   if (k==='b'){ pal.k='#c7c49a'; pal.e='#4a4a3a'; }
   const sunk=soldier && wound===2 ? 2 : 0, wounds=A.wounds ?? [[4,7],[2,8],[3,13]];
   c=sprite(HCW,HCH,ctx => {
     const put=(l: Layer, dy=0) => rows(ctx,OX+l.x,OY+l.y+dy,l.g,pal);
+    if (part===2){   // the head alone: as it was, not sunk, the neck cut beneath it
+      put(A.head); ctx.fillStyle=BLOOD; ctx.fillRect(OX+3,OY+4,3,1); ctx.fillStyle=BLOOD_D; ctx.fillRect(OX+3,OY+5,2,1);
+      return;
+    }
     for (const l of A.back ?? []) put(l);
     put(mounted ? A.seat ?? SEAT : A.legs[frame===1 ? 1 : 0]);
     put(A.body);
-    put(A.head,sunk);
+    if (!part) put(A.head,sunk);
+    else { ctx.fillStyle=BLOOD_D; ctx.fillRect(OX+2,OY+4,4,1); ctx.fillStyle=BLOOD; ctx.fillRect(OX+3,OY+3,2,1); ctx.fillRect(OX+2,OY+5,4,1); }   // (the stump)
     for (const l of frame===2 ? A.strike : frame===3 ? A.wind ?? A.rest : A.rest) put(l);
     if (mounted) ctx.clearRect(0,OY+17,HCW,HCH);   // (nothing hangs below his boots: a spear's butt rests on the stirrup)
     if (wound>=1){ const [x,y]=wounds[0]; ctx.fillStyle=BLOOD; ctx.fillRect(OX+x,OY+y,1,2); ctx.fillStyle=BLOOD_D; ctx.fillRect(OX+x,OY+y+2,1,1); }
-    if (dying){ ctx.fillStyle=BLOOD; for (const [x,y] of wounds.slice(1)) ctx.fillRect(OX+x,OY+y,1,2); ctx.fillRect(OX+4,OY+sunk+2,1,1); }
+    if (dying){ ctx.fillStyle=BLOOD; for (const [x,y] of wounds.slice(1)) ctx.fillRect(OX+x,OY+y,1,2); if (!part) ctx.fillRect(OX+4,OY+sunk+2,1,1); }
   }, n.outline);
+  if (part===2){ cache.set(key,c); return c; }   // (no shadow: it flies)
   if (!mounted){   // a soft shadow behind the feet (a rider's horse casts his)
     const ctx=c.getContext('2d')!;
     ctx.globalCompositeOperation='destination-over'; ctx.fillStyle='rgba(12,22,6,0.32)';

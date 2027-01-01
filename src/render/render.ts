@@ -40,6 +40,10 @@ import { unitAt } from '../sim/army';
 import { Glide, glideFrame } from './glide';
 import { GD_CLAIM, GD_RALLY, GD_WAR, GD_WON, worldWar, grandOn } from '../sim/grand';
 import { SW, L as LY } from './switches';
+import { noteSplat, drawSplats as drawDrops, resetBlood } from './blood';
+import { startDeath, stepDeaths, beginDeaths, drawDeathsTo, dyingRow, drawLaid, resetDeaths } from './deaths';
+import { noteHurt, C_MELEE, C_MISSILE, C_GUN } from './deathcause';
+export { noteSplat };
 /** What is drawn on: the view, or over the overview the sharp layer above it (since v206: drawScreen). */
 let ctx = mainCtx;
 /** The screen the screen-space layers are drawn for (since v206): the view's pixels, or the sharp layer's (drawLandNames, drawArmyFlags). */
@@ -77,7 +81,7 @@ export function resetGhosts(){ ghosts.clear(); resetShips(); }
 const labX = new Float64Array(256).fill(-1), labY = new Float64Array(256);
 /** Where person `id` is drawn now (map units), for tests: see glide.ts. */
 export const drawnPerson = (id: number) => walkers.peek(id,performance.now());
-export function resetLabels(){ labX.fill(-1); walkers.clear(); sailing.clear(); facing.clear(); bleeding.clear(); spT0.fill(0); spLive=0; aimed.clear(); }
+export function resetLabels(){ labX.fill(-1); walkers.clear(); sailing.clear(); facing.clear(); bleeding.clear(); resetBlood(); resetDeaths(); aimed.clear(); }
 
 // where each person and ship is drawn, gliding between the simulation's steps (glide.ts; since v184): walking or standing, which way they face
 const walkers = new Glide(), sailing = new Glide();
@@ -114,11 +118,27 @@ const pruneAim=(a: { t: number }, id: number) => { if (pruneNow-a.t>AIM_MS) aime
 const pruneFacing=(_: unknown, id: number) => { if (!humanById(id)) facing.delete(id); };
 const pruneBleeding=(_: unknown, id: number) => { if (!humanById(id)) bleeding.delete(id); };
 // (a person's note written over when there is one: since v191, a new one for every blow before)
-export function noteBlow(victim: number, attacker: number){ const t=performance.now(), b=blows.get(victim); if (b){ b.t=t; b.from=attacker; b.dx=0; b.dy=0; } else blows.set(victim,{ t, from:attacker, dx:0, dy:0 }); }
+export function noteBlow(victim: number, attacker: number){
+  const t=performance.now(), b=blows.get(victim); if (b){ b.t=t; b.from=attacker; b.dx=0; b.dy=0; } else blows.set(victim,{ t, from:attacker, dx:0, dy:0 });
+  if (attacker>=0){ const a=humanById(attacker), v=humanById(victim); if (a && v) noteHurt(victim,C_MELEE,-1,t,v.x-a.x,v.y-a.y); }   // (what felled him, if it did: render/deaths.ts)
+}
 export function noteSwing(attacker: number, victim=-1){ const t=performance.now(); swings.set(attacker,t); if (victim>=0){ const a=aimed.get(attacker); if (a){ a.foe=victim; a.t=t; } else aimed.set(attacker,{ foe:victim, t }); } }
 /** A missile (PJ_*) from (x0,y0) to (x1,y1) (simulation pixels) hits `victim` when it lands. */
 export function noteArrow(victim: number, x0: number, y0: number, x1: number, y1: number, proj=PJ_ARROW){
   const t=performance.now()+arrowMs(x0,y0,x1,y1,proj), b=blows.get(victim); if (b){ b.t=t; b.from=-1; b.dx=x1-x0; b.dy=y1-y0; } else blows.set(victim,{ t, from:-1, dx:x1-x0, dy:y1-y0 });
+  if (victim>=0) noteHurt(victim,proj===PJ_BULLET ? C_GUN : C_MISSILE,proj,t,x1-x0,y1-y0);
+}
+/** Someone fell (game.ts, the simulation's died): if close up on screen and on land, his fall is played (render/deaths.ts) and true is
+    returned; the body is laid when it ends. False: lay it at once. */
+let peopleAt=-1e9, pvx0=0, pvy0=0, pvx1=0, pvy1=0;
+export function fallDeath(x: number, y: number, o: number, id: number, kind: number, tier: number, clean: boolean, elite: number): boolean {
+  const now=performance.now(); if (now-peopleAt>300) return false;   // (people not drawn lately: far out, or another view)
+  const at=walkers.peek(id,now), sx=at ? at[0] : x, sy=at ? at[1] : y, rx=sx*K, ry=sy*K;
+  if (rx<pvx0-16 || rx>pvx1+16 || ry<pvy0-16 || ry>pvy1+24) return false;
+  const land=!!isLand[((sy/2)|0)*TW+((sx/2)|0)]; if (!land) return false;
+  const coat=kind===1 && elite ? ELITES[elite]?.skin.horse : undefined;
+  return startDeath({ id, o, kind, look:((id*7)&3) | (((id*13)%4)<<2), tier, elite:kind===1 ? elite : 0, clean, bx:onGridX(rx)-2, fy:onGridY(ry)+1,
+    left:facing.get(id) ?? (id&1)===1, mounted:RIDING.has(id) || !!coat, coat, hi:hiNow });
 }
 /** How long a missile from (x0,y0) to (x1,y1) is in the air, ms (as drawn): an arrow, stone or javelin on its arc; a crossbow bolt flatter and
     quicker; a bullet all but at once. */
@@ -379,11 +399,13 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     const A=W.armies; for (let i=0;i<A.length;i++){ const c=A[i].coming; for (let j=0;j<c.length;j++) riding.add(c[j]); }   // (reinforcements ride up to their army)
   }
   const list = VIS, H = W.humans; let nVis = 0;
+  peopleAt=now; pvx0=vx0; pvy0=vy0; pvx1=vx1; pvy1=vy1; beginDeaths(now,hiNow,vx0,vy0,vx1,vy1);   // (the falling drawn among them, row by row)
   for (let i=0;i<H.length;i++){ const p=H[i]; if (p.x*K>=vx0-8 && p.y*K>=vy0-4 && p.x*K<=vx1+8 && p.y*K<=vy1+16 && !indoors(p) && !inBarracks(p)) list[nVis++]=p; }   // (on screen first: the cheaper look)
   sortByY(list,nVis);
   for (let li=0;li<nVis;li++){ const p=list[li];
     walkers.at(p.id,p.x,p.y,now);   // (drawn gliding to where the simulation has him: walking, not hopping a step each tick)
     const rx=walkers.x*K, ry=walkers.y*K, dx=walkers.dx*K, moving=walkers.moving;
+    if (ry+1>=dyingRow()) drawDeathsTo(ctx,ry+1);
     let left = facing.get(p.id) ?? (p.id&1)===1;
     let foe = p.foe>=0 ? byId.get(p.foe) : undefined;
     if (!foe && p.kind===H_SOLDIER){ const a=aimed.get(p.id); if (a){ const f=now-a.t<=AIM_MS ? byId.get(a.foe) : undefined; if (f && f.hp>0) foe=f; else aimed.delete(p.id); } }   // (a second-row pike: the man he thrusts at)
@@ -508,6 +530,7 @@ function drawPeople(now: number, vx0: number, vy0: number, vx1: number, vy1: num
     // builders on their way to a house carry a plank
     if (p.task===TASK_HOME_GO){ box(bx-1,fy-10,6,1,PLANK); }
   }
+  drawDeathsTo(ctx,Infinity);   // (the falling in front of them all)
 }
 /** Pools of blood under the fallen and the drops the wounded left, then the bodies themselves. */
 /** Wounded soldiers: lying where they fell, no blood, and a cross over them: grey while nobody is coming, green once a doctor is on his way (the clock stops).
@@ -523,55 +546,6 @@ function drawWounded(now: number, vx0: number, vy0: number, vx1: number, vy1: nu
     ctx.fillStyle=INK; ctx.fillRect(x-3,y-13-bob,7,3); ctx.fillRect(x-1,y-15-bob,3,7);
     ctx.fillStyle=c; ctx.fillRect(x-2,y-12-bob,5,1); ctx.fillRect(x,y-14-bob,1,5);
   }
-}
-/* ---------- blood (since v158): a hit close up throws a few drops, which fly, fall and stay a while as stains ----------
-   Kept in a ring of SPL drops in typed arrays (no objects, nothing to collect); each drop's flight is worked out once when it is thrown
-   (where and when it lands), so drawing it needs no step each frame, just its age. Only thrown for a hit on screen while zoomed in
-   (SPLAT_ZOOM), so a great battle seen from afar costs nothing; the oldest drop gives way when the ring is full. */
-const SPL=1024, SPLAT_ZOOM=2, G_SPL=70, STAIN_MS=9000;
-const spX=new Float32Array(SPL), spY=new Float32Array(SPL), spVX=new Float32Array(SPL), spVY=new Float32Array(SPL), spVZ=new Float32Array(SPL), spH=new Float32Array(SPL);
-const spT0=new Float64Array(SPL), spTL=new Float32Array(SPL), spLX=new Float32Array(SPL), spLY=new Float32Array(SPL);
-let spHead=0, spLive=0;
-/** A hit at (x,y) (simulation pixels, the victim's chest) from (fx,fy), landing `delay` ms from now (an arrow in flight): drops thrown away
-    from the blow, more for a kill. */
-export function noteSplat(x: number, y: number, kill: boolean, fx: number, fy: number, delay=0){
-  if (cam.zoom<SPLAT_ZOOM) return;
-  const rx=x*K, ry=y*K, vw=view.width/cam.zoom, vh=view.height/cam.zoom;
-  if (rx<cam.x-16 || ry<cam.y-16 || rx>cam.x+vw+16 || ry>cam.y+vh+16) return;
-  let dx=x-fx, dy=y-fy; const L=Math.sqrt(dx*dx+dy*dy); if (L<1e-6 || !isFinite(L)){ const a=Math.random()*Math.PI*2; dx=Math.cos(a); dy=Math.sin(a); } else { dx/=L; dy/=L; }
-  const n=kill ? 9 : 4, t=performance.now()+delay;
-  for (let k=0;k<n;k++){
-    const i=spHead; spHead=(spHead+1)%SPL; if (spLive<SPL) spLive++;
-    const a=Math.atan2(dy,dx)+(Math.random()-0.5)*1.4, sp=6+Math.random()*(kill ? 16 : 10), vz=8+Math.random()*14, h=2.5*K+Math.random()*K;
-    const tl=(vz+Math.sqrt(vz*vz+2*G_SPL*h))/G_SPL;   // (when it lands, seconds)
-    spX[i]=rx; spY[i]=ry+2*K; spVX[i]=Math.cos(a)*sp; spVY[i]=Math.sin(a)*sp*0.5; spVZ[i]=vz; spH[i]=h; spTL[i]=tl;
-    spLX[i]=rx+spVX[i]*tl; spLY[i]=ry+2*K+spVY[i]*tl;
-    spT0[i]=reduceMotion ? t-tl*1000 : t;   // (with less motion: only the stains)
-  }
-}
-/** The drops: on the ground (stains, drawn under the people) or in the air (over them). Render pixels; a drop is half a map pixel, as
-    fine as the people close up. */
-function drawSplats(now: number, air: boolean, vx0: number, vy0: number, vx1: number, vy1: number){
-  if (!spLive) return;
-  let live=0;
-  ctx.fillStyle=air ? '#a51a12' : '#741410';
-  for (let i=0;i<SPL;i++){
-    const t0=spT0[i]; if (!t0) continue;
-    const age=(now-t0)/1000; if (age*1000>STAIN_MS+spTL[i]*1000){ spT0[i]=0; continue; }
-    live++;
-    if (age<0) continue;
-    if (age<spTL[i]){
-      if (!air) continue;
-      const x=spX[i]+spVX[i]*age, y=spY[i]+spVY[i]*age-(spH[i]+spVZ[i]*age-G_SPL*age*age/2);
-      if (x<vx0 || y<vy0 || x>vx1 || y>vy1) continue;
-      ctx.fillRect(x,y,0.5,0.5);
-    } else if (!air){
-      const x=spLX[i], y=spLY[i]; if (x<vx0 || y<vy0 || x>vx1 || y>vy1) continue;
-      const left=STAIN_MS/1000-(age-spTL[i]); ctx.globalAlpha=left<3 ? Math.max(0,left/3)*0.9 : 0.9;
-      ctx.fillRect(x,y,i&1 ? 1 : 0.5,0.5);
-    }
-  }
-  ctx.globalAlpha=1; spLive=live;
 }
 function drawFallen(now: number, vx0: number, vy0: number, vx1: number, vy1: number){
   while (drips.length && now-drips[0].t0>DRIP_MS) drips.shift();
@@ -590,8 +564,10 @@ function drawFallen(now: number, vx0: number, vy0: number, vx1: number, vy1: num
       const rx=Math.round(2+grow*4), ry=Math.round(1+grow*2);
       for (let j=-ry;j<=ry;j++){ const w=Math.round(rx*Math.sqrt(1-(j/(ry+0.5))**2)); ctx.fillRect(x-w,y+j,w*2+1,1); }
       ctx.fillStyle='#9a1a14'; ctx.fillRect(x-Math.max(1,rx-2),y-Math.max(0,ry-1),Math.max(1,rx-2)*2,1);
+      const L=c.laid; if (L && L.hq>=0){ const hx=Math.round(L.hx), hy=Math.round(L.hy)+1, r=Math.round(1+grow*1.5); ctx.fillStyle='#6e100c'; ctx.fillRect(hx-r,hy,r*2+1,1); ctx.fillRect(hx-r+1,hy-1,r*2-1,1); }   // (and under a head apart)
     }
     ctx.globalAlpha=fade;
+    if (c.laid){ drawLaid(ctx,c,hiNow); continue; }   // (one who fell as render/deaths.ts played it: lying as he fell)
     const hc=hiNow ? corpseHires(c.o,hiresKey(c.kind,c.elite,c.tier),c.look,c.clean) : undefined;
     if (hc) ctx.drawImage(hc,x-7+HI_CORPSE_X,y-7+HI_CORPSE_Y,hc.width/2,hc.height/2); else ctx.drawImage(corpseSprite(c.o,c.kind,c.look,c.tier,c.clean),x-7,y-7);
   }
@@ -1473,6 +1449,7 @@ function ovPart(src: CanvasImageSource, vx0: number, vy0: number, vx1: number, v
 export function render(now: number, dt: number){
   const off=SW.off;   // (layers left out: only ever set by the benchmark's ablation, render/switches.ts)
   frameN++; glideFrame(); const flashSeen=flashLast();
+  stepDeaths(now);   // (the falling: their dust and blood on cue, the finished laid down; drawn with the people)
   stepCamAnim(now);
   // the overview in two layers (since v206): its map at less than the screen's resolution, its names, army flags and numbers sharp over it
   // (the switch on the zoom alone, which a change of resolution leaves as it is: no flicker across it)
@@ -1559,7 +1536,7 @@ export function render(now: number, dt: number){
     if (zs>=0.8) drawShips(now,vx0,vy0,vx1,vy1);
   }
   if (off&LY.people){ /* (left out) */ }
-  else if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawSplats(now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawSplats(now,true,vx0,vy0,vx1,vy1); }
+  else if (zs>=1.5 && detail){ hiNow=zoom>=HI_ZOOM; drawFallen(now,vx0,vy0,vx1,vy1); drawDrops(ctx,now,false,vx0,vy0,vx1,vy1); drawWounded(now,vx0,vy0,vx1,vy1); drawSelection(now); drawPeople(now,vx0,vy0,vx1,vy1); drawDrops(ctx,now,true,vx0,vy0,vx1,vy1); }
   else if (client.selected>=0) drawSelection(now);
   if (client.state==='play' && !(off&LY.ways)) drawWays(1<<2,vx0,vy0,vx1,vy1);   // where the enemies' armies are going (since v196)
 

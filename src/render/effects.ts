@@ -23,6 +23,10 @@ export function gatePuff(x: number, y: number, kind: number){
   for (let i=0;i<8;i++) emit(x*K-2+Math.random()*4, y*K-1, (Math.random()-0.5)*8, -(3+Math.random()*5), 0.5+Math.random()*0.4, kind ? 3 : 2);
 }
 export function fireBurst(q: number){ const ox=(q%PW)*PS, oy=((q/PW)|0)*PS; for (let i=0;i<20;i++) emitFire(ox,oy); }
+/** Dust thrown up where a body hits the ground (render pixels), n specks (since v210). */
+export function landDust(x: number, y: number, n: number){
+  for (let i=0;i<n;i++) emit(x-2+Math.random()*4, y-0.5+Math.random(), (Math.random()-0.5)*14, -(2+Math.random()*5), 0.35+Math.random()*0.35, 2);
+}
 /** Splinters and dust where a soldier strikes the building on plot q. */
 export function dustPuff(q: number){
   const ox=(q%PW)*PS, oy=((q/PW)|0)*PS;
@@ -73,11 +77,16 @@ export const hits: Hit[]=[];
 export function addHit(x: number, y: number, kill: boolean){ hits.push({x,y,t0:performance.now(),kill}); if (hits.length>300) hits.shift(); }
 
 /* the fallen: bodies with a pool of blood spreading under them, and drops left by the badly hurt (simulation pixels) */
-export interface Corpse { x: number; y: number; o: number; kind: number; look: number; tier: number; t0: number; clean: boolean; elite: number; }   // clean: died of want, without a wound
+export interface Corpse { x: number; y: number; o: number; kind: number; look: number; tier: number; t0: number; clean: boolean; elite: number; laid?: Laid; }   // clean: died of want, without a wound
+/** How one who fell in a death of render/deaths.ts lies (since v210): his figure as it stood (facing, frame, the head or not), turned a quarter
+    (dir 1: head to the right; -1 to the left) about (px, py) and moved by (tx, ty), in render pixels; his head where it rolled to (hq its quarter
+    turns, -1: none apart); a missile standing out of him (proj, or -1) from (ax0, ay0) to (ax1, ay1). */
+export interface Laid { left: boolean; frame: number; headless: boolean; wound: number; bx: number; fy: number; px: number; py: number; dir: number; tx: number; ty: number;
+  hx: number; hy: number; hq: number; proj: number; ax0: number; ay0: number; ax1: number; ay1: number; }
 export const corpses: Corpse[]=[];
 export const CORPSE_MS=30000;
-export function addCorpse(x: number, y: number, o: number, id: number, kind: number, tier=1, clean=false, elite=0){   // tier: the soldier's look (spriteTier)
-  corpses.push({ x, y, o, kind, look:((id*7)&3) | (((id*13)%4)<<2), tier, t0:performance.now(), clean, elite });
+export function addCorpse(x: number, y: number, o: number, id: number, kind: number, tier=1, clean=false, elite=0, laid?: Laid){   // tier: the soldier's look (spriteTier)
+  corpses.push({ x, y, o, kind, look:((id*7)&3) | (((id*13)%4)<<2), tier, t0:performance.now(), clean, elite, laid });
   if (corpses.length>300) corpses.shift();
 }
 export interface Drip { x: number; y: number; t0: number; }

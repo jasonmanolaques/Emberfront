@@ -16,7 +16,8 @@ import { GOOD_NAME } from './sim/resources';
 import { PW, isEurope, standardKingdoms, GAME_SPEED } from './core/constants';
 import { resetStyles } from './render/style';
 import { recolour } from './render/recolour';
-import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, noteGun, arrowMs, noteOwnerChange } from './render/render';
+import { resetLabels, resetGhosts, noteBlow, noteSwing, noteArrow, noteSplat, noteGun, arrowMs, noteOwnerChange, fallDeath } from './render/render';
+import { hurtOf } from './render/deathcause';
 import { PJ_ARROW, PJ_BULLET, PJ_STONE, PJ_JAVELIN, PJ_BOLT } from './render/effects';
 import { ELITES } from './sim/elite';
 const PROJ: Record<string, number> = { musket:PJ_BULLET, sling:PJ_STONE, javelin:PJ_JAVELIN, crossbow:PJ_BOLT };
@@ -72,11 +73,21 @@ listen({
   // "+5 wood" over your own plantations, quarries and mines when they deliver
   produced: (q,id,good,amount) => { if (id===PLAYER) floats.push({ x:(q%PW)*8+8, y:((q/PW)|0)*8-1, text:`+${amount}`, t0:performance.now(), c:GOOD_COL[good] }); },
   // war
-  hit: (x,y,kill,victim,attacker) => { addHit(x,y,kill); noteBlow(victim,attacker); if (victim>=0){ const a=humanById(attacker); noteSplat(x,y,kill,a ? a.x : x,a ? a.y-2 : y); } },
+  hit: (x,y,kill,victim,attacker) => {
+    addHit(x,y,kill); noteBlow(victim,attacker);
+    if (victim>=0){
+      const a=humanById(attacker), m=a ? undefined : hurtOf(victim), late=m && m.t>performance.now() ? m.t-performance.now() : 0;   // (felled by a missile still in the air: its blood when it lands, thrown its way)
+      noteSplat(x,y,kill,a ? a.x : m ? x-m.dx : x,a ? a.y-2 : m ? y-m.dy : y,late);
+    }
+  },
   swing: noteSwing,
   story: onStory,
   died: (x,y,o,id,kind,tier,starved,h) => {
-    addCorpse(x,y,o,id,kind,h && kind===1 ? spriteTier(h) : tier,starved,h && kind===1 ? h.elite : 0); noteDeath(id,o,kind);
+    const t=h && kind===1 ? spriteTier(h) : tier, el=h && kind===1 ? h.elite : 0;
+    // close up, he falls as whatever felled him would have him fall (render/deaths.ts), and lies where he fell; the wounded who die where they lie
+    // (field medics) do not fall again
+    if (W.wounded.some(w => w.id===id) || !fallDeath(x,y,o,id,kind,t,starved,el)) addCorpse(x,y,o,id,kind,t,starved,el);
+    noteDeath(id,o,kind);
     if (starved && o===PLAYER && performance.now()-starvedAt>30000){ starvedAt=performance.now(); log('Your homeless are starving: build houses','bad'); }
   },
   occupied: queuePaint,
